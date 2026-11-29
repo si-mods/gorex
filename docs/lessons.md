@@ -393,7 +393,7 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 ### Multi-layer protocol landed ahead of a consumer
 - **Trigger:** a PR adds a new server protocol, `internal/rexapi` surface or `internal/cli` command set across phased PRs (or lands protocol docs and code as separate PRs of one effort) before any real consumer uses it.
 - **Check:** keep each phase independently droppable, and prefer proving a consumer before exposing the protocol. A protocol that spans server, API, CLI, docs and a client took six PRs and a 3,000+ line code+docs surface to land, and one revert to undo; API and CLI layers were merged before any real consumer used them, and docs and code landed as separate PRs of one effort, so undoing it required reverting in a fixed order.
-- **Source:** on 2026-11-29 the user decided to drop the MOD-017/018 lifecycle effort; one reverse-order revert PR undid #1311 (`5fabd322`), #1310 (`67cfd4ac`), #1303 (`bd2320e1`), #1301 (`d462137c`), #1298 (`2a68ce03`) and #1296 (`79cb8214`).
+- **Source:** on 2026-11-29 the user decided to drop the MOD-017/018 lifecycle effort; one reverse-order revert PR undid #1311 (`5fabd322`), #1310 (`67cfd4ac`), #1303 (`bd2320e1`), #1301 (`d462137c`), #1298 (`2a68ce03`) and #1296 (`79cb8214`). `docs/MOD-019-guardrails.md` (#1304) had also landed referencing MOD-017/018 and kept a historical note.
 
 ## Security
 

@@ -10,6 +10,8 @@ metadata:
 
 Status: proposal.
 
+> MOD-017 and MOD-018 were reverted on 2026-11-29; references to them here are historical and this proposal is not current design.
+
 This doc classifies operational rules that callers and contributors currently hold in prose checklists, assigns each machine-decidable rule to the earliest code layer that can enforce it, and defines the repository documentation policy once each guard lands. It aligns the ephemeral `GOREX_DIR` CLI guard (`internal/cli/commands.go`, PR open), the server lifecycle and reaper protocol in [`MOD-017`](MOD-017-lifecycle.md) (`internal/rex/lifecycle.go`), the startup handshake and fixed execution environment in `MOD-018` (in review), and the repository CI gates in `.github/workflows/pr-verified.yml`, `.github/workflows/ci.yml`, `ios/scripts/test-notes`, and `tools/verify`.
 
 ## Problem
