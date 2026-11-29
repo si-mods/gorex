@@ -18,7 +18,14 @@ on:
       - '!docs/**'
       - 'ios/WhatToTest.md'
   # For a commit that started no run: gh workflow run ci.yml --ref <branch>
+  # On main, `-f deploy_web=true` also builds web/dist and deploys it to
+  # Cloudflare Workers, which the deleted web.yml did when dispatched.
   workflow_dispatch:
+    inputs:
+      deploy_web:
+        description: Build web/dist and deploy it to Cloudflare Workers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -188,21 +195,21 @@ jobs:
           ROOT_RUN: ${{ steps.plan.outputs.root_run }}
           PKGS: ${{ steps.plan.outputs.test_linux }}
         run: |
-          root=0
+          rootrc=0
           if [ "$ROOT" = true ] || [ -n "$ROOT_RUN" ]; then
             run=()
             [ "$ROOT" = true ] || run=(-test.run "$ROOT_RUN")
             go test -c -o "$RUNNER_TEMP/gorex.test" . &&
-              "$RUNNER_TEMP/gorex.test" -test.timeout 15m "${run[@]}" || root=1
+              "$RUNNER_TEMP/gorex.test" -test.timeout 15m "${run[@]}" || rootrc=1
           fi
           others=0
           if [ -n "$PKGS" ]; then
             # shellcheck disable=SC2086
             go test -race $PKGS -count=1 -timeout 15m || others=1
           fi
-          [ "$root" -eq 0 ] || echo "::error::root package tests failed"
+          [ "$rootrc" -eq 0 ] || echo "::error::root package tests failed"
           [ "$others" -eq 0 ] || echo "::error::other packages' tests failed"
-          [ "$root" -eq 0 ] && [ "$others" -eq 0 ]
+          [ "$rootrc" -eq 0 ] && [ "$others" -eq 0 ]
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.plan.outputs.go == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         with:
@@ -211,14 +218,21 @@ jobs:
             ~/go/pkg/mod
           key: go-ci-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
-      # Builds web/dist (with files.json) and uploads it to Cloudflare R2 on pushes to main.
+      # The web client's build, and the two places it goes: web/dist (with
+      # files.json) to Cloudflare R2, and the `gorex-web` Worker of
+      # web/wrangler.jsonc to Cloudflare Workers, as the deleted web.yml did
+      # with the same Wrangler 4.152.0. One npm ci and one build.mjs serve
+      # both; two workflows used to run the build twice on the same push.
+      # web_r2 is the plan's answer for a change to web/, assets/ or the
+      # files that plan reads as everything (go.mod, go.sum, this file): the
+      # paths the old Web workflow listed.
       # Reuse the built ghostty-vt wasm: web/build.mjs skips the Zig build when
       # $GOREX_WEB_CACHE has it. The key holds the Ghostty commit, the Zig version
       # and a hash of build.mjs (which holds the build flags), so any change there
       # builds cold. Only the wasm file is cached, not the clone or the toolchain.
       - name: ghostty-vt wasm cache key
         id: wasm
-        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web) }}
         run: |
           commit=$(sed -n 's/^const COMMIT = "\([0-9a-f]*\)";/\1/p' web/build.mjs)
           zig=$(sed -n 's/^const ZIG_VERSION = "\([^"]*\)";/\1/p' web/build.mjs)
@@ -229,16 +243,28 @@ jobs:
             echo "key=ghostty-vt-$commit-zig-$zig-${{ hashFiles('web/build.mjs') }}"
           } >> "$GITHUB_OUTPUT"
       - name: ghostty-vt wasm cache
-        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web) }}
         uses: actions/cache@v6
         with:
           path: ${{ steps.wasm.outputs.file }}
           key: ${{ steps.wasm.outputs.key }}
-      - name: build and upload to R2
-        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: web dependencies
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web) }}
+        working-directory: web
+        run: npm ci
+      - name: build web/dist
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web) }}
         working-directory: web
         env:
           GOREX_WEB_CACHE: ${{ steps.wasm.outputs.cache }}
+          # The wasm build fetches and compiles Ghostty's sources; the CI
+          # flag makes a missing translation fail the build (i18n.mjs).
+          CI: "true"
+        run: node build.mjs --ci
+      - name: upload to Cloudflare R2
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        working-directory: web
+        env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -249,9 +275,19 @@ jobs:
             echo "R2 secrets not configured; skipping upload"
             exit 0
           fi
-          npm ci
-          node build.mjs --ci
           node r2-upload.mjs
+      - name: deploy to Cloudflare Workers
+        if: ${{ !cancelled() && steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web) }}
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not configured; skipping deploy"
+            exit 0
+          fi
+          npx --yes wrangler@4.152.0 deploy
 
   test-windows:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

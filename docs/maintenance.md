@@ -91,6 +91,11 @@ comment on the issue named by the repository variable `CI_HEALTH_ISSUE`. Read
 the last report monthly, with the checks above. A flag in it is a defect:
 `docs/REF-015-ci.md` says what to do.
 
+The web client deploys from that job as well: `ci.yml`'s `linux` job builds
+`web/dist` once and uses it for both the R2 upload and the Cloudflare Worker
+deploy. A red `CI` on main can be that deploy, not a test, and
+`gh workflow run ci.yml -f deploy_web=true` deploys by hand.
+
 ## Dependencies
 
 `go.mod` and `web/package.json` changes are read, not counted. A new
