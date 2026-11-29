@@ -441,11 +441,15 @@ func TestDataSlowReader(t *testing.T) {
 const floodLead = 32 << 20
 
 // printedBeyond waits until session sid printed n more bytes than it had,
-// as a flood does while its client is away.
+// as a flood does while its client is away. Writing n bytes takes as long
+// as the machine allows, so the wait is generous rather than the 5 s that
+// fits a client's reply: a loaded runner wrote floodLead in over 5 s.
 func printedBeyond(t *testing.T, f *fixture, sid string, n uint64) {
 	t.Helper()
 	from := output(t, f, sid)
-	waitFor(t, "the flood to run ahead of the client", func() bool { return output(t, f, sid) >= from+n })
+	waitForUntil(t, "the flood to run ahead of the client", time.Now().Add(60*time.Second), func() bool {
+		return output(t, f, sid) >= from+n
+	})
 }
 
 // output is how many bytes session sid printed.

@@ -399,17 +399,30 @@ func shellCommand(marker string) []string {
 	return []string{"/bin/sh", "-c", "echo " + marker + "; sleep 5"}
 }
 
-// waitFor polls until cond is true.
+// waitFor polls until cond is true, for 5 s.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	waitForUntil(t, what, time.Now().Add(5*time.Second), cond)
+}
+
+// waitForUntil polls until cond is true or deadline passes, whichever the
+// test's own deadline cuts short first. Work whose time grows with the
+// bytes it moves gets a budget of its own, since 5 s is not enough for it
+// on a loaded machine.
+func waitForUntil(t *testing.T, what string, deadline time.Time, cond func() bool) {
+	t.Helper()
+	if d, ok := t.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	for delay := 10 * time.Millisecond; ; delay = min(2*delay, 100*time.Millisecond) {
 		if cond() {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		if !time.Now().Before(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(delay)
 	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 // wsWrite sends a binary or text message with a deadline.
