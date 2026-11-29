@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Composer Mode and its quick-keys layout in Settings > Terminal now sync across your iPhone and iPad through iCloud alongside your theme and font settings.
 - Settings > General, the Remote Control switch, and remote-open alerts now display in Simplified Chinese when the device is set to Chinese.
 - In Settings > Terminal > Layout, you can now drag the icons directly on the bottom preview bar to reorder them, with live animated sorting while the right-edge close button stays pinned.
 - A project's Quick Launchers menu now lists only the agent CLIs not already shown as buttons on the New Tab row, plus Configure Pinned….
@@ -213,6 +214,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
 
 ## zh-Hans
+- 「设置 > 终端」里的 Composer 模式与快捷按键布局现会随主题和字体设置一起通过 iCloud 在你的 iPhone 与 iPad 间同步。
 - 「设置 > 通用」页面、「远程控制」开关说明以及远程打开链接的相关提示现已完整支持简体中文显示。
 - 在「设置 › 终端 › 布局」中，现在可以直接拖动底部预览胶囊里的图标来调整顺序，所见即所得，最右侧关闭按钮保持固定。
 - 项目底部的快捷启动菜单不再重复列出已固定在外面的三个图标，只显示其余已安装的 agent 与「配置固定项…」。
