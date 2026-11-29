@@ -943,9 +943,7 @@ struct WindowRow<Mark: View>: View {
                 front: host.blocks[block]?.program,
                 back: window.back.map { host.blocks[$0]?.program },
                 state: status?.state,
-                plate: plate,
-                host: host,
-                window: window
+                plate: plate
             )
             .frame(width: tiles, height: 16 * ProgramTiles.scale + 4, alignment: .leading)
             Text(title.isEmpty ? " " : title.asText)
@@ -958,7 +956,7 @@ struct WindowRow<Mark: View>: View {
             Spacer(minLength: 8)
             // As the desktop's tab: a dot while the program waits for the
             // user or failed, else its progress or animated dots while working.
-            ProgramStatusMark(state: status?.state, progress: status?.progress)
+            ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive)
             mark
         }
         .padding(.horizontal, 16)
