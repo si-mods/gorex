@@ -8,7 +8,7 @@ metadata:
 
 # IOS-039: Rex Go: iCloud sync for remote hosts
 
-Status: proposal.
+Status: in progress (Phase 1 built).
 
 This doc extends [`IOS-008`](IOS-008-icloud-sync.md) to sync the Remote Hosts list across a user's iPhone and iPad through iCloud. It follows [`NET-002`](NET-002-host-links.md) so each device keeps its own tailcat client key and its own Tailscale identity.
 

@@ -838,6 +838,9 @@ final class Host: Identifiable {
             }
             p = t
         case .tailcat:
+            if config.tailcat?.address.isEmpty == true {
+                throw RexError(code: "offline", message: String(localized: "Turn on iCloud Keychain or scan the QR code again"))
+            }
             guard let t = Self.tailcatProxy() else {
                 throw RexError(code: "offline", message: String(localized: "Rex Go's connection to GoRex is not ready"))
             }
@@ -2253,12 +2256,16 @@ final class HostStore {
     private(set) var hosts: [Host]
     /// The hosts' LAN tokens, kept apart from the list saved.
     @ObservationIgnored private let tokens: LANTokens
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Called on local user mutations so CloudHosts can mirror them to iCloud.
+    @ObservationIgnored var onLocalChange: ((CloudHosts.LocalChange) -> Void)?
 
-    init(tokens: LANTokens = KeychainLANTokens()) {
+    init(tokens: LANTokens = KeychainLANTokens(), defaults: UserDefaults = .standard) {
         self.tokens = tokens
+        self.defaults = defaults
         // A saved list never holds the demo host; one from an older build
         // that did is dropped, as it answers nothing.
-        var saved = (UserDefaults.standard.data(forKey: "hosts")
+        var saved = (defaults.data(forKey: "hosts")
             .flatMap { try? JSONDecoder().decode([HostConfig].self, from: $0) } ?? []).filter { $0.demo != true }
         // The token of a host that sends one: the system's way, and an
         // ssh:// host whose endpoint is tcp:// or discovered — the hosts
@@ -2299,13 +2306,22 @@ final class HostStore {
         tokens.set(config.auth, for: config.id)
         save()
         h.connect()
+        if config.demo != true {
+            onLocalChange?(.upsert(config))
+            onLocalChange?(.reorder(realHostIDs))
+        }
     }
 
     func remove(_ id: UUID) {
+        let wasDemo = hosts.first { $0.id == id }?.isDemo ?? false
         hosts.first { $0.id == id }?.stop()
         hosts.removeAll { $0.id == id }
         tokens.set(nil, for: id)
         save()
+        if !wasDemo {
+            onLocalChange?(.remove(id))
+            onLocalChange?(.reorder(realHostIDs))
+        }
     }
 
     /// Keeps the LAN pairing token the engine learned over SSH for an
@@ -2326,6 +2342,9 @@ final class HostStore {
         h.config = config
         if moved { h.reconnect() }
         save()
+        if config.demo != true {
+            onLocalChange?(.upsert(config))
+        }
     }
 
     /// Back in the foreground. After a suspension (suspended), resume
@@ -2410,6 +2429,7 @@ final class HostStore {
         var next = real.makeIterator()
         hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
         save()
+        onLocalChange?(.reorder(realHostIDs))
     }
 
     /// Reorders the real hosts as the drag's order lists their ids, which
@@ -2425,6 +2445,61 @@ final class HostStore {
         var next = ids.compactMap { byID[$0] }.makeIterator()
         hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
         save()
+        onLocalChange?(.reorder(realHostIDs))
+    }
+
+    /// Applies a host received from iCloud without echoing back to CloudHosts.
+    func applyCloudUpsert(_ config: HostConfig) {
+        guard config.demo != true else { return }
+        if let h = host(config.id) {
+            let moved = h.config.url != config.url
+                || h.config.transport != config.transport
+                || h.config.auth != config.auth
+                || h.config.tailcat != config.tailcat
+                || h.config.ssh != config.ssh
+            h.config = config
+            save()
+            if moved { h.reconnect() }
+        } else {
+            let h = Host(config)
+            hosts.append(h)
+            save()
+            h.connect()
+        }
+    }
+
+    /// Removes a host deleted on another device without echoing back to CloudHosts.
+    func applyCloudRemove(_ id: UUID) {
+        guard let h = host(id), !h.isDemo else { return }
+        h.stop()
+        hosts.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Reorders real hosts from iCloud: known IDs follow the cloud order, and
+    /// any local-only real hosts append at the end in their current order.
+    func applyCloudOrder(_ cloudIDs: [UUID]) {
+        let real = hosts.filter { !$0.isDemo }
+        guard !real.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: real.map { ($0.id, $0) })
+        var ordered: [Host] = []
+        var seen: Set<UUID> = []
+        for id in cloudIDs {
+            if let h = byID[id], seen.insert(id).inserted {
+                ordered.append(h)
+            }
+        }
+        for h in real where !seen.contains(h.id) {
+            ordered.append(h)
+        }
+        guard ordered.map(\.id) != real.map(\.id) else { return }
+        var next = ordered.makeIterator()
+        hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
+        save()
+    }
+
+    private var realHostIDs: [UUID] {
+        hosts.filter { !$0.isDemo }.map(\.id)
     }
 
     func host(_ id: UUID) -> Host? { hosts.first { $0.id == id } }
@@ -2438,7 +2513,7 @@ final class HostStore {
         let saved = hosts.filter { !$0.isDemo }.map(\.config)
         Host.tailcatHosts(saved)
         Host.sshHosts(saved)
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "hosts")
+        defaults.set(try? JSONEncoder().encode(saved), forKey: "hosts")
     }
 }
 

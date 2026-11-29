@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Your Remote Hosts list (tailcat, Tailscale, SSH, and LAN hosts, plus their order and LAN tokens) now syncs across your iPhone and iPad via iCloud while keeping device keys local.
 - The arrow-stick icon in Composer Mode's quick-keys bar and Layout settings is now sized and stroked to match the surrounding keys.
 - Composer Mode and its quick-keys layout in Settings > Terminal now sync across your iPhone and iPad through iCloud alongside your theme and font settings.
 - Settings > General, the Remote Control switch, and remote-open alerts now display in Simplified Chinese when the device is set to Chinese.
@@ -216,6 +217,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 「远程主机」列表（含 tailcat、Tailscale、SSH 与局域网主机、排序及局域网配对令牌）现会通过 iCloud 在你的 iPhone 与 iPad 间同步，同时保持设备密钥与 SSH 私钥仅存于本机。
 - 调整了 Composer 模式快捷按键栏与布局设置中方向摇杆图标的尺寸与线条粗细，现在与相邻按键图标视觉大小一致。
 - 「设置 > 终端」里的 Composer 模式与快捷按键布局现会随主题和字体设置一起通过 iCloud 在你的 iPhone 与 iPad 间同步。
 - 「设置 > 通用」页面、「远程控制」开关说明以及远程打开链接的相关提示现已完整支持简体中文显示。
