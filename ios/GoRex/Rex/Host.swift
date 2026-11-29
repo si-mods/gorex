@@ -254,6 +254,13 @@ extension HostConfig {
         self.init(id: id, name: n.isEmpty ? "GoRex" : n, url: Self.tailcatURL(id), tailcat: Tailcat(address: a, machine: n))
     }
 
+    /// Whether TailcatPairSheet should remove an unapproved host when closing
+    /// or timing out: never for an already-synced host being re-approved
+    /// (docs/IOS-039-icloud-hosts-sync.md).
+    static func shouldRemoveUnapprovedHost(reapprove: Bool, kept: Bool, online: Bool) -> Bool {
+        !reapprove && !kept && !online
+    }
+
     /// Matches the server's "allowed there already" response so pre-allowed
     /// devices succeed instead of failing.
     static func isAlreadyAllowed(_ error: Error) -> Bool {
@@ -562,6 +569,17 @@ final class Host: Identifiable {
     /// Whether the host is Demo Mode's, which runs on the phone.
     var isDemo: Bool { config.demo == true }
     private(set) var status = Status.connecting
+    /// True when the tailcat server explicitly refused this device's key
+    /// (docs/IOS-039-icloud-hosts-sync.md).
+    private(set) var tailcatRefused = false
+
+    /// Whether this offline tailcat host already has its synced address and can
+    /// open one-tap re-approval without scanning a QR code.
+    var canReapproveTailcat: Bool {
+        guard let addr = config.tailcat?.address, !addr.isEmpty else { return false }
+        if case .offline = status { return true }
+        return false
+    }
     /// The question an action of this host asks now, which the app shows
     /// and answers (docs/MOD-005-client-prompts.md); nil for none.
     private(set) var prompt: Prompt?
@@ -927,6 +945,7 @@ final class Host: Identifiable {
             // the token again once, as after a rotate, and then it waits
             // for the user (docs/IOS-024-ssh-tcp.md).
             if let error, (error as? RexError)?.code == "refused" {
+                if self.config.tailcat != nil { self.tailcatRefused = true }
                 self.isRetrying = false
                 switch Self.refusalStep(sent: sent, now: self.config.lanToken,
                                         ssh: self.config.ssh != nil && self.config.sendsToken,
@@ -958,6 +977,7 @@ final class Host: Identifiable {
                 reconnectSince = nil
                 isRetrying = false
                 tokenRelearned = false
+                tailcatRefused = false
                 status = .online
                 attempts = 0
                 settle(.success(c))

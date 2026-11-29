@@ -909,6 +909,26 @@
         }
       }
     },
+    "Approve": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准"
+          }
+        }
+      }
+    },
+    "Approve on Computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上批准"
+          }
+        }
+      }
+    },
     "App Icon": {
       "localizations": {
         "zh-Hans": {
@@ -3484,6 +3504,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "在设置里为本设备命名，连接时主机会看到这个标签。"
+          }
+        }
+      }
+    },
+    "Needs Approval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待批准"
           }
         }
       }

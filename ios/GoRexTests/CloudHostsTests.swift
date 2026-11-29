@@ -316,4 +316,15 @@ nonisolated final class CloudHostsTests: XCTestCase {
         syncB.start(storeB)
         XCTAssertEqual(storeB.host(lan.id)?.config.lanToken, tok)
     }
+
+    @MainActor func testReapprovePolicyNeverRemovesSyncedHost() {
+        // Fresh QR scan removes unapproved host on cancel/timeout.
+        XCTAssertTrue(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: false, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: true, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: false, online: true))
+        // Re-approving a synced host NEVER removes it on cancel/timeout.
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: false, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: true, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: false, online: true))
+    }
 }
