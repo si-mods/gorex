@@ -91,6 +91,8 @@ comment on the issue named by the repository variable `CI_HEALTH_ISSUE`. Read
 the last report monthly, with the checks above. A flag in it is a defect:
 `docs/REF-015-ci.md` says what to do.
 
+<!-- probe: no CI run should start for a pull request whose diff is these lines -->
+
 ## Dependencies
 
 `go.mod` and `web/package.json` changes are read, not counted. A new
