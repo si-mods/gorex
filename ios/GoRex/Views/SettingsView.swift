@@ -777,38 +777,43 @@ private struct ComposerQuickKeysSettings: View {
 
     private var previewBar: some View {
         let keys = included
-        return HStack(spacing: 0) {
-            if keys.count > 6 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(keys) { k in
-                            QuickKeyGlyph(key: k, size: 17)
-                                .foregroundStyle(.primary)
-                                .frame(width: 48, height: 36)
+        return GeometryReader { geo in
+            let availW = max(260, geo.size.width - 16)
+            let overflows = CGFloat(keys.count + 1) * 46 > availW + 0.5
+            HStack(spacing: 0) {
+                if overflows {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            ForEach(keys) { k in
+                                QuickKeyGlyph(key: k, size: 17)
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 48, height: 36)
+                            }
                         }
                     }
-                }
-                .mask(
-                    HStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 20)
+                    .mask(
+                        HStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 20)
+                        }
+                    )
+                } else {
+                    ForEach(keys) { k in
+                        QuickKeyGlyph(key: k, size: 17)
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
                     }
-                )
-            } else {
-                ForEach(keys) { k in
-                    QuickKeyGlyph(key: k, size: 17)
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
                 }
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(.primary)
+                    .frame(width: overflows ? 44 : nil, height: 36)
+                    .frame(maxWidth: overflows ? nil : .infinity)
             }
-            Image(systemName: "xmark")
-                .font(.system(size: 15, weight: .regular))
-                .foregroundStyle(.primary)
-                .frame(width: keys.count > 6 ? 44 : nil, height: 36)
-                .frame(maxWidth: keys.count > 6 ? nil : .infinity)
+            .padding(.horizontal, 8)
+            .frame(width: geo.size.width, height: 48)
         }
-        .padding(.horizontal, 8)
         .frame(height: 48)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .ignore)

@@ -59,11 +59,11 @@ Stacking a multi-row `ComposerBar` (with a dedicated top grabber row and separat
 - `ios/GoRex/Views/SettingsView.swift`: `Layout` row under `Settings > Terminal`'s Composer section and Rex-aligned `ComposerQuickKeysSettings` (`Primary` / `Editing` / `Navigation` checkmark sections, `Edit` reorder mode, `Reset to Default`, and bottom live capsule preview).
 - `ios/GoRex/Terminal/TerminalNotifications.swift`: `Notification.Name.composerQuickKeys` for live quick-keys updates.
 - `ios/GoRex/Views/TerminalScreen.swift`: single-row `VoiceCapsule` when `composer` is true, matching the `36 pt` inner height of `ComposerBar`, and initial `composerInset` accounting for `TerminalView.hasBar`.
-- `ios/GoRex/Terminal/TerminalView.swift`: exposes `KeyBar.stick`, `TerminalView.sendCtrlC()`, `TerminalView.sendShiftTab()`, and `TerminalView.keyBarHiddenForComposer`; `TerminalHost` hides `terminal.bar` and anchors `ComposerBar` directly to `keyboardLayoutGuide.topAnchor` on iPhone.
-- `ios/GoRexUITests/ComposerUITests.swift`: verifies the single-row `ComposerBar` height and button alignment at rest, full-width multi-line reflow above the bottom action row, non-collapsing scrollable height past `fieldMax`, collapse back to single-row on clear, inline quick-keys expansion from `+` and horizontal swipes, and swipe-down / `Show Key Bar` dismissal.
+- `ios/GoRex/Terminal/TerminalView.swift`: exposes `TerminalView.sendCtrlC()`, `TerminalView.sendShiftTab()`, and `TerminalView.keyBarHiddenForComposer`; `TerminalHost` hides `terminal.bar` and anchors `ComposerBar` directly to `keyboardLayoutGuide.topAnchor` on iPhone.
+- `ios/GoRexTests/ComposerQuickKeysTests.swift` and `ios/GoRexUITests/ComposerUITests.swift`: verifies `ComposerQuickKey` default/custom ordering and group coverage, single-row `ComposerBar` height and button alignment at rest, full-width multi-line reflow above the bottom action row, non-collapsing scrollable height past `fieldMax`, collapse back to single-row on clear, Notes-style quick-keys expansion from `+` and horizontal swipes, `Settings > Terminal > Layout` customization + overflow scrolling, and swipe-down / `Show Key Bar` dismissal.
 
 ## Tests
 
-- `xcodebuild test -only-testing:GoRexUITests/ComposerUITests/testNoComposerByDefault` on Mac mini iPhone 17 simulator.
-- Simulator screenshots of the single-row Composer pill (light and dark, before and after) and inline quick-keys strip.
+- `GoRexTests/ComposerQuickKeysTests` and `GoRexUITests/ComposerUITests` via `ios-test.yml` (iPhone Duo) and Mac mini iPhone 17 simulator.
+- Simulator screenshots of the single-row Composer pill (light and dark, before and after), Notes-style quick-keys strip, and `Settings > Terminal > Layout`.
 - No invariant of `docs/invariants.md` names `ComposerBar` or `KeyBar`.
