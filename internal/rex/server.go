@@ -655,7 +655,7 @@ func (s *Server) control(conn net.Conn, r *bufio.Reader, first []byte, peer stri
 			}
 			// Before the answer: no change after it goes untold.
 			if req.Op == "subscribe" && sub == nil {
-				sub = s.subscribe(write, remote, req.Transfers, peer)
+				sub = s.subscribe(write, remote, req.Transfers)
 				s.setPromptCapable(sub, promptCapable)
 			}
 			// Kills wait for the session to end, layout commands for the

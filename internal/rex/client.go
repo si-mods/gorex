@@ -636,51 +636,6 @@ func (c *Client) DelegateResult(sid string) (r DelegateResult, err error) {
 	return
 }
 
-// LifecycleSpawn creates one managed tab, or returns the one an earlier
-// spawn of the same (owner, id) made (CapabilityLifecycle,
-// docs/MOD-017-lifecycle.md).
-func (c *Client) LifecycleSpawn(opt LifecycleSpawnOptions) (r LifecycleSpawnResult, err error) {
-	err = c.callWithin(Request{Op: "lifecycle.spawn", LifecycleSpawn: &opt}, &r, lifecycleSpawnTimeout)
-	return
-}
-
-// LifecycleGet reads one lifecycle by its (owner, id), session or tab.
-func (c *Client) LifecycleGet(opt LifecycleGetOptions) (r LifecycleGetResult, err error) {
-	err = c.call(Request{Op: "lifecycle.get", LifecycleGet: &opt}, &r)
-	return
-}
-
-// LifecycleList lists the lifecycles a filter selects.
-func (c *Client) LifecycleList(opt LifecycleListOptions) (r LifecycleListResult, err error) {
-	err = c.call(Request{Op: "lifecycle.list", LifecycleList: &opt}, &r)
-	return
-}
-
-// LifecycleSend delivers a warm prompt to a lifecycle and answers the
-// turn's result.
-func (c *Client) LifecycleSend(opt LifecycleSendOptions) (r LifecycleSendResult, err error) {
-	timeout := delegateCallTimeout(opt.Async, opt.TimeoutMs)
-	err = c.callWithin(Request{Op: "lifecycle.send", LifecycleSend: &opt}, &r, timeout)
-	return
-}
-
-// LifecycleClose ends a lifecycle's tab.
-func (c *Client) LifecycleClose(opt LifecycleCloseOptions) (r LifecycleCloseResult, err error) {
-	err = c.callWithin(Request{Op: "lifecycle.close", LifecycleClose: &opt}, &r, lifecycleSpawnTimeout)
-	return
-}
-
-// LifecycleReap sweeps the expired or abandoned lifecycles a filter
-// selects.
-func (c *Client) LifecycleReap(opt LifecycleReapOptions) (r LifecycleReapResult, err error) {
-	err = c.callWithin(Request{Op: "lifecycle.reap", LifecycleReap: &opt}, &r, lifecycleSpawnTimeout)
-	return
-}
-
-// lifecycleSpawnTimeout is how long a lifecycle op waits: a spawn starts a
-// process and settles its TUI, and a close ends them.
-const lifecycleSpawnTimeout = 2 * time.Minute
-
 func (c *Client) RenewSize(sid, owner string) error {
 	return c.call(Request{Op: "renewSize", SID: sid, Owner: owner}, nil)
 }

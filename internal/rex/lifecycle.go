@@ -315,9 +315,6 @@ type LifecycleClose struct {
 	Owner string
 	SID   string
 	Force bool
-	// KeepBranch keeps the worktree the lifecycle ran in, recording the
-	// branch on the tombstone only: the caller's `close --keep-branch`.
-	KeepBranch bool
 	// keepWorktree keeps the worktree a lifecycle ran in, for the server's
 	// own closes (a delegate that finished, a timeout): a caller's close
 	// always tries to remove it.
@@ -465,7 +462,6 @@ func (s *Server) setLifecycleState(e *lifecycleEntry, state LifecycleState, chan
 		default:
 		}
 	}
-	s.publishLifecycle(snap, prev)
 	s.journalLifecycle(snap)
 }
 
@@ -1923,7 +1919,7 @@ func (s *Server) lifecycleClose(op LifecycleClose) (*Lifecycle, error) {
 	s.endAll(sids)
 
 	var wtReason, wtRaw string
-	if !op.keepWorktree && !op.KeepBranch {
+	if !op.keepWorktree {
 		wtReason, wtRaw = lifecycleRemoveWorktree(rec.Dir)
 	}
 	s.lifecycleMu.Lock()

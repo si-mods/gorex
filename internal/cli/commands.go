@@ -105,8 +105,6 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return agentsCmd(args, out, errOut)
 	case "delegate":
 		return delegateCmd(args, out, errOut)
-	case "lifecycle":
-		return lifecycleCmd(args, out, errOut)
 	case "pair":
 		return pairCmd(args, out, errOut)
 	case "skill":
@@ -178,8 +176,7 @@ Usage:
   gorex update (Linux)
   gorex config path | config check [FILE] | config reload | config get agent-highlight [--json] | config set agent-highlight on|off
   gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
-  gorex lifecycle list|get|close|reap [--owner OWNER] [--json]
-  gorex wait [-s SESSION] [--lifecycle ID] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
+  gorex wait [-s SESSION] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
   gorex run [--json] [--dir DIR] -- COMMAND...
   gorex action run [-s SESSION] [--json] ACTION [KEY=VALUE...]
   gorex do [-S HOST] [-s SESSION] [-c CLIENT] [--json] METHOD [KEY=VALUE...]

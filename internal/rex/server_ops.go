@@ -72,18 +72,6 @@ func serverOp(op string) serverOpFunc {
 		return (*Server).doDelegateSend
 	case "delegate.result":
 		return (*Server).doDelegateResult
-	case "lifecycle.spawn":
-		return (*Server).doLifecycleSpawn
-	case "lifecycle.get":
-		return (*Server).doLifecycleGet
-	case "lifecycle.list":
-		return (*Server).doLifecycleList
-	case "lifecycle.send":
-		return (*Server).doLifecycleSend
-	case "lifecycle.close":
-		return (*Server).doLifecycleClose
-	case "lifecycle.reap":
-		return (*Server).doLifecycleReap
 	case "input":
 		return withSession(doInput)
 	case "key":

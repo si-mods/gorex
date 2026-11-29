@@ -44,15 +44,13 @@ func waitCmd(args []string, out, errOut io.Writer) (int, bool) {
 	status := fs.String("status", "", "wait for a program status, as blocked")
 	contains := fs.String("contains", "", "wait for the screen to contain text")
 	takeover := fs.Bool("takeover", false, "wait for human UI input to take over the session")
-	lifecycleID := fs.String("lifecycle", "", "wait for a lifecycle to reach --status (default ready)")
-	owner := fs.String("owner", "", "the lifecycle's owner")
 	timeout := fs.Duration("timeout", 0, "how long to wait; 0 waits forever")
 	asJSON := fs.Bool("json", false, "print JSON when ready")
 	if code, stop := parse(fs, args); stop {
 		return code, true
 	}
-	if *lifecycleID == "" && !*waitExit && !*idle && *status == "" && *contains == "" && !*takeover {
-		fmt.Fprintln(errOut, "gorex wait: give --exit, --idle, --status, --contains, --takeover or --lifecycle")
+	if !*waitExit && !*idle && *status == "" && *contains == "" && !*takeover {
+		fmt.Fprintln(errOut, "gorex wait: give --exit, --idle, --status, --contains or --takeover")
 		return ExitUsage, true
 	}
 	c, code := connect(errOut)
@@ -60,13 +58,6 @@ func waitCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return code, true
 	}
 	defer c.Close()
-	if *lifecycleID != "" {
-		if *waitExit || *idle || *contains != "" || *takeover {
-			fmt.Fprintln(errOut, "gorex wait: --lifecycle takes --status, --timeout, --owner and --json only")
-			return ExitUsage, true
-		}
-		return waitLifecycleCmd(c, *lifecycleID, *owner, *status, *timeout, *asJSON, out, errOut)
-	}
 	target, err := resolveTarget(c, sid.value())
 	if err != nil {
 		fmt.Fprintln(errOut, err)

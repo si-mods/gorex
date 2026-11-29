@@ -55,11 +55,7 @@ gorex pack ls [--json] | search [QUERY] [--json] | install [--name ID] [--json] 
 gorex send [-s SESSION] [--key KEY]... [--enter] [--agent NAME] [--json] [TEXT...]
 gorex paste [-s SESSION] [--agent NAME] [--json] TEXT...
 gorex capture [-s SESSION] [--history BYTES] [--raw] [--json]
-gorex wait [-s SESSION | --lifecycle ID [--owner OWNER]] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
-gorex lifecycle list [--owner OWNER] [--prefix PREFIX] [--state STATE]... [--project PROJECT] [--space SPACE] [--json]
-gorex lifecycle get ID [--owner OWNER] [--capture] [--json]
-gorex lifecycle close ID [--owner OWNER] [--keep-branch] [--force] [--json]
-gorex lifecycle reap [--owner OWNER] [--prefix PREFIX] [--state STATE]... [--idle-for D] [--include-failed] [--force] [--dry-run] [--json]
+gorex wait [-s SESSION] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
 gorex run [--json] [--dir DIR] -- COMMAND...
 gorex events
 gorex hosts [ls] [--json]
@@ -172,25 +168,6 @@ of the server the task went to (omitted with `-S`).
   `--raw`.
 - `wait --exit` exits with the program's status; the other conditions
   exit 0, and a timeout exits 1. `--timeout 0` (the default) waits forever. `--takeover` waits until human UI input takes over an agent-driven session ([DSK-016](DSK-016-agent-pane-highlight.md)).
-  `wait --lifecycle ID [--owner OWNER] --status STATE` waits for a tab the
-  server manages for a caller ([MOD-017](MOD-017-lifecycle.md)): it
-  subscribes to the server's events before reading the record, so no
-  transition between the two is lost, and returns as soon as the record
-  reaches the state — `ready` already passed by `busy` or `idle` — or
-  exits 1 at once when it fails or closes first. `--status` defaults to
-  `ready`, and `--json` prints the record.
-- `lifecycle` reads and ends the tabs the server manages for callers
-  (`gorex delegate` among them), by the caller's `(owner, id)`:
-  `list` filters `--owner`, `--prefix`, `--state`, `--project` and
-  `--space`; `get` prints one record, `--capture` its live screen;
-  `close` ends the tab, keeping the git branch and worktree with
-  `--keep-branch` (the default; `--keep-branch=false` removes a clean
-  worktree, never forcing one), and refusing a tab a human took over
-  unless `--force`; `reap` closes the idle (not updated for `--idle-for`),
-  expired or failed (`--include-failed`) records a filter selects,
-  `--dry-run` naming them, and leaves a taken-over tab unless `--force`.
-  A JSON `list` is `{"lifecycles": […]}`, `close` and `get` the record,
-  and `reap` `{"reaped": […], "skipped_taken_over": […]}`.
 - `run` creates a session, runs the command, prints what the screen shows
   when it ends, and exits with the program's status.
 - `split` changes the layout; the command after `--` runs in the new
