@@ -20,7 +20,7 @@ GoRex exposes layout and session primitives across two layers: internal `rex.Lay
 - **Multi-pane creation is not one layout transaction.** `Gateway.buildWindow` (`internal/rexapi/layout_spec.go`) issues `tab.create`, then `pane.rename`, then one `pane.split` per split node. Intermediate states publish to connected clients, and a failure mid-tree relies on a best-effort `tab.close`.
 - **Retries create duplicate tabs.** Neither `tab.create`, `session.new_window`, nor `delegate` accepts a caller-supplied idempotency key. When a mobile connection drops in `Host.online` (`ios/GoRex/Rex/Host.swift`) or a coordinator restarts during `waitDelegateSubscribed` (`internal/cli/delegate.go`), retrying spawns a second tab and a second agent process.
 - **No explicit lifecycle state machine exists.** `delegatedRun.status` (`internal/rex/delegate.go`) tracks only `"running"`, `"completed"`, `"blocked"`, `"failed"`, and `"timeout"` in memory. Clients cannot distinguish process spawn from TUI settle or prompt acceptance, and `gorex wait` (`internal/cli/run_cmd.go`) polls `c.List()` every `100 ms` or scrapes terminal text with `--contains`.
-- **No task identity, owner lease, or reaper exists.** `AgentActor` (`internal/rex/session.go`, [`DSK-016`](DSK-016-agent-pane-highlight.md)) records `createdBy`, `agent`, and `parentSession` for UI highlights, and `session.owner` (`internal/rex/journal.go`) records a peer public key, but nothing tracks a caller's logical task ID (such as `example-42`), a TTL, or abandoned panes left behind after a coordinator crash.
+- **No task identity, owner lease, or reaper exists.** `AgentActor` (`internal/rex/session.go`, [`DSK-016`](DSK-016-agent-pane-highlight.md)) records `createdBy`, `agent`, and `parentSession` for UI highlights, and `session.owner` (`internal/rex/journal.go`) records a peer public key, but nothing tracks a coordinator's logical task ID (such as `GOREX-1285` or `AQARA-42`), a TTL, or abandoned panes left behind after a coordinator crash.
 - **Delegation state vanishes on `gorex server upgrade`.** `handoff` and `sessionState` (`internal/rex/upgrade.go`) preserve PTY descriptors, screen snapshots, OSC 7501 records, and `AgentActor`, while `Server.delegates` (`map[string]*delegatedRun` in `internal/rex/delegate.go`) lives only in memory. An in-place upgrade loses transcript file offsets, `agentSession` IDs, and turn state.
 
 ## Goal
@@ -43,7 +43,7 @@ GoRex exposes layout and session primitives across two layers: internal `rex.Lay
 
 ### Behavior
 
-1. **Create and configure (`spawn`).** A caller (such as `gorex delegate`, `gorex new`, Rex Go's quick launcher, or an external coordinator) sends `gorex.lifecycle.spawn` with a caller-supplied task `id` (for example `"example-42"`), `owner`, `kind` (`"agent"` or `"shell"`), target `dir` or `project_id`, optional split `panes` tree, `agent`, `prompt`, `deadline`, and `keep`/`ttl_ms`. Calling `spawn` again with the same `(owner, id)` and matching parameters returns the existing instance in its current state.
+1. **Create and configure (`spawn`).** A caller (such as `gorex delegate`, `gorex new`, Rex Go's quick launcher, or an external coordinator) sends `gorex.lifecycle.spawn` with a caller-supplied task `id` (for example `"GOREX-1285"`), `owner`, `kind` (`"agent"` or `"shell"`), target `dir` or `project_id`, optional split `panes` tree, `agent`, `prompt`, `deadline`, and `keep`/`ttl_ms`. Calling `spawn` again with the same `(owner, id)` and matching parameters returns the existing instance in its current state.
 2. **Startup and prompt verification.** The server places all requested panes of the tab in one layout commit (`spawning`). For an agent or prompted tab, the server waits for the TUI input prompt to settle, presses Escape to dismiss startup notices, pastes the prompt (`awaiting_prompt`), verifies that the prompt text appeared in the input box, submits Return, and confirms turn acceptance via the agent transcript or OSC 7501 before marking the instance `ready` and `busy`. If startup or prompt acceptance fails, the server closes the created tab, transitions the instance to `failed` (`rolled_back: true`), and emits `gorex.lifecycle_changed` with the captured screen diagnostic.
 3. **Observe (`gorex.lifecycle_changed` and `wait`).** Subscribers on `/api/control` or `gorex events` receive edge-triggered `gorex.lifecycle_changed` events on every state transition. `gorex wait -s <id-or-sid> --status <state>` subscribes first, checks current state, and returns immediately once the instance reaches or has already passed `<state>`, or exits non-zero at once if the instance enters `failed` or `closed`.
 4. **Warm turns (`send`).** While an instance is `idle` (or `ready`), a caller sends follow-up work via `gorex.lifecycle.send`, which transitions `idle` → `awaiting_prompt` → `busy` → `idle` without rolling back prior work if a later prompt fails.
@@ -55,8 +55,8 @@ A `Lifecycle` instance represents one managed tab (or a split subtree spawned in
 
 ```json
 {
-  "id": "example-42",
-  "owner": "ci",
+  "id": "GOREX-1285",
+  "owner": "coordinator:main",
   "principal": "local",
   "kind": "agent",
   "state": "busy",
@@ -186,8 +186,8 @@ Keeping `layout.apply`'s atomicity (`internal/rex/layout_apply.go`) requires a s
 Request:
 ```json
 {
-  "id": "example-42",
-  "owner": "ci",
+  "id": "GOREX-1285",
+  "owner": "coordinator:main",
   "kind": "agent",
   "dir": "/home/alice/code/gorex",
   "project_id": "",
@@ -227,8 +227,8 @@ Response:
 {
   "created": true,
   "lifecycle": {
-    "id": "example-42",
-    "owner": "ci",
+    "id": "GOREX-1285",
+    "owner": "coordinator:main",
     "kind": "agent",
     "state": "busy",
     "seq": 5,
@@ -257,8 +257,8 @@ Response:
 Request:
 ```json
 {
-  "id": "example-42",
-  "owner": "ci",
+  "id": "GOREX-1285",
+  "owner": "coordinator:main",
   "turn": 2,
   "prompt": "Add a unit test for late splash overlays",
   "wait_until": "ready"
@@ -270,13 +270,13 @@ Request:
 
 `gorex.lifecycle.get` request (lookup by `id` + `owner`, `tab_id`, or `sid`) and `gorex.lifecycle.list` request/response:
 ```json
-{"id": "example-42", "owner": "ci", "include_capture": false}
+{"id": "GOREX-1285", "owner": "coordinator:main", "include_capture": false}
 ```
 ```json
-{"owner": "ci", "prefix": "example-", "states": ["spawning", "awaiting_prompt", "busy", "idle"]}
+{"owner": "coordinator:main", "prefix": "GOREX-", "states": ["spawning", "awaiting_prompt", "busy", "idle"]}
 ```
 ```json
-{"lifecycles": [{"id": "example-42", "owner": "ci", "state": "busy", "seq": 5}]}
+{"lifecycles": [{"id": "GOREX-1285", "owner": "coordinator:main", "state": "busy", "seq": 5}]}
 ```
 
 **4. `gorex.lifecycle.move`**
@@ -284,8 +284,8 @@ Request:
 Request and response:
 ```json
 {
-  "id": "example-42",
-  "owner": "ci",
+  "id": "GOREX-1285",
+  "owner": "coordinator:main",
   "project_id": "session:11223344-5566-8777-9888-99aabbccddee",
   "space": "Work",
   "before_tab_id": ""
@@ -293,7 +293,7 @@ Request and response:
 ```
 ```json
 {
-  "lifecycle": {"id": "example-42", "project_id": "session:11223344-5566-8777-9888-99aabbccddee", "space": "Work", "seq": 6},
+  "lifecycle": {"id": "GOREX-1285", "project_id": "session:11223344-5566-8777-9888-99aabbccddee", "space": "Work", "seq": 6},
   "from_revision": 12,
   "to_revision": 8
 }
@@ -303,16 +303,16 @@ Request and response:
 
 `gorex.lifecycle.close` request/response and `gorex.lifecycle.reap` request/response:
 ```json
-{"id": "example-42", "owner": "ci", "keep_branch": true, "remove_worktree": false, "force": false}
+{"id": "GOREX-1285", "owner": "coordinator:main", "keep_branch": true, "remove_worktree": false, "force": false}
 ```
 ```json
-{"lifecycle": {"id": "example-42", "state": "closed", "keep_branch": true, "branch": "fix/1285-prompt-overlay"}}
+{"lifecycle": {"id": "GOREX-1285", "state": "closed", "keep_branch": true, "branch": "fix/1285-prompt-overlay"}}
 ```
 ```json
-{"owner": "ci", "prefix": "example-", "idle_for_ms": 600000, "include_failed": true, "dry_run": false}
+{"owner": "coordinator:main", "prefix": "AQARA-", "idle_for_ms": 600000, "include_failed": true, "dry_run": false}
 ```
 ```json
-{"reaped": ["example-41", "example-42"], "skipped_taken_over": ["example-43"]}
+{"reaped": ["AQARA-41", "AQARA-42"], "skipped_taken_over": ["AQARA-43"]}
 ```
 
 **6. Event `gorex.lifecycle_changed`**
@@ -325,8 +325,8 @@ Emitted on `/api/control` to connections with `event_scope: "all"` or attached t
   "seq": 104,
   "session_id": "session:7b2e4d10-3a11-8b42-9c01-445566778899",
   "payload": {
-    "id": "example-42",
-    "owner": "ci",
+    "id": "GOREX-1285",
+    "owner": "coordinator:main",
     "previous_state": "awaiting_prompt",
     "state": "failed",
     "substatus": "",
@@ -379,15 +379,15 @@ If `spawning` or `awaiting_prompt` (turn 1) fails or hits `deadline`:
   - `keep: false` (default for synchronous runs): when a synchronous caller finishes or disconnects, or when `idle` exceeds `ttl_ms` (`ttl_ms > 0`), the instance is eligible for reap.
   - `keep: true` (`--keep`): the tab remains open in `idle` after completion (`ttl_ms: 0` disables idle reap) so a person or warm `lifecycle.send` can continue in it.
   - **Human takeover shield ([`DSK-016`](DSK-016-agent-pane-highlight.md)):** When human UI input sets `session.tookOverAt` (`TakeoverEvent`), `Lifecycle.TookOverAt` latches that timestamp. Both the background TTL reaper (`every 60 s`) and `gorex.lifecycle.reap` skip any instance with non-null `took_over_at` (reporting it in `skipped_taken_over`) unless `force: true` is explicitly set.
-- **Scheduler workflow:**
-  - An external scheduler assigns deterministic task IDs (`id: "example-42"`) under `owner: "ci"` with `ttl_ms: 1800000` (30 minutes) and `deadline`.
-  - After a scheduler restart, `gorex.lifecycle.list {"owner": "ci"}` recovers every running instance and its `state`, `tab_id`, and `turn` without screen scraping. Re-issuing `spawn` for an in-flight ticket attaches to the existing tab.
-  - At the end of a wave, `gorex.lifecycle.reap {"owner": "ci", "prefix": "example-", "idle_for_ms": 300000}` closes all finished or abandoned instances in one batch layout commit while preserving any tab a developer clicked into to debug.
+- **Coordinator workflow (`GOREX-` and `AQARA-` tasks):**
+  - A coordinator assigns deterministic task IDs (`id: "GOREX-1285"`, `id: "AQARA-42"`) under `owner: "coordinator:main"` with `ttl_ms: 1800000` (30 minutes) and `deadline`.
+  - After a coordinator restart, `gorex.lifecycle.list {"owner": "coordinator:main"}` recovers every running `GOREX-*` and `AQARA-*` worker and its `state`, `tab_id`, and `turn` without screen scraping. Re-issuing `spawn` for an in-flight ticket attaches to the existing tab.
+  - At the end of a wave, `gorex.lifecycle.reap {"owner": "coordinator:main", "prefix": "AQARA-", "idle_for_ms": 300000}` closes all finished or abandoned `AQARA-*` tabs in one batch layout commit while preserving any tab a developer clicked into to debug.
 
 ### 6. Move, close, and restore
 
 - **Moving across projects and spaces:** `gorex.lifecycle.move` calls `moveToProject` (`internal/rex/projects.go`) when `project_id` changes (`""` moves to `No Project`), `updateProject` when `space` changes on the project, or `toSpace` / `moveTab` (`internal/rex/layout_apply.go`) when ordering tabs. Because `layout.Tab.ID` and `layout.Node.SID` stay constant across workspace moves, `tab_id` (`window:<Tab.ID>`), `pane_id` (`block:<uuid>`), PTY processes, size locks (`keepAttached` in `internal/rexapi/movewindow.go`), and transcript tailers survive intact. `gorex.lifecycle_changed` publishes the new `project_id` and `space`.
-- **Closing with `keep_branch` semantics:** Agent tasks frequently run inside dedicated git worktrees (such as `.claude/worktrees/example-42` on branch `fix/1285-prompt-overlay`). `gorex.lifecycle.close` defaults to `keep_branch: true` and `remove_worktree: false`: closing the tab kills the PTYs and removes the tab from `layout.Store` while leaving the git branch and commits intact, recording `branch` and `dir` on the `closed` tombstone so the coordinator can open a PR or `--resume` later. When `remove_worktree: true` is passed, the server removes the worktree directory only if `git status --porcelain` is empty (or `force: true`), and still keeps the git ref whenever `keep_branch: true`. If `took_over_at` is non-null and `force` is `false`, `close` returns `conflict` (`code: "taken_over"`).
+- **Closing with `keep_branch` semantics:** Agent tasks frequently run inside dedicated git worktrees (such as `.claude/worktrees/GOREX-1285` on branch `fix/1285-prompt-overlay`). `gorex.lifecycle.close` defaults to `keep_branch: true` and `remove_worktree: false`: closing the tab kills the PTYs and removes the tab from `layout.Store` while leaving the git branch and commits intact, recording `branch` and `dir` on the `closed` tombstone so the coordinator can open a PR or `--resume` later. When `remove_worktree: true` is passed, the server removes the worktree directory only if `git status --porcelain` is empty (or `force: true`), and still keeps the git ref whenever `keep_branch: true`. If `took_over_at` is non-null and `force` is `false`, `close` returns `conflict` (`code: "taken_over"`).
 - **Restoring across `gorex server upgrade` and crash recovery:**
   - **In-place upgrade (`gorex server upgrade`, [`invariants.md`](invariants.md) #1):** `handoff` in `internal/rex/upgrade.go` adds optional `Lifecycles []lifecycleState` (`json:"lifecycles,omitempty"`). Because `upgrade()` holds `s.ops.Lock()` and `sessionState` hands over live PTY master descriptors, screen snapshots, OSC 7501 records, and `AgentActor`, `Resume()` re-attaches every `Lifecycle` to its live `session` (`SID`) and `layout.Tab.ID`, restarting `tailDelegate` from saved `transcript_offset` without losing a byte or changing any ID. If `upgrade()` begins while `awaiting_prompt` is in flight, the server drains active prompt delivery for up to `2 s` before writing `handoff.json`. If delivery is still mid-paste, `Resume()` checks `promptAccepted` and `promptAppearedOnScreen` before retrying so a prompt is never submitted twice.
   - **Crash or restart recovery ([`invariants.md`](invariants.md) #2 and #7):** `journalEntry` in `internal/rex/journal.go` appends `event: "lifecycle"` records to `layout.jsonl`. When a new server restores panes after an unclean stop (`restorePane`), `SID` and `Tab.ID` stay identical, shells restart in `Dir`, `resume.go` offers `--continue` / `--resume <agent_session>`, pre-`ready` lifecycles mark themselves `failed` (`error_code: "server_restarted"`), and `busy`/`idle` lifecycles restore as `idle` (`substatus: "restored"`) with `agent.agent_session` intact for cold resume.
@@ -454,7 +454,7 @@ Adding `gorex.lifecycle.*`, `gorex.lifecycle_changed`, `handoff.Lifecycles`, and
 - **State machine and rollback (`internal/rex/lifecycle_test.go`):** Deterministic fake-clock unit tests driving every transition (`pending` → `spawning` → `awaiting_prompt` → `ready` → `busy` → `idle` → `closing` → `closed`), verifying that an undismissable startup overlay (#1285), missing folder, or early exit transitions to `failed`, removes the created tab from `layout.Store`, kills the PTY, sets `rolled_back: true`, and preserves `raw_capture`.
 - **Idempotency and concurrency (`internal/rex/lifecycle_test.go`):** Concurrent `spawn` calls with the same `(owner, id)` spawn one PTY and one `Tab`, repeating after `closed`/`failed` returns the tombstone, and mismatched `spec_hash` returns `idempotency_conflict`.
 - **Rex API contract and events (`internal/rexapi/lifecycle_test.go`):** End-to-end `/api/control` tests for `gorex.lifecycle.spawn/send/get/list/move/close/reap` and ordered `gorex.lifecycle_changed` delivery, plus `gorex wait --status ready|idle` race-free wakeup and fail-fast on `failed`.
-- **Ownership, takeover shield, and reap (`internal/rex/lifecycle_test.go`):** Verify `reap` closes expired instances matching the filter in one batch commit, skips tabs with `tookOverAt` set ([`DSK-016`](DSK-016-agent-pane-highlight.md)), and enforces principal isolation across remote peers.
+- **Ownership, takeover shield, and reap (`internal/rex/lifecycle_test.go`):** Verify `reap` closes expired `AQARA-*` tabs in one batch commit, skips tabs with `tookOverAt` set ([`DSK-016`](DSK-016-agent-pane-highlight.md)), and enforces principal isolation across remote peers.
 - **Invariants (`docs/invariants.md`):**
   - *Invariant 1 (a window comes back on its sessions):* `internal/rex/upgrade_test.go` verifies `handoff.Lifecycles` preserves `id`, `tab_id`, `pane_ids`, `state`, `agent_session`, and transcript offset across `Server.upgrade` / `Resume`.
   - *Invariant 2 (a crash loses no session) & Invariant 7 (resume offers the program that ran):* `internal/rex/journal_test.go` verifies `layout.jsonl` `"lifecycle"` entries reconcile pre-`ready` tasks to `failed` and `busy`/`idle` tasks to `idle` (`restored`) with `--resume` intact.
