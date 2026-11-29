@@ -10,6 +10,42 @@ import XCTest
 /// inline quick keys, swipe-down, and multi-line growth.
 final class ComposerUITests: XCTestCase {
     private var app: XCUIApplication!
+    private var needsQuickKeysReset = false
+
+    override func tearDownWithError() throws {
+        defer { needsQuickKeysReset = false }
+        guard needsQuickKeysReset, let app else { return }
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        let settingsBtn = app.buttons["Settings"]
+        if !settingsBtn.isHittable {
+            if app.buttons["Show Sidebar"].exists && app.buttons["Show Sidebar"].isHittable {
+                app.buttons["Show Sidebar"].tap()
+            } else if app.navigationBars.buttons.element(boundBy: 0).exists {
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
+        }
+        if settingsBtn.waitForExistence(timeout: 5) {
+            settingsBtn.tap()
+            let terminalRow = app.staticTexts["Terminal"].firstMatch
+            if terminalRow.waitForExistence(timeout: 5) {
+                terminalRow.tap()
+                let link = app.buttons["settings.composer.quickKeys"]
+                for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+                if link.waitForExistence(timeout: 5) {
+                    link.tap()
+                    let editBtn = app.buttons["composer.quickKeys.edit"]
+                    if editBtn.waitForExistence(timeout: 5), editBtn.label == "Edit" {
+                        editBtn.tap()
+                    }
+                    let resetBtn = app.buttons["composer.quickKeys.reset"]
+                    for _ in 0..<3 where resetBtn.exists && !resetBtn.isHittable { app.swipeUp() }
+                    if resetBtn.exists { resetBtn.tap() }
+                }
+            }
+        }
+    }
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -393,43 +429,6 @@ final class ComposerUITests: XCTestCase {
             }
         }
 
-        var modifiedPersistentDefaults = false
-        addTeardownBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard modifiedPersistentDefaults, let app = self?.app else { return }
-                app.terminate()
-                app.launchArguments = []
-                app.launch()
-                let settingsBtn = app.buttons["Settings"]
-                if !settingsBtn.isHittable {
-                    if app.buttons["Show Sidebar"].exists && app.buttons["Show Sidebar"].isHittable {
-                        app.buttons["Show Sidebar"].tap()
-                    } else if app.navigationBars.buttons.element(boundBy: 0).exists {
-                        app.navigationBars.buttons.element(boundBy: 0).tap()
-                    }
-                }
-                if settingsBtn.waitForExistence(timeout: 5) {
-                    settingsBtn.tap()
-                    let terminalRow = app.staticTexts["Terminal"].firstMatch
-                    if terminalRow.waitForExistence(timeout: 5) {
-                        terminalRow.tap()
-                        let link = app.buttons["settings.composer.quickKeys"]
-                        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
-                        if link.waitForExistence(timeout: 5) {
-                            link.tap()
-                            let editBtn = app.buttons["composer.quickKeys.edit"]
-                            if editBtn.waitForExistence(timeout: 5), editBtn.label == "Edit" {
-                                editBtn.tap()
-                            }
-                            let resetBtn = app.buttons["composer.quickKeys.reset"]
-                            for _ in 0..<3 where resetBtn.exists && !resetBtn.isHittable { app.swipeUp() }
-                            if resetBtn.exists { resetBtn.tap() }
-                        }
-                    }
-                }
-            }
-        }
-
         // 1. Custom order via defaults places keys in the configured sequence
         // while keeping `✕` (`composer.keys.collapse`) pinned on the far right.
         app.terminate()
@@ -467,7 +466,7 @@ final class ComposerUITests: XCTestCase {
         resetQuickKeysIfNeeded()
         shot("settings-layout-default-dark")
 
-        modifiedPersistentDefaults = true
+        needsQuickKeysReset = true
         for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.paste"] {
             let row = app.buttons[id]
             for _ in 0..<3 where !row.isHittable { app.swipeUp() }
@@ -529,7 +528,7 @@ final class ComposerUITests: XCTestCase {
         openLayoutSettings()
         shot("settings-layout-customized-light")
         resetQuickKeysIfNeeded()
-        modifiedPersistentDefaults = false
+        needsQuickKeysReset = false
         shot("settings-layout-default-light")
         dismissSettingsFromLayout()
     }
