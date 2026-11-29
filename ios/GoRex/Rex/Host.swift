@@ -1565,7 +1565,7 @@ final class Host: Identifiable {
     /// needs or the file a `file:` link downloads: the terminal on screen,
     /// else the first pane of the first session.
     var performPane: (session: String, block: String)? {
-        if let t = pushTarget { return t }
+        if let t = pushTarget, sessions.contains(where: { $0.id == t.session }) { return t }
         for s in sessions {
             if let block = s.view?.windows?.lazy.compactMap({ $0.block ?? $0.blockIDs.first }).first {
                 return (s.id, block)
