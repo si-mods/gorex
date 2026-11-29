@@ -199,6 +199,10 @@ nonisolated enum RemoteControl {
     static let page = "Settings > General"
     /// What a person sees when the switch is off, as the server writes it.
     static let hint = "Turn on Remote Control in Settings > General on the device."
+    /// Localized hint for on-device UI (Settings footer and alert).
+    static var localizedHint: String {
+        String(localized: "Turn on Remote Control in Settings > General on the device.")
+    }
     /// The stored switch; on until the person turns it off.
     static let key = "remoteControl"
 
@@ -230,7 +234,7 @@ enum URLOpenRunner {
         }
         guard RemoteControl.isOn else {
             replies.reply(call.callID, .failed(code: "remote_control_off", message: RemoteControl.hint))
-            alert(title: String(localized: "Remote Control Is Off"), message: RemoteControl.hint)
+            alert(title: String(localized: "Remote Control Is Off"), message: RemoteControl.localizedHint)
             return
         }
         switch URLOpen.decide(call.url ?? "") {
