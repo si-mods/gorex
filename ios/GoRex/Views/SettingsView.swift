@@ -369,7 +369,7 @@ private struct GeneralSettings: View {
                 Toggle("Remote Control", isOn: $remoteControl)
                     .listRowBackground(Color.card)
             } footer: {
-                Text("Lets a host ask this device to open a link or show a file. Turn it off and the host's request is refused with the sentence that names this switch: “\(RemoteControl.hint)”")
+                Text("Lets a host ask this device to open a link or show a file. Turn it off and the host's request is refused with the sentence that names this switch: “\(RemoteControl.localizedHint)”")
             }
         }
         .scrollContentBackground(.hidden)

@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Settings > General, the Remote Control switch, and remote-open alerts now display in Simplified Chinese when the device is set to Chinese.
 - In Settings > Terminal > Layout, you can now drag the icons directly on the bottom preview bar to reorder them, with live animated sorting while the right-edge close button stays pinned.
 - A project's Quick Launchers menu now lists only the agent CLIs not already shown as buttons on the New Tab row, plus Configure Pinned….
 - Hermes tabs now show the Hermes icon and appear in Quick Launchers; tapping file links (including bare or quoted HTML, Markdown, and images) streams them with Markdown images.
@@ -212,6 +213,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
 
 ## zh-Hans
+- 「设置 > 通用」页面、「远程控制」开关说明以及远程打开链接的相关提示现已完整支持简体中文显示。
 - 在「设置 › 终端 › 布局」中，现在可以直接拖动底部预览胶囊里的图标来调整顺序，所见即所得，最右侧关闭按钮保持固定。
 - 项目底部的快捷启动菜单不再重复列出已固定在外面的三个图标，只显示其余已安装的 agent 与「配置固定项…」。
 - Hermes 标签页现显示专属图标并加入项目快捷启动栏；在终端点按图片、HTML 与 Markdown 链接（含引号、反引号或裸文件名）可直接流式拉取预览，并自动加载文档内的本地图片。

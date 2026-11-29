@@ -6780,6 +6780,236 @@
           }
         }
       }
+    },
+    "General": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "Lets a host ask this device to open a link or show a file. Turn it off and the host's request is refused with the sentence that names this switch: “%@”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许主机请求此设备打开链接或显示文件。关闭后，主机的请求会被拒绝，并提示此开关的位置：“%@”"
+          }
+        }
+      }
+    },
+    "No app opened %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有应用打开 %@。"
+          }
+        }
+      }
+    },
+    "No screen is open to ask.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有可弹出确认提示的界面。"
+          }
+        }
+      }
+    },
+    "No screen is open to show the file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有可显示该文件的界面。"
+          }
+        }
+      }
+    },
+    "No screen is open to show the page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有可显示该页面的界面。"
+          }
+        }
+      }
+    },
+    "No terminal is open on this host to reach the page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主机上没有打开的终端，无法访问该页面。"
+          }
+        }
+      }
+    },
+    "No terminal is open on this host to read the file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主机上没有打开的终端，无法读取该文件。"
+          }
+        }
+      }
+    },
+    "Open %@ Link?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 %@ 链接？"
+          }
+        }
+      }
+    },
+    "Remote Control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程控制"
+          }
+        }
+      }
+    },
+    "Remote Control Is Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程控制已关闭"
+          }
+        }
+      }
+    },
+    "The call names no link.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求未提供链接。"
+          }
+        }
+      }
+    },
+    "The file link names another machine.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件链接指向另一台设备。"
+          }
+        }
+      }
+    },
+    "The file link names no path.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件链接缺少路径。"
+          }
+        }
+      }
+    },
+    "The host does not allow downloads.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主机不允许下载文件。"
+          }
+        }
+      }
+    },
+    "The link did not open.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能打开链接。"
+          }
+        }
+      }
+    },
+    "The link is longer than %lld bytes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接长度超过 %lld 字节。"
+          }
+        }
+      }
+    },
+    "The link names no address.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接缺少地址。"
+          }
+        }
+      }
+    },
+    "The link names no host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接缺少主机名。"
+          }
+        }
+      }
+    },
+    "The person cancelled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户已取消。"
+          }
+        }
+      }
+    },
+    "This app cannot perform %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此应用无法执行 %@。"
+          }
+        }
+      }
+    },
+    "This link uses the “%@” scheme. Open it in another app on this device?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此链接使用“%@”协议。是否在此设备的其他应用中打开？"
+          }
+        }
+      }
+    },
+    "Turn on Remote Control in Settings > General on the device.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设备的“设置 > 通用”中开启远程控制。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
