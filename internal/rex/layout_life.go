@@ -61,6 +61,7 @@ func (s *Server) refresh() {
 func (s *Server) watchExit(ss *session) {
 	go func() {
 		<-ss.done
+		s.lifecyclePaneExited(ss)
 		s.ended(ss.id)
 	}()
 }

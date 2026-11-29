@@ -199,6 +199,7 @@ func (s *Server) doKill(req Request, _ string, _ *keptConn) (any, error) {
 	s.ops.RLock()
 	ss, err := s.session(req.SID)
 	if err == nil {
+		s.lifecycleClosingPanes([]string{ss.id})
 		s.end(ss)
 	}
 	s.ops.RUnlock()
@@ -206,6 +207,7 @@ func (s *Server) doKill(req Request, _ string, _ *keptConn) (any, error) {
 		// Its pane goes before the answer, so that no crash after
 		// it starts the session again.
 		s.ended(ss.id)
+		s.lifecycleClosedPanes([]string{ss.id})
 		s.mu.Lock()
 		delete(s.delegates, ss.id)
 		s.mu.Unlock()

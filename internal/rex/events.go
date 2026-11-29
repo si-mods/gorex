@@ -130,6 +130,7 @@ func (s *Server) sessionsChanged() { s.notify("sessions") }
 // agentTookOver queues an edge-triggered human takeover event for every
 // subscriber without blocking the session's PTY or control caller.
 func (s *Server) agentTookOver(ev TakeoverEvent) {
+	s.lifecycleTookOver(ev.SID, ev.At)
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
 	for sub := range s.subs {

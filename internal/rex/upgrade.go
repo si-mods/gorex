@@ -43,6 +43,9 @@ type handoff struct {
 	Layout         json.RawMessage `json:"layout,omitempty"`
 	LayoutRevision uint64          `json:"layoutRevision,omitempty"`
 	Sessions       []sessionState  `json:"sessions"`
+	// Lifecycles are the managed tabs, with the tailers of their agents, so
+	// that every id survives the upgrade (docs/MOD-017-lifecycle.md).
+	Lifecycles []lifecycleState `json:"lifecycles,omitempty"`
 }
 
 // sessionState is a session in a handoff.
@@ -130,6 +133,9 @@ func (s *Server) upgrade(exe string) error {
 	defer func() { s.ln.(*net.UnixListener).SetDeadline(time.Time{}) }()
 	s.remoteClose()
 	defer s.remoteLoad()
+	// A prompt delivery in flight settles first, so that the handoff
+	// records a state that is not mid-paste.
+	s.drainLifecycles(2 * time.Second)
 	s.mu.Lock()
 	all := make([]*session, 0, len(s.order))
 	for _, id := range s.order {
@@ -137,6 +143,7 @@ func (s *Server) upgrade(exe string) error {
 	}
 	h := handoff{Version: handoffVersion, Started: s.started, Layout: s.layout, LayoutRevision: s.layoutRev}
 	s.mu.Unlock()
+	h.Lifecycles = s.lifecycleHandoff()
 	for _, ss := range all {
 		if err := ss.pause(); err != nil {
 			return err
@@ -290,6 +297,9 @@ func Resume(path string) error {
 		return err
 	}
 	s.setSessionUser(sessUser)
+	// The journal of the run before tells whether it stopped; one that
+	// handed its sessions over did, so its lifecycles came in the handoff.
+	entries := readJournal()
 	s.journal = openJournal()
 	defer s.journal.close()
 	s.journal.started()
@@ -314,6 +324,8 @@ func Resume(path string) error {
 	log.Printf("rex: resumed %d of %d sessions", len(s.order), len(h.Sessions))
 	// A server of before projects hands over a layout of them.
 	s.migrateLayout()
+	s.adoptLifecycles(h.Lifecycles)
+	s.recoverLifecycles(entries)
 	// Those the handoff lost start again, once it listens.
 	go s.restoreLost(journalOwners(readJournal()), s.lostPanes())
 	tookOver(h)

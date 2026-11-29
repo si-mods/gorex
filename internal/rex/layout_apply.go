@@ -74,8 +74,16 @@ func (s *Server) apply(c LayoutCommand) LayoutCommand {
 		for _, n := range a.made {
 			ends = append(ends, n.SID)
 		}
+	} else {
+		s.syncLifecycleLocations()
+		if len(ends) > 0 {
+			s.lifecycleClosingPanes(ends)
+		}
 	}
 	s.endAll(ends)
+	if res.Code == "" && len(ends) > 0 {
+		s.lifecycleClosedPanes(ends)
+	}
 	return res
 }
 
