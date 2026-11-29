@@ -1,4 +1,4 @@
-import { Problem, problem } from "./hosts";
+import { Problem, problem } from "./hostmodel";
 import { t } from "./i18n";
 import { joinHostURL, withToken } from "./share";
 import type { SocketLike, Transport } from "./rex";

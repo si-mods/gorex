@@ -6,8 +6,8 @@
 // projectmodel.ts's; the calls are projectops.ts's.
 import { el } from "./dom";
 import type { Agent, HostConn } from "./hostconn";
-import type { Host } from "./hosts";
-import { icon } from "./hosts";
+import type { Host } from "./hostmodel";
+import { icon } from "./ui";
 import { motionEase, motionMs } from "./prefs";
 import { glyphUrl, programOf, smallTile, tilesWidth } from "./programs";
 import { t } from "./i18n";

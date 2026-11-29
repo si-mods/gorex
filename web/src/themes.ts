@@ -8,7 +8,7 @@
 // __STANDARD_THEME__), another one's kept with the choice; only a choice
 // kept without them (by an older version) loads the list as it starts.
 import { el } from "./dom";
-import { check, icon } from "./hosts";
+import { check, icon } from "./ui";
 import type { RGB } from "./ghostty";
 import { PlainKey, t as tr } from "./i18n";
 import { loader, LoadOptions } from "./loader";

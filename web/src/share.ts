@@ -1,4 +1,4 @@
-import type { Host } from "./hosts";
+import type { Host } from "./hostmodel";
 
 /** Joins a gateway API path onto a host base URL, keeping any path prefix (such as /h/<id>). */
 export function joinHostURL(base: string, path: string): string {

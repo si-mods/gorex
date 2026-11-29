@@ -1,16 +1,11 @@
 // Terminal scrollback find bar (find.ts), matching desktop's cmdFind / cmdFindNext / cmdFindPrevious.
 
+import { el } from "./dom";
 import { FindMatch, findMatches, stepMatch, viewportHighlights } from "./findhelpers";
-import { icon } from "./hosts";
 import { localize, t } from "./i18n";
 import type { Terminal } from "./terminal";
 import { setTooltip } from "./tooltip";
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  return e;
-};
+import { icon } from "./ui";
 
 export interface FindHost {
   term(): Terminal | undefined;

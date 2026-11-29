@@ -7,18 +7,18 @@
 // In the default mode the key is kept in IndexedDB and a Web Lock +
 // BroadcastChannel coordinates one holder across tabs; in "This tab
 // only" mode the key lives in memory and a reload pairs again.
-import { Host, Problem, problem } from "./hosts";
+import { Host, Problem, problem } from "./hostmodel";
 import { msg, Msg, t } from "./i18n";
 import { prefs, setPrefs } from "./prefs";
 import { loader } from "./loader";
 import type { Transport } from "./rex";
 import { channelNamed, TabCoordinator, TabHandlers } from "./tailstore";
 import { clearKey, loadKey, saveKey } from "./catstore";
+import { NoWasmEngine, WasmBodyReader, WasmLoad } from "./wasmengine";
 
-export interface BodyReader {
-  read(): Promise<Uint8Array | null>;
-  cancel(): void;
-}
+export type BodyReader = WasmBodyReader;
+export type Load = WasmLoad;
+export { NoWasmEngine as NoCatEngine };
 
 /** The engine's calls (web/tailcat/main.go, api). */
 export interface EngineCat {
@@ -44,20 +44,7 @@ export interface TailcatHost extends Host {
   address: string;
 }
 
-export type Load =
-  | { state: "idle" }
-  | { state: "loading"; phase: "download" | "start"; received: number; total: number }
-  | { state: "failed"; message: string; noEngine?: boolean }
-  | { state: "ready" };
-
 export type Status = "idle" | "loading" | "load-failed" | "in-use-other-tab" | "ready";
-
-/** A build without the engine (no Go): the host's problem says so. */
-export class NoCatEngine extends Error {
-  get message() {
-    return t("tsNoEngine");
-  }
-}
 
 /** A device name such as web-rex-kqzt, for remote.pair. */
 function randomName(): string {
@@ -194,7 +181,7 @@ export class Tailcat {
       const why = offline ? () => t("tsDeviceOffline") : () => (e instanceof Error ? e.message : String(e));
       this.load = {
         state: "failed",
-        noEngine: e instanceof NoCatEngine,
+        noEngine: e instanceof NoWasmEngine,
         get message() {
           return why();
         },

@@ -60,6 +60,13 @@ export function parseRuntimeEdges(source: string): string[] {
   while ((m = sideEffectRe.exec(stripped)) !== null) {
     edges.push(m[1].replace(/^\.\//, "").replace(/\.(?:ts|js)$/, ""));
   }
+  const dynamicRe = /\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g;
+  while ((m = dynamicRe.exec(stripped)) !== null) {
+    // Ignore TypeScript `typeof import("./foo")` type queries which emit no runtime edge.
+    const before = stripped.slice(Math.max(0, m.index - 16), m.index);
+    if (/\btypeof\s+$/.test(before)) continue;
+    edges.push(m[1].replace(/^\.\//, "").replace(/\.(?:ts|js)$/, ""));
+  }
   return edges;
 }
 
@@ -83,6 +90,10 @@ test("findRuntimeCycles and parseRuntimeEdges handle synthetic cycles, same-line
   assert.deepEqual(
     parseRuntimeEdges('import {\n  type\n  X,\n} from "./a"; import "./side";'),
     ["side"],
+  );
+  assert.deepEqual(
+    parseRuntimeEdges('let c: typeof import("./a") | undefined; async function f() { return import("./b"); }'),
+    ["b"],
   );
 
   const synthetic = new Map<string, string[]>([
@@ -109,6 +120,28 @@ test("web/src has zero runtime circular dependencies", () => {
     [],
     `runtime import cycles in web/src:\n${cycles.map((c) => "  " + c.join(" -> ")).join("\n")}`,
   );
+});
+
+test("web/src transport, protocol, and model modules do not import DOM/UI modules", () => {
+  const nonUI = [
+    "catengine", "catstore", "hostmodel", "idb", "rex", "rex-protocol.gen",
+    "share", "tailcat", "tailengine", "tailnet", "tailstore", "wasmengine", "webtransport",
+  ];
+  const uiMods = new Set([
+    "dom", "find", "guide", "hosts", "manage", "palette", "pane",
+    "projectsidebar", "settings", "sidebar", "tooltip", "ui", "viewer", "welcome", "window",
+  ]);
+  const srcDir = join(process.cwd(), "src");
+  const violations: string[] = [];
+  for (const mod of nonUI) {
+    const edges = parseRuntimeEdges(readFileSync(join(srcDir, `${mod}.ts`), "utf8"));
+    for (const target of edges) {
+      if (uiMods.has(target)) {
+        violations.push(`${mod}.ts imports UI module ${target}.ts`);
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `layer violations:\n  ${violations.join("\n  ")}`);
 });
 
 test("i18n.mjs --ci rejects three-dot '...' strings and unused locale keys", async () => {

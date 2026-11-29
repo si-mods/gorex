@@ -6,7 +6,7 @@
 // small panel in the corner with a busy bar, and its failure the reason
 // and Retry, which runs what waited on it.
 import { localize, msg, Msg, t } from "./i18n";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { loader } from "./loader";
 import { ProgressView } from "./progress";
 import { setTooltip } from "./tooltip";

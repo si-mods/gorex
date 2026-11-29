@@ -6,7 +6,7 @@
 // does; these only show and take them, so that they can move with the
 // sidebar.
 import { HoverClock, inSafeTriangle, Point, PointerTracker } from "./hoverintent";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { t } from "./i18n";
 import { hideTooltip, setTooltip } from "./tooltip";
 

@@ -6,17 +6,17 @@
 // In "Stay signed in" mode (default), node state is kept in IndexedDB and
 // a Web Lock + BroadcastChannel coordinates one active node across tabs.
 // In "This tab only" mode, the node is ephemeral and in memory.
-import { Host, Problem, problem, untrusted } from "./hosts";
+import { Host, Problem, problem, untrusted } from "./hostmodel";
 import { failure, Msg, msg, t } from "./i18n";
 import { prefs, setPrefs } from "./prefs";
 import { loader } from "./loader";
 import type { Transport } from "./rex";
 import { clearTailnetState, loadTailnetState, TabCoordinator, TabHandlers, writeTailnetState } from "./tailstore";
+import { NoWasmEngine, WasmBodyReader, WasmLoad } from "./wasmengine";
 
-export interface BodyReader {
-  read(): Promise<Uint8Array | null>;
-  cancel(): void;
-}
+export type BodyReader = WasmBodyReader;
+export type Load = WasmLoad;
+export { NoWasmEngine as NoEngine };
 
 /** The node's calls (web/tailnet/main.go, api). */
 export interface EngineNode {
@@ -65,12 +65,6 @@ export interface TailnetHost extends Host {
   problem?: Problem;
 }
 
-export type Load =
-  | { state: "idle" }
-  | { state: "loading"; phase: "download" | "start"; received: number; total: number }
-  | { state: "failed"; message: string; noEngine?: boolean }
-  | { state: "ready" };
-
 export type Status =
   | "off" | "loading" | "load-failed" | "in-use-other-tab" | "starting" | "needs-login" | "signing-in" | "needs-approval"
   | "running" | "expired" | "locked" | "error";
@@ -99,13 +93,6 @@ export const validDeviceName = (s: string) => /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A
 let engine: Promise<void> | undefined;
 /** The code that runs only with the engine (tailengine.ts), a chunk of its own, in once the engine loads. */
 let code: typeof import("./tailengine") | undefined;
-
-/** A build without the engine (no Go): the guide says so, and Retry does not try again. */
-export class NoEngine extends Error {
-  get message() {
-    return t("tsNoEngine");
-  }
-}
 
 /** What a gateway's refusal (writeRefusal's message) means, and what to do. */
 export function refusal(message: string, login: string): Problem {
@@ -287,7 +274,7 @@ export class Tailnet {
       const why = offline ? () => t("tsDeviceOffline") : () => (e instanceof Error ? e.message : String(e));
       this.load = {
         state: "failed",
-        noEngine: e instanceof NoEngine,
+        noEngine: e instanceof NoWasmEngine,
         get message() {
           return why();
         },
