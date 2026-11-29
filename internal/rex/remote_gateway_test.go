@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
+	"runtime/pprof"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -92,14 +92,35 @@ func fakeGateway(t *testing.T) (net.Listener, <-chan gatewayConn) {
 	return ln, ch
 }
 
-// wantEOF checks that c closes within d. A close of the far side crosses
+// wantEOF waits for c to close, within d. A close of the far side crosses
 // the tailnet connection, the splice and the socket in turn, so d is a
-// ceiling a loaded runner stays under, not a time the close takes.
+// ceiling a loaded runner stays under, not a time the close takes. The reads
+// are slices of d, each asking again: the one read that waited the whole
+// ceiling never saw the close on Windows (#1097).
 func wantEOF(t *testing.T, c net.Conn, d time.Duration, what string) {
 	t.Helper()
-	c.SetReadDeadline(time.Now().Add(d))
-	if _, err := io.ReadAll(c); errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("%s: not closed", what)
+	deadline := time.Now().Add(d)
+	buf := make([]byte, 512)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			// Nothing told a close on its way from no close at all before
+			// (#1097): the stacks say which side stayed open next time.
+			if p := pprof.Lookup("goroutine"); p != nil {
+				_ = p.WriteTo(os.Stderr, 2)
+			}
+			t.Errorf("%s: not closed", what)
+			return
+		}
+		c.SetReadDeadline(time.Now().Add(min(left, 100*time.Millisecond)))
+		n, err := c.Read(buf)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			continue // nothing yet: ask again
+		}
+		if err != nil || n == 0 {
+			return // EOF, or the error of a reset: closed
+		}
+		// Bytes that came before the close: keep waiting for it.
 	}
 }
 
