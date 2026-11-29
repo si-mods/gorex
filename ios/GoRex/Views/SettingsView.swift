@@ -615,7 +615,7 @@ private struct QuickKeyGlyph: View {
             Image(uiImage: ComposerQuickKey.stickGlyph)
                 .resizable()
                 .scaledToFit()
-                .frame(width: size * 1.15, height: size * 1.15)
+                .frame(width: size * (24.0 / 17.0), height: size * (24.0 / 17.0))
         }
     }
 }
