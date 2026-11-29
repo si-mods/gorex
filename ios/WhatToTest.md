@@ -201,6 +201,9 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - Failed actions now show a short red message, not an alert: at the top, or in a terminal above the key bar. Uploads show Uploading, then Uploaded or Retry.
 - Settings has a new Notifications row: it shows whether they are on, and turns them on or opens the Settings app for you.
 
+- A paired computer can now ask Rex Go to open a link: web pages in Safari, mail in Mail, a page on its own localhost in the app, and files in Quick Look.
+- Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
+
 ## zh-Hans
 - 由智能体或命令行创建的标签页与分屏改在程序图标右上角常驻显示星芒角标（不再占行显示文字标签）并保留窗格蓝色描边，直到你手动输入接管或会话结束。
 - 修复在 iPhone 的 Composer 模式下键盘已打开时左滑展开快捷按键条会把键盘收起的问题，现在键盘与消息栏保持原位不跳动。
@@ -392,3 +395,5 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - 「设置」的「界面」一行可直接选「系统」「浅色」「深色」，「最小对比度」改从菜单选择；「编辑空间」的颜色菜单用色点展示每个颜色并标出当前色。
 - 操作失败时显示一条红色短提示，不再弹出警告框：在顶部，终端里则在按键栏上方；上传依次显示“正在上传”和“已上传”，失败可重试。
 - 「设置」新增「通知」一行：显示通知是否开启，并可一键开启，或带你前往系统设置。
+- 已配对的电脑现在可以让 Rex Go 打开链接：网页用 Safari、邮件用「邮件」、仅在那台电脑本机 localhost 上的页面在应用内打开，文件下载后用「快速查看」显示。
+- 「设置」新增「通用」页：关闭其中的「远程控制」后，电脑发来的请求会被拒绝，并提示到「设置 > 通用」重新开启。
