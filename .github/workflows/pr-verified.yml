@@ -11,8 +11,19 @@ on:
 
 permissions: {}
 
+# One run per pull request worth of answer: the check reads the current title
+# and body, so a newer push or edit makes an older answer moot. A run still
+# queued never starts; a running one is cancelled. The job has no side effect
+# but its check run, so cancelling it costs nothing.
+concurrency:
+  group: pr-verified-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   verified:
+    # An edit that changed neither the title nor the body (the base branch,
+    # a milestone) leaves the answer as it was: it starts no sandbox.
+    if: github.event.action != 'edited' || github.event.changes.title != null || github.event.changes.body != null
     runs-on: instabox-medium
     timeout-minutes: 2
     env:
