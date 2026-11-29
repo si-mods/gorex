@@ -33,10 +33,11 @@ const (
 	journalLimit = 1 << 20
 	journalKeep  = 200
 	// The kinds of entry the journal has.
-	eventStart   = "start"
-	eventLayout  = "layout"
-	eventSession = "session"
-	eventStop    = "stop"
+	eventStart     = "start"
+	eventLayout    = "layout"
+	eventSession   = "session"
+	eventLifecycle = "lifecycle"
+	eventStop      = "stop"
 	// The reasons a run stops. stopRestart is a run a new server replaces:
 	// the next one starts the sessions of its layout again, as one after a
 	// crash does. The other reasons end the sessions with the run.
@@ -56,6 +57,9 @@ type journalEntry struct {
 	// names by id alone, and the one a session entry adds.
 	Sessions []journalSession `json:"sessions,omitempty"`
 	Session  *journalSession  `json:"session,omitempty"`
+	// Lifecycle is the state of one managed lifecycle when it changed,
+	// which the server after a crash restores (recoverLifecycles).
+	Lifecycle *Lifecycle `json:"lifecycle,omitempty"`
 }
 
 // journalSession is a session as a stop record keeps it.
@@ -169,6 +173,11 @@ func (j *journal) layout(rev uint64, l json.RawMessage) {
 // that one started again after a crash stays that client's.
 func (j *journal) session(id, owner, shell, dir string) {
 	j.record(journalEntry{Event: eventSession, Session: &journalSession{ID: id, Owner: owner, Shell: shell, Dir: dir}})
+}
+
+// lifecycle records a change of a managed lifecycle.
+func (j *journal) lifecycle(l *Lifecycle) {
+	j.record(journalEntry{Event: eventLifecycle, Lifecycle: l})
 }
 
 // stopped records that a run stopped, why, and the sessions it held.

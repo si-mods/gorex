@@ -4,7 +4,6 @@ package rex
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -139,10 +138,10 @@ func (d *delegatedRun) snapshot(ss *session) DelegateResult {
 	return res
 }
 
-// doDelegate handles the "delegate" op: launches an interactive agent TUI
-// via MOD-010 quick launcher, attaches it to the matching project tab via
-// layout, delivers the prompt via bracketed paste + Return, and tails its
-// transcript JSONL for clean results.
+// doDelegate handles the "delegate" op: it spawns one agent lifecycle,
+// which places the tab, waits for the TUI, delivers the prompt, and rolls
+// the tab back when any of that fails before ready (#1285), then waits for
+// the turn unless the caller asked not to (docs/MOD-017-lifecycle.md).
 func (s *Server) doDelegate(req Request, peer string, _ *keptConn) (any, error) {
 	if req.Delegate == nil {
 		return nil, errors.New("rex: delegate requires options")
@@ -160,90 +159,47 @@ func (s *Server) doDelegate(req Request, peer string, _ *keptConn) (any, error) 
 	}
 
 	home, _ := s.homeDir()
-	shell := s.spawner().shell()
-	dir := opt.Dir
-	if dir == "" {
-		dir = home
-	}
-
-	agentID, resolvedPath, err := resolveDelegateAgent(opt.Agent, mode, home, shell)
+	agentID, agentBin, err := resolveDelegateAgent(opt.Agent, mode, home, s.spawner().shell())
 	if err != nil {
 		return nil, err
 	}
-
-	agentSession := opt.Resume
-	if agentID == "claude" && agentSession == "" {
-		agentSession = newDelegateUUID()
-	}
-
-	extraArgs, extraEnv, err := buildDelegateLaunch(agentID, mode, opt.Resume, agentSession)
-	if err != nil {
-		return nil, err
-	}
-	cmd := agentCommandWithArgs(shell, agentID, resolvedPath, extraArgs)
-
-	adapter := transcriptAdapterFor(agentID)
-	startedAt := time.Now()
-	var excludeFiles map[string]struct{}
-	if opt.Resume == "" && adapter != nil {
-		excludeFiles = adapter.ExistingFiles(dir, home, "")
-	}
-
 	tabName := delegateTabName(agentID, opt.From, opt.Name, opt.Prompt)
-	ss, err := s.createDelegatedTab(dir, tabName, cmd, extraEnv, peer, opt.From, agentID)
+
+	e, _, err := s.lifecycleSpawn(LifecycleSpawn{
+		ID:            "del-" + newDelegateUUID(),
+		Owner:         "delegate",
+		Kind:          "agent",
+		Dir:           opt.Dir,
+		Name:          tabName,
+		Agent:         LifecycleAgentSpec{ID: agentID, Mode: mode, Resume: opt.Resume},
+		Prompt:        opt.Prompt,
+		Keep:          opt.Keep,
+		KeepBranch:    true,
+		ParentSession: opt.From,
+		WaitUntil:     "ready",
+		peer:          peer,
+		agentBin:      agentBin,
+		mode:          mode,
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	run := &delegatedRun{
-		sid:          ss.id,
-		agent:        agentID,
-		mode:         mode,
-		dir:          dir,
-		home:         home,
-		agentSession: agentSession,
-		resumed:      opt.Resume != "",
-		startedAt:    startedAt,
-		adapter:      adapter,
-		excludeFiles: excludeFiles,
-		status:       "running",
-		stopCh:       make(chan struct{}),
+	res := s.lifecycleResult(e)
+	if state := s.lifecycleStateOf(e); state.Terminal() {
+		// The spawn rolled its tab back; the result carries why.
+		return res, nil
 	}
-	s.registerDelegate(run)
-
-	turnDone := run.beginTurn()
-
-	// Wait for the interactive TUI to finish drawing its input prompt before
-	// pasting so Windows PowerShell / ConPTY init bytes do not trigger early paste.
-	waitTUIReady(ss, agentID, delegateReadyWait)
-	if in := ss.info(); in.Exited {
-		run.finishTurn("failed", "", "delegated agent exited before accepting prompt")
-		return run.snapshot(ss), nil
-	}
-
-	// For --resume, start tailing at the current end of the resumed transcript
-	// file so prior turns never falsely ack or complete the new turn.
-	if run.resumed && run.adapter != nil {
-		run.seekResumedTranscript(ss)
-	}
-
-	go s.tailDelegate(run, ss)
-	if err := deliverTurnPrompt(run, ss, opt.Prompt); err != nil {
-		run.finishTurn("failed", "", err.Error())
-		return run.snapshot(ss), nil
-	}
-
 	if opt.Async {
-		return run.snapshot(ss), nil
+		return res, nil
 	}
 
 	timeout := delegateDefaultTimout
 	if opt.TimeoutMs > 0 {
 		timeout = time.Duration(opt.TimeoutMs) * time.Millisecond
 	}
-	res := s.waitDelegateTurn(run, ss, turnDone, timeout, opt.CancelOnTimeout)
-	if res.Status == "completed" && !opt.Keep {
-		s.closeDelegatedTab(ss.id)
+	res = s.lifecycleWaitTurn(e, timeout, opt.CancelOnTimeout)
+	if res.Status == "completed" && !opt.Keep && res.Session != "" {
+		s.closeDelegatedTab(res.Session)
 	}
 	return res, nil
 }
@@ -265,23 +221,18 @@ func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error)
 	if ss.info().Exited {
 		return nil, fmt.Errorf("rex: session %q has exited; use --resume instead", opt.SID)
 	}
-	run := s.getDelegate(opt.SID)
-	if run == nil {
+	e := s.lifecycleBySID(opt.SID)
+	if e == nil {
 		return nil, fmt.Errorf("rex: session %q is not a delegated session", opt.SID)
-	}
-	turnDone := run.beginTurn()
-	if err := deliverTurnPrompt(run, ss, opt.Prompt); err != nil {
-		run.finishTurn("failed", "", err.Error())
-		return run.snapshot(ss), nil
-	}
-	if opt.Async {
-		return run.snapshot(ss), nil
 	}
 	timeout := delegateDefaultTimout
 	if opt.TimeoutMs > 0 {
 		timeout = time.Duration(opt.TimeoutMs) * time.Millisecond
 	}
-	return s.waitDelegateTurn(run, ss, turnDone, timeout, false), nil
+	rec := s.lifecycleSnapshot(e)
+	return s.lifecycleSend(LifecycleSend{
+		ID: rec.ID, Owner: rec.Owner, Prompt: opt.Prompt, Async: opt.Async, Timeout: timeout,
+	})
 }
 
 // doDelegateResult handles "delegate.result": returns the latest extracted
@@ -289,6 +240,9 @@ func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error)
 func (s *Server) doDelegateResult(req Request, _ string, _ *keptConn) (any, error) {
 	if strings.TrimSpace(req.SID) == "" {
 		return nil, errors.New("rex: delegate.result requires sid")
+	}
+	if e := s.lifecycleBySID(req.SID); e != nil {
+		return s.lifecycleResult(e), nil
 	}
 	run := s.getDelegate(req.SID)
 	ss, _ := s.session(req.SID)
@@ -332,6 +286,13 @@ func (s *Server) getDelegate(sid string) *delegatedRun {
 		return nil
 	}
 	return s.delegates[sid]
+}
+
+// forgetDelegate drops the delegated run of a session that ended.
+func (s *Server) forgetDelegate(sid string) {
+	s.mu.Lock()
+	delete(s.delegates, sid)
+	s.mu.Unlock()
 }
 
 // resolveDelegateAgent picks the installed agent binary on this host.
@@ -462,72 +423,6 @@ func summarizeDelegatePrompt(prompt string, maxRunes int) string {
 	return strings.TrimSpace(string(rs[:maxRunes])) + "…"
 }
 
-// createDelegatedTab starts the agent session and attaches it to the
-// matching project in the layout (or ungrouped tabs) so desktop/iOS/web
-// show the live interactive TUI immediately.
-func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, from, agentID string) (*session, error) {
-	var created *session
-	var createErr error
-
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-
-	s.mu.Lock()
-	raw, rev := s.layout, s.layoutRev
-	s.mu.Unlock()
-	st := layout.Parse(raw)
-
-	w := matchProjectForDir(&st, dir)
-	if w == nil {
-		w = noProject(&st)
-	}
-	cols, rows := 120, 36
-	if w.Active >= 0 && w.Active < len(w.Tabs) {
-		if c, r := s.area(w.Tabs[w.Active].Root); c > 0 && r > 0 {
-			cols, rows = c, r
-		}
-	} else if c, r := s.largest(w); c > 0 && r > 0 {
-		cols, rows = c, r
-	}
-
-	ss, err := s.create(CreateOptions{
-		Command:       cmd,
-		Dir:           dir,
-		Env:           env,
-		Cols:          cols,
-		Rows:          rows,
-		CreatedBy:     ActorDelegate,
-		Agent:         agentID,
-		ParentSession: from,
-		StampInput:    true,
-	}, peer)
-	if err != nil {
-		return nil, err
-	}
-	ss.mu.Lock()
-	ss.delegatedFrom = from
-	ss.delegatedAgent = agentID
-	ss.mu.Unlock()
-	created = ss
-
-	node := &layout.Node{SID: ss.id, Dir: dir}
-	t := layout.Tab{ID: layout.NewTabID(), Name: layout.Label(name), Root: node}
-	insertTab(w, afterLocal(w), t, false)
-	projectUsed(w)
-
-	next, err := json.Marshal(&st)
-	if err != nil {
-		createErr = err
-	} else if _, err := s.commitLayout(next, rev); err != nil {
-		createErr = err
-	}
-	if createErr != nil {
-		_ = s.killSession(created.id)
-		return nil, createErr
-	}
-	return created, nil
-}
-
 // matchProjectForDir finds the project whose folder equals or contains dir.
 func matchProjectForDir(st *layout.Store, dir string) *layout.Workspace {
 	if dir == "" {
@@ -553,7 +448,16 @@ func matchProjectForDir(st *layout.Store, dir string) *layout.Workspace {
 	return best
 }
 
+// closeDelegatedTab closes the lifecycle a session belongs to, or kills the
+// session when no lifecycle owns it. The server's own closes keep a worktree:
+// a delegate that finished must not remove the tree it worked in.
 func (s *Server) closeDelegatedTab(sid string) {
+	if e := s.lifecycleBySID(sid); e != nil {
+		rec := s.lifecycleSnapshot(e)
+		if _, err := s.lifecycleClose(LifecycleClose{ID: rec.ID, Owner: rec.Owner, Force: true, keepWorktree: true}); err == nil {
+			return
+		}
+	}
 	if d := s.getDelegate(sid); d != nil {
 		d.stop()
 	}
@@ -1129,18 +1033,27 @@ func (s *Server) tailDelegate(d *delegatedRun, ss *session) {
 			s.pollTranscriptOnce(d, ss, &partial)
 			in := ss.info()
 			status := "completed"
+			errText := ""
 			if in.ExitCode != 0 {
 				status = "failed"
+				errText = fmt.Sprintf("delegated agent exited with code %d", in.ExitCode)
 			}
-			if d.finishTurn(status, partial.String(), "") && ss != nil {
-				ss.notify()
+			if d.finishTurn(status, partial.String(), errText) {
+				if ss != nil {
+					ss.notify()
+				}
+				s.lifecycleTurnDone(d, status)
 			}
+			s.lifecyclePrimaryAgentExited(d, ss)
 			return
 		case <-ticker.C:
 			s.pollTranscriptOnce(d, ss, &partial)
 			if st := ss.info().Status; st != nil && st.State == "blocked" {
-				if d.finishTurn("blocked", partial.String(), st.Message()) && ss != nil {
-					ss.notify()
+				if d.finishTurn("blocked", partial.String(), st.Message()) {
+					if ss != nil {
+						ss.notify()
+					}
+					s.lifecycleTurnDone(d, "blocked")
 				}
 			}
 		}
@@ -1277,8 +1190,15 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 				} else {
 					changed = d.finishTurn("completed", text, "")
 				}
-				if changed && ss != nil {
-					ss.notify()
+				if changed {
+					if ss != nil {
+						ss.notify()
+					}
+					status := "completed"
+					if ev.IsError {
+						status = "failed"
+					}
+					s.lifecycleTurnDone(d, status)
 				}
 			}
 		}
@@ -1288,7 +1208,9 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 	}
 	d.mu.Lock()
 	d.fileOffset = offset
+	agentSid = d.agentSession
 	d.mu.Unlock()
+	s.lifecycleAgentProgress(d.sid, agentSid, offset)
 }
 
 func (s *Server) waitDelegateTurn(d *delegatedRun, ss *session, turnDone <-chan struct{}, timeout time.Duration, cancelOnTimeout bool) DelegateResult {
