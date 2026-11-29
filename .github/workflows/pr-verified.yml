@@ -1,6 +1,7 @@
 name: PR verified
 
-# A pull request says how it was verified: a "Verified:" line in its body.
+# A pull request says how it was verified: a "Verified:" line in its body, and
+# evidence a reviewer can open, not a local filesystem path.
 # pull_request_target runs this file from the base branch, so the pull request
 # cannot change its own gate. For that reason this workflow never checks out
 # or runs the pull request's code: it reads the title and body only.
@@ -28,6 +29,22 @@ jobs:
           bad=0
           if ! printf '%s\n' "$PR_BODY" | tr -d '\r' | grep -Eq '^[[:space:]]*Verified:[[:space:]]*[^[:space:]]'; then
             echo "::warning::The pull request body has no \"Verified:\" line. Say how it was verified, or write \"Verified: none - <reason>\"."
+            bad=1
+          fi
+          # A local path is evidence only on the machine that wrote it. Each
+          # pattern carries its trailing separator, so prose that names a
+          # directory ("the /tmp directory") does not match. A markdown image
+          # points at one of them in the body, so it matches too.
+          cited=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
+            | grep -Eoi '(/private/tmp/|/var/folders/|/tmp/|/Users/|file://|[a-z]:\\)' \
+            | sort -u | paste -sd ' ' -)
+          if [ -n "$cited" ]; then
+            msg="The pull request body cites local paths ($cited); attach images so a reviewer can open them (commit under docs/screenshots/ and link the raw URL, or upload to GitHub)."
+            if [ "$MODE" = enforce ]; then
+              echo "::error::$msg"
+            else
+              echo "::warning::$msg"
+            fi
             bad=1
           fi
           if printf '%s\n' "$PR_TITLE" | grep -Eq '^fix(\([^)]*\))?!?:'; then
