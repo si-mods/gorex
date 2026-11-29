@@ -623,26 +623,44 @@ private struct QuickKeyGlyph: View {
 /// Customizes the icons and order of Composer Mode's Notes-style second page
 /// (`docs/IOS-030-composer-centric-bar.md`), aligned with official Rex's
 /// `Layout` screen: grouped `Primary` / `Editing` / `Navigation` checkmark
-/// cards, an `Edit` toggle for drag reordering, and a floating bottom preview.
+/// cards, an `Edit` toggle for list reordering, and a floating bottom preview
+/// whose icons can be dragged directly to sort.
 private struct ComposerQuickKeysSettings: View {
     @AppStorage(ComposerQuickKey.storageKey) private var raw = ComposerQuickKey.defaultRaw
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing = false
+    @State private var draggedKey: ComposerQuickKey?
+    @State private var dragOrder: [ComposerQuickKey]?
+    @State private var dragCenterX: CGFloat = 0
+    @State private var dragGrabOffset: CGFloat = 0
+    @State private var hasDragGrabOffset = false
+    @State private var liftFeedback = 0
+    @State private var selectionFeedback = 0
+    @GestureState private var isDraggingPreview = false
 
     private var included: [ComposerQuickKey] {
         ComposerQuickKey.decode(raw)
+    }
+
+    private var displayedKeys: [ComposerQuickKey] {
+        dragOrder ?? included
     }
 
     private var editAnimation: Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.25)
     }
 
+    private var reorderAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)
+    }
+
     var body: some View {
-        let selectedSet = Set(included)
+        let keys = displayedKeys
+        let selectedSet = Set(keys)
         List {
             if editing {
                 Section {
-                    ForEach(included) { k in
+                    ForEach(keys) { k in
                         HStack(spacing: 14) {
                             QuickKeyGlyph(key: k, size: 18)
                                 .foregroundStyle(.primary)
@@ -652,13 +670,14 @@ private struct ComposerQuickKeysSettings: View {
                                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         }
                         .accessibilityIdentifier("composer.quickKeys.included.\(k.rawValue)")
-                        .deleteDisabled(included.count <= 1)
+                        .deleteDisabled(keys.count <= 1)
                         .listRowBackground(Color.card)
                     }
                     .onMove { indices, newOffset in
                         var next = included
                         next.move(fromOffsets: indices, toOffset: newOffset)
                         save(next)
+                        selectionFeedback += 1
                     }
                     .onDelete { offsets in
                         guard included.count > 1 else { return }
@@ -667,6 +686,7 @@ private struct ComposerQuickKeysSettings: View {
                             next.remove(at: idx)
                         }
                         save(next)
+                        selectionFeedback += 1
                     }
                 } header: {
                     sectionHeader("Order")
@@ -699,7 +719,7 @@ private struct ComposerQuickKeysSettings: View {
                                     }
                                 }
                             }
-                            .disabled(selected && included.count <= 1)
+                            .disabled(selected && keys.count <= 1)
                             .accessibilityIdentifier("composer.quickKeys.row.\(k.rawValue)")
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .listRowBackground(Color.card)
@@ -710,11 +730,12 @@ private struct ComposerQuickKeysSettings: View {
                 }
             }
 
-            if included != ComposerQuickKey.defaultKeys {
+            if keys != ComposerQuickKey.defaultKeys {
                 Section {
                     Button("Reset to Default") {
                         withAnimation(editAnimation) {
                             save(ComposerQuickKey.defaultKeys)
+                            selectionFeedback += 1
                         }
                     }
                     .accessibilityIdentifier("composer.quickKeys.reset")
@@ -726,18 +747,25 @@ private struct ComposerQuickKeysSettings: View {
         .scrollContentBackground(.hidden)
         .background(Color.page)
         .safeAreaInset(edge: .bottom) {
-            previewBar
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 6)
-                .background(
-                    LinearGradient(
-                        colors: [Color.page.opacity(0), Color.page.opacity(0.92), Color.page],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .ignoresSafeArea()
+            VStack(spacing: 6) {
+                if keys.count > 1 {
+                    Text("Drag icons to reorder")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                previewBar
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .background(
+                LinearGradient(
+                    colors: [Color.page.opacity(0), Color.page.opacity(0.92), Color.page],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
+                .ignoresSafeArea()
+            )
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -749,7 +777,16 @@ private struct ComposerQuickKeysSettings: View {
                 .accessibilityIdentifier("composer.quickKeys.edit")
             }
         }
-        .sensoryFeedback(.selection, trigger: raw)
+        .onChange(of: isDraggingPreview) { _, active in
+            if !active && draggedKey != nil {
+                finishPreviewDrag()
+            }
+        }
+        .onDisappear {
+            finishPreviewDrag()
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: liftFeedback)
+        .sensoryFeedback(.selection, trigger: selectionFeedback)
         .navigationTitle("Layout")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -767,30 +804,35 @@ private struct ComposerQuickKeysSettings: View {
             guard next.count > 1 else { return }
             next.remove(at: idx)
         } else if next.last == .enter {
-            // Keep Return beside the right-edge close button unless reordered in Edit.
+            // Keep Return beside the right-edge close button unless reordered.
             next.insert(key, at: next.count - 1)
         } else {
             next.append(key)
         }
         save(next)
+        selectionFeedback += 1
     }
 
     private var previewBar: some View {
-        let keys = included
+        let keys = displayedKeys
         return GeometryReader { geo in
-            let availW = max(260, geo.size.width - 16)
-            let overflows = CGFloat(keys.count + 1) * 46 > availW + 0.5
+            let innerW = max(1, geo.size.width - 16)
+            let overflows = CGFloat(keys.count + 1) * 46 > max(260, innerW) + 0.5
+            let slotW = overflows ? CGFloat(48) : innerW / CGFloat(keys.count + 1)
+            let trackW = slotW * CGFloat(keys.count)
             HStack(spacing: 0) {
                 if overflows {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 0) {
-                            ForEach(keys) { k in
-                                QuickKeyGlyph(key: k, size: 17)
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 48, height: 36)
+                            ForEach(Array(keys.enumerated()), id: \.element.id) { idx, k in
+                                previewKeyCell(key: k, index: idx, slotW: slotW)
+                                    .gesture(overflowDragGesture(for: k, slotW: slotW, trackW: trackW))
                             }
                         }
+                        .frame(width: trackW, height: 36)
+                        .coordinateSpace(name: "previewTrack")
                     }
+                    .scrollDisabled(draggedKey != nil)
                     .mask(
                         HStack(spacing: 0) {
                             Color.black
@@ -799,26 +841,173 @@ private struct ComposerQuickKeysSettings: View {
                         }
                     )
                 } else {
-                    ForEach(keys) { k in
-                        QuickKeyGlyph(key: k, size: 17)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
+                    HStack(spacing: 0) {
+                        ForEach(Array(keys.enumerated()), id: \.element.id) { idx, k in
+                            previewKeyCell(key: k, index: idx, slotW: slotW)
+                        }
                     }
+                    .frame(width: trackW, height: 36)
+                    .contentShape(Rectangle())
+                    .coordinateSpace(name: "previewTrack")
+                    .gesture(directDragGesture(slotW: slotW, trackW: trackW))
                 }
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .regular))
                     .foregroundStyle(.primary)
-                    .frame(width: overflows ? 44 : nil, height: 36)
-                    .frame(maxWidth: overflows ? nil : .infinity)
+                    .opacity(draggedKey == nil ? 1 : 0.35)
+                    .frame(width: overflows ? 44 : slotW, height: 36)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 8)
             .frame(width: geo.size.width, height: 48)
         }
         .frame(height: 48)
         .glassEffect(.regular, in: .capsule)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout")
         .accessibilityIdentifier("composer.quickKeys.preview")
+    }
+
+    @ViewBuilder
+    private func previewKeyCell(key: ComposerQuickKey, index: Int, slotW: CGFloat) -> some View {
+        let isDragged = draggedKey == key
+        let slotCenter = (CGFloat(index) + 0.5) * slotW
+        let offsetX: CGFloat = isDragged ? (dragCenterX - slotCenter) : 0
+        ZStack {
+            Circle()
+                .fill(Color.primary.opacity(isDragged ? 0.14 : 0))
+                .frame(width: 36, height: 36)
+            QuickKeyGlyph(key: key, size: 17)
+                .foregroundStyle(.primary)
+        }
+        .frame(width: slotW, height: 36)
+        .contentShape(Rectangle())
+        .scaleEffect(isDragged ? (reduceMotion ? 1.0 : 1.18) : 1.0)
+        .opacity(draggedKey == nil || isDragged ? 1.0 : 0.65)
+        .offset(x: offsetX)
+        .zIndex(isDragged ? 10 : 0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(key.settingsTitle))
+        .accessibilityIdentifier("composer.quickKeys.preview.\(key.rawValue)")
+    }
+
+    private func directDragGesture(slotW: CGFloat, trackW: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("previewTrack"))
+            .updating($isDraggingPreview) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                updateDirectDrag(value: value, slotW: slotW, trackW: trackW)
+            }
+            .onEnded { _ in
+                finishPreviewDrag()
+            }
+    }
+
+    private func overflowDragGesture(for key: ComposerQuickKey, slotW: CGFloat, trackW: CGFloat) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.2)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("previewTrack")))
+            .updating($isDraggingPreview) { value, state, _ in
+                if case .second(true, _) = value {
+                    state = true
+                }
+            }
+            .onChanged { value in
+                switch value {
+                case .first:
+                    break
+                case .second(true, nil):
+                    beginOverflowDrag(for: key, slotW: slotW)
+                case .second(true, let drag?):
+                    updateOverflowDrag(for: key, drag: drag, slotW: slotW, trackW: trackW)
+                default:
+                    break
+                }
+            }
+            .onEnded { _ in
+                finishPreviewDrag()
+            }
+    }
+
+    private func updateDirectDrag(value: DragGesture.Value, slotW: CGFloat, trackW: CGFloat) {
+        if draggedKey == nil {
+            let keys = included
+            guard keys.count > 1 else { return }
+            let startIdx = ComposerQuickKey.slotIndex(at: value.startLocation.x, slotWidth: slotW, count: keys.count)
+            let key = keys[startIdx]
+            let slotCenter = (CGFloat(startIdx) + 0.5) * slotW
+            dragOrder = keys
+            dragGrabOffset = value.startLocation.x - slotCenter
+            hasDragGrabOffset = true
+            dragCenterX = clampedCenter(value.location.x - dragGrabOffset, slotW: slotW, trackW: trackW)
+            withAnimation(reorderAnimation) {
+                draggedKey = key
+            }
+            liftFeedback += 1
+        }
+        guard let key = draggedKey else { return }
+        dragCenterX = clampedCenter(value.location.x - dragGrabOffset, slotW: slotW, trackW: trackW)
+        applyReorder(for: key, slotW: slotW)
+    }
+
+    private func beginOverflowDrag(for key: ComposerQuickKey, slotW: CGFloat) {
+        guard draggedKey == nil else { return }
+        let keys = included
+        guard keys.count > 1, let idx = keys.firstIndex(of: key) else { return }
+        dragOrder = keys
+        dragCenterX = (CGFloat(idx) + 0.5) * slotW
+        dragGrabOffset = 0
+        hasDragGrabOffset = false
+        withAnimation(reorderAnimation) {
+            draggedKey = key
+        }
+        liftFeedback += 1
+    }
+
+    private func updateOverflowDrag(for key: ComposerQuickKey, drag: DragGesture.Value, slotW: CGFloat, trackW: CGFloat) {
+        if draggedKey == nil {
+            beginOverflowDrag(for: key, slotW: slotW)
+        }
+        guard let activeKey = draggedKey else { return }
+        if !hasDragGrabOffset {
+            let keys = dragOrder ?? included
+            let idx = keys.firstIndex(of: activeKey) ?? 0
+            let slotCenter = (CGFloat(idx) + 0.5) * slotW
+            dragGrabOffset = drag.startLocation.x - slotCenter
+            hasDragGrabOffset = true
+        }
+        dragCenterX = clampedCenter(drag.location.x - dragGrabOffset, slotW: slotW, trackW: trackW)
+        applyReorder(for: activeKey, slotW: slotW)
+    }
+
+    private func applyReorder(for key: ComposerQuickKey, slotW: CGFloat) {
+        let keys = dragOrder ?? included
+        let targetIdx = ComposerQuickKey.slotIndex(at: dragCenterX, slotWidth: slotW, count: keys.count)
+        guard let next = ComposerQuickKey.moved(key, to: targetIdx, in: keys) else { return }
+        withAnimation(reorderAnimation) {
+            dragOrder = next
+        }
+        selectionFeedback += 1
+    }
+
+    private func finishPreviewDrag() {
+        guard draggedKey != nil || dragOrder != nil else { return }
+        let finalOrder = dragOrder
+        withAnimation(reorderAnimation) {
+            draggedKey = nil
+            dragOrder = nil
+            dragCenterX = 0
+            dragGrabOffset = 0
+            hasDragGrabOffset = false
+        }
+        if let finalOrder, finalOrder != included {
+            save(finalOrder)
+        }
+    }
+
+    private func clampedCenter(_ x: CGFloat, slotW: CGFloat, trackW: CGFloat) -> CGFloat {
+        let half = slotW * 0.5
+        return max(half, min(trackW - half, x))
     }
 
     private func save(_ next: [ComposerQuickKey]) {
