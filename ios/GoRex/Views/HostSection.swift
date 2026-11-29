@@ -438,7 +438,7 @@ struct HostSection: View {
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
                 ForEach(glyphs) { agent in
-                    Button { newProjectTab(s, command: agent.command) } label: {
+                    Button { newProjectTab(s, agent: agent) } label: {
                         ProgramGlyph(program: .of(agent.id))
                             .foregroundStyle(.secondary)
                             .frame(width: 14, height: 14)
@@ -470,7 +470,7 @@ struct HostSection: View {
     /// host has, its brand tile and name, then how to choose the pins.
     @ViewBuilder private func agentMenu(_ s: Host.Session) -> some View {
         ForEach(host.agents) { agent in
-            Button { newProjectTab(s, command: agent.command) } label: {
+            Button { newProjectTab(s, agent: agent) } label: {
                 // An iOS menu item renders one icon and one plain-text
                 // title: no place for a pin check (the sheet shows them).
                 Label {
@@ -663,14 +663,14 @@ struct HostSection: View {
 
     /// Opens a tab of a project on its host, in its folder, and goes to
     /// it. A folder gone opens nothing: it offers to close the project.
-    private func newProjectTab(_ s: Host.Session, command: [String]? = nil) {
+    private func newProjectTab(_ s: Host.Session, agent: Host.Agent? = nil, command: [String]? = nil) {
         guard let dir = s.project?.dir else { return newWindow(s) }
         opening.insert(s.id)
         Task {
             defer { opening.remove(s.id) }
             do {
                 if host.listsFolders { try await ProjectFolder.ensure(dir) { try await host.folders($0) } }
-                if let b = try await host.newWindow(in: s.id, cwd: dir, command: command) {
+                if let b = try await host.newWindow(in: s.id, cwd: dir, command: command ?? agent?.command, agent: agent?.id) {
                     expanded.insert(Self.key(host, s.id))
                     open(TerminalTarget(host: host.id, session: s.id, block: b, title: ""))
                 }

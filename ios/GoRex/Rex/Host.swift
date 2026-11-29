@@ -711,7 +711,24 @@ final class Host: Identifiable {
     /// docs/NET-003-push-relay.md).
     static let pushFeature = "gorex.push"
 
+    /// The welcome's feature of a server that serves the lifecycle protocol
+    /// (`gorex.lifecycle.*` and `gorex.lifecycle_changed`,
+    /// docs/MOD-017-lifecycle.md, docs/IOS-039-lifecycle-client.md).
+    static let lifecycleFeature = "gorex.lifecycle"
+
     private(set) var control: ControlConnection?
+
+    /// Whether the connected host serves the lifecycle protocol.
+    var hasLifecycle: Bool {
+        !isDemo && (control?.features.contains(Self.lifecycleFeature) ?? false)
+    }
+
+    /// Server-managed lifecycles observed on this host, keyed by lifecycle ID
+    /// (docs/IOS-039-lifecycle-client.md).
+    private(set) var lifecycles: [String: LifecycleRecord] = [:]
+
+    @ObservationIgnored private var needsLifecycleReconcile = false
+    @ObservationIgnored private var reconcilingLifecycles: Set<String> = []
 
     /// Whether this connection reached the host on its own network, so a
     /// relay's address opens in the phone's browser; a connection through
@@ -905,6 +922,7 @@ final class Host: Identifiable {
             ConnectionLog.note("\(name): closed: \(error?.diagnosis ?? "by the app")\(c?.peerClose.map { ", \($0)" } ?? "")")
             self.control = nil
             self.describes.cancelAll()
+            self.reconcilingLifecycles.removeAll()
             self.pingMs = nil
             self.prompt = nil
             let offline = Status.offline(error?.localizedDescription ?? "")
@@ -998,6 +1016,7 @@ final class Host: Identifiable {
         Self.pushTokens().drop(host: id)
         control?.close()
         describes.cancelAll()
+        reconcilingLifecycles.removeAll()
         proxySession?.session.invalidateAndCancel()
         proxySession = nil
         settle(.failure(CancellationError()))
@@ -1100,11 +1119,13 @@ final class Host: Identifiable {
         // What was read before keeps showing, as after a reconnect from
         // the background; each session's view reads it again in place.
         reread = Set(sessions.map(\.id))
+        needsLifecycleReconcile = !lifecycles.isEmpty
         if let view = try SessionView.selected(response: raw) {
             setView(view)
         }
         for e in gate.open(at: seq) { apply(e) }
         for s in sessions where s.view == nil { attach(s.id) }
+        reconcileLifecyclesIfReady()
         listSpaces()
         listAgents()
         registerPush()
@@ -1249,6 +1270,10 @@ final class Host: Identifiable {
             URLOpenRunner.run(call, host: self, replies: perform)
         case "client_perform_ended":
             if let id = e.payload["call_id"] as? String { perform.end(id) }
+        case "gorex.lifecycle_changed":
+            if let rec = LifecycleRecord(json: e.payload) {
+                applyLifecycle(rec)
+            }
         case "block_event":
             guard let block = e.payload["block_id"] as? String else { return }
             let eventName = e.payload["name"] as? String
@@ -1326,20 +1351,25 @@ final class Host: Identifiable {
 
     /// The active agent-highlight state for `block` at `now`, or nil when
     /// human-operated, taken over, exited, or (for human-created panes) past
-    /// the 60 s CLI idle window.
+    /// the 60 s CLI idle window. Falls back to an active `gorex.lifecycle`
+    /// agent record when the block-level `AgentActor` signal is absent.
     func agentState(for block: String, at now: Date = .now) -> AgentHighlight.State? {
-        guard let b = blocks[block] else { return nil }
-        return AgentHighlight.state(
-            actor: b.agentActor,
-            exited: b.exited,
-            cleared: b.agentCleared,
-            enabled: AgentHighlight.isEnabled,
-            now: now
-        )
+        if let b = blocks[block], b.exited || b.agentCleared || b.agentActor != nil {
+            return AgentHighlight.state(
+                actor: b.agentActor,
+                exited: b.exited,
+                cleared: b.agentCleared,
+                enabled: AgentHighlight.isEnabled,
+                now: now
+            )
+        }
+        return lifecycleAgentState(for: block)
     }
 
     /// The active agent-highlight state for a window row at `now`, preferring
     /// the window's focused block and otherwise a persistent or freshest pane.
+    /// Falls back to an active `gorex.lifecycle` agent record for the window
+    /// when no block-level agent signal is present.
     func windowAgentState(_ w: SessionView.Window, at now: Date = .now) -> AgentHighlight.State? {
         if let front = w.block, let st = agentState(for: front, at: now) {
             return st
@@ -1350,7 +1380,95 @@ final class Host: Identifiable {
                 best = st
             }
         }
-        return best
+        if let best { return best }
+        let hasBlockSignal = w.blockIDs.contains { id in
+            guard let b = blocks[id] else { return false }
+            return b.exited || b.agentCleared || b.agentActor != nil
+        }
+        return hasBlockSignal ? nil : lifecycleAgentState(forWindow: w.window_id)
+    }
+
+    /// Merges a lifecycle snapshot into `lifecycles` with monotonic `seq`.
+    func applyLifecycle(_ incoming: LifecycleRecord) {
+        if let existing = lifecycles[incoming.id] {
+            let merged = existing.merged(with: incoming)
+            if merged != existing { lifecycles[incoming.id] = merged }
+        } else {
+            lifecycles[incoming.id] = incoming
+        }
+    }
+
+    private func lifecycleAgentState(for block: String) -> AgentHighlight.State? {
+        guard AgentHighlight.isEnabled else { return nil }
+        guard let rec = lifecycles.values.first(where: { $0.showsAgentMark && $0.paneIDs.contains(block) }) else {
+            return nil
+        }
+        return AgentHighlight.State(
+            symbolName: AgentHighlight.badgeSymbol,
+            agentName: rec.agentID ?? "agent",
+            fade: 1.0,
+            remaining: .infinity
+        )
+    }
+
+    private func lifecycleAgentState(forWindow windowID: String) -> AgentHighlight.State? {
+        guard AgentHighlight.isEnabled else { return nil }
+        guard let rec = lifecycles.values.first(where: { $0.showsAgentMark && $0.tabID == windowID }) else {
+            return nil
+        }
+        return AgentHighlight.State(
+            symbolName: AgentHighlight.badgeSymbol,
+            agentName: rec.agentID ?? "agent",
+            fade: 1.0,
+            remaining: .infinity
+        )
+    }
+
+    /// On connect, checks any known non-terminal lifecycle whose tab is absent
+    /// from the host's live views via `gorex.lifecycle.get`, reflecting `failed`
+    /// or `closed` locally rather than resurrecting it silently.
+    private func reconcileLifecyclesIfReady() {
+        guard needsLifecycleReconcile,
+              !isDemo,
+              let c = control,
+              c.features.contains(Self.lifecycleFeature),
+              sessions.allSatisfy({ $0.view != nil })
+        else { return }
+        needsLifecycleReconcile = false
+
+        let liveWindows = Set(sessions.flatMap { $0.view?.windows ?? [] }.map(\.window_id))
+        let liveBlocks = Set(sessions.flatMap { $0.view?.windows ?? [] }.flatMap(\.blockIDs))
+
+        let missing = lifecycles.values.filter { rec in
+            guard !rec.state.isTerminal else { return false }
+            let hasTab = rec.tabID.map { liveWindows.contains($0) } ?? false
+            let hasPane = rec.paneIDs.contains { liveBlocks.contains($0) }
+            return !hasTab && !hasPane
+        }
+
+        for rec in missing where reconcilingLifecycles.insert(rec.id).inserted {
+            var args: [String: Any] = ["id": rec.id]
+            if !rec.owner.isEmpty { args["owner"] = rec.owner }
+            Task { [weak self, weak c] in
+                guard let self, let c else { return }
+                defer { self.reconcilingLifecycles.remove(rec.id) }
+                do {
+                    let r = try await c.call("gorex.lifecycle.get", args).payload
+                    guard c === self.control else { return }
+                    if let obj = r["lifecycle"] as? [String: Any], let updated = LifecycleRecord(json: obj) {
+                        self.applyLifecycle(updated)
+                    }
+                } catch let e as RexError where e.code == "not_found" {
+                    guard c === self.control else { return }
+                    var closed = self.lifecycles[rec.id] ?? rec
+                    closed.state = .closed
+                    closed.seq += 1
+                    self.applyLifecycle(closed)
+                } catch {
+                    // Leave unchanged on transient errors; the next reconnect retries.
+                }
+            }
+        }
     }
 
     /// Clears a block's active agent highlight locally as soon as the user
@@ -1460,6 +1578,7 @@ final class Host: Identifiable {
             for b in w.blockIDs where blocks[b]?.title == nil || again { describe(session: v.session_id, block: b) }
         }
         prune()
+        reconcileLifecyclesIfReady()
     }
 
     /// Forgets the blocks no window holds, as after a tab closes or a
@@ -1825,15 +1944,105 @@ final class Host: Identifiable {
         return block
     }
 
-    /// Opens a new window running the shell (or command when given), in cwd
-    /// when given, and returns its block. Without a cwd, a session whose
-    /// project's home is this host starts it in the folder, or fails with
-    /// conflict (folder_missing) when the folder is gone.
-    func newWindow(in session: String, cwd: String? = nil, command: [String]? = nil) async throws -> String? {
+    /// Spawns a tab or agent turn through `gorex.lifecycle.spawn` with the
+    /// caller-supplied `spec.id` for idempotency. Reuses an already-observed
+    /// active lifecycle to avoid duplicate spawns on replay, and if the control
+    /// connection drops mid-call, waits for `online()` and retries once with
+    /// the same `(owner, id)` (docs/IOS-039-lifecycle-client.md).
+    func spawnLifecycle(_ spec: LifecycleSpawnSpec, retryOnReconnect: Bool = true) async throws -> LifecycleRecord {
+        if let existing = lifecycles[spec.id] {
+            if existing.state == .failed {
+                throw RexError(code: existing.errorCode ?? "failed",
+                               message: existing.error ?? String(localized: "Failed to start tab."))
+            }
+            if existing.state == .closed || (existing.state.isActive && !existing.paneIDs.isEmpty) {
+                return existing
+            }
+        }
+
+        func callOnce(_ c: ControlConnection) async throws -> LifecycleRecord {
+            let r = try await c.call("gorex.lifecycle.spawn", spec.payload).payload
+            guard let obj = r["lifecycle"] as? [String: Any], let rec = LifecycleRecord(json: obj) else {
+                throw RexError(code: "protocol", message: "gorex.lifecycle.spawn gave no lifecycle")
+            }
+            applyLifecycle(rec)
+            if rec.state == .failed {
+                throw RexError(code: rec.errorCode ?? "failed",
+                               message: rec.error ?? String(localized: "Failed to start tab."))
+            }
+            return rec
+        }
+
+        let c = try live()
+        do {
+            return try await callOnce(c)
+        } catch where retryOnReconnect && !stopped && !Task.isCancelled && Self.isTransientDisconnect(error) {
+            let reconnected = try await online()
+            if let existing = lifecycles[spec.id] {
+                if existing.state == .failed {
+                    throw RexError(code: existing.errorCode ?? "failed",
+                                   message: existing.error ?? String(localized: "Failed to start tab."))
+                }
+                if existing.state == .closed || (existing.state.isActive && !existing.paneIDs.isEmpty) {
+                    return existing
+                }
+            }
+            guard reconnected.features.contains(Self.lifecycleFeature) else {
+                throw error
+            }
+            return try await callOnce(reconnected)
+        }
+    }
+
+    private static func isTransientDisconnect(_ error: Error) -> Bool {
+        if let e = error as? RexError {
+            return e.code == "offline" || e.code == "closed" || e.code == "timeout"
+        }
+        if error is CancellationError { return false }
+        return true
+    }
+
+    /// Opens a new window running the shell (or command / agent when given),
+    /// in cwd when given, and returns its block. When the host advertises
+    /// `gorex.lifecycle` and no custom non-agent shell command is configured,
+    /// spawns through `gorex.lifecycle.spawn` with a stable client UUID so a
+    /// reconnect does not open a duplicate tab (docs/IOS-039-lifecycle-client.md).
+    /// Older hosts fall back to `session.new_window`.
+    func newWindow(
+        in session: String,
+        cwd: String? = nil,
+        command: [String]? = nil,
+        agent: String? = nil,
+        prompt: String? = nil,
+        launchID: String? = nil
+    ) async throws -> String? {
         if isDemo {
             guard let i = sessions.firstIndex(where: { $0.id == session }) else { return nil }
             let window = Self.demoID("w"), block = Self.demoID("b")
             return demoAddWindow(window, block: block, to: i, command: command)
+        }
+        let hasPrompt = (prompt?.isEmpty == false)
+        let hasAgent = (agent?.isEmpty == false)
+        let hasCustomShellCommand = !hasAgent && !hasPrompt
+            && ((command?.isEmpty == false) || !HostConfig.argv(config.command ?? "").isEmpty)
+        if hasLifecycle, !hasCustomShellCommand {
+            let id = launchID ?? UUID().uuidString.lowercased()
+            let spec = LifecycleSpawnSpec(
+                id: id,
+                owner: LifecycleSpawnSpec.defaultOwner,
+                kind: (hasAgent || hasPrompt) ? "agent" : "shell",
+                dir: cwd,
+                projectID: session,
+                agent: agent,
+                prompt: prompt
+            )
+            let rec = try await spawnLifecycle(spec)
+            if rec.state == .closed { return nil }
+            if let pane = rec.paneIDs.first { return pane }
+            if let tab = rec.tabID {
+                return try await block(ofTab: tab, in: rec.projectID ?? session)
+            }
+            return nil
         }
         let r = try await live().call("session.new_window", [
             "session_id": session, "focus": false, "layout": ["block": shell(cwd: cwd, command: command)],

@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Opening a new tab or agent now avoids duplicate tabs if the connection drops mid-launch, keeps agent marks synced across reconnects, and clears them as soon as a tab closes or fails.
 - Hermes tabs now show the Hermes icon and appear in Quick Launchers; tapping file links (including bare or quoted HTML, Markdown, and images) streams them with Markdown images.
 - The Markdown preview's top-right controls now sit flat on the bar — a plain checkmark for Done and one Rendered/Source capsule, in dark and light.
 - Tapping a Markdown file path now shows it as a readable document with headings, code, lists and tables, plus a Rendered/Source switch; HTML and other files open as before.
@@ -210,6 +211,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
 
 ## zh-Hans
+- 新建标签页或启动 agent 时若中途断线重连，不再重复打开第二个标签页；重连后会同步已关闭或失败的标签状态，并即时清除行尾星芒标记。
 - Hermes 标签页现显示专属图标并加入项目快捷启动栏；在终端点按图片、HTML 与 Markdown 链接（含引号、反引号或裸文件名）可直接流式拉取预览，并自动加载文档内的本地图片。
 - Markdown 预览右上角的控件不再叠出双层背景：完成改为一枚简洁的对勾，渲染/源码切换只保留一层胶囊，深浅色下都清晰。
 - 点击终端里的 Markdown 文件路径，现在会显示为排版好的文档（标题、代码块、列表、表格），并可切换渲染与源码视图；HTML 和其他文件保持原样。
