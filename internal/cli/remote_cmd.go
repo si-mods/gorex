@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -52,7 +51,7 @@ func serverCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitFailed, true
 	}
 	// Run in a pane, this shell ends with the server: say so while it can.
-	if os.Getenv("GOREX_SESSION") != "" {
+	if envSession() != "" {
 		fmt.Fprintln(out, "restarting: this terminal ends, and comes back as a new shell")
 	}
 	if err := c.StopToRestart(); err != nil {

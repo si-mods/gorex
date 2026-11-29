@@ -44,6 +44,9 @@ const (
 	eventBacklog = 8 << 20
 )
 
+// APIError is an exported alias of apiError for external callers of CallGateway.
+type APIError = apiError
+
 // apiError is a failed request, in Rex's shape: a code to branch on, a
 // message for people, and an HTTP status with the same meaning.
 type apiError struct {

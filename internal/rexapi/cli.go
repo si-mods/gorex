@@ -68,7 +68,7 @@ func callGatewayWelcome(endpoint string, within time.Duration, calls ...gatewayC
 // path or a unix:// path, an http:// or https:// address, or a host:port.
 // The second result is the gateway's own error, the third a transport
 // failure, such as no gateway there.
-func CallGateway(endpoint, method string, payload any, within time.Duration) (json.RawMessage, *apiError, error) {
+func CallGateway(endpoint, method string, payload any, within time.Duration) (json.RawMessage, *APIError, error) {
 	out, _, aerr, err := gatewayCalls(endpoint, within, []gatewayCall{{method, payload}})
 	if err != nil || aerr != nil {
 		return nil, aerr, err

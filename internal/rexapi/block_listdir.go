@@ -181,7 +181,7 @@ func dirStatus(err error) string {
 		return "missing"
 	case os.IsPermission(err):
 		return "denied"
-	case strings.Contains(err.Error(), "not a directory"):
+	case rex.IsNotDir(err):
 		return "not_dir"
 	}
 	return "denied"

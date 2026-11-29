@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/coder/websocket"
+
 	"gorex/internal/rexpeer"
 )
 
@@ -237,7 +239,9 @@ func statusKey(st rexpeer.Status, ok bool) string {
 
 // streamClosed tells whether an error is the stream ending.
 func streamClosed(err error) bool {
-	return strings.Contains(err.Error(), "status = 1000") ||
-		strings.Contains(err.Error(), "status = 1001") ||
-		strings.Contains(err.Error(), "status = 4000")
+	switch websocket.CloseStatus(err) {
+	case websocket.StatusNormalClosure, websocket.StatusGoingAway, websocket.StatusCode(4000):
+		return true
+	}
+	return false
 }
