@@ -3,7 +3,7 @@ name: REF-005
 description: "The Rex API that `GoRex rexapi` serves to the apps of Rex: paths in, setup, commands and the differences from a Rex server. Use when you change the Rex API gateway."
 metadata:
   created: "2026-10-31"
-  updated: "2026-11-24"
+  updated: "2026-11-29"
 ---
 
 # REF-005: Rex's apps
@@ -281,6 +281,7 @@ device out; `tailscale rename NAME` renames it.
 | `GoRex rexapi tailscale off \| login \| logout \| rename NAME \| status` | the rest of `server.tailscale.*`, and its status |
 | `GoRex rexapi pair [--json]` | the tailnet address as a QR code |
 | `GoRex rexapi call METHOD [JSON]` | call any method, as `rex api call` does |
+| `gorex do [-S HOST] METHOD [KEY=VALUE…]` | call a method of the gateway, with its arguments as words ([REF-001](REF-001-cli.md)) |
 
 The gateway's state lives in `rexapi/` in GoRex's data directory.
 `GOREX_REXAPI_SOCKET` moves the socket, for a data directory whose path is
@@ -303,8 +304,10 @@ meets:
   restart; quit the app first to keep the server down. `if_idle` refuses while
   any session, shell or other client is in use.
 - There are no detached blocks, Lua scripts, configuration file or host
-  list: `client.set_script`, `client.perform`, `hosts.put` and the like
-  fail with `not_supported`, and `client.keymap` is empty.
+  list: `client.set_script`, `hosts.put` and the like fail with
+  `not_supported`, and `client.keymap` is empty. `client.perform` does
+  what [Asking a client to open a URL](#asking-a-client-to-open-a-url)
+  describes.
 - Every ID lasts: a window is named by its tab's own ID, which GoRex
   keeps in the layout, so windows, sessions and blocks keep their IDs
   across restarts of the gateway and of GoRex.
@@ -371,6 +374,55 @@ meets:
   `4000` if the session is gone, sends `child_exited` if the program
   ended, and else closes with `1011`. It also closes with `1011` when an
   attach ends with no output after its snapshot.
+
+## Asking a client to open a URL
+
+Rex's API has no way for a server to ask one of its clients to do
+something; `client.perform` was `not_supported`. The gateway now asks,
+with two events of the change stream, and one method of GoRex's own:
+
+```
+→ {"type": "event", "payload": {"type": "client_perform_requested",
+   "payload": {"call_id": "7", "action": "url.open",
+               "args": {"url": "https://example.com"},
+               "timeout_ms": 15000}}}
+← {"type": "request", "id": "…", "method": "client.reply",
+   "payload": {"call_id": "7", "result": {"opened": "safari"}}}
+→ {"type": "event", "payload": {"type": "client_perform_ended",
+   "payload": {"call_id": "7", "reason": "replied"}}}
+```
+
+- `client.perform` takes `client_id` (optional), `action`, `args` and
+  `timeout_ms`. `action` names a creator and a method: `url.open` is the
+  one this server performs, and another fails with `not_supported`.
+- `client.url.open` is the same call for a URL: `{"url": "…",
+  "client_id": "…"}`. It is GoRex's own method, listed by
+  `session.help`, `help.all` and `/llms.txt`.
+- `url` is absolute, as `https://example.com`, `mailto:…` or
+  `file:///…`, and at most 8192 bytes; `args` carries it unchanged. The
+  client opens it; what it opened comes back as `result.opened`, one of
+  `safari`, `mail`, `browser`, `quicklook` or `external`.
+- Without `client_id` the call goes to the single online app client.
+  With none, or several, it fails with `bad_request` and names what to
+  do; `client_id` names one.
+- Only while Remote Control is on (`gorex remote control on`, Settings ›
+  General on the device): otherwise the code is `remote_control_off`,
+  and the message is `Turn on Remote Control in Settings > General on
+  the device.`
+- `timeout_ms` defaults to 15000 and a longer one is clamped to 120000.
+  The timeout, the asking connection closing, a stopped gateway or the
+  client's connection ending all send `client_perform_ended`, with
+  `timeout`, `cancelled`, `cancelled` or `client_gone`, and forget the
+  call; the method gets `timeout`, `cancelled` or `client_unavailable`.
+- Call ids are one sequence with the prompts' (`client_prompt_requested`),
+  so a `client.reply` names one call of that connection. The connection
+  that was asked is the one whose reply counts; another gets
+  `not_found`, as does a reply to a call that ended.
+- `client_perform_requested` and `client_perform_ended` first appear at
+  API revision 19, and go only to the connection of the client they
+  name; a client at an older revision is not asked.
+- `gorex do` calls it from the command line
+  ([REF-001](REF-001-cli.md)): `gorex do client.url.open url=https://example.com`.
 
 ## Spaces across hosts
 

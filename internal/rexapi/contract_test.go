@@ -360,7 +360,7 @@ func TestSchemaCompiles(t *testing.T) {
 		"session.list_clients", "session.describe_block", "session.own_block",
 		"session.disown_block", "block.close", "block.event",
 		"client.key", "client.set_label", "client.keymap", "client.set_script",
-		"client.action", "client.perform", "client.reply",
+		"client.action", "client.perform", "client.url.open", "client.reply",
 		"target.resolve", "target.complete", "client.list", "client.inspect", "data.connect",
 		creatorName + ".format", creatorName + ".pwd", creatorName + ".title",
 		creatorName + ".process", creatorName + ".program_status", creatorName + ".modes",

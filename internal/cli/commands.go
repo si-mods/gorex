@@ -123,6 +123,8 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return runCmd(args, out, errOut)
 	case "action":
 		return actionCmd(args, out, errOut)
+	case "do":
+		return doCmd(args, out, errOut)
 	case "float":
 		return floatCmd(args, out, errOut)
 	case "teleport":
@@ -173,6 +175,7 @@ Usage:
   gorex wait [-s SESSION] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
   gorex run [--json] [--dir DIR] -- COMMAND...
   gorex action run [-s SESSION] [--json] ACTION [KEY=VALUE...]
+  gorex do [-S HOST] [-s SESSION] [-c CLIENT] [--json] METHOD [KEY=VALUE...]
   gorex float [new|toggle|hide-all|raise|lower|cycle|move|resize|dock] [-s SESSION] [--json] [KEY=VALUE...]
   gorex teleport [--json] PANE HOST
   gorex rex-import [--rex SOCKET] [--session LABEL|ID] [--shell] [--resize] [--json]

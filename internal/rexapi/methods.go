@@ -213,6 +213,7 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"gorex.port.close":              methodPortClose,
 			"client.action":                 methodClientAction,
 			"client.perform":                methodClientPerform,
+			"client.url.open":               methodClientURLOpen,
 			"client.reply":                  methodClientReply,
 			"target.resolve":                methodTargetResolve,
 			"target.complete":               methodTargetComplete,

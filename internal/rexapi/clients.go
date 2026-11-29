@@ -306,40 +306,9 @@ func mustRaw(s string) json.RawMessage {
 	return b
 }
 
-// methodClientPerform asks another client to perform an action. GoRex's
-// clients do not perform actions for each other.
-func methodClientPerform(c *control, a args) (any, *apiError) {
-	id, aerr := a.reqStr("client_id")
-	if aerr != nil {
-		return nil, aerr
-	}
-	if _, aerr := a.reqStr("action"); aerr != nil {
-		return nil, aerr
-	}
-	if _, _, aerr := a.obj("args"); aerr != nil {
-		return nil, aerr
-	}
-	timeout, _, aerr := a.int("timeout_ms")
-	if aerr != nil {
-		return nil, aerr
-	}
-	if timeout < 0 {
-		return nil, errBadRequest("timeout_ms must not be negative")
-	}
-	c.g.mu.Lock()
-	rec := c.g.clients[id]
-	c.g.mu.Unlock()
-	if rec == nil {
-		return nil, errNotFound("no client %s", id)
-	}
-	if lost, _ := rec.state(); lost {
-		return nil, errorf("client_unavailable", 409, "client %s is reconnecting", id)
-	}
-	return nil, errNotSupported("GoRex does not ask its clients to perform actions")
-}
-
-// methodClientReply answers a client_prompt_requested event. GoRex sends
-// no client_call_requested or client_perform_requested.
+// methodClientReply answers a client_prompt_requested or a
+// client_perform_requested event. Call ids are one sequence, so a reply
+// names one pending call of the connection.
 func methodClientReply(c *control, a args) (any, *apiError) {
 	callID, aerr := a.reqStr("call_id")
 	if aerr != nil {
@@ -359,7 +328,12 @@ func methodClientReply(c *control, a args) (any, *apiError) {
 		return nil, aerr
 	}
 	if aerr := c.g.replyPrompt(c, callID, rawResult, hasResult, rawError, hasError); aerr != nil {
-		return nil, aerr
+		if aerr.Code != "not_found" {
+			return nil, aerr
+		}
+		if aerr := c.g.replyPerform(c, callID, rawResult, hasResult, rawError, hasError); aerr != nil {
+			return nil, aerr
+		}
 	}
 	return struct{}{}, nil
 }

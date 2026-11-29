@@ -73,8 +73,9 @@
 // | client.keymap | the terminal's actions, and the configuration file's actions, bindings and modes |
 // | client.set_script | not_supported when it asks for scripts; an empty list succeeds |
 // | client.action | a block method, named com.superlogical.terminal.*, or an action of the configuration file; other servers fail with not_supported |
-// | client.perform | not_supported: GoRex does not ask clients to perform actions |
-// | client.reply | not_found: nothing waits for a reply |
+// | client.perform | url.open only, to the client named or the single online app client, and only while Remote Control is on (otherwise remote_control_off, with the message RemoteControlOffMessage): the client gets client_perform_requested and answers client.reply, and the call ends with client_perform_ended (replied, timeout, cancelled or client_gone); another action is not_supported; timeout_ms is 15000 by default, at most 120000 |
+// | client.url.open | GoRex's own: client.perform action=url.open, for {url, client_id?}; the url is absolute and at most 8192 bytes, and the result carries what opened it (opened: safari, mail, browser, quicklook or external) |
+// | client.reply | answers a client_prompt_requested or a client_perform_requested call of that connection, prompt first; not_found when neither waits, and the connection that was not asked cannot answer |
 // | block.event | a mouse event's payload is action, button, mods, column and row, with revision 11's pixel (validated, and left unused, since GoRex keeps no pixel size for a cell) and buttons (the first held button becomes the event's button); a wheel event's payload is revision 11's deltas (delta_mode, delta_x, delta_y, delta_z), which the server turns into its discrete wheel events, one per line, where a page is 10 lines and a pixel is a 40th of one, and older clients' direction is still taken |
 // | block_creator.list, session.describe_block | api.events lists GoRex's terminal events (`bell`, `title_changed`, `pwd_changed`, `process_changed`, `program_status_changed`, `program_status_removed`, `child_exited`), which Rex's help document leaves out |
 // | server.config_reload | reads the configuration file again, keeps the last good actions and sends keymap_changed |

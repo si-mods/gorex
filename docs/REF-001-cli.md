@@ -3,7 +3,7 @@ name: REF-001
 description: "The `gorex` command line: the commands that drive sessions without a window, and the agent hooks. Use when you add or change a CLI command."
 metadata:
   created: "2026-10-28"
-  updated: "2026-11-28"
+  updated: "2026-11-29"
 ---
 
 # REF-001: gorex command line
@@ -40,6 +40,7 @@ machine's local socket look local. It still gets `GOREX_SESSION`.
 ```sh
 gorex ls [--json]
 gorex clients [--json]
+gorex do [-S HOST] [-s SESSION] [-c CLIENT] [--json] METHOD [KEY=VALUE...]
 gorex [-S HOST] layout [--json]
 gorex [-S HOST] projects [--json]
 gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move [--no-project] SESSION [PROJECT] [--json]
@@ -154,6 +155,22 @@ wins over `-s`. An ambiguous target exits 3. `rename` gives a pane a label.
   remote host, it subscribes to that host's layout and takeover events too.
 - `clients` prints the principal, peer key, whether it is remote, through a
   kept connection, and how many seconds it has been attached.
+- `do` calls one method of the Rex API gateway (`gorex rexapi`, [REF-005](REF-005-rex-api.md)):
+  the gateway of this machine, or the one `-S` names. `-s` and `-c` set
+  `session_id` and `client_id`; the other `KEY=VALUE` pairs are the
+  method's arguments, each a JSON value when it reads as one
+  (`timeout_ms=5000`, `args={"url":"https://example.com"}`) and the
+  string otherwise. `--json` prints the result as JSON; without it a
+  `{"opened": …}` result prints what opened it, and any other result
+  prints as JSON. A method's error exits 1, with its code and message on
+  stderr and, with `--json`, an `error` object on stdout; no gateway
+  there exits 4. `gorex do client.url.open url=https://example.com`
+  asks the single online app client to open a URL, while Remote Control
+  is on: the code is `remote_control_off` otherwise. `-S` takes a
+  gateway address as well as a saved host: `unix://PATH`, `host:port`
+  or `http://host:port`; a saved tailcat host's gateway takes a key this
+  command does not carry, so name that host's Rex API address, or run
+  the command on the host.
 - `hosts` lists saved remote hosts, each by its name and the alias it was
   given in GoRex, if any; addresses stay hidden.
 - `pair` prints the QR code another device scans to reach a server in Rex:

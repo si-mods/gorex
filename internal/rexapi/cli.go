@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,23 +53,91 @@ type gatewayCall struct {
 // callGatewayWelcome is callGateway for each of calls, on one connection,
 // with the gateway's welcome, given up after within: the payloads, in the
 // order of calls.
-func callGatewayWelcome(path string, within time.Duration, calls ...gatewayCall) ([]json.RawMessage, gatewayWelcome, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), within)
-	defer cancel()
-	httpc := &http.Client{Transport: &http.Transport{
+func callGatewayWelcome(endpoint string, within time.Duration, calls ...gatewayCall) ([]json.RawMessage, gatewayWelcome, error) {
+	out, wel, aerr, err := gatewayCalls(endpoint, within, calls)
+	if err != nil {
+		return nil, gatewayWelcome{}, err
+	}
+	if aerr != nil {
+		return nil, gatewayWelcome{}, fmt.Errorf("%s: %s", aerr.Code, aerr.Message)
+	}
+	return out, wel, nil
+}
+
+// CallGateway calls one method of the gateway at endpoint: a Unix socket
+// path or a unix:// path, an http:// or https:// address, or a host:port.
+// The second result is the gateway's own error, the third a transport
+// failure, such as no gateway there.
+func CallGateway(endpoint, method string, payload any, within time.Duration) (json.RawMessage, *apiError, error) {
+	out, _, aerr, err := gatewayCalls(endpoint, within, []gatewayCall{{method, payload}})
+	if err != nil || aerr != nil {
+		return nil, aerr, err
+	}
+	return out[0], nil, nil
+}
+
+// isHostPort tells whether endpoint reads as host:port: a host and a port of
+// digits only. A Windows drive path (C:\dir\g.sock, D:/x.sock) and a UNC path
+// (\\server\share\g.sock) split into a host and a port that is not a number,
+// and are socket paths.
+func isHostPort(endpoint string) bool {
+	host, port, err := net.SplitHostPort(endpoint)
+	if err != nil || host == "" || port == "" {
+		return false
+	}
+	for _, c := range port {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// unixGatewayClient is the HTTP client of a gateway on a Unix socket.
+func unixGatewayClient(path string) *http.Client {
+	return &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", path)
 		},
 	}}
-	ws, resp, err := websocket.Dial(ctx, "ws://localhost/api/control", &websocket.DialOptions{
+}
+
+// gatewayTransport is the HTTP client of a gateway endpoint, and the
+// WebSocket URL its control connection takes.
+func gatewayTransport(endpoint string) (*http.Client, string) {
+	switch {
+	case strings.HasPrefix(endpoint, "unix://"):
+		return unixGatewayClient(strings.TrimPrefix(endpoint, "unix://")), "ws://localhost/api/control"
+	case strings.HasPrefix(endpoint, "http://"), strings.HasPrefix(endpoint, "https://"):
+		u, err := url.Parse(endpoint)
+		if err == nil && u.Host != "" {
+			scheme := "ws"
+			if u.Scheme == "https" {
+				scheme = "wss"
+			}
+			return &http.Client{Transport: &http.Transport{}}, scheme + "://" + u.Host + "/api/control"
+		}
+	case isHostPort(endpoint):
+		return &http.Client{Transport: &http.Transport{}}, "ws://" + endpoint + "/api/control"
+	}
+	return unixGatewayClient(endpoint), "ws://localhost/api/control"
+}
+
+// gatewayCalls calls each of calls on one connection, with the gateway's
+// welcome, given up after within.
+func gatewayCalls(endpoint string, within time.Duration, calls []gatewayCall) ([]json.RawMessage, gatewayWelcome, *apiError, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	httpc, wsURL := gatewayTransport(endpoint)
+	ws, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		HTTPClient: httpc, Subprotocols: []string{controlProtocol},
 	})
 	if resp != nil && resp.Body != nil {
 		resp.Body.Close()
 	}
 	if err != nil {
-		return nil, gatewayWelcome{}, fmt.Errorf("no Rex API gateway on %s (run gorex rexapi): %w", path, err)
+		return nil, gatewayWelcome{}, nil, fmt.Errorf("no Rex API gateway on %s (run gorex rexapi): %w", endpoint, err)
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(maxMessage)
@@ -77,16 +146,16 @@ func callGatewayWelcome(path string, within time.Duration, calls ...gatewayCall)
 		"client": map[string]any{"kind": "cli", "name": "gorex", "platform": platform()},
 	})
 	if err := ws.Write(ctx, websocket.MessageText, hello); err != nil {
-		return nil, gatewayWelcome{}, err
+		return nil, gatewayWelcome{}, nil, err
 	}
 	var wel struct {
 		Type string `json:"type"`
 		gatewayWelcome
 	}
 	if _, b, err := ws.Read(ctx); err != nil {
-		return nil, gatewayWelcome{}, err
+		return nil, gatewayWelcome{}, nil, err
 	} else if json.Unmarshal(b, &wel); wel.Type != "welcome" {
-		return nil, gatewayWelcome{}, fmt.Errorf("the gateway answered %s", b)
+		return nil, gatewayWelcome{}, nil, fmt.Errorf("the gateway answered %s", b)
 	}
 	for i, call := range calls {
 		req := map[string]any{"type": "request", "id": "cli-" + strconv.Itoa(i+1), "method": call.method}
@@ -95,14 +164,14 @@ func callGatewayWelcome(path string, within time.Duration, calls ...gatewayCall)
 		}
 		b, _ := json.Marshal(req)
 		if err := ws.Write(ctx, websocket.MessageText, b); err != nil {
-			return nil, gatewayWelcome{}, err
+			return nil, gatewayWelcome{}, nil, err
 		}
 	}
 	out := make([]json.RawMessage, len(calls))
 	for left := len(calls); left > 0; {
 		_, b, err := ws.Read(ctx)
 		if err != nil {
-			return nil, gatewayWelcome{}, err
+			return nil, gatewayWelcome{}, nil, err
 		}
 		var resp struct {
 			Type    string          `json:"type"`
@@ -119,7 +188,7 @@ func callGatewayWelcome(path string, within time.Duration, calls ...gatewayCall)
 			continue
 		}
 		if resp.Error != nil {
-			return nil, gatewayWelcome{}, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+			return nil, gatewayWelcome{}, resp.Error, nil
 		}
 		out[i-1] = resp.Payload
 		if out[i-1] == nil {
@@ -128,7 +197,7 @@ func callGatewayWelcome(path string, within time.Duration, calls ...gatewayCall)
 		left--
 	}
 	ws.Close(websocket.StatusNormalClosure, "")
-	return out, wel.gatewayWelcome, nil
+	return out, wel.gatewayWelcome, nil, nil
 }
 
 // GatewayInfo is what the settings window shows of the Rex API gateway.
