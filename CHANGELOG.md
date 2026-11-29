@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.70.0
+
+### Features
+
+* **desktop,ios:** highlight agent-driven sessions and panes with pulsing borders, tab badges, and takeover detection (DSK-016, IOS-035) ([#1281](https://github.com/si-mods/gorex/pull/1281), [#1289](https://github.com/si-mods/gorex/pull/1289), [#1294](https://github.com/si-mods/gorex/pull/1294))
+* **rexapi,cli,ios:** add `client.perform`, `client.url.open`, and `gorex do` so hosts can ask an online client to open a URL under Remote Control ([#1295](https://github.com/si-mods/gorex/pull/1295), [#1297](https://github.com/si-mods/gorex/pull/1297))
+* **cli:** add `gorex tab new` and `gorex tab list` to open and inspect project tabs without guessing the active project ([#1309](https://github.com/si-mods/gorex/pull/1309))
+* **rex,ios:** detect Hermes CLI sessions and stream tapped iOS file links directly from the host ([#1314](https://github.com/si-mods/gorex/pull/1314))
+* **ios:** render Markdown files as native documents, reflow multiline Composer drafts into a full-width card with swipeable quick keys, and add Layout settings (IOS-030) ([#1286](https://github.com/si-mods/gorex/pull/1286), [#1292](https://github.com/si-mods/gorex/pull/1292), [#1299](https://github.com/si-mods/gorex/pull/1299), [#1300](https://github.com/si-mods/gorex/pull/1300))
 
 ### Bug Fixes
 
-* **delegate:** wait for visible TUI output to settle even when OSC 7501 reports `idle` early, dismiss `Introducing …` / `esc to dismiss` startup overlays before pasting, verify prompt echo in the input box with bounded retries, and fail explicitly (`status: "failed"`) instead of reporting `running` when prompt delivery fails ([#1285](https://github.com/si-mods/gorex/issues/1285))
+* **delegate:** wait for visible TUI output to settle even when OSC 7501 reports `idle` early, dismiss `Introducing …` / `esc to dismiss` startup overlays before pasting, verify prompt echo in the input box with bounded retries, and fail explicitly (`status: "failed"`) instead of reporting `running` when prompt delivery fails ([#1285](https://github.com/si-mods/gorex/issues/1285), [#1287](https://github.com/si-mods/gorex/pull/1287))
+* **cli:** refuse session mutations when `GOREX_DIR` points to a temporary directory unless `GOREX_ALLOW_EPHEMERAL=1` is set ([#1302](https://github.com/si-mods/gorex/pull/1302))
+* **rex:** normalize Antigravity idle `Approve plan` status to `done` ([#1288](https://github.com/si-mods/gorex/pull/1288))
+* **ios:** keep the composer attachment remove badge unclipped with a 44pt hit target, keep the keyboard open when swiping into Composer quick keys, draw Markdown preview bar controls as one layer, and move the agent mark to the window status group ([#1291](https://github.com/si-mods/gorex/pull/1291), [#1293](https://github.com/si-mods/gorex/pull/1293), [#1305](https://github.com/si-mods/gorex/pull/1305), [#1308](https://github.com/si-mods/gorex/pull/1308))
 
 ## 0.69.0
 
