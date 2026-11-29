@@ -45,6 +45,8 @@ gorex [-S HOST] layout [--json]
 gorex [-S HOST] projects [--json]
 gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move [--no-project] SESSION [PROJECT] [--json]
 gorex [-S HOST] new [--project PROJECT] [--dir DIR] [--name NAME] [--agent NAME] [--json] [-- COMMAND...]
+gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--json] [-- COMMAND...]
+gorex [-S HOST] tab list [--project PROJECT] [--json]
 gorex split [-s SESSION] [--down] [--dir DIR] [--agent NAME] [--json] [-- COMMAND...]
 gorex close [-s SESSION] [--tab] [--json]
 gorex rename [-s SESSION] [--json] NAME
@@ -109,15 +111,15 @@ in `ls` (1 is the first), or the end of an ID (at least four characters).
 `-b` chooses a pane label, `-w` a tab label; `-b` wins over `-w`, which
 wins over `-s`. An ambiguous target exits 3. `rename` gives a pane a label.
 
-`new`, `split`, `close` and `delegate` refuse to change sessions when the
-server's directory lies under the system temporary directory, as one named
+`new`, `tab new`, `split`, `close` and `delegate` refuse to change sessions
+when the server's directory lies under the system temporary directory, as one named
 by a `GOREX_DIR` a test exported is: that server and its sessions go away
 with the test, so a shell that inherited the variable would send its work
 there. The refusal exits 2 and names the directory; `GOREX_ALLOW_EPHEMERAL=1`
 opts in, which an isolated end-to-end test sets explicitly. Read-only
-commands (`ls`, `layout`, `capture`, `wait`, `projects`, `version`) still
-work. `delegate --json` includes `serverDir`, the directory of the server
-the task went to (omitted with `-S`).
+commands (`ls`, `layout`, `tab list`, `capture`, `wait`, `projects`,
+`version`) still work. `delegate --json` includes `serverDir`, the directory
+of the server the task went to (omitted with `-S`).
 
 - `projects` (and `project ls`) lists the host's projects with their IDs, names,
   folders, tabs and panes. `project new` creates a project for a folder and opens
@@ -130,12 +132,23 @@ the task went to (omitted with `-S`).
   headless host), and exits 3 when the server has no project yet. `ls` shows
   each session's project alongside its program and directory, and `ls --json`
   includes `agentActor` (`createdBy` and `lastCliInputAt`) on every session
-  ([DSK-016](DSK-016-agent-pane-highlight.md)).
+  ([DSK-016](DSK-016-agent-pane-highlight.md)). `delegate` places its tab the
+  same way: a `tab.create` in the project of its `--dir`, never an orphan
+  session.
+- `tab new` opens one tab with one pane in a project and prints the pane's
+  session ID; `--json` prints `{session, project, projectId, tab, name}`.
+  Without `--project`, it uses the caller's `GOREX_SESSION` project, else the
+  project an open window shows, and exits 3 listing the projects when neither
+  names one; it never falls back to the most recently used project. `--dir`
+  sets the starting directory, `--name` the tab label, and the command after
+  `--` runs in the new pane. `tab list [--project PROJECT]` prints each tab's
+  ID, label, project and pane session IDs (`--json` adds `projectId`), so a
+  caller can pick a `-w` target before splitting.
 - `send` types without attaching; `--enter` presses Return. `paste` uses
   the terminal's paste path, which programs can handle differently. `--agent NAME`
-  on `new`, `split`, `send`, and `paste` sets the agent badge label shown on the
-  tab (default `cli`). `config set agent-highlight off|on` toggles the pane
-  highlight and tab badge in `settings.json`.
+  on `new`, `tab new`, `split`, `send`, and `paste` sets the agent badge label
+  shown on the tab (default `cli`). `config set agent-highlight off|on` toggles
+  the pane highlight and tab badge in `settings.json`.
 - `send --key KEY` presses a named key or chord, as `alt+m`, `ctrl+c`,
   `shift+tab`, `escape`, `up` or `f5`; repeat it for several keys. The
   text goes first, then each key in order, then Return for `--enter`. The

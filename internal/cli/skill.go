@@ -87,6 +87,8 @@ gorex layout [--json]
 gorex [-S HOST] projects [--json]
 gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move SESSION PROJECT [--json]
 gorex [-S HOST] new [--project PROJECT] [--dir DIR] [--name NAME] [--agent NAME] [--json] [-- COMMAND...]
+gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--json] [-- COMMAND...]
+gorex [-S HOST] tab list [--project PROJECT] [--json]
 gorex split [-s SESSION] [-w TAB] [-b PANE] [--down] [--dir DIR] [--agent NAME] [--json] [-- COMMAND...]
 gorex close [-s SESSION] [-w TAB] [-b PANE] [--tab] [--json]
 gorex rename [-s SESSION] [-w TAB] [-b PANE] NAME [--json]
@@ -113,6 +115,14 @@ gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
   project in the GoRex window (failing if the server has no project yet — create
   one first with ` + "`gorex project new`" + `). Pass ` + "`--project NAME|ID`" + ` to target a
   specific project and ` + "`--dir`" + ` to override the starting directory.
+- ` + "`tab new`" + ` opens one tab with one pane in a project and prints its
+  session ID. ` + "`--project NAME|ID`" + ` chooses the project; without it the tab
+  goes in your ` + "`GOREX_SESSION`" + `'s project, else the project a GoRex window
+  shows, and a caller with neither gets the project list and exit 3 (it never
+  guesses). ` + "`--dir`" + ` sets the starting directory, ` + "`--name`" + ` the tab label,
+  and the command after ` + "`--`" + ` runs in the pane. ` + "`tab list [--project NAME|ID]`" + `
+  prints each tab's ID, name, project, and pane session IDs, so you can pick
+  a ` + "`-w`" + ` target before splitting.
 - ` + "`split`" + ` splits the selected pane right, or below with ` + "`--down`" + `, and prints
   the new session's ID. The command after ` + "`--`" + ` runs in the new pane, or a
   shell does; wrap shell syntax such as a pipe in ` + "`sh -c '...'`" + `.
@@ -173,7 +183,9 @@ gorex -S build-linux delegate --resume <AGENT_SESSION> --dir /home/alice/repos/a
 ` + "```" + `
 
    Or run plain shell commands directly with ` + "`gorex -S HOST run --dir <DIR> --json -- <CMD>`" + `.
-   ` + "`delegate`" + ` waits for the TUI to settle, presses ` + "`Escape`" + ` to dismiss startup
+   ` + "`delegate`" + ` opens a new tab in the project of ` + "`--dir`" + ` on that host (a real
+   project tab, never an orphan session), then runs the agent in it. It
+   waits for the TUI to settle, presses ` + "`Escape`" + ` to dismiss startup
    notices (such as ` + "`Introducing …`" + ` / ` + "`esc to dismiss`" + `), verifies that the pasted
    prompt echoed into the input box (retrying with bounded backoff), and exits 1
    with ` + "`status: \"failed\"`" + ` if the agent still does not accept the prompt.
@@ -201,6 +213,7 @@ Open a tab in the current/active project (or pass ` + "`--project`" + ` to choos
 ` + "```sh" + `
 gorex new --dir "$PWD" --json
 gorex new --project myapp --dir "$PWD" --json
+gorex tab new --project myapp --dir "$PWD" --json
 ` + "```" + `
 
 Open a command in a tab and keep its output:

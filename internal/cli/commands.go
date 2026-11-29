@@ -77,6 +77,8 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return projectsCmd(args, out, errOut)
 	case "project":
 		return projectCmd(args, out, errOut)
+	case "tab":
+		return tabCmd(args, out, errOut)
 	case "new":
 		return newCmd(args, out, errOut)
 	case "split":
@@ -152,6 +154,8 @@ Usage:
   gorex [-S HOST] layout [--json]
   gorex [-S HOST] projects [--json]
   gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move SESSION PROJECT [--json]
+  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--json] [-- COMMAND...]
+  gorex [-S HOST] tab list [--project PROJECT] [--json]
   gorex split [-s SESSION] [--down] [--dir DIR] [--agent NAME] [--json] [-- COMMAND...]
   gorex close [-s SESSION] [--tab] [--json]
   gorex rename [-s SESSION] [--json] NAME
@@ -642,16 +646,7 @@ func newCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return codeFor(err), true
 	}
 
-	res, err := c.Command(rex.LayoutCommand{
-		Op:            "tab.create",
-		Space:         proj.ID,
-		Dir:           resolvedDir,
-		Name:          *name,
-		Command:       fs.Args(),
-		CreatedBy:     rex.ActorCLI,
-		Agent:         *agent,
-		ParentSession: callerParentSession(""),
-	})
+	res, err := createProjectTab(c, proj, resolvedDir, *name, *agent, fs.Args())
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true
@@ -1126,7 +1121,7 @@ func codeFor(err error) int {
 	if err == nil {
 		return ExitOK
 	}
-	if errors.Is(err, errNoSession) || errors.Is(err, errNoProject) || errors.Is(err, errNoAvailableProject) || errors.Is(err, errAmbiguous) ||
+	if errors.Is(err, errNoSession) || errors.Is(err, errNoProject) || errors.Is(err, errNoAvailableProject) || errors.Is(err, errNoActiveProject) || errors.Is(err, errAmbiguous) ||
 		strings.Contains(err.Error(), "no session") || strings.Contains(err.Error(), "session has ended") {
 		return ExitTarget
 	}
