@@ -34,10 +34,17 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         mode.selectedSegmentIndex = 0
         mode.accessibilityLabel = String(localized: "View")
         mode.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
-        let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+        let done = UIBarButtonItem(image: UIImage(systemName: "checkmark"), primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
-        navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: mode), done]
+        done.accessibilityLabel = String(localized: "Done")
+        let modeItem = UIBarButtonItem(customView: mode)
+        // iOS 26 draws a glass background behind each bar item. The switch
+        // paints its own capsule, and Done reads as a bare glyph, so the
+        // bar adds no second layer around either.
+        done.hidesSharedBackground = true
+        modeItem.hidesSharedBackground = true
+        navigationItem.rightBarButtonItems = [modeItem, done]
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()

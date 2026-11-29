@@ -37,6 +37,7 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 - `TerminalView.openFile` downloads the tapped file exactly as before, with the same spinner and the same cancel. `TerminalView.preview` checks `MarkdownHTML.isMarkdown` on the saved file's name.
 - A Markdown file opens `MarkdownPreviewController` in a full-screen `UINavigationController`, in the terminal's light or dark appearance, as an HTML file opens [IOS-028](IOS-028-html-viewer.md)'s viewer.
 - The navigation bar shows the file's name. Its trailing items are the Rendered/Source segmented control and Done.
+- Both trailing items hide the bar's shared background (`hidesSharedBackground`): iOS 26 otherwise draws a glass capsule behind each item, which next to the switch's own capsule read as a doubled background. Done is a plain checkmark glyph, not the filled `systemItem: .done` treatment, and the switch keeps its capsule and its selected segment.
 - Rendered shows the document in a web view. Source shows the file's text in a monospaced, read-only text view.
 - A link to `http` or `https` opens in Safari. A `file:` link opens only when it names this same file, which shows the document again. A link to another file, or another scheme, does nothing.
 - Done, or a dismissal from outside, removes the file's temporary folder, as Quick Look's preview does, and restores the keyboard if it was up.
@@ -78,6 +79,7 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 - `ios/GoRexTests/MarkdownTests.swift` runs the converter and the link rule: escaping of `<script>`, `&`, quotes in code and in a link's URL; headings; a fenced block with a language; an indented block; a nested list; an ordered list; a table; a blockquote; a rule; bold, italic and a link; an image of a web address dropped and a local image kept; an empty document; CRLF and lone CR input; the `.md` name rule; and the link destinations that stay in Safari, show the same file, or go nowhere.
 - `ios/GoRexTests/URLOpenTests.swift` adds the Markdown decision and the `markdown` reply word, and keeps the Quick Look case for other files.
 - Simulator check: open each of a README with a table and code, a file with a link, and a `.md` file from a `url.open` call. Switch Rendered and Source, tap a web link and a same-file link, then close and check that the downloaded folder is gone.
+- Simulator check of the bar, in dark and light: Done is one checkmark glyph and the switch one capsule with a visible selection, in both Rendered and Source, with no second background around either (`docs/screenshots/markdown-navbar/`).
 
 ## Phases
 
