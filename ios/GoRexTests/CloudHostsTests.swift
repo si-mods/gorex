@@ -316,4 +316,36 @@ nonisolated final class CloudHostsTests: XCTestCase {
         syncB.start(storeB)
         XCTAssertEqual(storeB.host(lan.id)?.config.lanToken, tok)
     }
+
+    @MainActor func testReapprovePolicyNeverRemovesSyncedHost() {
+        // Fresh QR scan removes unapproved host on cancel/timeout.
+        XCTAssertTrue(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: false, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: true, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: false, kept: false, online: true))
+        // Re-approving a synced host NEVER removes it on cancel/timeout.
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: false, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: true, online: false))
+        XCTAssertFalse(HostConfig.shouldRemoveUnapprovedHost(reapprove: true, kept: false, online: true))
+    }
+
+    @MainActor func testSyncedTailcatHostNeedsApprovalWhileLocalAddDoesNot() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let cloud = FakeCloud()
+        let secrets = MemoryTailcatSecrets()
+        let tokens = MemoryLANTokens()
+
+        let (storeA, syncA) = makeDevice(cloud: cloud, secrets: secrets, tokens: tokens, clock: { now })
+        syncA.start(storeA)
+        let tc = try XCTUnwrap(HostConfig(tailcat: "rexgo://tailcat?a=tc-secret-approval-test&n=alice-mac"))
+        storeA.add(tc)
+        syncA.flush()
+
+        // Device A added the host locally: already approved here.
+        XCTAssertEqual(storeA.host(tc.id)?.needsTailcatApproval, false)
+
+        // Device B receives the host via iCloud: needs approval until it connects.
+        let (storeB, syncB) = makeDevice(cloud: cloud, secrets: secrets, tokens: tokens, clock: { now })
+        syncB.start(storeB)
+        XCTAssertEqual(storeB.host(tc.id)?.needsTailcatApproval, true)
+    }
 }

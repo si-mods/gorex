@@ -8,7 +8,7 @@ struct RemoteHostsView: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: Identifiable {
-        case connect, manual, scan, details(HostConfig), pair(HostConfig), pairAddress(String, HostConfig)
+        case connect, manual, scan, details(HostConfig), pair(HostConfig), reapprove(HostConfig), pairAddress(String, HostConfig)
         var id: String {
             switch self {
             case .connect: "connect"
@@ -16,6 +16,7 @@ struct RemoteHostsView: View {
             case .scan: "scan"
             case .details(let c): c.id.uuidString
             case .pair(let c): "pair " + c.id.uuidString
+            case .reapprove(let c): "reapprove " + c.id.uuidString
             case .pairAddress(_, let c): "pair address " + c.id.uuidString
             }
         }
@@ -41,7 +42,9 @@ struct RemoteHostsView: View {
                         .listRowBackground(Color.card)
                 }
                 ForEach(hosts) { h in
-                    HostRow(host: h) { sheet = .details(h.config) }
+                    HostRow(host: h, approve: h.showsNeedsApproval ? { sheet = .reapprove(h.config) } : nil) {
+                        sheet = .details(h.config)
+                    }
                 }
                 .onDelete { $0.map { hosts[$0].id }.forEach(store.remove) }
                 .onMove(perform: store.move)
@@ -88,6 +91,8 @@ struct RemoteHostsView: View {
                     HostForm(config: c)
                 case .pair(let c):
                     TailcatPairSheet(code: c)
+                case .reapprove(let c):
+                    TailcatPairSheet(code: c, reapprove: true)
                 case .pairAddress(let address, let c):
                     AddressPairSheet(address: address, host: c) { sheet = .details($0) }
                 }
@@ -129,6 +134,7 @@ struct RemoteHostsView: View {
 
 private struct HostRow: View {
     let host: Host
+    var approve: (() -> Void)?
     let info: () -> Void
 
     var body: some View {
@@ -146,7 +152,17 @@ private struct HostRow: View {
             .layoutPriority(1)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 8)
-            Text(status).font(.subheadline).foregroundStyle(.gray).lineLimit(1).fixedSize()
+            if let approve {
+                Button("Approve", action: approve)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            } else {
+                Text(status)
+                    .font(.subheadline)
+                    .foregroundStyle(host.needsTailcatApproval ? Color.orange : Color.gray)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             Button(action: info) { Image(systemName: "info.circle").font(.title3).foregroundStyle(.gray) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Edit Host")
@@ -167,7 +183,7 @@ private struct HostRow: View {
         switch host.status {
         case .online: "Connected"
         case .connecting: "Connecting…"
-        case .offline: "Offline"
+        case .offline: host.needsTailcatApproval ? "Needs Approval" : "Offline"
         }
     }
 }
@@ -566,6 +582,9 @@ private struct HostForm: View {
 /// which connects once the request is approved there.
 struct TailcatPairSheet: View {
     let code: HostConfig
+    /// True when re-approving an already-synced host: never adds a duplicate or
+    /// removes the host on cancel/timeout (docs/IOS-039-icloud-hosts-sync.md).
+    var reapprove: Bool = false
     @Environment(HostStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var fingerprint: String?
@@ -707,9 +726,12 @@ struct TailcatPairSheet: View {
             Task { try? await Task.sleep(for: .milliseconds(800)); dismiss() }
         }
         // Cancel, a new code in its place or Settings closing: a host not
-        // approved goes. It stays pending on the machine until its pairing
-        // window closes.
-        .onDisappear { if !kept && !online { store.remove(code.id) } }
+        // approved goes, unless we are re-approving an already-synced host.
+        .onDisappear {
+            if HostConfig.shouldRemoveUnapprovedHost(reapprove: reapprove, kept: kept, online: online) {
+                store.remove(code.id)
+            }
+        }
     }
 
     private func pair() async {
@@ -718,27 +740,29 @@ struct TailcatPairSheet: View {
             let f = try await TailnetEngine.shared.pair(address: address)
             try Task.checkCancellation()
             if f.isEmpty {
-                // Already on the host's allowlist: add immediately, no approval needed.
+                // Already on the host's allowlist: connect immediately, no approval needed.
                 alreadyAllowed = true
                 kept = true
-                store.add(code)
+                if reapprove { store.host(code.id)?.resume() } else { store.add(code) }
                 return
             }
             fingerprint = f
             deadline = Date.now.addingTimeInterval(Self.waitSeconds)
-            store.add(code)
+            if reapprove { store.host(code.id)?.resume() } else { store.add(code) }
             try await Task.sleep(for: Self.wait)
             guard !online else { return }
-            // Window expired without approval: remove the unapproved host
-            // instead of keeping one that can never connect.
-            store.remove(code.id)
+            // Window expired without approval: remove a fresh unapproved host,
+            // but keep an already-synced host in place for later approval.
+            if HostConfig.shouldRemoveUnapprovedHost(reapprove: reapprove, kept: kept, online: online) {
+                store.remove(code.id)
+            }
             end = .expired
         } catch is CancellationError {
         } catch {
             if HostConfig.isAlreadyAllowed(error) {
                 alreadyAllowed = true
                 kept = true
-                store.add(code)
+                if reapprove { store.host(code.id)?.resume() } else { store.add(code) }
                 return
             }
             ConnectionLog.note("pair \(code.name): \(error.diagnosis)")
