@@ -329,7 +329,10 @@ final class TailnetEngine {
 
     /// Tells the engine the hosts paired over tailcat, by id and address.
     private func setTailcatHosts(_ hosts: [HostConfig]) {
-        let list = hosts.compactMap { h in h.tailcat.map { ["id": HostConfig.tailcatID(h.id), "address": $0.address] } }
+        let list = hosts.compactMap { h -> [String: String]? in
+            guard let tc = h.tailcat, !tc.address.isEmpty else { return nil }
+            return ["id": HostConfig.tailcatID(h.id), "address": tc.address]
+        }
         let json = (try? JSONSerialization.data(withJSONObject: list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         var error: NSError?
         if !TailnetSetTailcatHosts(json, &error) {

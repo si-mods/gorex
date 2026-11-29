@@ -80,10 +80,12 @@ struct GoRexApp: App {
     init() {
         OpenedFiles.clean()
         Polish.syncKey()
+        KeychainLANTokens.syncTokens()
         CloudSettings.shared.start()
         Notifier.shared.start()
         let engine = TailnetEngine.shared
         let store = HostStore()
+        CloudHosts.shared.start(store)
         _store = State(initialValue: store)
         // The Live Activity's buttons answer through this store's hosts
         // (docs/IOS-006-live-activities.md, Actions).
@@ -115,6 +117,8 @@ struct GoRexApp: App {
             queue: .main
         ) { [weak store] _ in
             MainActor.assumeIsolated {
+                KeychainLANTokens.syncTokens()
+                CloudHosts.shared.refreshSecrets()
                 guard let store, !SSHKeyStore.shared.isEngineSynced else { return }
                 if SSHKeyStore.shared.ensureSynced() {
                     store.hosts.filter { $0.config.ssh != nil }.forEach { $0.reconnectIfNeeded() }
@@ -164,8 +168,9 @@ struct GoRexApp: App {
                             // No grace: the terminal's work runs at once.
                             BackgroundGrace.shared.skip()
                         }
-                        // A setting changed just now goes before the app may end.
+                        // A setting or host changed just now goes before the app may end.
                         CloudSettings.shared.flush()
+                        CloudHosts.shared.flush()
                         HotspotShare.shared.handleBackground()
                         WidgetPublisher.shared.flush()
                     }
@@ -189,6 +194,7 @@ struct GoRexApp: App {
                     // (gorex.push.seen, Host.activitySeen).
                     TerminalLive.shared.reportSeen()
                     _ = SSHKeyStore.shared.ensureSynced()
+                    CloudHosts.shared.refreshSecrets()
                     Task { await store.foreground(suspended: suspended) { await TailnetEngine.shared.resume() } }
                 }
                 .onChange(of: store.hosts.map(\.config)) { _, configs in

@@ -4,6 +4,7 @@ import XCTest
 final class FakeCloud: CloudStore {
     var values: [String: Any] = [:]
     var writes: [String] = []
+    var dictionaryRepresentation: [String: Any] { values }
     func object(forKey key: String) -> Any? { values[key] }
     func set(_ value: Any?, forKey key: String) {
         values[key] = value
