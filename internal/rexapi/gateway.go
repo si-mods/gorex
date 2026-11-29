@@ -214,6 +214,10 @@ type Gateway struct {
 	promptsMu sync.Mutex
 	prompts   map[string]*promptEntry
 	promptSeq int64
+	// performs are the actions asked of a client and not answered yet, by
+	// call ID; their ids come from promptSeq too, one sequence.
+	performMu sync.Mutex
+	performs  map[string]*performEntry
 	// relays forward a phone's browser to a pane's loopback port. The
 	// times are a test's; zero uses the defaults.
 	relaysMu  sync.Mutex
@@ -326,6 +330,7 @@ func (g *Gateway) Close() error {
 		g.mu.Unlock()
 		close(g.done)
 		g.cancelPrompts()
+		g.cancelPerforms()
 		g.closeRelays()
 		g.closeActions()
 		g.closeAllResources()
@@ -788,6 +793,9 @@ func (g *Gateway) dropControl(c *control, clean bool) {
 		g.push.Detached(c)
 	}
 	g.dropDownloads(c)
+	// A call this connection was asked to perform has no client to answer
+	// it: the method that waits gets client_unavailable.
+	g.endPerformsForConn(c, "client_gone")
 	rec := c.rec
 	if rec == nil {
 		return

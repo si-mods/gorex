@@ -703,6 +703,9 @@ func (c *control) wants(ch change) bool {
 	case "client_prompt_requested", "client_prompt_ended":
 		// A question goes only to the connections the asking action chose.
 		return true
+	case "client_perform_requested", "client_perform_ended":
+		// An action goes only to the connection of the client it names.
+		return true
 	case "tailscale_status_changed":
 		// Either scope of session.attach_all or session.bootstrap gets the
 		// server's Tailscale status, as the doc's event_scope says.

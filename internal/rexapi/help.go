@@ -462,9 +462,42 @@ func withPortsMethod(raw json.RawMessage) json.RawMessage {
 // which Rex's document does not have: gorex.move_window,
 // gorex.see_block, gorex.merge_windows, gorex.move_block_to_new_window,
 // gorex.dir.list and gorex.push.*.
+// urlOpenEntry is client.url.open, GoRex's own: client.perform action=url.open,
+// which asks a client to open a URL.
+var urlOpenEntry = map[string]any{
+	"name":        "client.url.open",
+	"description": "Ask a client to open a URL, as client.perform action=url.open does. Needs Remote Control on: turn it on in Settings > General on the device. The url is absolute and at most 8192 bytes. With one app client online it is the one asked; name another with client_id.",
+	"input_schema": map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"url": map[string]any{
+				"type":        "string",
+				"description": "The absolute URL the client opens, such as https://example.com or a file: URL.",
+			},
+			"client_id": map[string]any{
+				"type":        "string",
+				"description": "The client asked, when more than one app is online.",
+			},
+		},
+		"required": []any{"url"},
+	},
+	"output_schema": map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"opened": map[string]any{
+				"type":        "string",
+				"description": "What opened it: safari, mail, browser, quicklook or external.",
+			},
+		},
+		"required": []any{"opened"},
+	},
+}
+
 func ownMethods() []json.RawMessage {
 	var out []json.RawMessage
-	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry}, projectEntries...) {
+	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry, urlOpenEntry}, projectEntries...) {
 		if raw, err := json.Marshal(e); err == nil {
 			out = append(out, raw)
 		}

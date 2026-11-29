@@ -171,27 +171,29 @@ func TestClientAction(t *testing.T) {
 	}
 }
 
-// TestClientPerformAndReply: GoRex's clients don't perform each other's
-// actions, and nothing waits for a reply.
+// TestClientPerformAndReply: GoRex asks clients to open URLs only, and
+// nothing waits for a reply unless a call asked.
 func TestClientPerformAndReply(t *testing.T) {
 	f := startFixture(t)
+	remoteControl(t, f)
 	c := f.dialControl()
 	c.hello(apiRevision)
 	client := welcomeID(t, c.welcome)
 	c2 := f.dialControl()
 	c2.hello(apiRevision)
 	if e := failure(t, c.request("missing", "client.perform", map[string]any{
-		"client_id": "client:01a191c5-96af-7b1f-b589-a7e9a714fc66", "action": "x",
+		"client_id": "client:01a191c5-96af-7b1f-b589-a7e9a714fc66", "action": "url.open",
+		"args": map[string]any{"url": "https://example.com"},
 	})); e["code"] != "not_found" {
 		t.Errorf("unknown client: %v", e)
 	}
 	if e := failure(t, c.request("known", "client.perform", map[string]any{
-		"client_id": client, "action": "x",
+		"client_id": client, "action": "window.close",
 	})); e["code"] != "not_supported" {
 		t.Errorf("perform: %v", e)
 	}
 	if e := failure(t, c.request("neg", "client.perform", map[string]any{
-		"client_id": client, "action": "x", "timeout_ms": -1,
+		"client_id": client, "action": "url.open", "timeout_ms": -1,
 	})); e["code"] != "bad_request" {
 		t.Errorf("negative timeout: %v", e)
 	}
