@@ -105,19 +105,27 @@ extension TerminalView {
             let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: { resourcePath, maxBytes in
                 try await host.download(resourcePath, block: block, session: sid, maxBytes: maxBytes)
             }, closed: restore)
-            let nav = UINavigationController(rootViewController: viewer)
-            nav.modalPresentationStyle = .fullScreen
-            let activeScheme = ScreenStyle.shared.terminal
-                ?? GoRexApp.colorScheme(UserDefaults.standard.string(forKey: "scheme") ?? "dark")
-            switch activeScheme {
-            case .dark: nav.overrideUserInterfaceStyle = .dark
-            case .light: nav.overrideUserInterfaceStyle = .light
-            case nil: nav.overrideUserInterfaceStyle = .unspecified
-            @unknown default: nav.overrideUserInterfaceStyle = .unspecified
-            }
-            present(nav)
+            presentFullScreen(viewer)
+        } else if MarkdownHTML.isMarkdown(url.lastPathComponent) {
+            presentFullScreen(MarkdownPreviewController(fileURL: url, hostPath: path, closed: restore))
         } else {
             present(OpenedFiles.Preview(url, closed: restore))
         }
+    }
+
+    /// Shows a file viewer over the terminal in the terminal's appearance,
+    /// so that the page's light or dark style matches it.
+    private func presentFullScreen(_ root: UIViewController) {
+        let nav = UINavigationController(rootViewController: root)
+        nav.modalPresentationStyle = .fullScreen
+        let activeScheme = ScreenStyle.shared.terminal
+            ?? GoRexApp.colorScheme(UserDefaults.standard.string(forKey: "scheme") ?? "dark")
+        switch activeScheme {
+        case .dark: nav.overrideUserInterfaceStyle = .dark
+        case .light: nav.overrideUserInterfaceStyle = .light
+        case nil: nav.overrideUserInterfaceStyle = .unspecified
+        @unknown default: nav.overrideUserInterfaceStyle = .unspecified
+        }
+        present(nav)
     }
 }
