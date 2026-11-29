@@ -195,6 +195,7 @@ struct GoRexApp: App {
                     TerminalLive.shared.reportSeen()
                     _ = SSHKeyStore.shared.ensureSynced()
                     CloudHosts.shared.refreshSecrets()
+                    Task { await store.introduceUnapprovedTailcatHosts() }
                     Task { await store.foreground(suspended: suspended) { await TailnetEngine.shared.resume() } }
                 }
                 .onChange(of: store.hosts.map(\.config)) { _, configs in
@@ -207,7 +208,10 @@ struct GoRexApp: App {
                 }
                 // Hosts the gateway refused try again as the engine runs anew.
                 .onChange(of: TailnetEngine.shared.status.state) { _, s in
-                    if s == "Running" { store.hosts.forEach { $0.reconnectIfNeeded() } }
+                    if s == "Running" {
+                        store.hosts.forEach { $0.reconnectIfNeeded() }
+                        Task { await store.introduceUnapprovedTailcatHosts() }
+                    }
                     // The way a host marked tailnet is reached changed with it.
                     HotspotShare.shared.updateHosts(store.hosts.map(\.config))
                 }

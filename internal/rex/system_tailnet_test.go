@@ -3,6 +3,7 @@ package rex
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
+	"tailscale.com/types/key"
 )
 
 type tailnetTestAPI struct {
@@ -165,4 +167,106 @@ func TestConnectTailnetTakesAnyVersion(t *testing.T) {
 			c.Close()
 		}
 	}
+}
+
+func TestSystemTailnetIntroduce(t *testing.T) {
+	t.Setenv("GOREX_DIR", t.TempDir())
+	clientKey := key.NewNode().Public().String()
+	const serverAddr = "tc-example-server-addr-123"
+
+	makeServer := func() *Server {
+		s := &Server{}
+		s.rem.cfg.Enabled = true
+		s.rem.addr = serverAddr
+		return s
+	}
+
+	run := func(t *testing.T, s *Server, user tailcfg.UserID, tags []string, req tailnetIntroRequest) (tailnetIntroResponse, error) {
+		t.Helper()
+		ip := netip.MustParseAddr("100.100.100.42")
+		p := tailnetPeer{id: "node-a", ip: ip, name: "alice-ipad"}
+		snap := &tailnetSnapshot{scope: "net", user: 42, byIP: map[netip.Addr]tailnetPeer{ip: p}, expires: time.Now().Add(time.Minute)}
+		who := &apitype.WhoIsResponse{
+			Node:        &tailcfg.Node{User: user, StableID: "node-a", Tags: tags, Addresses: []netip.Prefix{netip.PrefixFrom(ip, 32)}},
+			UserProfile: &tailcfg.UserProfile{ID: user},
+		}
+		remote, client := net.Pipe()
+		defer client.Close()
+		client.SetDeadline(time.Now().Add(time.Second))
+		tailnet := &systemTailnet{api: tailnetTestAPI{who}, ctx: context.Background(), snap: snap, slots: make(chan struct{}, 1)}
+		tailnet.slots <- struct{}{}
+		go tailnet.admit(s, snap, nil, remote, p, "100.100.100.42:12345")
+		payload, _ := json.Marshal(req)
+		if _, err := io.WriteString(client, tailnetIntroduce); err != nil {
+			return tailnetIntroResponse{}, err
+		}
+		_, _ = io.WriteString(client, string(payload)+"\n")
+		br := bufio.NewReader(client)
+		greeting, err := br.ReadString('\n')
+		if err != nil {
+			return tailnetIntroResponse{}, err
+		}
+		if greeting != tailnetGreeting() {
+			t.Fatalf("greeting = %q, want %q", greeting, tailnetGreeting())
+		}
+		line, err := br.ReadBytes('\n')
+		if err != nil {
+			return tailnetIntroResponse{}, err
+		}
+		var resp tailnetIntroResponse
+		if err := json.Unmarshal(line, &resp); err != nil {
+			t.Fatalf("unmarshal resp %q: %v", line, err)
+		}
+		return resp, nil
+	}
+
+	t.Run("same user matching address admits key", func(t *testing.T) {
+		s := makeServer()
+		resp, err := run(t, s, 42, nil, tailnetIntroRequest{Key: clientKey, Name: "Alice iPad", Address: serverAddr})
+		if err != nil {
+			t.Fatalf("introduce failed: %v", err)
+		}
+		if !resp.Match || resp.Address != serverAddr {
+			t.Fatalf("resp = %+v, want match with %q", resp, serverAddr)
+		}
+		if !s.rem.allowedLocked(clientKey) {
+			t.Fatalf("clientKey was not added to allowlist")
+		}
+	})
+
+	t.Run("mismatched address does not admit key", func(t *testing.T) {
+		s := makeServer()
+		resp, err := run(t, s, 42, nil, tailnetIntroRequest{Key: clientKey, Name: "Alice iPad", Address: "tc-other-server"})
+		if err != nil {
+			t.Fatalf("introduce failed: %v", err)
+		}
+		if resp.Match {
+			t.Fatalf("resp.Match = true, want false")
+		}
+		if s.rem.allowedLocked(clientKey) {
+			t.Fatalf("clientKey should not be added for mismatched address")
+		}
+	})
+
+	t.Run("other account or tagged device rejected", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			user tailcfg.UserID
+			tags []string
+		}{
+			{"other user", 99, nil},
+			{"tagged", 42, []string{"tag:ci"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := makeServer()
+				_, err := run(t, s, tc.user, tc.tags, tailnetIntroRequest{Key: clientKey, Name: "Alice iPad", Address: serverAddr})
+				if err != io.EOF {
+					t.Fatalf("err = %v, want io.EOF", err)
+				}
+				if s.rem.allowedLocked(clientKey) {
+					t.Fatalf("unauthorized peer added to allowlist")
+				}
+			})
+		}
+	})
 }

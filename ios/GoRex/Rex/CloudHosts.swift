@@ -420,6 +420,9 @@ final class CloudHosts {
             applyingCloud = true
             store.applyCloudUpsert(merged)
             applyingCloud = false
+            if merged.tailcat.map({ !$0.address.isEmpty }) == true {
+                Task { [weak store] in await store?.introduceUnapprovedTailcatHosts() }
+            }
         }
     }
 

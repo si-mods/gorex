@@ -348,4 +348,32 @@ nonisolated final class CloudHostsTests: XCTestCase {
         syncB.start(storeB)
         XCTAssertEqual(storeB.host(tc.id)?.needsTailcatApproval, true)
     }
+
+    @MainActor func testTailscaleAutoIntroductionApprovesSyncedTailcatHost() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let cloud = FakeCloud()
+        let secrets = MemoryTailcatSecrets()
+        let tokens = MemoryLANTokens()
+
+        let (storeA, syncA) = makeDevice(cloud: cloud, secrets: secrets, tokens: tokens, clock: { now })
+        syncA.start(storeA)
+        let tcMatch = try XCTUnwrap(HostConfig(tailcat: "rexgo://tailcat?a=tc-intro-match&n=alice-mac"))
+        let tcOther = try XCTUnwrap(HostConfig(tailcat: "rexgo://tailcat?a=tc-intro-other&n=alice-linux"))
+        storeA.add(tcMatch)
+        storeA.add(tcOther)
+        syncA.flush()
+
+        let (storeB, syncB) = makeDevice(cloud: cloud, secrets: secrets, tokens: tokens, clock: { now })
+        syncB.start(storeB)
+        XCTAssertEqual(storeB.host(tcMatch.id)?.needsTailcatApproval, true)
+        XCTAssertEqual(storeB.host(tcOther.id)?.needsTailcatApproval, true)
+
+        let prev = Host.tailcatIntroduce
+        defer { Host.tailcatIntroduce = prev }
+        Host.tailcatIntroduce = { addr in addr == "tc-intro-match" }
+
+        await storeB.introduceUnapprovedTailcatHosts()
+        XCTAssertEqual(storeB.host(tcMatch.id)?.needsTailcatApproval, false)
+        XCTAssertEqual(storeB.host(tcOther.id)?.needsTailcatApproval, true)
+    }
 }

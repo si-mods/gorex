@@ -10,7 +10,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -308,4 +310,142 @@ func TailcatPair(address, name string) (string, error) {
 		return "", errors.New(res.Error)
 	}
 	return res.Data.Fingerprint, nil
+}
+
+const (
+	tailnetIntroHello = "gorex-tailnet/1 intro\n"
+	tailnetReadyPref  = "gorex-tailnet/1 ok "
+)
+
+type tailnetIntroReq struct {
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	Address string `json:"address,omitempty"`
+}
+
+type tailnetIntroResp struct {
+	Match   bool   `json:"match"`
+	Address string `json:"address,omitempty"`
+}
+
+// IntroduceTailcat introduces this device's tailcat public key over the
+// built-in Tailscale tailnet to the GoRex peer whose tailcat address matches
+// address (docs/IOS-039-icloud-hosts-sync.md, docs/NET-002-host-links.md).
+// Returns address when a same-user peer matched and admitted the key, or ""
+// when Tailscale is off or no peer matched.
+func IntroduceTailcat(address, name string) (string, error) {
+	if address == "" {
+		return "", nil
+	}
+	pubKey := TailcatKey()
+	if pubKey == "" {
+		return "", nil
+	}
+	mu.Lock()
+	n, pc := node, peers
+	mu.Unlock()
+	if n == nil {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	st, _, err := pc.status(ctx, n.Status)
+	if err != nil || st == nil || st.BackendState != "Running" || st.Self == nil {
+		return "", nil
+	}
+	selfUser := st.Self.UserID
+	var ips []netip.Addr
+	for _, peer := range st.Peer {
+		if peer == nil || !peer.Online || peer.Expired || peer.ShareeNode {
+			continue
+		}
+		if peer.UserID != selfUser || (peer.Tags != nil && peer.Tags.Len() > 0) {
+			continue
+		}
+		if len(peer.TailscaleIPs) == 0 {
+			continue
+		}
+		ips = append(ips, peer.TailscaleIPs[0])
+	}
+	if len(ips) == 0 {
+		return "", nil
+	}
+	return introduceOverPeers(ctx, func(ctx context.Context, addr string) (net.Conn, error) {
+		return n.DialPeer(ctx, "tcp", addr)
+	}, ips, pubKey, name, address), nil
+}
+
+func introduceOverPeers(
+	ctx context.Context,
+	dial func(context.Context, string) (net.Conn, error),
+	ips []netip.Addr,
+	pubKey, name, address string,
+) string {
+	pctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	sem := make(chan struct{}, 8)
+	found := make(chan string, 1)
+	var wg sync.WaitGroup
+	for _, ip := range ips {
+		wg.Add(1)
+		go func(ip netip.Addr) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-pctx.Done():
+				return
+			}
+			if introducePeer(pctx, dial, ip, pubKey, name, address) {
+				select {
+				case found <- address:
+					cancel()
+				default:
+				}
+			}
+		}(ip)
+	}
+	go func() {
+		wg.Wait()
+		close(found)
+	}()
+	return <-found
+}
+
+func introducePeer(
+	ctx context.Context,
+	dial func(context.Context, string) (net.Conn, error),
+	ip netip.Addr,
+	pubKey, name, address string,
+) bool {
+	target := net.JoinHostPort(ip.String(), strconv.Itoa(remotePort))
+	c, err := dial(ctx, target)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		c.SetDeadline(dl)
+	}
+	payload, err := json.Marshal(tailnetIntroReq{Key: pubKey, Name: name, Address: address})
+	if err != nil {
+		return false
+	}
+	if _, err := io.WriteString(c, tailnetIntroHello+string(payload)+"\n"); err != nil {
+		return false
+	}
+	br := bufio.NewReaderSize(c, 4096)
+	greeting, err := br.ReadString('\n')
+	if err != nil || !strings.HasPrefix(greeting, tailnetReadyPref) {
+		return false
+	}
+	line, err := br.ReadBytes('\n')
+	if err != nil {
+		return false
+	}
+	var resp tailnetIntroResp
+	if err := json.Unmarshal(line, &resp); err != nil {
+		return false
+	}
+	return resp.Match && resp.Address == address
 }
