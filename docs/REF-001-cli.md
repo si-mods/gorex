@@ -109,6 +109,16 @@ in `ls` (1 is the first), or the end of an ID (at least four characters).
 `-b` chooses a pane label, `-w` a tab label; `-b` wins over `-w`, which
 wins over `-s`. An ambiguous target exits 3. `rename` gives a pane a label.
 
+`new`, `split`, `close` and `delegate` refuse to change sessions when the
+server's directory lies under the system temporary directory, as one named
+by a `GOREX_DIR` a test exported is: that server and its sessions go away
+with the test, so a shell that inherited the variable would send its work
+there. The refusal exits 2 and names the directory; `GOREX_ALLOW_EPHEMERAL=1`
+opts in, which an isolated end-to-end test sets explicitly. Read-only
+commands (`ls`, `layout`, `capture`, `wait`, `projects`, `version`) still
+work. `delegate --json` includes `serverDir`, the directory of the server
+the task went to (omitted with `-S`).
+
 - `projects` (and `project ls`) lists the host's projects with their IDs, names,
   folders, tabs and panes. `project new` creates a project for a folder and opens
   its first tab in it; `project rename` renames a project; `project move` moves a

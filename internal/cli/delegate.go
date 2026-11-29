@@ -45,6 +45,9 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintln(errOut, "gorex delegate: prompt required after -- (or pass --result SESSION)")
 		return ExitUsage, true
 	}
+	if code, stop := guardEphemeral(errOut); stop {
+		return code, true
+	}
 
 	c, code := connect(errOut)
 	if c == nil {
@@ -110,9 +113,10 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if err != nil {
 		if *asJSON {
 			WriteJSON(out, map[string]any{
-				"host":    hostLabel,
-				"session": *sessionID,
-				"error":   err.Error(),
+				"host":      hostLabel,
+				"session":   *sessionID,
+				"serverDir": delegateServerDir(),
+				"error":     err.Error(),
 			})
 		} else {
 			fmt.Fprintln(errOut, err)
@@ -226,6 +230,7 @@ func waitDelegateSubscribed(
 
 type delegateOutput struct {
 	Host         string `json:"host,omitempty"`
+	ServerDir    string `json:"serverDir,omitempty"`
 	Session      string `json:"session"`
 	Agent        string `json:"agent,omitempty"`
 	Mode         string `json:"mode,omitempty"`
@@ -241,6 +246,7 @@ func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult
 	if asJSON {
 		WriteJSON(out, delegateOutput{
 			Host:         host,
+			ServerDir:    delegateServerDir(),
 			Session:      r.Session,
 			Agent:        r.Agent,
 			Mode:         r.Mode,
@@ -269,6 +275,16 @@ func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult
 	default:
 		return ExitFailed
 	}
+}
+
+// delegateServerDir is the directory of the server the turn went to, as
+// --json prints it so a caller can assert where its task ran. A server
+// reached with -S keeps its directory to itself, so this is empty then.
+func delegateServerDir() string {
+	if serverTarget != "" {
+		return ""
+	}
+	return rex.Dir()
 }
 
 func delegateOrigin() string {
