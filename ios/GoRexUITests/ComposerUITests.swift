@@ -396,15 +396,17 @@ final class ComposerUITests: XCTestCase {
         }
 
         func dismissSettingsFromLayout() {
-            for _ in 0..<3 {
-                if app.buttons["Close"].exists && app.buttons["Close"].isHittable {
-                    app.buttons["Close"].tap()
-                    break
-                }
-                let navBack = app.navigationBars.buttons.element(boundBy: 0)
-                if navBack.exists {
-                    navBack.tap()
-                }
+            if app.navigationBars["Layout"].exists {
+                app.navigationBars["Layout"].buttons.element(boundBy: 0).tap()
+            }
+            if app.navigationBars["Terminal"].waitForExistence(timeout: 5) {
+                app.navigationBars["Terminal"].buttons.element(boundBy: 0).tap()
+            }
+            let closeBtn = app.navigationBars["Settings"].buttons["Close"].exists
+                ? app.navigationBars["Settings"].buttons["Close"]
+                : app.buttons["Close"]
+            if closeBtn.waitForExistence(timeout: 5) {
+                closeBtn.tap()
             }
             _ = app.navigationBars["Settings"].waitForNonExistence(timeout: 5)
         }
