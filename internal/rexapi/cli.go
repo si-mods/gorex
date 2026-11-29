@@ -76,10 +76,21 @@ func CallGateway(endpoint, method string, payload any, within time.Duration) (js
 	return out[0], nil, nil
 }
 
-// isHostPort tells whether endpoint reads as host:port.
+// isHostPort tells whether endpoint reads as host:port: a host and a port of
+// digits only. A Windows drive path (C:\dir\g.sock, D:/x.sock) and a UNC path
+// (\\server\share\g.sock) split into a host and a port that is not a number,
+// and are socket paths.
 func isHostPort(endpoint string) bool {
-	_, _, err := net.SplitHostPort(endpoint)
-	return err == nil
+	host, port, err := net.SplitHostPort(endpoint)
+	if err != nil || host == "" || port == "" {
+		return false
+	}
+	for _, c := range port {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // unixGatewayClient is the HTTP client of a gateway on a Unix socket.
