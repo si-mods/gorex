@@ -358,10 +358,6 @@ const (
 	lifecycleRawCapture = 16 << 10
 )
 
-// lifecycleReapEvery is how often the server closes the lifecycles whose
-// ttl_ms expired (lifecycleTTLReaper).
-var lifecycleReapEvery = time.Minute
-
 func lifecycleKey(owner, id string) string { return owner + "\x00" + id }
 
 func (s *Server) lifecycleEntryOf(key string) *lifecycleEntry {
@@ -450,20 +446,7 @@ func (s *Server) lifecycleEventLocked(e *lifecycleEntry, prev LifecycleState) (l
 // says, counts up its seq, wakes its waiters, publishes the transition and
 // journals it.
 func (s *Server) setLifecycleState(e *lifecycleEntry, state LifecycleState, change func(l *Lifecycle)) {
-	s.setLifecycleStateFrom(e, nil, state, change)
-}
-
-// setLifecycleStateFrom is setLifecycleState for a transition that only
-// leaves the states in from (every state when from is empty): the check and
-// the change happen in one step, so two goroutines that see the same turn
-// end make one transition and publish one event. It reports whether the
-// transition happened.
-func (s *Server) setLifecycleStateFrom(e *lifecycleEntry, from []LifecycleState, state LifecycleState, change func(l *Lifecycle)) bool {
 	s.lifecycleMu.Lock()
-	if len(from) > 0 && !slices.Contains(from, e.rec.State) {
-		s.lifecycleMu.Unlock()
-		return false
-	}
 	prev := e.rec.State
 	e.rec.State = state
 	e.rec.Seq++
@@ -484,7 +467,6 @@ func (s *Server) setLifecycleStateFrom(e *lifecycleEntry, from []LifecycleState,
 	}
 	s.publishLifecycle(snap, prev)
 	s.journalLifecycle(snap)
-	return true
 }
 
 // wakeLifecycle wakes any caller waiting on e without changing its state.
@@ -600,34 +582,46 @@ func (s *Server) lifecycleTurnDone(d *delegatedRun, status string) {
 	}
 	switch status {
 	case "completed":
-		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy}, LifecycleIdle, func(l *Lifecycle) {
-			l.Substatus, l.Error, l.ErrorCode = "", "", ""
-			d.mu.Lock()
-			l.Result = d.result
-			d.mu.Unlock()
-		})
+		if s.lifecycleStateOf(e) == LifecycleBusy {
+			s.setLifecycleState(e, LifecycleIdle, func(l *Lifecycle) {
+				l.Substatus, l.Error, l.ErrorCode = "", "", ""
+				if d != nil {
+					d.mu.Lock()
+					l.Result = d.result
+					d.mu.Unlock()
+				}
+			})
+		}
 	case "failed":
 		var raw string
 		if ss, err := s.session(d.sid); err == nil {
 			raw = truncateTail(sessionPlainText(ss), lifecycleRawCapture)
 		}
-		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy, LifecycleReady, LifecycleIdle}, LifecycleFailed, func(l *Lifecycle) {
-			l.RolledBack = false
-			l.ErrorCode = "turn_failed"
-			d.mu.Lock()
-			l.Error = d.errText
-			d.mu.Unlock()
-			if l.RawCapture == "" && raw != "" {
-				l.RawCapture = raw
-			}
-		})
+		if st := s.lifecycleStateOf(e); st == LifecycleBusy || st == LifecycleReady || st == LifecycleIdle {
+			s.setLifecycleState(e, LifecycleFailed, func(l *Lifecycle) {
+				l.RolledBack = false
+				l.ErrorCode = "turn_failed"
+				if d != nil {
+					d.mu.Lock()
+					l.Error = d.errText
+					d.mu.Unlock()
+				}
+				if l.RawCapture == "" && raw != "" {
+					l.RawCapture = raw
+				}
+			})
+		}
 	case "blocked":
-		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy}, LifecycleBusy, func(l *Lifecycle) {
-			l.Substatus = "blocked"
-			d.mu.Lock()
-			l.Error = d.errText
-			d.mu.Unlock()
-		})
+		if s.lifecycleStateOf(e) == LifecycleBusy {
+			s.setLifecycleState(e, LifecycleBusy, func(l *Lifecycle) {
+				l.Substatus = "blocked"
+				if d != nil {
+					d.mu.Lock()
+					l.Error = d.errText
+					d.mu.Unlock()
+				}
+			})
+		}
 	}
 }
 
@@ -2035,22 +2029,15 @@ func (s *Server) lifecycleReap(op LifecycleReap) (reaped, skipped []string, err 
 		targetRecs = append(targetRecs, rec)
 	}
 	sort.Strings(skipped)
-	if len(targets) > 0 {
-		reaped = append(reaped, s.closeLifecycleEntries(targets, targetRecs)...)
+	if len(targets) == 0 {
+		sort.Strings(reaped)
+		return reaped, skipped, nil
 	}
-	sort.Strings(reaped)
-	return reaped, skipped, nil
-}
 
-// closeLifecycleEntries ends the panes of targets, which recs describes in
-// the same order, in one batch layout commit and parallel endAll, then marks
-// each closed: a worktree removal that failed is recorded on its record, and
-// never forced (lifecycleRemoveWorktree).
-func (s *Server) closeLifecycleEntries(targets []*lifecycleEntry, recs []*Lifecycle) []string {
 	var batch []LayoutCommand
 	var allSIDs []string
 	for i, e := range targets {
-		rec := recs[i]
+		rec := targetRecs[i]
 		s.lifecycleMu.Lock()
 		e.closing = true
 		s.lifecycleMu.Unlock()
@@ -2072,9 +2059,8 @@ func (s *Server) closeLifecycleEntries(targets []*lifecycleEntry, recs []*Lifecy
 	}
 	s.endAll(allSIDs)
 
-	reaped := make([]string, 0, len(targets))
 	for i, e := range targets {
-		rec := recs[i]
+		rec := targetRecs[i]
 		wtReason, wtRaw := lifecycleRemoveWorktree(rec.Dir)
 		s.lifecycleMu.Lock()
 		e.closing = false
@@ -2094,68 +2080,8 @@ func (s *Server) closeLifecycleEntries(targets []*lifecycleEntry, recs []*Lifecy
 		})
 		reaped = append(reaped, rec.ID)
 	}
-	return reaped
-}
-
-// lifecycleTTLReaper closes the lifecycles whose ttl_ms expired in an idle
-// or failed state, until the server stops: a coordinator that crashed after
-// --ttl leaves no tab behind, and one that reached a human is left
-// (docs/MOD-017-lifecycle.md, Ownership and reap).
-func (s *Server) lifecycleTTLReaper() {
-	t := time.NewTicker(lifecycleReapEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-s.quit:
-			return
-		case <-t.C:
-		}
-		s.sweepLifecycles(time.Now().UTC())
-	}
-}
-
-// sweepLifecycles closes the idle or failed lifecycles whose ttl_ms expired
-// as of now, skipping any a human took over, and returns what it closed and
-// what it left. A failed instance keeps its tab until its TTL passes, as a
-// human may read it; a closed tombstone stays for its (owner, id) retry.
-func (s *Server) sweepLifecycles(now time.Time) (reaped, skipped []string) {
-	s.lifecycleMu.Lock()
-	var candidates []*lifecycleEntry
-	for _, e := range s.lifecycles {
-		rec := e.rec
-		if rec.TTLMs <= 0 || rec.State == LifecycleClosed {
-			continue
-		}
-		if rec.State != LifecycleIdle && !rec.State.Terminal() {
-			continue
-		}
-		if now.Sub(rec.UpdatedAt) < time.Duration(rec.TTLMs)*time.Millisecond {
-			continue
-		}
-		candidates = append(candidates, e)
-	}
-	s.lifecycleMu.Unlock()
-	if len(candidates) == 0 {
-		return nil, nil
-	}
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].rec.ID < candidates[j].rec.ID })
-
-	var targets []*lifecycleEntry
-	var recs []*Lifecycle
-	for _, e := range candidates {
-		s.latchLifecycleTakeover(e)
-		rec := s.lifecycleSnapshot(e)
-		if !rec.TookOverAt.IsZero() {
-			skipped = append(skipped, rec.ID)
-			continue
-		}
-		targets = append(targets, e)
-		recs = append(recs, s.lifecycleSnapshot(e))
-	}
-	if len(targets) == 0 {
-		return nil, skipped
-	}
-	return s.closeLifecycleEntries(targets, recs), skipped
+	sort.Strings(reaped)
+	return reaped, skipped, nil
 }
 
 // lifecycleHandoff snapshots the lifecycles and the tailers of the agent
