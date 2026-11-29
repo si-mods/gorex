@@ -241,6 +241,13 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"gorex.space.rename":   methodGorexSpaceRename,
 			"gorex.space.delete":   methodGorexSpaceDelete,
 			"gorex.space.list":     methodGorexSpaceList,
+			// Lifecycles (lifecycle.go, docs/MOD-017-lifecycle.md).
+			"gorex.lifecycle.spawn": methodGorexLifecycleSpawn,
+			"gorex.lifecycle.get":   methodGorexLifecycleGet,
+			"gorex.lifecycle.list":  methodGorexLifecycleList,
+			"gorex.lifecycle.send":  methodGorexLifecycleSend,
+			"gorex.lifecycle.close": methodGorexLifecycleClose,
+			"gorex.lifecycle.reap":  methodGorexLifecycleReap,
 		}
 	})
 	return methodsMap

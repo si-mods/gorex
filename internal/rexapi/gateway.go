@@ -379,6 +379,10 @@ func (g *Gateway) pump() {
 				g.emitPorts(ev.Ports)
 				continue
 			}
+			if ev.Kind == "lifecycle" {
+				g.emitLifecycleChange(ev)
+				continue
+			}
 			layout = layout || ev.Kind == "layout"
 			if ev.Kind == "sessions" && facts == nil {
 				facts = time.NewTimer(factsWait)

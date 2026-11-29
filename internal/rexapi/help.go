@@ -497,7 +497,7 @@ var urlOpenEntry = map[string]any{
 
 func ownMethods() []json.RawMessage {
 	var out []json.RawMessage
-	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry, urlOpenEntry}, projectEntries...) {
+	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, lifecycleEntry, lifecycleGetEntry, lifecycleListEntry, lifecycleSendEntry, lifecycleCloseEntry, lifecycleReapEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry, urlOpenEntry}, projectEntries...) {
 		if raw, err := json.Marshal(e); err == nil {
 			out = append(out, raw)
 		}
