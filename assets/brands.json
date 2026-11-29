@@ -438,8 +438,8 @@
       "id": "hermes",
       "name": "Hermes",
       "glyph": "brand:hermes",
-      "tileBg": "#f2f2f2",
-      "tileFg": "#0a04f2",
+      "tileBg": "#ffffff",
+      "tileFg": "#000000",
       "tileBorder": true
     },
     {

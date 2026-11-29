@@ -277,6 +277,22 @@ func TestAllBrandTilesParseAndRender(t *testing.T) {
 			t.Errorf("tileImage(%q) returned empty", s)
 		}
 	}
+	hermes := programOf("hermes")
+	if hermes.TileBg != ui.Hex("#ffffff") || hermes.TileFg != ui.Hex("#000000") || !hermes.TileBorder {
+		t.Errorf("hermes tile = (bg=%v, fg=%v, border=%v), want (#ffffff, #000000, true)", hermes.TileBg, hermes.TileFg, hermes.TileBorder)
+	}
+	hermesImg, err := png.Decode(bytes.NewReader(tileImage(hermes)))
+	if err != nil {
+		t.Fatalf("decode hermes tile PNG: %v", err)
+	}
+	for y := hermesImg.Bounds().Min.Y; y < hermesImg.Bounds().Max.Y; y++ {
+		for x := hermesImg.Bounds().Min.X; x < hermesImg.Bounds().Max.X; x++ {
+			r, g, b, a := hermesImg.At(x, y).RGBA()
+			if a > 0 && b>>8 > r>>8+16 && b>>8 > g>>8+16 {
+				t.Fatalf("hermes tile pixel (%d,%d) = (%d,%d,%d) is blue; want monochrome", x, y, r>>8, g>>8, b>>8)
+			}
+		}
+	}
 }
 
 func TestBrandOnDemandFetchAndCache(t *testing.T) {

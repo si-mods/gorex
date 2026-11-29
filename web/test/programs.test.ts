@@ -11,7 +11,11 @@ test("programName prefers script over interpreter argv0 and strips extensions", 
 });
 
 test("programOf resolves Hermes aliases and versioned Python binaries", () => {
-  assert.equal(programOf("hermes").name, "Hermes");
+  const hermes = programOf("hermes");
+  assert.equal(hermes.name, "Hermes");
+  assert.equal(hermes.tileBg, 0xffffff);
+  assert.equal(hermes.tileFg, 0x000000);
+  assert.equal(hermes.tileBorder, true);
   assert.equal(programOf("hermes-agent").name, "Hermes");
   assert.equal(programOf("hermes-acp").name, "Hermes");
   assert.equal(programOf("python3.12").name, "Python");
