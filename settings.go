@@ -122,6 +122,14 @@ type settings struct {
 	// agent-created or CLI-driven panes (docs/DSK-016-agent-pane-highlight.md);
 	// absent or true is on, false turns it off.
 	AgentHighlight *bool `json:"agentHighlight,omitempty"`
+
+	// SSHAgentForward is the global switch for forwarding this machine's SSH
+	// agent into remote panes (docs/NET-005-desktop-ssh-and-agent.md). Off
+	// by default; each host must also opt in.
+	SSHAgentForward bool `json:"sshAgentForward,omitempty"`
+	// SSHAgentSocket overrides $SSH_AUTH_SOCK when forwarding (for example
+	// 1Password or Secretive). Empty uses $SSH_AUTH_SOCK.
+	SSHAgentSocket string `json:"sshAgentSocket,omitempty"`
 }
 
 // defaultMinContrast is the minimum contrast when neither the user nor

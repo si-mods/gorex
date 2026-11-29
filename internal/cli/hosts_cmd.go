@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,8 +20,15 @@ import (
 type savedHost = hosts.Host
 
 func hostsCmd(args []string, out, errOut io.Writer) (int, bool) {
-	if len(args) > 0 && args[0] == "ls" {
-		args = args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case "ls":
+			args = args[1:]
+		case "add":
+			return hostsAddCmd(args[1:], out, errOut)
+		case "rm", "remove":
+			return hostsRmCmd(args[1:], out, errOut)
+		}
 	}
 	fs := flagSet("hosts", errOut)
 	asJSON := fs.Bool("json", false, "print JSON")
@@ -28,7 +38,7 @@ func hostsCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return code, true
 	}
 	if len(fs.Args()) > 0 {
-		fmt.Fprintln(errOut, "gorex hosts: use `gorex hosts [ls] [--probe] [--timeout D] [--json]`")
+		fmt.Fprintln(errOut, "gorex hosts: use `gorex hosts [ls] [--probe] [--timeout D] [--json]` or `gorex hosts add <name> <address>` or `gorex hosts rm <name|id>`")
 		return ExitUsage, true
 	}
 	if *probe && *timeout <= 0 {
@@ -69,6 +79,118 @@ func hostsCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", printable(h.Name), printable(h.Alias), h.ID)
 	}
 	tw.Flush()
+	return ExitOK, true
+}
+
+func hostsAddCmd(args []string, out, errOut io.Writer) (int, bool) {
+	fs := flagSet("hosts add", errOut)
+	asJSON := fs.Bool("json", false, "print JSON")
+	forwardAgent := fs.Bool("forward-agent", false, "opt this host into SSH agent forwarding")
+	if code, stop := parse(fs, args); stop {
+		return code, true
+	}
+	if len(fs.Args()) != 2 {
+		fmt.Fprintln(errOut, "gorex hosts add: use `gorex hosts add [--forward-agent] [--json] <name> <address>`")
+		return ExitUsage, true
+	}
+	name := strings.TrimSpace(fs.Arg(0))
+	addr := strings.TrimSpace(fs.Arg(1))
+	if name == "" {
+		fmt.Fprintln(errOut, "gorex hosts add: host name cannot be empty")
+		return ExitUsage, true
+	}
+	if rex.IsSSHAddress(addr) {
+		if _, err := rex.ParseSSHAddress(addr); err != nil {
+			fmt.Fprintf(errOut, "gorex hosts add: %v\n", err)
+			return ExitUsage, true
+		}
+	} else if !rex.ValidRemoteAddress(addr) {
+		fmt.Fprintln(errOut, "gorex hosts add: address must be an ssh://[user@]host[:port][/socket] or tailcat address")
+		return ExitUsage, true
+	}
+
+	dir := rex.Dir()
+	list, err := hosts.Load(dir)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return ExitFailed, true
+	}
+	for _, h := range list {
+		if h.Address == addr {
+			fmt.Fprintf(errOut, "gorex hosts add: host with this address is already saved as %q\n", h.Label())
+			return ExitFailed, true
+		}
+		if strings.EqualFold(h.Name, name) || (h.Alias != "" && strings.EqualFold(h.Alias, name)) {
+			fmt.Fprintf(errOut, "gorex hosts add: host name %q is already in use\n", name)
+			return ExitFailed, true
+		}
+	}
+	var idBytes [6]byte
+	_, _ = rand.Read(idBytes[:])
+	added := hosts.Host{
+		ID:           hex.EncodeToString(idBytes[:]),
+		Name:         name,
+		Address:      addr,
+		ForwardAgent: *forwardAgent,
+	}
+	list = append(list, added)
+	if err := hosts.Save(dir, list); err != nil {
+		fmt.Fprintln(errOut, err)
+		return ExitFailed, true
+	}
+	if *asJSON {
+		WriteJSON(out, struct {
+			ID           string `json:"id"`
+			Name         string `json:"name"`
+			ForwardAgent bool   `json:"forwardAgent,omitempty"`
+		}{ID: added.ID, Name: added.Name, ForwardAgent: added.ForwardAgent})
+		return ExitOK, true
+	}
+	fmt.Fprintf(out, "added %s (%s)\n", printable(added.Name), added.ID)
+	return ExitOK, true
+}
+
+func hostsRmCmd(args []string, out, errOut io.Writer) (int, bool) {
+	fs := flagSet("hosts rm", errOut)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if code, stop := parse(fs, args); stop {
+		return code, true
+	}
+	if len(fs.Args()) != 1 {
+		fmt.Fprintln(errOut, "gorex hosts rm: use `gorex hosts rm [--json] <name|id>`")
+		return ExitUsage, true
+	}
+	target := strings.TrimSpace(fs.Arg(0))
+	dir := rex.Dir()
+	list, err := hosts.Load(dir)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return ExitFailed, true
+	}
+	idx := slices.IndexFunc(list, func(h hosts.Host) bool {
+		return h.ID == target || strings.EqualFold(h.Name, target) || (h.Alias != "" && strings.EqualFold(h.Alias, target))
+	})
+	if idx < 0 {
+		fmt.Fprintf(errOut, "gorex hosts rm: no host %q\n", target)
+		return ExitTarget, true
+	}
+	removed := list[idx]
+	list = slices.Delete(list, idx, idx+1)
+	if err := hosts.Save(dir, list); err != nil {
+		fmt.Fprintln(errOut, err)
+		return ExitFailed, true
+	}
+	if rex.IsSSHAddress(removed.Address) {
+		rex.CloseSSHHost(removed.Address)
+	}
+	if *asJSON {
+		WriteJSON(out, struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}{ID: removed.ID, Name: removed.Name})
+		return ExitOK, true
+	}
+	fmt.Fprintf(out, "removed %s (%s)\n", printable(removed.Label()), removed.ID)
 	return ExitOK, true
 }
 

@@ -328,7 +328,7 @@
 	"hostsFound": "在你的 Tailscale 网络上发现",
 	"hostsAddFound": "添加主机",
 	"hostsAddress": "地址",
-	"hostsAddressPlaceholder": "主机地址或 IP 地址",
+	"hostsAddressPlaceholder": "主机地址、IP 地址或 ssh://user@host",
 	"hostsName": "名称",
 	"hostsNamePlaceholder": "名称，如 office-mac",
 	"hostsPairAs": "配对名称",
@@ -708,5 +708,13 @@
 	"settingsThemeShaderDropped": "未使用主题着色器：{slot}",
 	"settingsThemeShaderNote": "主题着色器提示：{slot}",
 	"tabAgentOperated": "{label}，由智能体操作",
-	"tabAgentTooltip": "智能体：{agent}"
+	"tabAgentTooltip": "智能体：{agent}",
+	"hostsDiagTagSSH": "ssh",
+	"hostsSSHAgentTitle": "SSH 代理转发",
+	"hostsSSHAgentNote": "通过主机连接将本地 SSH 代理转发到远程窗格。转发开启期间，远程 root 也可以使用该代理。",
+	"hostsSSHAgentGlobal": "允许 SSH 代理转发",
+	"hostsSSHAgentSocket": "代理套接字",
+	"hostsSSHAgentSocketPlaceholder": "默认 ($SSH_AUTH_SOCK)",
+	"hostsSSHAgentHostToggle": "转发 SSH 代理",
+	"hostsSSHAgentActive": "代理已转发"
 }

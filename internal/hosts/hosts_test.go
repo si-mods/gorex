@@ -72,3 +72,36 @@ func TestSaveRefusesOverInvalid(t *testing.T) {
 		t.Fatal("Save wrote over a file that does not parse")
 	}
 }
+
+// Old hosts.json files without forwardAgent decode cleanly with ForwardAgent
+// defaulting to false, and ssh:// hosts round-trip as opaque Address strings.
+func TestLoadOldFileAndSSHHost(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, `{"hosts":[
+		{"id":"old1","name":"Legacy","address":"tcat://x"}
+	]}`)
+	list, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != "old1" || list[0].ForwardAgent {
+		t.Fatalf("Load old file = %+v, want ForwardAgent=false", list)
+	}
+
+	list = append(list, Host{
+		ID:           "ssh1",
+		Name:         "Build Box",
+		Address:      "ssh://alice@alice-laptop:2222/run/gorex/server.sock",
+		ForwardAgent: true,
+	})
+	if err := Save(dir, list); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded) != 2 || reloaded[1].Address != "ssh://alice@alice-laptop:2222/run/gorex/server.sock" || !reloaded[1].ForwardAgent {
+		t.Fatalf("reloaded = %+v", reloaded)
+	}
+}

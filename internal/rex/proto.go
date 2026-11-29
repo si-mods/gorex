@@ -207,6 +207,11 @@ type Request struct {
 	// through it (Attach.Conn): the client pings meanwhile. A server that
 	// does not know it ignores it, and answers no Hello.Keepalive.
 	Keepalive bool `json:"keepalive,omitempty"`
+	// SSHAgent, on "hello", tells the server that this remote client starts
+	// with SSH agent forwarding off ("none"), so sessions created through
+	// this connection leave SSH_AUTH_SOCK unset until an ssh.agent stream
+	// attaches (CapabilitySSHAgent). Old servers ignore it.
+	SSHAgent string `json:"sshAgent,omitempty"`
 	// Transfers, on "subscribe", asks for the "transfer" events too
 	// (CapabilityFileTransfer): a subscriber that does not ask gets none.
 	Transfers bool `json:"transfers,omitempty"`
@@ -944,8 +949,10 @@ type CreateOptions struct {
 	// prelude is text the session's screen shows before the program's
 	// first output: a teleported pane's scrollback; id the session's id,
 	// a new one when "": a teleport's, its hop's.
-	prelude []byte
-	id      string
+	prelude       []byte
+	id            string
+	sshAgentUnset bool
+	sshAgentSock  string
 }
 
 // SessionInfo describes a session and what runs in it now.

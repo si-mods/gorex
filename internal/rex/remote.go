@@ -196,10 +196,18 @@ func relayRegion(relay string) *tailcfg.DERPRegion {
 	}
 }
 
-// ValidRemoteAddress tells whether s reads as a tailcat address.
+// ValidRemoteAddress tells whether s reads as a tailcat or ssh:// address.
 func ValidRemoteAddress(s string) bool {
-	_, err := tailcat.ParseAddr(tailcat.Addr(strings.TrimSpace(s)))
-	return strings.TrimSpace(s) != "" && err == nil
+	if IsSSHAddress(s) {
+		_, err := ParseSSHAddress(s)
+		return err == nil
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	_, err := tailcat.ParseAddr(tailcat.Addr(s))
+	return err == nil
 }
 
 // Fingerprint is a short form of a public key, the first 8 and last 4 of
@@ -886,6 +894,9 @@ func MachineID() string {
 // only when that fails, or the server does not relay yet.
 func ConnectRemote(ctx context.Context, addr string) (*Client, error) {
 	addr = strings.TrimSpace(addr)
+	if IsSSHAddress(addr) {
+		return connectSSH(ctx, addr)
+	}
 	if IsTailnetTarget(addr) {
 		return connectTailnet(ctx, addr)
 	}
@@ -907,6 +918,7 @@ func ConnectRemote(ctx context.Context, addr string) (*Client, error) {
 		return dialRemote(ctx, addr)
 	})
 	c.keepalive = true
+	c.remote = true
 	return c, nil
 }
 

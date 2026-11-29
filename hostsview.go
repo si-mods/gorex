@@ -148,11 +148,16 @@ func closeAddHost() {
 // validateHost returns what is wrong with a host to add, "" if nothing.
 func validateHost(address, name, pairAs string, hosts []*hostConn) string {
 	address, name = strings.TrimSpace(address), strings.TrimSpace(name)
+	isSSH := rex.IsSSHAddress(address)
 	switch {
 	case name == "":
 		return locales.HostsEnterName()
 	case address == "":
 		return locales.HostsEnterAddress()
+	case isSSH:
+		if _, err := rex.ParseSSHAddress(address); err != nil {
+			return err.Error()
+		}
 	case !validAddress(address) && !isIPAddress(address):
 		return locales.HostsBadAddress()
 	case strings.TrimSpace(pairAs) == "":
@@ -389,9 +394,51 @@ func (a *App) hostsSettings(c *ui.Context, k *colors) {
 			a.openAddHost()
 		}
 	})
+	a.sshAgentSettings(c, k)
 	if page.adding {
 		a.addHostSheet(c, k)
 	}
+}
+
+// sshAgentSettings draws the global SSH agent forwarding switch and local
+// agent socket override (for example 1Password or Secretive).
+func (a *App) sshAgentSettings(c *ui.Context, k *colors) {
+	settingsGroup(c, k, locales.HostsSSHAgentTitle(), locales.HostsSSHAgentNote(), "", func() {
+		groupRow(c, k, "ssh-agent-global").Children(func() {
+			on := prefs.SSHAgentForward
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.HostsSSHAgentGlobal()).FontSize(fontBody).FontWeight(500).TextColor(k.text).Grow(1)
+				if ui.Switch(c.Key("ssh-agent-global-sw"), &on).Label(locales.HostsSSHAgentGlobal()).Changed() {
+					prefs.SSHAgentForward = on
+					saveSettings()
+					a.syncAllAgentForwards()
+				}
+			})
+		})
+		if !prefs.SSHAgentForward {
+			return
+		}
+		groupRow(c, k, "ssh-agent-socket").Gap(8).Children(func() {
+			ui.Text(c, locales.HostsSSHAgentSocket()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
+			sock := prefs.SSHAgentSocket
+			if ui.TextInput(c.Key("ssh-agent-socket-in"), &sock).Font(monoFamily()).
+				Placeholder(locales.HostsSSHAgentSocketPlaceholder()).Label(locales.HostsSSHAgentSocket()).Changed() {
+				prefs.SSHAgentSocket = sock
+				saveSettings()
+			}
+			presets := rex.KnownSSHAgentPresets()
+			if len(presets) > 1 {
+				ui.Row(c).Gap(6).Children(func() {
+					for _, p := range presets {
+						if ui.Button(c.Key("preset-"+p.ID), p.Name).Clicked() {
+							prefs.SSHAgentSocket = p.Path
+							saveSettings()
+						}
+					}
+				})
+			}
+		})
+	})
 }
 
 // hostRow is a saved host: its icon, a menu that chooses it, its state,
@@ -447,6 +494,21 @@ func (a *App) hostRow(c *ui.Context, k *colors, h *hostConn) {
 			// asking starts here, off the UI thread, while the row shows.
 			a.hostDiag(c, k, h)
 		}
+		if prefs.SSHAgentForward {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				fwd := h.ForwardAgent
+				ui.Text(c, locales.HostsSSHAgentHostToggle()).FontSize(fontSubhead).TextColor(k.textMuted).Grow(1)
+				if ui.Switch(c.Key("fwd-agent"), &fwd).Label(locales.HostsSSHAgentHostToggle() + ", " + h.label()).Changed() {
+					h.mu.Lock()
+					h.ForwardAgent = fwd
+					h.mu.Unlock()
+					a.saveHosts()
+					h.syncAgentForward(prefs.SSHAgentForward, func() string {
+						return rex.ResolveSSHAgentSocket(prefs.SSHAgentSocket)
+					}, h.update)
+				}
+			})
+		}
 		if page.removing != h.ID {
 			return
 		}
@@ -473,9 +535,12 @@ func (a *App) hostDiag(c *ui.Context, k *colors, h *hostConn) {
 	a.refreshHostPath(h)
 	tag := locales.HostsDiagTagTailcat()
 	var segs []string
-	if rex.IsTailnetTarget(h.Address) {
+	switch {
+	case rex.IsSSHAddress(h.Address):
+		tag = locales.HostsDiagTagSSH()
+	case rex.IsTailnetTarget(h.Address):
 		tag = locales.HostsDiagTagTailnet()
-	} else if h.path != nil {
+	case h.path != nil:
 		if s := hostPathLine(h.path); s != "" {
 			segs = append(segs, s)
 		}
@@ -485,6 +550,9 @@ func (a *App) hostDiag(c *ui.Context, k *colors, h *hostConn) {
 	}
 	if h.pingMs >= 0 {
 		segs = append(segs, locales.HostsDiagPing(h.pingMs))
+	}
+	if h.agentActive() {
+		segs = append(segs, locales.HostsSSHAgentActive())
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Radius(k.capsule(9)).Background(k.panelSel).Padding(2, 6).Children(func() {
@@ -540,10 +608,11 @@ func (a *App) refreshHostPath(h *hostConn) {
 	addr := h.Address
 	cl := h.current()
 	tailnet := rex.IsTailnetTarget(addr)
+	isSSH := rex.IsSSHAddress(addr)
 	update := a.settingsUpdate()
 	go func() {
 		var st *rex.TailcatStatus
-		if !tailnet {
+		if !tailnet && !isSSH {
 			if s, err := tailcatStatus(srv, addr); err == nil {
 				st = &s
 			}
@@ -732,17 +801,24 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					}
 				})
 			}
+			isSSH := rex.IsSSHAddress(page.address)
 			field(locales.HostsAddress(), func() ui.Element {
-				return ui.TextInput(c.Key("address"), &page.address).Password().Font(monoFamily()).
+				in := ui.TextInput(c.Key("address"), &page.address).Font(monoFamily()).
 					Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
+				if !isSSH {
+					in = in.Password()
+				}
+				return in
 			})
 			field(locales.HostsName(), func() ui.Element {
 				return ui.TextInput(c.Key("name"), &page.name).Placeholder(locales.HostsNamePlaceholder()).Label(locales.HostsName())
 			})
-			field(locales.HostsPairAs(), func() ui.Element {
-				return ui.TextInput(c.Key("pair-as"), &page.pairAs).Label(locales.HostsPairAs())
-			})
-			ui.Text(c, locales.HostsPairAsHint()).FontSize(fontSubhead).TextColor(k.textMuted).Margin(-6, 0, 0, 0)
+			if !isSSH {
+				field(locales.HostsPairAs(), func() ui.Element {
+					return ui.TextInput(c.Key("pair-as"), &page.pairAs).Label(locales.HostsPairAs())
+				})
+				ui.Text(c, locales.HostsPairAsHint()).FontSize(fontSubhead).TextColor(k.textMuted).Margin(-6, 0, 0, 0)
+			}
 			if page.formErr != nil {
 				ui.Text(c, page.formErr()).FontSize(fontSubhead).TextColor(k.danger).LineHeight(1.3)
 			}

@@ -4536,13 +4536,13 @@ func (msgs Messages) HostsAddress() string {
 	return Catalog.Format(msgs.locale, "hostsAddress", nil)
 }
 
-// HostsAddressPlaceholder says "The host's address or IP address"
+// HostsAddressPlaceholder says "Host address, IP address, or ssh://user@host"
 // in the language the app shows.
 //
 // Placeholder of the address field, which hides what it holds.
 func HostsAddressPlaceholder() string { return In(i18n.Locale()).HostsAddressPlaceholder() }
 
-// HostsAddressPlaceholder says "The host's address or IP address"
+// HostsAddressPlaceholder says "Host address, IP address, or ssh://user@host"
 // in the language of msgs.
 //
 // Placeholder of the address field, which hides what it holds.
@@ -8928,4 +8928,130 @@ func TabAgentTooltip(agent string) string { return In(i18n.Locale()).TabAgentToo
 // Tooltip on a tab's program tile when an agent operates its pane.
 func (msgs Messages) TabAgentTooltip(agent string) string {
 	return Catalog.Format(msgs.locale, "tabAgentTooltip", map[string]any{"agent": agent})
+}
+
+// HostsDiagTagSSH says "ssh"
+// in the language the app shows.
+//
+// Transport badge under a connected SSH host's row in Settings > Remote
+// Hosts.
+func HostsDiagTagSSH() string { return In(i18n.Locale()).HostsDiagTagSSH() }
+
+// HostsDiagTagSSH says "ssh"
+// in the language of msgs.
+//
+// Transport badge under a connected SSH host's row in Settings > Remote
+// Hosts.
+func (msgs Messages) HostsDiagTagSSH() string {
+	return Catalog.Format(msgs.locale, "hostsDiagTagSSH", nil)
+}
+
+// HostsSSHAgentTitle says "SSH Agent Forwarding"
+// in the language the app shows.
+//
+// Settings > Remote Hosts group title for SSH agent forwarding.
+func HostsSSHAgentTitle() string { return In(i18n.Locale()).HostsSSHAgentTitle() }
+
+// HostsSSHAgentTitle says "SSH Agent Forwarding"
+// in the language of msgs.
+//
+// Settings > Remote Hosts group title for SSH agent forwarding.
+func (msgs Messages) HostsSSHAgentTitle() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentTitle", nil)
+}
+
+// HostsSSHAgentNote says "Forward your local SSH agent into remote panes over the host link. Remote root can use the agent while it is forwarded."
+// in the language the app shows.
+//
+// Settings > Remote Hosts group description explaining SSH agent forwarding
+// and the remote root risk.
+func HostsSSHAgentNote() string { return In(i18n.Locale()).HostsSSHAgentNote() }
+
+// HostsSSHAgentNote says "Forward your local SSH agent into remote panes over the host link. Remote root can use the agent while it is forwarded."
+// in the language of msgs.
+//
+// Settings > Remote Hosts group description explaining SSH agent forwarding
+// and the remote root risk.
+func (msgs Messages) HostsSSHAgentNote() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentNote", nil)
+}
+
+// HostsSSHAgentGlobal says "Allow SSH agent forwarding"
+// in the language the app shows.
+//
+// Global switch in Settings > Remote Hosts that enables per-host SSH agent
+// forwarding.
+func HostsSSHAgentGlobal() string { return In(i18n.Locale()).HostsSSHAgentGlobal() }
+
+// HostsSSHAgentGlobal says "Allow SSH agent forwarding"
+// in the language of msgs.
+//
+// Global switch in Settings > Remote Hosts that enables per-host SSH agent
+// forwarding.
+func (msgs Messages) HostsSSHAgentGlobal() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentGlobal", nil)
+}
+
+// HostsSSHAgentSocket says "Agent socket"
+// in the language the app shows.
+//
+// Label for the custom local SSH agent socket path field (for example
+// 1Password or Secretive).
+func HostsSSHAgentSocket() string { return In(i18n.Locale()).HostsSSHAgentSocket() }
+
+// HostsSSHAgentSocket says "Agent socket"
+// in the language of msgs.
+//
+// Label for the custom local SSH agent socket path field (for example
+// 1Password or Secretive).
+func (msgs Messages) HostsSSHAgentSocket() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentSocket", nil)
+}
+
+// HostsSSHAgentSocketPlaceholder says "Default ($SSH_AUTH_SOCK)"
+// in the language the app shows.
+//
+// Placeholder for the custom local SSH agent socket path field.
+func HostsSSHAgentSocketPlaceholder() string {
+	return In(i18n.Locale()).HostsSSHAgentSocketPlaceholder()
+}
+
+// HostsSSHAgentSocketPlaceholder says "Default ($SSH_AUTH_SOCK)"
+// in the language of msgs.
+//
+// Placeholder for the custom local SSH agent socket path field.
+func (msgs Messages) HostsSSHAgentSocketPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentSocketPlaceholder", nil)
+}
+
+// HostsSSHAgentHostToggle says "Forward SSH agent"
+// in the language the app shows.
+//
+// Per-host toggle in Settings > Remote Hosts to forward the local SSH agent
+// into that host's panes.
+func HostsSSHAgentHostToggle() string { return In(i18n.Locale()).HostsSSHAgentHostToggle() }
+
+// HostsSSHAgentHostToggle says "Forward SSH agent"
+// in the language of msgs.
+//
+// Per-host toggle in Settings > Remote Hosts to forward the local SSH agent
+// into that host's panes.
+func (msgs Messages) HostsSSHAgentHostToggle() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentHostToggle", nil)
+}
+
+// HostsSSHAgentActive says "agent forwarded"
+// in the language the app shows.
+//
+// Status segment in a connected host's diagnostic line when SSH agent
+// forwarding is active.
+func HostsSSHAgentActive() string { return In(i18n.Locale()).HostsSSHAgentActive() }
+
+// HostsSSHAgentActive says "agent forwarded"
+// in the language of msgs.
+//
+// Status segment in a connected host's diagnostic line when SSH agent
+// forwarding is active.
+func (msgs Messages) HostsSSHAgentActive() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAgentActive", nil)
 }

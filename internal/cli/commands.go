@@ -166,7 +166,7 @@ Usage:
   gorex paste [-s SESSION] [-w TAB] [-b PANE] [--agent NAME] [--json] TEXT...
   gorex capture [-s SESSION] [--history BYTES] [--raw] [--json]
   gorex events
-  gorex hosts [ls] [--probe] [--timeout D] [--json]
+  gorex hosts [ls] [--probe] [--timeout D] [--json] | add [--forward-agent] [--json] NAME ADDRESS | rm [--json] NAME|ID
   gorex [-S HOST] agents [--json]
   gorex [-S HOST] delegate [--agent ID] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] -- PROMPT...
   gorex [-S HOST] pair [--json]

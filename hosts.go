@@ -132,10 +132,11 @@ type hostConn struct {
 	// is placed, or would have been (newPaneRun).
 	creating chan struct{}
 
-	// mu guards client, changed, Kills of savedHost and expect, the
-	// sessions a teleport starts here.
-	mu     sync.Mutex
-	client *rex.Client // nil while not connected
+	// mu guards client, changed, Kills of savedHost, expect, and agentFwd,
+	// the active SSH agent forwarding tunnel for this host.
+	mu       sync.Mutex
+	client   *rex.Client // nil while not connected
+	agentFwd *rex.SSHAgentForward
 	// changed closes as client changes (setClient).
 	changed chan struct{}
 	expect  map[string]bool
@@ -201,10 +202,86 @@ func (h *hostConn) close() {
 	h.once.Do(func() { close(h.stop) })
 	h.mu.Lock()
 	c := h.client
+	fwd := h.agentFwd
+	h.agentFwd = nil
 	h.setClient(nil)
 	h.mu.Unlock()
+	if fwd != nil {
+		fwd.Close()
+	}
 	if c != nil {
 		c.Close()
+	}
+}
+
+// agentActive reports whether SSH agent forwarding is currently active on h.
+func (h *hostConn) agentActive() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.agentFwd != nil
+}
+
+// syncAgentForward starts or stops the SSH agent forwarding tunnel for h to
+// match globalOn && h.ForwardAgent on the current connection.
+func (h *hostConn) syncAgentForward(globalOn bool, sockFn func() string, update func(func())) {
+	h.mu.Lock()
+	want := globalOn && h.ForwardAgent && h.client != nil && h.hello.Can(rex.CapabilitySSHAgent)
+	c := h.client
+	fwd := h.agentFwd
+	if !want {
+		h.agentFwd = nil
+		h.mu.Unlock()
+		if fwd != nil {
+			fwd.Close()
+			if update != nil {
+				update(func() {})
+			}
+		}
+		return
+	}
+	if fwd != nil {
+		h.mu.Unlock()
+		return
+	}
+	h.mu.Unlock()
+
+	go func() {
+		f, err := c.StartSSHAgentForward(sockFn)
+		if err != nil {
+			log.Printf("gorex: host %s: ssh agent forwarding: %v", h.label(), err)
+			return
+		}
+		h.mu.Lock()
+		stillWant := h.client == c && h.ForwardAgent && h.agentFwd == nil
+		if stillWant {
+			h.agentFwd = f
+		}
+		h.mu.Unlock()
+		if !stillWant {
+			f.Close()
+			return
+		}
+		if update != nil {
+			update(func() {})
+		}
+		<-f.Done()
+		h.mu.Lock()
+		if h.agentFwd == f {
+			h.agentFwd = nil
+		}
+		h.mu.Unlock()
+		if update != nil {
+			update(func() {})
+		}
+	}()
+}
+
+// syncAllAgentForwards reconciles SSH agent forwarding across all saved hosts.
+func (a *App) syncAllAgentForwards() {
+	globalOn := prefs.SSHAgentForward
+	sockFn := func() string { return rex.ResolveSSHAgentSocket(prefs.SSHAgentSocket) }
+	for _, h := range a.hosts {
+		h.syncAgentForward(globalOn, sockFn, h.update)
 	}
 }
 
@@ -357,6 +434,10 @@ const (
 func connectHost(ctx context.Context, address string) (c *rex.Client, hello rex.Hello, why func() string, fail hostFailure) {
 	c, err := dialHost(ctx, address)
 	if err != nil {
+		if rex.IsSSHAddress(address) {
+			msg := err.Error()
+			return nil, hello, func() string { return msg }, failOther
+		}
 		return nil, hello, locales.HostsUnreachable, failUnreachable
 	}
 	if hello, err = c.Hello(); err != nil {
@@ -497,6 +578,9 @@ func (a *App) runHost(h *hostConn, update func(func())) {
 				if a.st != nil && h.current() == c {
 					a.st.followHost(h, c, hello, update)
 				}
+				h.syncAgentForward(prefs.SSHAgentForward, func() string {
+					return rex.ResolveSSHAgentSocket(prefs.SSHAgentSocket)
+				}, update)
 			})
 			if hello.Can(rex.CapabilityAgents) {
 				go func(cl *rex.Client) {
@@ -513,10 +597,15 @@ func (a *App) runHost(h *hostConn, update func(func())) {
 			h.runKills(c)
 			a.watchHost(h, c, update)
 			h.mu.Lock()
+			fwd := h.agentFwd
+			h.agentFwd = nil
 			if h.client == c {
 				h.setClient(nil)
 			}
 			h.mu.Unlock()
+			if fwd != nil {
+				fwd.Close()
+			}
 			c.Close()
 			update(func() {
 				if a.st != nil {
@@ -693,6 +782,9 @@ func (a *App) syncHosts() {
 func (a *App) stopHosts() {
 	for _, h := range a.hosts {
 		h.close()
+		if rex.IsSSHAddress(h.Address) {
+			rex.CloseSSHHost(h.Address)
+		}
 	}
 }
 
@@ -766,6 +858,9 @@ func (a *App) removeHost(h *hostConn) {
 	}
 	a.syncHosts()
 	h.close()
+	if rex.IsSSHAddress(h.Address) {
+		rex.CloseSSHHost(h.Address)
+	}
 	a.saveHosts()
 }
 

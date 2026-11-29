@@ -239,6 +239,63 @@ type keptConn struct {
 	mu       sync.Mutex
 	attached map[net.Conn]struct{}
 	gone     bool
+	// agentMode is "" (inherit local env), "none" (unset SSH_AUTH_SOCK), or
+	// "forward" (set SSH_AUTH_SOCK to agentSock).
+	agentMode string
+	agentSock string
+}
+
+func (k *keptConn) setAgentNone() {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	if k.agentMode == "" {
+		k.agentMode = "none"
+	}
+	k.mu.Unlock()
+}
+
+func (k *keptConn) setAgentSocket(sock string) {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	k.agentMode = "forward"
+	k.agentSock = sock
+	k.mu.Unlock()
+}
+
+func (k *keptConn) clearAgentSocket(sock string) {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	if k.agentSock == sock {
+		k.agentSock = ""
+		if k.agentMode == "forward" {
+			k.agentMode = "none"
+		}
+	}
+	k.mu.Unlock()
+}
+
+func (k *keptConn) agentEnv(remote bool) (unset bool, sock string) {
+	if k != nil {
+		k.mu.Lock()
+		mode, s := k.agentMode, k.agentSock
+		k.mu.Unlock()
+		switch mode {
+		case "forward":
+			return true, s
+		case "none":
+			return true, ""
+		}
+	}
+	if remote {
+		return true, ""
+	}
+	return false, ""
 }
 
 // keepaliveTimeout is how long a control connection kept alive may send
@@ -573,6 +630,10 @@ func (s *Server) handle(conn net.Conn, peer string) {
 		s.teleport(conn, r, first, a.Op, peer)
 		return
 	}
+	if a.Op == "ssh.agent" {
+		s.serveSSHAgent(conn, r, first, peer)
+		return
+	}
 	s.control(conn, r, first, peer)
 }
 
@@ -639,6 +700,9 @@ func (s *Server) control(conn net.Conn, r *bufio.Reader, first []byte, peer stri
 				kept = s.keep(conn, peer)
 			}
 			if req.Op == "hello" {
+				if kept != nil && (req.SSHAgent == "none" || peer != "") {
+					kept.setAgentNone()
+				}
 				promptCapable = slices.Contains(req.Capabilities, CapabilityPrompts)
 				s.setPromptCapable(sub, promptCapable)
 			}

@@ -59,6 +59,18 @@ func main() {
 		}
 		return
 	}
+	// -ssh-askpass is the helper OpenSSH calls when an ssh:// host needs an
+	// interactive prompt answer (docs/NET-005-desktop-ssh-and-agent.md).
+	if len(os.Args) >= 2 && os.Args[1] == "-ssh-askpass" {
+		prompt := ""
+		if len(os.Args) >= 3 {
+			prompt = os.Args[2]
+		}
+		if err := rex.RunSSHAskpassClient(prompt, os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	// -session-exec is the helper a server starts a session of another
 	// user with (internal/rex): it has no app.
 	if exec, err := rex.SessionExecMain(os.Args[1:]); exec {

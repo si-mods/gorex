@@ -129,6 +129,10 @@ func serverOp(op string) serverOpFunc {
 var helloHostWait = 3 * time.Second
 
 func (s *Server) doHello(_ Request, peer string, kept *keptConn) (any, error) {
+	caps := append([]string(nil), capabilities...)
+	if sshAgentSupported {
+		caps = append(caps, CapabilitySSHAgent)
+	}
 	h := Hello{
 		Version:      ProtocolVersion,
 		PID:          os.Getpid(),
@@ -137,7 +141,7 @@ func (s *Server) doHello(_ Request, peer string, kept *keptConn) (any, error) {
 		Exe:          s.exe,
 		ExeTime:      s.exeTime,
 		Upgrade:      canUpgrade(),
-		Capabilities: append([]string(nil), capabilities...),
+		Capabilities: caps,
 	}
 	// A machine not read yet is none: hostInfo may still be writing it.
 	select {
@@ -169,7 +173,7 @@ func (s *Server) doList(_ Request, _ string, _ *keptConn) (any, error) {
 	return infos, nil
 }
 
-func (s *Server) doCreate(req Request, peer string, _ *keptConn) (any, error) {
+func (s *Server) doCreate(req Request, peer string, kept *keptConn) (any, error) {
 	o := CreateOptions{}
 	if req.Create != nil {
 		o = *req.Create
@@ -177,6 +181,7 @@ func (s *Server) doCreate(req Request, peer string, _ *keptConn) (any, error) {
 	if o.CreatedBy == ActorCLI {
 		o.StampInput = true
 	}
+	o.sshAgentUnset, o.sshAgentSock = kept.agentEnv(peer != "")
 	ss, err := s.create(o, peer)
 	if err != nil {
 		return nil, err
@@ -307,13 +312,17 @@ func (s *Server) doSetLayout(req Request, _ string, _ *keptConn) (any, error) {
 	return LayoutState{Layout: l, Revision: rev}, nil
 }
 
-func (s *Server) doCommand(req Request, _ string, _ *keptConn) (any, error) {
+func (s *Server) doCommand(req Request, peer string, kept *keptConn) (any, error) {
 	if req.Command == nil {
 		return nil, errors.New("rex: no command")
 	}
 	if req.Op == "command.done" {
 		s.commandDone(*req.Command)
 		return nil, nil
+	}
+	if applies(*req.Command) {
+		unset, sock := kept.agentEnv(peer != "")
+		return s.applyWithAgent(*req.Command, unset, sock), nil
 	}
 	return s.command(*req.Command), nil
 }

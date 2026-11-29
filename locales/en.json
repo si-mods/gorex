@@ -1442,7 +1442,7 @@
 	"@hostsAddress": {
 		"description": "Label of the field of the host's address."
 	},
-	"hostsAddressPlaceholder": "The host's address or IP address",
+	"hostsAddressPlaceholder": "Host address, IP address, or ssh://user@host",
 	"@hostsAddressPlaceholder": {
 		"description": "Placeholder of the address field, which hides what it holds."
 	},
@@ -3032,5 +3032,37 @@
 		"placeholders": {
 			"agent": {}
 		}
+	},
+	"hostsDiagTagSSH": "ssh",
+	"@hostsDiagTagSSH": {
+		"description": "Transport badge under a connected SSH host's row in Settings > Remote Hosts."
+	},
+	"hostsSSHAgentTitle": "SSH Agent Forwarding",
+	"@hostsSSHAgentTitle": {
+		"description": "Settings > Remote Hosts group title for SSH agent forwarding."
+	},
+	"hostsSSHAgentNote": "Forward your local SSH agent into remote panes over the host link. Remote root can use the agent while it is forwarded.",
+	"@hostsSSHAgentNote": {
+		"description": "Settings > Remote Hosts group description explaining SSH agent forwarding and the remote root risk."
+	},
+	"hostsSSHAgentGlobal": "Allow SSH agent forwarding",
+	"@hostsSSHAgentGlobal": {
+		"description": "Global switch in Settings > Remote Hosts that enables per-host SSH agent forwarding."
+	},
+	"hostsSSHAgentSocket": "Agent socket",
+	"@hostsSSHAgentSocket": {
+		"description": "Label for the custom local SSH agent socket path field (for example 1Password or Secretive)."
+	},
+	"hostsSSHAgentSocketPlaceholder": "Default ($SSH_AUTH_SOCK)",
+	"@hostsSSHAgentSocketPlaceholder": {
+		"description": "Placeholder for the custom local SSH agent socket path field."
+	},
+	"hostsSSHAgentHostToggle": "Forward SSH agent",
+	"@hostsSSHAgentHostToggle": {
+		"description": "Per-host toggle in Settings > Remote Hosts to forward the local SSH agent into that host's panes."
+	},
+	"hostsSSHAgentActive": "agent forwarded",
+	"@hostsSSHAgentActive": {
+		"description": "Status segment in a connected host's diagnostic line when SSH agent forwarding is active."
 	}
 }

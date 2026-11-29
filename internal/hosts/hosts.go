@@ -43,6 +43,10 @@ type Host struct {
 	// Kills are the sessions closed here while the host was away, to end
 	// there once connected again, though GoRex quit meanwhile.
 	Kills []string `json:"kills,omitempty"`
+	// ForwardAgent opts this host into SSH agent forwarding when the global
+	// switch is also enabled (docs/NET-005-desktop-ssh-and-agent.md).
+	// Defaults to false on older hosts.json files.
+	ForwardAgent bool `json:"forwardAgent,omitempty"`
 }
 
 // Label is the name the host shows by: its alias, else its name.
