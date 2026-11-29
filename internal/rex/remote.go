@@ -753,6 +753,46 @@ func (s *Server) pairConn(c net.Conn, k string) {
 	c.Write(append(b, '\n'))
 }
 
+// tailnetIntroduce admits a verified same-user Tailscale peer's tailcat public
+// key when remote access is enabled and (if specified) req.Address matches
+// this server's tailcat address (docs/IOS-039-icloud-hosts-sync.md).
+func (s *Server) tailnetIntroduce(req tailnetIntroRequest, fallbackName string) (tailnetIntroResponse, error) {
+	k, err := parsePublicKey(req.Key)
+	if err != nil {
+		return tailnetIntroResponse{}, err
+	}
+	name := pairName(req.Name)
+	if name == "" {
+		name = pairName(fallbackName)
+	}
+	if name == "" {
+		name = "Rex Go"
+	}
+	r := &s.rem
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.cfg.Enabled || r.addr == "" {
+		return tailnetIntroResponse{Match: false}, nil
+	}
+	if req.Address != "" && string(r.addr) != req.Address {
+		return tailnetIntroResponse{Match: false}, nil
+	}
+	if !r.allowedLocked(k.String()) {
+		prev := r.cfg.Allowed
+		r.cfg.Allowed = append(slices.Clone(prev), RemoteClient{
+			Name:      name,
+			PublicKey: k.String(),
+			Created:   time.Now(),
+		})
+		if err := writeJSON(remotePath(), r.cfg); err != nil {
+			r.cfg.Allowed = prev
+			return tailnetIntroResponse{}, err
+		}
+		log.Printf("rex: tailscale introduced %s", name)
+	}
+	return tailnetIntroResponse{Match: true, Address: string(r.addr)}, nil
+}
+
 // remotePair records the request of the client of key k to pair, while
 // the window is open, and returns the key's fingerprint.
 func (s *Server) remotePair(k, name string) (string, error) {

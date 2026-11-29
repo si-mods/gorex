@@ -148,6 +148,7 @@ final class TailnetEngine {
         Host.tailcatProxy = { TailnetEngine.shared.tailcatProxyNow() }
         Host.sshProxy = { TailnetEngine.shared.sshProxyNow() }
         Host.tailcatHosts = { TailnetEngine.shared.setTailcatHosts($0) }
+        Host.tailcatIntroduce = { await TailnetEngine.shared.introduceTailcat(address: $0) }
         Host.sshHosts = { TailnetEngine.shared.setSSHHosts($0) }
         Host.sshHostToken = { TailnetEngine.shared.learnSSHHostToken($0) }
         Host.sshForgetHostToken = { TailnetSSHForgetHostToken(HostConfig.tailcatID($0)) }
@@ -232,6 +233,21 @@ final class TailnetEngine {
             if TailnetSettings.isOn && self.proxy == nil && !started { await self.applyNow() }
         }
         return kept
+    }
+
+    /// Introduces this device's tailcat public key over built-in Tailscale to
+    /// the matching GoRex peer so a synced tailcat host connects without manual
+    /// approval (docs/IOS-039-icloud-hosts-sync.md, docs/NET-002-host-links.md).
+    func introduceTailcat(address: String) async -> Bool {
+        guard status.isRunning, !address.isEmpty else { return false }
+        TailnetSettings.makeName()
+        let name = TailnetSettings.name
+        guard (try? useTailcatKey(create: true)) != nil else { return false }
+        return await Task.detached {
+            var error: NSError?
+            let matched = TailnetIntroduceTailcat(address, name, &error)
+            return !matched.isEmpty
+        }.value
     }
 
     /// Asks the GoRex machine at a tailcat address to pair with this

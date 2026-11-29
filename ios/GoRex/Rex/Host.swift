@@ -808,6 +808,9 @@ final class Host: Identifiable {
     /// Tells the engine the hosts, as their list changes, for it to reach
     /// those with a tailcat address. The app sets it.
     static var tailcatHosts: ([HostConfig]) -> Void = { _ in }
+    /// Introduces this device's tailcat key over built-in Tailscale for a
+    /// synced tailcat host; returns true when the matching server admitted it.
+    static var tailcatIntroduce: (String) async -> Bool = { _ in false }
     /// Tells the engine the hosts, as their list changes, for it to reach
     /// those with an ssh:// address. The app sets it.
     static var sshHosts: ([HostConfig]) -> Void = { _ in }
@@ -2292,6 +2295,8 @@ final class HostStore {
     @ObservationIgnored var onLocalChange: ((CloudHosts.LocalChange) -> Void)?
     /// Tailcat host IDs already approved on this device (local-only).
     @ObservationIgnored private var approvedTailcatIDs: Set<String>
+    /// Unapproved tailcat hosts currently attempting Tailscale auto-introduction.
+    @ObservationIgnored private var introducingTailcatIDs: Set<UUID> = []
     private static let approvedTailcatKey = "tailcatApprovedHostIDs"
 
     init(tokens: LANTokens = KeychainLANTokens(), defaults: UserDefaults = .standard) {
@@ -2338,6 +2343,31 @@ final class HostStore {
         let key = id.uuidString.lowercased()
         guard approvedTailcatIDs.insert(key).inserted else { return }
         defaults.set(Array(approvedTailcatIDs), forKey: Self.approvedTailcatKey)
+    }
+
+    /// Tries Tailscale auto-introduction (docs/IOS-039-icloud-hosts-sync.md)
+    /// for every unapproved synced tailcat host with a non-empty address.
+    func introduceUnapprovedTailcatHosts() async {
+        let candidates = hosts.filter { h in
+            !h.isDemo
+                && h.needsTailcatApproval
+                && h.status != .online
+                && !(h.config.tailcat?.address.isEmpty ?? true)
+                && !introducingTailcatIDs.contains(h.id)
+        }
+        for h in candidates {
+            guard let addr = h.config.tailcat?.address, !addr.isEmpty else { continue }
+            let id = h.id
+            introducingTailcatIDs.insert(id)
+            let ok = await Host.tailcatIntroduce(addr)
+            introducingTailcatIDs.remove(id)
+            if ok, let current = host(id) {
+                current.needsTailcatApproval = false
+                markTailcatApproved(id)
+                current.resume()
+                ConnectionLog.note("\(current.config.name): introduced via Tailscale")
+            }
+        }
     }
 
     /// The Demo Mode host, while the user explores one.

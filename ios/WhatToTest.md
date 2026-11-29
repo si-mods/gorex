@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Synced tailcat hosts now connect automatically on a new iPhone or iPad when both devices are signed in to the same Tailscale tailnet, with no approval tap required.
 - Synced tailcat hosts that are not yet approved on a new iPhone or iPad now show an Approve on Computer button to pair in one tap without scanning a QR code again.
 - Your Remote Hosts list (tailcat, Tailscale, SSH, and LAN hosts, plus their order and LAN tokens) now syncs across your iPhone and iPad via iCloud while keeping device keys local.
 - The arrow-stick icon in Composer Mode's quick-keys bar and Layout settings is now sized and stroked to match the surrounding keys.
@@ -218,6 +219,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 当新 iPhone/iPad 与电脑登录同一个 Tailscale tailnet 时，从 iCloud 同步的 tailcat 主机现会自动完成放行并直连，连「在电脑上批准」也无需点击。
 - 从 iCloud 同步到新 iPhone/iPad 的 tailcat 主机在尚未放行时，现在会直接提供「在电脑上批准」按钮，轻点即可发起配对，无需重新扫描二维码。
 - 「远程主机」列表（含 tailcat、Tailscale、SSH 与局域网主机、排序及局域网配对令牌）现会通过 iCloud 在你的 iPhone 与 iPad 间同步，同时保持设备密钥与 SSH 私钥仅存于本机。
 - 调整了 Composer 模式快捷按键栏与布局设置中方向摇杆图标的尺寸与线条粗细，现在与相邻按键图标视觉大小一致。
