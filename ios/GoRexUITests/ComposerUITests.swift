@@ -395,16 +395,30 @@ final class ComposerUITests: XCTestCase {
             XCTAssertTrue(app.otherElements["composer.quickKeys.preview"].waitForExistence(timeout: 5))
         }
 
+        func tapNavBack(in navBarTitle: String) {
+            // On iPhone Duo the system moves BackButton onto the side rail outside
+            // NavigationBar, leaving `composer.quickKeys.edit` at boundBy(0).
+            let backById = app.buttons["BackButton"].firstMatch
+            if backById.exists && backById.isHittable {
+                backById.tap()
+                return
+            }
+            let btn = app.navigationBars[navBarTitle].buttons
+                .matching(NSPredicate(format: "identifier != 'composer.quickKeys.edit'"))
+                .firstMatch
+            if btn.exists {
+                btn.tap()
+            }
+        }
+
         func dismissSettingsFromLayout() {
             if app.navigationBars["Layout"].exists {
-                app.navigationBars["Layout"].buttons.element(boundBy: 0).tap()
+                tapNavBack(in: "Layout")
             }
             if app.navigationBars["Terminal"].waitForExistence(timeout: 5) {
-                app.navigationBars["Terminal"].buttons.element(boundBy: 0).tap()
+                tapNavBack(in: "Terminal")
             }
-            let closeBtn = app.navigationBars["Settings"].buttons["Close"].exists
-                ? app.navigationBars["Settings"].buttons["Close"]
-                : app.buttons["Close"]
+            let closeBtn = app.buttons["Close"].firstMatch
             if closeBtn.waitForExistence(timeout: 5) {
                 closeBtn.tap()
             }
