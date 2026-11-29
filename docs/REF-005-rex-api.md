@@ -738,6 +738,94 @@ Project sheet's "Create & Add" names. The welcome lists the feature
 - Errors: `bad_request`, `not_supported`, `conflict`, else `internal`
   with the server's text (permission denied among them).
 
+## Lifecycles
+
+A caller that creates tabs for tasks — `gorex delegate`, a coordinator,
+an app's quick launcher — uses the server's lifecycle protocol
+([MOD-017](MOD-017-lifecycle.md)) rather than composing `session.new_window`
+and `session.new_split`. The welcome lists the feature `gorex.lifecycle`
+and `feature_versions: {"gorex.lifecycle": 1}` when the GoRex server
+serves it (`CapabilityLifecycle`); call the methods only then. A caller
+names every task by `(owner, id)`, so a retry after a dropped connection
+returns the same tab instead of a second one.
+
+```
+→ {"method": "gorex.lifecycle.spawn",
+   "payload": {"id": "example-42", "owner": "ci", "kind": "agent",
+               "dir": "~/src/gorex", "agent": {"id": "claude"},
+               "prompt": "Fix the startup overlay", "wait_until": "ready"}}
+← {"created": true,
+   "lifecycle": {"id": "example-42", "owner": "ci", "kind": "agent",
+                 "state": "busy", "seq": 5,
+                 "project_id": "session:…", "tab_id": "window:…",
+                 "pane_ids": ["block:…"], "agent_session": "…"}}
+```
+
+- `spawn` (`id`, `owner`, required; `kind` agent or shell; `dir`, `name`,
+  `project_id`, `space`, `agent` `{id, mode, resume}`, `prompt`, `keep`,
+  `keep_branch`, `branch`, `ttl_ms`, `wait_until`) places the tab in one
+  layout commit, starts its panes, and delivers the first prompt.
+  `wait_until` is `spawning` (return once the tab is placed), `ready` (the
+  default: the first prompt is accepted) or `idle` (the first turn
+  ended). Repeating it with the same options returns the same record with
+  `created: false`; different options fail with `conflict`. A spawn that
+  fails before `ready` closes what it made and answers the record in
+  `failed`, with `error`, `error_code` and `raw_capture`.
+- The record carries `state` (`pending`, `spawning`, `awaiting_prompt`,
+  `ready`, `busy`, `idle`, `closing`, `closed`, `failed`), a rising `seq`,
+  `project_id` (a session), `tab_id` (a window), `pane_ids` and `panes`
+  (block IDs and the server's `sid`s), `agent_session`, `turn`, `result`,
+  `error`, `rolled_back`, `keep`, `keep_branch`, `branch`, `ttl_ms`,
+  `took_over_at`, and when it was created and updated. A terminal record
+  stays addressable for 24 hours (at most 1,000 per host), so a late retry
+  sees the tombstone rather than a new tab.
+- `get` takes `id` and `owner`, or `session_id` (the session of the
+  lifecycle's project, or a pane's `sid`) or `tab_id`; a project with
+  several lifecycles answers `conflict` naming their IDs.
+  `include_capture` reads the primary pane's live screen into
+  `raw_capture`. A miss is `not_found`.
+- `list` filters `owner`, `prefix`, `state` (or `states`), `project_id`
+  and `space`, oldest first, answering `lifecycles`.
+- `send` (`id`, `prompt`, optional `owner`, `turn`, `async`,
+  `timeout_ms`) delivers a warm turn with the same paste, echo and Return
+  checks as delegate; `turn` makes a repeated send idempotent. It answers
+  the record and `turn` (`session`, `status`, `exit_code`,
+  `agent_session`, `result`, `raw_capture`, `error`).
+- `close` (`id` or `session_id`, `keep_branch` true by default, `force`)
+  ends the tab; a second close returns the closed record. A tab a human
+  took over fails with `conflict` unless `force`. A worktree is removed
+  only when `keep_branch` is false, and never with `--force`: one with
+  uncommitted changes stays, with `error_code: "worktree_kept"` and git's
+  reason.
+- `reap` (`owner`, `prefix`, `state`, `project_id`, `space`, `idle_for_ms`,
+  `include_failed`, `force`, `dry_run`) closes the idle, expired or
+  terminal records a filter selects in one batch, answering `reaped` and
+  `skipped_taken_over`: a tab a human took over stays unless `force`. A
+  `dry_run` names what it would reap and closes nothing.
+
+Every transition is the server event `gorex.lifecycle_changed`, sent to
+the connections of the lifecycle's project and to those that asked for
+every event (`session.attach_all` with `event_scope: "all"`). Its payload
+is the record with `previous_state`, so a client waits on the stream
+rather than polling or reading the screen:
+
+```
+← {"type": "event", "seq": 104,
+   "payload": {"type": "session_event",
+               "payload": {"session_id": "session:…",
+                           "event": {"type": "gorex.lifecycle_changed",
+                                     "payload": {"id": "example-42",
+                                                 "state": "idle",
+                                                 "previous_state": "busy",
+                                                 "seq": 7, "turn": 1}}}}}
+```
+
+Errors: `bad_request` (an unknown or malformed argument, an unknown
+state, or no `id` and `owner` for spawn), `not_found`, `conflict`
+(idempotency, a taken-over tab, or a project with several lifecycles),
+`not_supported` (the GoRex server is older), else `internal` with the
+server's text.
+
 ## Troubleshooting
 
 | Symptom | Check |

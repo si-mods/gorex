@@ -374,7 +374,9 @@ func remoteAllowed(op string) bool {
 	switch op {
 	case "hello", "ping", "list", "create", "kill", "resize", "focus", "input", "paste", "capture", "clients",
 		"key", "mouse", "focusReport", "modes", "format", "inputMode", "clear", "reset", "command", "seeStatus", "resync",
-		"dir.list", "dir.mkdir", "agents.list", "delegate", "delegate.send", "delegate.result", "getLayout", "getLayoutState", "subscribe":
+		"dir.list", "dir.mkdir", "agents.list", "delegate", "delegate.send", "delegate.result",
+		"lifecycle.spawn", "lifecycle.get", "lifecycle.list", "lifecycle.send", "lifecycle.close", "lifecycle.reap",
+		"getLayout", "getLayoutState", "subscribe":
 		return true
 	}
 	return false

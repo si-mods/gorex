@@ -90,6 +90,7 @@ var llmsDocs = [][]byte{
 	llmsDirMkdir,
 	llmsAgents,
 	llmsPush,
+	llmsLifecycle,
 }
 
 // llmsRev11 documents what revision 11 adds, which the revision 10

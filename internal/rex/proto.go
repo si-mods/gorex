@@ -166,9 +166,15 @@ const CapabilityDelegate = "delegate"
 // (docs/DSK-016-agent-pane-highlight.md).
 const CapabilityAgentTakeover = "agent.takeover"
 
+// CapabilityLifecycle is what a server that serves the lifecycle protocol says
+// it does: the "lifecycle.spawn", "lifecycle.get", "lifecycle.list",
+// "lifecycle.send", "lifecycle.close" and "lifecycle.reap" ops, and the
+// "lifecycle" events of the subscribe stream (docs/MOD-017-lifecycle.md).
+const CapabilityLifecycle = "lifecycle"
+
 // capabilities are what a version 3 server does beyond version 2. A
 // client reads them from Hello and falls back when one is absent.
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover}
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilityLifecycle}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
@@ -307,6 +313,16 @@ type Request struct {
 	Delegate *DelegateOptions `json:"delegate,omitempty"`
 	// DelegateSend is what "delegate.send" sends to a live delegated session.
 	DelegateSend *DelegateSendOptions `json:"delegateSend,omitempty"`
+	// LifecycleSpawn, LifecycleGet, LifecycleList, LifecycleSend,
+	// LifecycleClose and LifecycleReap are the parameters of the
+	// "lifecycle.*" ops (CapabilityLifecycle,
+	// docs/MOD-017-lifecycle.md).
+	LifecycleSpawn *LifecycleSpawnOptions `json:"lifecycleSpawn,omitempty"`
+	LifecycleGet   *LifecycleGetOptions   `json:"lifecycleGet,omitempty"`
+	LifecycleList  *LifecycleListOptions  `json:"lifecycleList,omitempty"`
+	LifecycleSend  *LifecycleSendOptions  `json:"lifecycleSend,omitempty"`
+	LifecycleClose *LifecycleCloseOptions `json:"lifecycleClose,omitempty"`
+	LifecycleReap  *LifecycleReapOptions  `json:"lifecycleReap,omitempty"`
 }
 
 // DelegateOptions are the parameters of the "delegate" op
@@ -790,6 +806,11 @@ type Event struct {
 	// Takeover describes human UI input taking over an agent-driven
 	// session, on a "takeover" event (docs/DSK-016-agent-pane-highlight.md).
 	Takeover *TakeoverEvent `json:"takeover,omitempty"`
+	// Lifecycle is the record a "lifecycle" event tells of, and
+	// PreviousState the state it had before this transition
+	// (docs/MOD-017-lifecycle.md).
+	Lifecycle     *Lifecycle     `json:"lifecycle,omitempty"`
+	PreviousState LifecycleState `json:"previous_state,omitempty"`
 }
 
 // TakeoverEvent is the payload of a "takeover" event on the subscribe stream
