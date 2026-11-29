@@ -1,12 +1,12 @@
 ---
-name: LIFECYCLE-001
+name: MOD-017
 description: "One protocol for the whole lifecycle of a tab and its sessions: idempotent spawn, state machine, prompt verification with rollback, ownership, reap, move, close and upgrade restore. Use when changing tab or session creation, gorex delegate, gorex wait, layout commands or Rex API lifecycle methods."
 metadata:
   created: "2026-11-29"
   updated: "2026-11-29"
 ---
 
-# LIFECYCLE-001: Tab and session lifecycle protocol
+# MOD-017: Tab and session lifecycle protocol
 
 Status: proposal.
 
@@ -469,8 +469,7 @@ Adding `gorex.lifecycle.*`, `gorex.lifecycle_changed`, `handoff.Lifecycles`, and
 
 ## Open questions
 
-1. **Design doc category code for `tools/verify`:** `tools/verify/designdocs.go` enforces 2–4 letter category codes listed in [`DOC-001`](DOC-001-design-docs.md) (`[A-Z]{2,4}`), whereas this RFC was requested at `docs/LIFECYCLE-001-lifecycle.md`. Before merging to `main`, should we rename this file to `docs/MOD-017-lifecycle.md` under existing category `MOD` (recommended), or add a 4-letter `LIFE` category to `DOC-001`? *Decider: user.*
-2. **Tombstone retention window for idempotency:** How long should `closed` and `failed` lifecycle records remain addressable by `(owner, id)` before eviction so late retries see the tombstone rather than creating a new tab — 24 hours capped at 1,000 tombstones per host (recommended), or until server restart? *Decider: user.*
-3. **Default idle TTL for `--async` spawns without `--keep`:** When an async caller disconnects without `keep: true` and without setting `ttl_ms`, should the tab stay in `idle` until explicit `gorex.lifecycle.reap` (recommended, avoiding surprise tab loss), or auto-reap after a default such as `30m`? *Decider: user.*
-4. **Multi-pane state aggregation:** When `spawn` creates a split tab with multiple panes (for example, primary agent pane plus a log/server shell pane), should lifecycle `busy`/`idle` track only the `primary` pane while rollback and `close` manage all panes together (recommended), or require every pane in the tab to be `idle`? *Decider: user.*
-5. **Optional worktree directory removal on `close`:** Should `gorex.lifecycle.close` never touch the filesystem (`keep_branch: true` only records metadata, recommended for v1), or also accept `remove_worktree: true` to run `git worktree remove` when `git status --porcelain` is clean? *Decider: user.*
+1. **Tombstone retention window for idempotency:** How long should `closed` and `failed` lifecycle records remain addressable by `(owner, id)` before eviction so late retries see the tombstone rather than creating a new tab — 24 hours capped at 1,000 tombstones per host (recommended), or until server restart? *Decider: user.*
+2. **Default idle TTL for `--async` spawns without `--keep`:** When an async caller disconnects without `keep: true` and without setting `ttl_ms`, should the tab stay in `idle` until explicit `gorex.lifecycle.reap` (recommended, avoiding surprise tab loss), or auto-reap after a default such as `30m`? *Decider: user.*
+3. **Multi-pane state aggregation:** When `spawn` creates a split tab with multiple panes (for example, primary agent pane plus a log/server shell pane), should lifecycle `busy`/`idle` track only the `primary` pane while rollback and `close` manage all panes together (recommended), or require every pane in the tab to be `idle`? *Decider: user.*
+4. **Optional worktree directory removal on `close`:** Should `gorex.lifecycle.close` never touch the filesystem (`keep_branch: true` only records metadata, recommended for v1), or also accept `remove_worktree: true` to run `git worktree remove` when `git status --porcelain` is clean? *Decider: user.*
