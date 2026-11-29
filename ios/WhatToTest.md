@@ -212,6 +212,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 
 - A paired computer can now ask Rex Go to open a link: web pages in Safari, mail in Mail, a page on its own localhost in the app, and files in Quick Look.
 - Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
+- A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
 - 「设置 > 终端」里的 Composer 模式与快捷按键布局现会随主题和字体设置一起通过 iCloud 在你的 iPhone 与 iPad 间同步。
@@ -415,3 +416,4 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - 「设置」新增「通知」一行：显示通知是否开启，并可一键开启，或带你前往系统设置。
 - 已配对的电脑现在可以让 Rex Go 打开链接：网页用 Safari、邮件用「邮件」、仅在那台电脑本机 localhost 上的页面在应用内打开，文件下载后用「快速查看」显示。
 - 「设置」新增「通用」页：关闭其中的「远程控制」后，电脑发来的请求会被拒绝，并提示到「设置 > 通用」重新开启。
+- 电脑名称旁的「⋯」菜单不再有「新建无项目的标签页」；要开无项目的标签页，用「无项目」分组里的「新建标签页」即可。

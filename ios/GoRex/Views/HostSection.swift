@@ -171,10 +171,7 @@ struct HostSection: View {
                     name = host.config.name
                     renamingHost = true
                 }
-                if host.hasProjects {
-                    Button("New Tab with No Project", systemImage: "plus") { newLooseTab() }
-                        .disabled(creating || host.status != .online)
-                } else if !hasProjects {
+                if !hasProjects {
                     Button("New Session", systemImage: "plus.rectangle.on.rectangle") { newSession() }
                         .disabled(creating)
                 }
