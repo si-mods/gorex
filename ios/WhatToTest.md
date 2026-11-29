@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Composer Mode quick keys now use a clean Notes-style glass bar with Enter beside the right-edge close button, and you can customize their icons and order in Settings > Terminal > Layout.
 - Tabs started by an agent now show a sparkles badge on the top-right corner of their program tile (no text label) and keep it with the blue pane outline until you type in them or they close.
 - Fixed swiping left on the iPhone compose bar dismissing an open keyboard when expanding the quick-keys strip; the keyboard and bar now stay steady in place.
 - Composer Mode: the remove badge on attached photos and files now sits cleanly inside each thumbnail with a full 44 pt tap target in light and dark mode, instead of clipping.
@@ -205,6 +206,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - Settings > General has a new Remote Control switch: with it off, a computer's request is refused and says where to turn it back on.
 
 ## zh-Hans
+- 在 Composer 模式下，左滑第二页升级为备忘录风格单层液态玻璃图标栏，默认将回车放在最右侧关闭钮旁，并可在「设置 › 终端 › 布局」自定义图标与顺序。
 - 由智能体或命令行创建的标签页与分屏改在程序图标右上角常驻显示星芒角标（不再占行显示文字标签）并保留窗格蓝色描边，直到你手动输入接管或会话结束。
 - 修复在 iPhone 的 Composer 模式下键盘已打开时左滑展开快捷按键条会把键盘收起的问题，现在键盘与消息栏保持原位不跳动。
 - 在 Composer 模式下，已添加照片或文件缩略图右上角的移除（×）按钮现完整收在缩略图内，不再被圆角裁切，在深浅色模式与弹出键盘时都清晰易点。

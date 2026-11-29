@@ -390,6 +390,7 @@ private struct TerminalSettings: View {
     @AppStorage(Polish.baseKey) private var base = ""
     @AppStorage(Polish.modelKey) private var model = ""
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
+    @AppStorage(ComposerQuickKey.storageKey) private var quickKeysRaw = ComposerQuickKey.defaultRaw
     /// Polish's key, as the Keychain keeps it; empty, polish is off.
     @State private var key = ""
     /// The key as last read or saved, and whether the field was typed in
@@ -470,6 +471,28 @@ private struct TerminalSettings: View {
             Section {
                 Toggle("Composer Mode", isOn: $composerMode)
                     .listRowBackground(Color.card)
+                if UIDevice.current.userInterfaceIdiom != .pad {
+                    let keys = ComposerQuickKey.decode(quickKeysRaw)
+                    NavigationLink {
+                        ComposerQuickKeysSettings()
+                    } label: {
+                        LabeledContent("Layout") {
+                            HStack(spacing: 8) {
+                                ForEach(keys.prefix(5)) { k in
+                                    QuickKeyGlyph(key: k, size: 13)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if keys.count > 5 {
+                                    Text(verbatim: "+\(keys.count - 5)")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("settings.composer.quickKeys")
+                    .listRowBackground(Color.card)
+                }
             } footer: {
                 Text("Pins the compose bar above the key bar and moves the mic into it, so typing and dictation land in the message field for you to read before Send. It takes effect on a terminal opened after the change.")
             }
@@ -575,6 +598,232 @@ private struct TerminalSettings: View {
         }
         .swipeActions { Button("Delete", role: .destructive) { dictation.delete(m) } }
         .listRowBackground(Color.card)
+    }
+}
+
+/// Renders a `ComposerQuickKey`'s pure symbol (or optically balanced arrow-stick
+/// glyph) in SwiftUI rows and previews.
+private struct QuickKeyGlyph: View {
+    let key: ComposerQuickKey
+    var size: CGFloat = 17
+
+    var body: some View {
+        if let symbol = key.symbolName {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .regular))
+        } else {
+            Image(uiImage: ComposerQuickKey.stickGlyph)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 1.15, height: size * 1.15)
+        }
+    }
+}
+
+/// Customizes the icons and order of Composer Mode's Notes-style second page
+/// (`docs/IOS-030-composer-centric-bar.md`), aligned with official Rex's
+/// `Layout` screen: grouped `Primary` / `Editing` / `Navigation` checkmark
+/// cards, an `Edit` toggle for drag reordering, and a floating bottom preview.
+private struct ComposerQuickKeysSettings: View {
+    @AppStorage(ComposerQuickKey.storageKey) private var raw = ComposerQuickKey.defaultRaw
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editing = false
+
+    private var included: [ComposerQuickKey] {
+        ComposerQuickKey.decode(raw)
+    }
+
+    private var editAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.25)
+    }
+
+    var body: some View {
+        let selectedSet = Set(included)
+        List {
+            if editing {
+                Section {
+                    ForEach(included) { k in
+                        HStack(spacing: 14) {
+                            QuickKeyGlyph(key: k, size: 18)
+                                .foregroundStyle(.primary)
+                                .frame(width: 26, height: 26)
+                                .accessibilityHidden(true)
+                            Text(k.settingsTitle)
+                                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        }
+                        .accessibilityIdentifier("composer.quickKeys.included.\(k.rawValue)")
+                        .deleteDisabled(included.count <= 1)
+                        .listRowBackground(Color.card)
+                    }
+                    .onMove { indices, newOffset in
+                        var next = included
+                        next.move(fromOffsets: indices, toOffset: newOffset)
+                        save(next)
+                    }
+                    .onDelete { offsets in
+                        guard included.count > 1 else { return }
+                        var next = included
+                        for idx in offsets.sorted(by: >) where next.count > 1 {
+                            next.remove(at: idx)
+                        }
+                        save(next)
+                    }
+                } header: {
+                    sectionHeader("Order")
+                } footer: {
+                    Text("Swipe left on the compose bar to show these keys. Drag handles change their order, and the close button stays on the right to return to the message field.")
+                }
+            } else {
+                ForEach(ComposerQuickKey.Group.allCases, id: \.self) { group in
+                    Section {
+                        ForEach(group.keys) { k in
+                            let selected = selectedSet.contains(k)
+                            Button {
+                                withAnimation(editAnimation) {
+                                    toggle(k)
+                                }
+                            } label: {
+                                HStack(spacing: 14) {
+                                    QuickKeyGlyph(key: k, size: 18)
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 26, height: 26)
+                                        .accessibilityHidden(true)
+                                    Text(k.settingsTitle)
+                                        .foregroundStyle(.primary)
+                                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                                    Spacer()
+                                    if selected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                    }
+                                }
+                            }
+                            .disabled(selected && included.count <= 1)
+                            .accessibilityIdentifier("composer.quickKeys.row.\(k.rawValue)")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .listRowBackground(Color.card)
+                        }
+                    } header: {
+                        sectionHeader(group.title)
+                    }
+                }
+            }
+
+            if included != ComposerQuickKey.defaultKeys {
+                Section {
+                    Button("Reset to Default") {
+                        withAnimation(editAnimation) {
+                            save(ComposerQuickKey.defaultKeys)
+                        }
+                    }
+                    .accessibilityIdentifier("composer.quickKeys.reset")
+                    .listRowBackground(Color.card)
+                }
+            }
+        }
+        .environment(\.editMode, .constant(editing ? .active : .inactive))
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
+        .safeAreaInset(edge: .bottom) {
+            previewBar
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+                .background(
+                    LinearGradient(
+                        colors: [Color.page.opacity(0), Color.page.opacity(0.92), Color.page],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                )
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(editing ? "Done" : "Edit") {
+                    withAnimation(editAnimation) {
+                        editing.toggle()
+                    }
+                }
+                .accessibilityIdentifier("composer.quickKeys.edit")
+            }
+        }
+        .sensoryFeedback(.selection, trigger: raw)
+        .navigationTitle("Layout")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func sectionHeader(_ title: LocalizedStringResource) -> some View {
+        Text(title)
+            .textCase(nil)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+    }
+
+    private func toggle(_ key: ComposerQuickKey) {
+        var next = included
+        if let idx = next.firstIndex(of: key) {
+            guard next.count > 1 else { return }
+            next.remove(at: idx)
+        } else if next.last == .enter {
+            // Keep Return beside the right-edge close button unless reordered in Edit.
+            next.insert(key, at: next.count - 1)
+        } else {
+            next.append(key)
+        }
+        save(next)
+    }
+
+    private var previewBar: some View {
+        let keys = included
+        return GeometryReader { geo in
+            let availW = max(260, geo.size.width - 16)
+            let overflows = CGFloat(keys.count + 1) * 46 > availW + 0.5
+            HStack(spacing: 0) {
+                if overflows {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            ForEach(keys) { k in
+                                QuickKeyGlyph(key: k, size: 17)
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 48, height: 36)
+                            }
+                        }
+                    }
+                    .mask(
+                        HStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 20)
+                        }
+                    )
+                } else {
+                    ForEach(keys) { k in
+                        QuickKeyGlyph(key: k, size: 17)
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
+                    }
+                }
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(.primary)
+                    .frame(width: overflows ? 44 : nil, height: 36)
+                    .frame(maxWidth: overflows ? nil : .infinity)
+            }
+            .padding(.horizontal, 8)
+            .frame(width: geo.size.width, height: 48)
+        }
+        .frame(height: 48)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Layout")
+        .accessibilityIdentifier("composer.quickKeys.preview")
+    }
+
+    private func save(_ next: [ComposerQuickKey]) {
+        raw = ComposerQuickKey.encode(next)
+        NotificationCenter.default.post(name: .composerQuickKeys, object: nil)
     }
 }
 

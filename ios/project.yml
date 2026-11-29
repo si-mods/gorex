@@ -170,6 +170,7 @@ targets:
       - GoRex/Terminal/InputTrace.swift
       - GoRex/Terminal/TerminalTheme.swift
       - GoRex/Terminal/TerminalNotifications.swift
+      - GoRex/Terminal/ComposerQuickKey.swift
       - GoRex/Terminal/TerminalSession.swift
       - GoRex/Terminal/Coalesce.swift
       - GoRex/Terminal/LastDrawn.swift
