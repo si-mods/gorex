@@ -597,8 +597,9 @@ nonisolated final class ProjectTests: XCTestCase {
     }
 
     /// A project's pinned launchers filter the host's agents in display
-    /// order, and its New Tab row shows glyphs for the first
-    /// launcherGlyphCap of them only (docs/MOD-010-agent-launchers.md).
+    /// order; its New Tab row shows glyphs for the first launcherGlyphCap
+    /// of them, and its ▾ menu lists only the remaining installed agents
+    /// (docs/MOD-010-agent-launchers.md).
     @MainActor func testPinnedAgents() {
         let agents = ["claude", "codex", "agy", "omp", "devin"].map {
             Host.Agent(id: $0, name: $0, command: [$0])
@@ -611,6 +612,13 @@ nonisolated final class ProjectTests: XCTestCase {
         XCTAssertEqual(Host.launcherGlyphs(["omp", "devin", "codex", "agy"], of: agents).map(\.id), ["codex", "agy", "omp"])
         XCTAssertEqual(Host.launcherGlyphs([], of: agents), [])
         XCTAssertEqual(Host.launcherGlyphCap, 3)
+
+        XCTAssertEqual(Host.launcherMenuAgents(nil, of: agents).map(\.id), ["omp", "devin"])
+        XCTAssertEqual(Host.launcherMenuAgents(["omp", "devin", "codex", "agy"], of: agents).map(\.id), ["claude", "devin"])
+        XCTAssertEqual(Host.launcherMenuAgents(["codex"], of: agents).map(\.id), ["claude", "agy", "omp", "devin"])
+        XCTAssertEqual(Host.launcherMenuAgents([], of: agents).map(\.id), ["claude", "codex", "agy", "omp", "devin"])
+        let three = Array(agents.prefix(3))
+        XCTAssertEqual(Host.launcherMenuAgents(nil, of: three), [])
     }
 
     // MARK: Helpers
