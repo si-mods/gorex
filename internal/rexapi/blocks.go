@@ -414,13 +414,8 @@ func blockProcess(c *control, s *mSession, b *mBlock, a args) (any, *apiError) {
 		}
 		if len(info.Args) > 0 {
 			fg.Argv0 = info.Args[0]
-			slash := strings.ReplaceAll(fg.Argv0, `\`, "/")
-			base := strings.TrimPrefix(slash[strings.LastIndexByte(slash, '/')+1:], "-")
-			if strings.HasSuffix(strings.ToLower(base), ".exe") {
-				base = base[:len(base)-4]
-			}
-			if info.Program != "" && base != "" && !strings.EqualFold(base, info.Program) {
-				fg.Script = info.Program
+			if script := foregroundScript(fg.Argv0, info.Program); script != "" {
+				fg.Script = script
 			}
 		}
 		out["foreground"] = fg
@@ -429,6 +424,28 @@ func blockProcess(c *control, s *mSession, b *mBlock, a args) (any, *apiError) {
 		out["home"] = home
 	}
 	return out, nil
+}
+
+// foregroundScript returns info.Program for foreground.script only when argv0
+// is an interpreter (or a renamed .exe.<ts>.bak update image) that resolved to
+// a distinct non-interpreter program name; non-interpreter executables leave
+// script empty so clients read argv0 as the Rex process schema specifies.
+func foregroundScript(argv0, program string) string {
+	if argv0 == "" || program == "" || rex.IsInterpreter(program) {
+		return ""
+	}
+	slash := strings.ReplaceAll(argv0, `\`, "/")
+	base := strings.TrimPrefix(slash[strings.LastIndexByte(slash, '/')+1:], "-")
+	if strings.HasSuffix(strings.ToLower(base), ".exe") {
+		base = base[:len(base)-4]
+	}
+	if base == "" || strings.EqualFold(base, program) {
+		return ""
+	}
+	if rex.IsInterpreter(base) || strings.Contains(strings.ToLower(base), ".exe.") {
+		return program
+	}
+	return ""
 }
 
 // statusRecord is one record of com.superlogical.terminal.program_status.

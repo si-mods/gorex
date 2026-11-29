@@ -23,20 +23,41 @@ nonisolated enum FileLink {
         guard matched else { return osc8Target(text) }
         // A word ends at a space or at the full-width punctuation of prose
         // (web/src/links.ts proseDelimiters), which has no space round it.
-        let word = trimmed(String(text.prefix { !$0.isWhitespace && !proseDelimiters.contains($0) }))
+        let rawWord = trimmed(String(text.prefix { !$0.isWhitespace && !proseDelimiters.contains($0) }))
         // Text Ghostty matched past the word may be what the tap was on: a
         // program can print the path unseen (SGR 8, or in the background's
         // color) and a harmless name after it, so the app asks.
-        let spans = word != trimmed(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        var spans = rawWord != trimmed(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        var word = rawWord
+        // A Markdown inline link [label](target) may show any label (or hide
+        // part of the text via SGR 8), so it always asks with the cleaned path.
+        if let mdTarget = unwrapMarkdownTarget(rawWord) {
+            word = trimmed(mdTarget)
+            spans = true
+        }
         if word.lowercased().hasPrefix("file:") { return fileURLTarget(word, hidden: spans) }
         guard !word.contains("://"), let path = path(word) else { return nil }
         if webPath(path), let url = URL(string: "https://" + path) { return .web(url) }
         // A path that climbs (/tmp/chart.png/../../home/u/.ssh/id_ed25519,
-        // its tail printed unseen) asks, and shows the file the host opens.
-        guard climbs(path) else { return .file(path, hidden: spans) }
-        let c = clean(path)
-        guard c != "/", c != "." else { return nil }
-        return .file(c, hidden: true)
+        // its tail printed unseen) or came from [label](target) asks, and
+        // shows the cleaned file the host opens.
+        guard climbs(path) || spans else { return .file(path, hidden: false) }
+        if climbs(path) {
+            let c = clean(path)
+            guard c != "/", c != "." else { return nil }
+            return .file(c, hidden: true)
+        }
+        return .file(path, hidden: true)
+    }
+
+    /// Extracts the target of a Markdown inline link `[label](target)` or
+    /// `![label](target)`, returning nil for plain paths.
+    private static func unwrapMarkdownTarget(_ s: String) -> String? {
+        guard (s.hasPrefix("[") || s.hasPrefix("![")),
+              let mid = s.range(of: "]("),
+              s.hasSuffix(")") else { return nil }
+        let inner = s[mid.upperBound..<s.index(before: s.endIndex)]
+        return inner.isEmpty ? nil : String(inner)
     }
 
     /// An OSC 8 hyperlink's file target: a file:// URL or a scheme-less file
@@ -151,12 +172,12 @@ nonisolated enum FileLink {
         return p.hasPrefix("//") || p.hasPrefix("/??/")
     }
 
-    /// A word without surrounding quotes, backticks, Markdown link wrappers,
+    /// A word without surrounding quotes, backticks, enclosing brackets,
     /// sentence-ending punctuation, or closing brackets it did not open.
     static func trimmed(_ text: String) -> String {
         var s = text
         let closePairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
-        let wrapPairs: [Character: Character] = ["(": ")", "[": "]", "{": "}", "<": ">"]
+        let wrapPairs: [Character: Character] = ["(": ")", "[": "]", "{": "}"]
         while let c = s.last {
             if ".,;:!?'\"".contains(c) || c == "`" || c == ">" || (!c.isASCII && c.isPunctuation) {
                 s.removeLast()
@@ -166,21 +187,13 @@ nonisolated enum FileLink {
                 break
             }
         }
-        // Unwrap Markdown inline links such as [report.html](/tmp/report.html).
-        if (s.hasPrefix("[") || s.hasPrefix("![")),
-           let mid = s.range(of: "]("),
-           s.hasSuffix(")") {
-            let inner = s[mid.upperBound..<s.index(before: s.endIndex)]
-            if !inner.isEmpty { s = String(inner) }
-        }
         while let first = s.first {
             if "'\"`<".contains(first) {
                 s.removeFirst()
-            } else if let close = wrapPairs[first], s.count >= 2, s.last == close {
+            } else if let close = wrapPairs[first], s.count >= 2, s.last == close, outerPairSpansAll(s, open: first, close: close) {
                 s.removeFirst()
                 s.removeLast()
-            } else if closePairs.values.contains(first),
-                      let close = wrapPairs[first],
+            } else if let close = wrapPairs[first],
                       s.count(where: { $0 == first }) > s.count(where: { $0 == close }) {
                 s.removeFirst()
             } else {
@@ -191,6 +204,25 @@ nonisolated enum FileLink {
             s.removeLast()
         }
         return s
+    }
+
+    /// Whether the opening bracket at `s.startIndex` stays open until the
+    /// matching closing bracket at the end (so `[org]/[repo]` is preserved).
+    private static func outerPairSpansAll(_ s: String, open: Character, close: Character) -> Bool {
+        var depth = 0
+        let lastIdx = s.index(before: s.endIndex)
+        var idx = s.startIndex
+        while idx < lastIdx {
+            let c = s[idx]
+            if c == open {
+                depth += 1
+            } else if c == close {
+                depth -= 1
+                if depth == 0 { return false }
+            }
+            idx = s.index(after: idx)
+        }
+        return depth == 1 && s[lastIdx] == close
     }
 
     /// Whether a bare filename (without a slash) has a previewable document or
@@ -429,8 +461,8 @@ nonisolated enum FileLink {
         if let url = WebLink.url(token, matched: true) { return .web(url) }
         if let t = target(token, matched: true) {
             switch t {
-            case .file(let p, let hidden) where !hidden && (p.contains("/") || isPreviewableFile(p)):
-                return .file(p, hidden: false)
+            case .file(let p, let hidden) where p.contains("/") || isPreviewableFile(p):
+                return .file(p, hidden: hidden)
             case .web(let u): return .web(u)
             default: break
             }

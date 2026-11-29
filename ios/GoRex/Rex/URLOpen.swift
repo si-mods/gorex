@@ -286,6 +286,52 @@ enum URLOpenRunner {
         }
     }
 
+    /// Downloads and shows a sibling file tapped inside a `url.open` Markdown preview.
+    @MainActor
+    private static func openSiblingFile(_ path: String, pane: (session: String, block: String), host: Host) async {
+        guard host.canDownload else { return }
+        do {
+            let download = try await host.download(path, block: pane.block, session: pane.session,
+                                                   maxBytes: OpenedFiles.maxBytes)
+            let url = try await OpenedFiles.save(download, path: path)
+            guard let top = await topController() else {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                return
+            }
+            let loader: HTMLSchemeHandler.Loader = { resourcePath, maxBytes in
+                try await host.download(resourcePath, block: pane.block, session: pane.session, maxBytes: maxBytes)
+            }
+            let next: UIViewController
+            if HTMLResourcePath.isHTML(url.lastPathComponent) {
+                let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: loader, closed: {})
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else if MarkdownHTML.isMarkdown(url.lastPathComponent) {
+                let viewer = MarkdownPreviewController(
+                    fileURL: url,
+                    hostPath: path,
+                    loader: loader,
+                    openSibling: { nextSibling in
+                        Task { @MainActor in
+                            await openSiblingFile(nextSibling, pane: pane, host: host)
+                        }
+                    },
+                    closed: {}
+                )
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else {
+                next = OpenedFiles.Preview(url, closed: {})
+            }
+            showPreview(next, from: top)
+        } catch {
+            let reason = (error as? RexError).map { FileLink.reason(code: $0.code, message: $0.message) } ?? error.localizedDescription
+            alert(title: String(localized: "Can't Open File"), message: reason + "\n" + path)
+        }
+    }
+
     /// Downloads a file from the host, as a tapped path does, and shows it:
     /// a Markdown file in the app's viewer, another file in Quick Look.
     @MainActor
@@ -323,7 +369,17 @@ enum URLOpenRunner {
                 nav.modalPresentationStyle = .fullScreen
                 next = nav
             } else if kind == "markdown" {
-                let viewer = MarkdownPreviewController(fileURL: url, hostPath: path, loader: loader, closed: {})
+                let viewer = MarkdownPreviewController(
+                    fileURL: url,
+                    hostPath: path,
+                    loader: loader,
+                    openSibling: { sibling in
+                        Task { @MainActor in
+                            await openSiblingFile(sibling, pane: pane, host: host)
+                        }
+                    },
+                    closed: {}
+                )
                 let nav = UINavigationController(rootViewController: viewer)
                 nav.modalPresentationStyle = .fullScreen
                 next = nav

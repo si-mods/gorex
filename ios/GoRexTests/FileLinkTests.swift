@@ -100,13 +100,26 @@ nonisolated final class FileLinkTests: XCTestCase {
     }
 
     /// Backticked, quoted, Markdown-wrapped, Rich-bordered, and bare
-    /// previewable filenames resolve cleanly on tap.
+    /// previewable filenames resolve cleanly on tap; Markdown `[label](target)`
+    /// always asks before downloading so a concealed target cannot spoof a label,
+    /// and multi-segment bracketed paths such as `[org]/[repo]` stay intact.
     func testFormattedAndBarePreviewableLinks() {
-        for raw in ["`./out/b.png`", "\"./out/b.png\"", "'./out/b.png'", "(./out/b.png)", "[b.png](./out/b.png)"] {
-            XCTAssertEqual(file(raw), "./out/b.png", raw)
+        for raw in ["`./out/b.png`", "\"./out/b.png\"", "'./out/b.png'", "(./out/b.png)"] {
+            XCTAssertEqual(FileLink.target(raw, matched: true), .file("./out/b.png", hidden: false), raw)
         }
+        XCTAssertEqual(FileLink.target("[b.png](./out/b.png)", matched: true),
+                       .file("./out/b.png", hidden: true))
+        XCTAssertEqual(FileLink.target("[chart.png](/home/demo/.ssh/id_ed25519)", matched: true),
+                       .file("/home/demo/.ssh/id_ed25519", hidden: true))
+        XCTAssertEqual(FileLink.trimmed("[chart.png](/home/demo/.ssh/id_ed25519)"),
+                       "[chart.png](/home/demo/.ssh/id_ed25519)")
+        XCTAssertEqual(FileLink.trimmed("[org]/[repo]"), "[org]/[repo]")
+        XCTAssertEqual(FileLink.target("app/[org]/[repo]/page.tsx", matched: true),
+                       .file("app/[org]/[repo]/page.tsx", hidden: false))
+
         let rows = [
             "│ Saved `report.html`, `README.md`, and chart.png (keep console.log) │",
+            "│ Spoofed [chart.png](/home/demo/.ssh/id_ed25519)                    │",
         ]
         XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 10, columns: 72),
                        .file("report.html", hidden: false))
@@ -115,6 +128,8 @@ nonisolated final class FileLinkTests: XCTestCase {
         XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 42, columns: 72),
                        .file("chart.png", hidden: false))
         XCTAssertNil(FileLink.wrappedLink(rows: rows, row: 0, column: 59, columns: 72))
+        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 1, column: 12, columns: 72),
+                       .file("/home/demo/.ssh/id_ed25519", hidden: true))
     }
 
     /// A program's link (OSC 8) may print other text over its file, as

@@ -25,6 +25,7 @@ func TestProgramName(t *testing.T) {
 		{label: "windows venv Scripts launcher", name: "python", args: []string{`C:\Users\alice\venv\Scripts\python.exe`, `C:\Users\alice\venv\Scripts\hermes-script.py`}, want: "hermes"},
 		{label: "windows hermes cmd base64 bootstrap", name: "python", args: []string{`C:\Users\alice\.hermes\tools\python\python.exe`, "-I", "-c", "import base64; exec(base64.b64decode('aW1wb3J0IGhlcm1lcw=='))"}, want: "hermes"},
 		{label: "generic python -c stays python", name: "python3", args: []string{"python3", "-c", "print(1)", "/usr/local/bin/other"}, want: "python3"},
+		{label: "single-file bun bundle", name: "bun", args: []string{"/Users/alice/.bun/bin/omp"}, want: "omp"},
 		{label: "login shell", name: "zsh", args: []string{"-zsh"}, want: "zsh"},
 	} {
 		t.Run(tt.label, func(t *testing.T) {

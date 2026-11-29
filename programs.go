@@ -221,20 +221,6 @@ var (
 		"cmd": true, "powershell": true}
 )
 
-// isVersionedPython reports whether lower is a versioned Python binary name
-// such as python3.12 or python3.13t.
-func isVersionedPython(lower string) bool {
-	rest, ok := strings.CutPrefix(lower, "python")
-	if !ok || rest == "" {
-		return false
-	}
-	rest = strings.TrimSuffix(rest, "t")
-	if rest == "" || rest[0] < '0' || rest[0] > '9' {
-		return false
-	}
-	return strings.Trim(rest, "0123456789.") == ""
-}
-
 // programOf returns how a program shows, by the name of its process.
 func programOf(name string) program {
 	name = strings.TrimPrefix(path.Base(name), "-")
@@ -242,7 +228,7 @@ func programOf(name string) program {
 	if p, ok := programs[lower]; ok {
 		return p
 	}
-	if isVersionedPython(lower) {
+	if rex.IsVersionedPython(lower) {
 		return programs["python"]
 	}
 	if shells[name] {

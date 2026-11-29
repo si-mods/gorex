@@ -9,7 +9,7 @@ import WebKit
 /// viewer closes, as Quick Look's does.
 final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
     private let fileURL: URL
-    private let hostPath: String
+    private let entryPath: String
     private let resolver: HTMLResourcePath
     private let schemeHandler: HTMLSchemeHandler?
     private let openSibling: ((String) -> Void)?
@@ -28,8 +28,8 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
          openSibling: ((String) -> Void)? = nil,
          closed: @escaping () -> Void) {
         self.fileURL = fileURL
-        self.hostPath = hostPath
         let entry = hostPath.isEmpty ? fileURL.lastPathComponent : hostPath
+        self.entryPath = entry
         let resolver = HTMLResourcePath(entryPath: entry)
         self.resolver = resolver
         if let loader {
@@ -191,7 +191,7 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
-        switch MarkdownLink.destination(of: url, hostPath: hostPath, localFile: fileURL) {
+        switch MarkdownLink.destination(of: url, hostPath: entryPath, localFile: fileURL) {
         case .allow:
             decisionHandler(.allow)
         case .sameFile:

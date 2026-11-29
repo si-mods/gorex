@@ -23,11 +23,9 @@ var interpreters = map[string]bool{
 	"sh": true, "bash": true,
 }
 
-func isPythonInterpreter(lower string) bool {
-	switch lower {
-	case "python", "python2", "python3", "pypy", "pypy3":
-		return true
-	}
+// IsVersionedPython reports whether lower (already lowercased) is a versioned
+// Python binary name such as python3.12 or python3.13t.
+func IsVersionedPython(lower string) bool {
 	rest, ok := strings.CutPrefix(lower, "python")
 	if !ok || rest == "" {
 		return false
@@ -39,7 +37,16 @@ func isPythonInterpreter(lower string) bool {
 	return strings.Trim(rest, "0123456789.") == ""
 }
 
-func isInterpreter(name string) bool {
+func isPythonInterpreter(lower string) bool {
+	switch lower {
+	case "python", "python2", "python3", "pypy", "pypy3":
+		return true
+	}
+	return IsVersionedPython(lower)
+}
+
+// IsInterpreter reports whether name is a language or shell interpreter binary.
+func IsInterpreter(name string) bool {
 	lower := strings.ToLower(name)
 	return interpreters[lower] || isPythonInterpreter(lower)
 }
@@ -100,6 +107,10 @@ func (p procInfo) programName() string {
 		} else if base != "" && len(base) > len(name) && strings.HasPrefix(base, name) {
 			// p_comm is cut at 16 bytes.
 			name = base
+		} else if base != "" && IsInterpreter(name) && !IsInterpreter(base) && indexFold(base, ".exe.") < 0 {
+			// A single-file runtime bundle or symlinked launcher (such as omp under bun)
+			// sets argv[0] to the tool's own binary name.
+			name = base
 		}
 	}
 	// An update that replaces the running image renames it out of the
@@ -109,7 +120,7 @@ func (p procInfo) programName() string {
 	if i := indexFold(name, ".exe."); i > 0 {
 		name = name[:i]
 	}
-	if isInterpreter(name) && len(p.args) > 1 {
+	if IsInterpreter(name) && len(p.args) > 1 {
 		isPy := isPythonInterpreter(strings.ToLower(name))
 		for i := 1; i < len(p.args); i++ {
 			a := p.args[i]

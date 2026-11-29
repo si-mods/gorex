@@ -80,3 +80,24 @@ func TestProjectUpdateLaunchers(t *testing.T) {
 		t.Fatalf("reset launchers = %#v, want omitted", pr["launchers"])
 	}
 }
+
+func TestForegroundScript(t *testing.T) {
+	for _, tt := range []struct {
+		argv0, program, want string
+	}{
+		{"/opt/homebrew/bin/python3", "hermes", "hermes"},
+		{"/Users/alice/.venv/bin/python3.12", "hermes-acp", "hermes-acp"},
+		{"node", "codex", "codex"},
+		{`C:\Users\alice\.bun\bin\omp.exe.1794363945117.6604.0.bak`, "omp", "omp"},
+		// Non-interpreter argv0 leaves script empty so clients read argv0.
+		{`C:\Users\alice\.local\bin\claude.exe`, "MainThread", ""},
+		{"/Users/alice/.bun/bin/omp", "omp", ""},
+		{"/Users/alice/.bun/bin/omp", "bun", ""},
+		{"python3", "python3", ""},
+		{"-zsh", "zsh", ""},
+	} {
+		if got := foregroundScript(tt.argv0, tt.program); got != tt.want {
+			t.Errorf("foregroundScript(%q, %q) = %q, want %q", tt.argv0, tt.program, got, tt.want)
+		}
+	}
+}
