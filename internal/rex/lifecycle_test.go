@@ -772,6 +772,94 @@ func TestLifecycleReapSkipsTakenOver(t *testing.T) {
 	}
 }
 
+// TestLifecycleTTLSweep: the server's background sweep closes the idle and
+// failed lifecycles whose ttl_ms expired, leaves a fresh or taken-over one,
+// and reaps nothing twice.
+func TestLifecycleTTLSweep(t *testing.T) {
+	s := lifecycleTestServer(t)
+	cmd, _ := testShell()
+	spawn := func(id string, ttl int64) *lifecycleEntry {
+		e, _, err := s.lifecycleSpawn(LifecycleSpawn{
+			ID: id, Owner: "coord", Kind: "shell", Dir: t.TempDir(), TTLMs: ttl,
+			WaitUntil: "ready", Panes: &LifecyclePaneSpec{Role: "primary", Command: cmd},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st := s.lifecycleStateOf(e); st != LifecycleIdle {
+			t.Fatalf("%s state = %s, want idle", id, st)
+		}
+		return e
+	}
+	spawn("TTL-A", 500)
+	fresh := spawn("TTL-B", time.Hour.Milliseconds())
+	taken := spawn("TTL-C", 500)
+	failed := spawn("TTL-D", 500)
+	s.setLifecycleState(failed, LifecycleFailed, func(l *Lifecycle) { l.ErrorCode, l.Error = "turn_failed", "the turn broke" })
+
+	rec := s.lifecycleSnapshot(taken)
+	ss, err := s.session(rec.PrimarySID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss.mu.Lock()
+	ss.tookOverAt = time.Now()
+	ss.mu.Unlock()
+
+	reaped, skipped := s.sweepLifecycles(time.Now().UTC().Add(2 * time.Second))
+	if !slices.Equal(reaped, []string{"TTL-A", "TTL-D"}) {
+		t.Fatalf("reaped = %v, want [TTL-A TTL-D]", reaped)
+	}
+	if !slices.Equal(skipped, []string{"TTL-C"}) {
+		t.Fatalf("skipped = %v, want [TTL-C]", skipped)
+	}
+	if st := s.lifecycleStateOf(fresh); st != LifecycleIdle {
+		t.Fatalf("fresh state = %s, want idle", st)
+	}
+	if st := s.lifecycleStateOf(taken); st != LifecycleIdle {
+		t.Fatalf("taken-over state = %s, want idle", st)
+	}
+	if again, _ := s.sweepLifecycles(time.Now().UTC().Add(2 * time.Second)); len(again) != 0 {
+		t.Fatalf("second sweep reaped %v", again)
+	}
+}
+
+// TestLifecycleTTLSweepKeepsWorktree: a sweep never forces a dirty worktree
+// away; the record closes with the reason, as a close does.
+func TestLifecycleTTLSweepKeepsWorktree(t *testing.T) {
+	gitEnv(t)
+	s := lifecycleTestServer(t)
+	cmd, _ := testShell()
+	main := t.TempDir()
+	gitRun(t, main, "init")
+	gitRun(t, main, "commit", "--allow-empty", "-m", "init")
+	dirty := filepath.Join(t.TempDir(), "dirty")
+	gitRun(t, main, "worktree", "add", "-b", "fix/ttl", dirty)
+	if err := os.WriteFile(filepath.Join(dirty, "wip.txt"), []byte("wip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, _, err := s.lifecycleSpawn(LifecycleSpawn{
+		ID: "TTL-WT", Owner: "coord", Kind: "shell", Dir: dirty, TTLMs: 500,
+		WaitUntil: "ready", Panes: &LifecyclePaneSpec{Role: "primary", Command: cmd},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reaped, _ := s.sweepLifecycles(time.Now().UTC().Add(2 * time.Second))
+	if !slices.Equal(reaped, []string{"TTL-WT"}) {
+		t.Fatalf("reaped = %v, want [TTL-WT]", reaped)
+	}
+	if rec := s.lifecycleSnapshot(e); rec.State != LifecycleClosed || !strings.Contains(rec.Error, "worktree kept") || rec.RawCapture == "" {
+		t.Fatalf("closed record = %+v, want a kept worktree and why", rec)
+	}
+	if _, err := os.Stat(dirty); err != nil {
+		t.Fatalf("the dirty worktree went: %v", err)
+	}
+	if _, err := gitOut(main, "show-ref", "--verify", "refs/heads/fix/ttl"); err != nil {
+		t.Fatalf("the branch went with the worktree: %v", err)
+	}
+}
+
 // TestLifecycleUpgradeResume verifies handoff.Lifecycles across both a live
 // in-flight agent turn (continuing transcript tailing from TranscriptOffset
 // without losing IDs or completion) and an unattached session restore.

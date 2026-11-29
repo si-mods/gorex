@@ -358,6 +358,10 @@ const (
 	lifecycleRawCapture = 16 << 10
 )
 
+// lifecycleReapEvery is how often the server closes the lifecycles whose
+// ttl_ms expired (lifecycleTTLReaper).
+var lifecycleReapEvery = time.Minute
+
 func lifecycleKey(owner, id string) string { return owner + "\x00" + id }
 
 func (s *Server) lifecycleEntryOf(key string) *lifecycleEntry {
@@ -2029,15 +2033,22 @@ func (s *Server) lifecycleReap(op LifecycleReap) (reaped, skipped []string, err 
 		targetRecs = append(targetRecs, rec)
 	}
 	sort.Strings(skipped)
-	if len(targets) == 0 {
-		sort.Strings(reaped)
-		return reaped, skipped, nil
+	if len(targets) > 0 {
+		reaped = append(reaped, s.closeLifecycleEntries(targets, targetRecs)...)
 	}
+	sort.Strings(reaped)
+	return reaped, skipped, nil
+}
 
+// closeLifecycleEntries ends the panes of targets, which recs describes in
+// the same order, in one batch layout commit and parallel endAll, then marks
+// each closed: a worktree removal that failed is recorded on its record, and
+// never forced (lifecycleRemoveWorktree).
+func (s *Server) closeLifecycleEntries(targets []*lifecycleEntry, recs []*Lifecycle) []string {
 	var batch []LayoutCommand
 	var allSIDs []string
 	for i, e := range targets {
-		rec := targetRecs[i]
+		rec := recs[i]
 		s.lifecycleMu.Lock()
 		e.closing = true
 		s.lifecycleMu.Unlock()
@@ -2059,8 +2070,9 @@ func (s *Server) lifecycleReap(op LifecycleReap) (reaped, skipped []string, err 
 	}
 	s.endAll(allSIDs)
 
+	reaped := make([]string, 0, len(targets))
 	for i, e := range targets {
-		rec := targetRecs[i]
+		rec := recs[i]
 		wtReason, wtRaw := lifecycleRemoveWorktree(rec.Dir)
 		s.lifecycleMu.Lock()
 		e.closing = false
@@ -2080,8 +2092,68 @@ func (s *Server) lifecycleReap(op LifecycleReap) (reaped, skipped []string, err 
 		})
 		reaped = append(reaped, rec.ID)
 	}
-	sort.Strings(reaped)
-	return reaped, skipped, nil
+	return reaped
+}
+
+// lifecycleTTLReaper closes the lifecycles whose ttl_ms expired in an idle
+// or failed state, until the server stops: a coordinator that crashed after
+// --ttl leaves no tab behind, and one that reached a human is left
+// (docs/MOD-017-lifecycle.md, Ownership and reap).
+func (s *Server) lifecycleTTLReaper() {
+	t := time.NewTicker(lifecycleReapEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.quit:
+			return
+		case <-t.C:
+		}
+		s.sweepLifecycles(time.Now().UTC())
+	}
+}
+
+// sweepLifecycles closes the idle or failed lifecycles whose ttl_ms expired
+// as of now, skipping any a human took over, and returns what it closed and
+// what it left. A failed instance keeps its tab until its TTL passes, as a
+// human may read it; a closed tombstone stays for its (owner, id) retry.
+func (s *Server) sweepLifecycles(now time.Time) (reaped, skipped []string) {
+	s.lifecycleMu.Lock()
+	var candidates []*lifecycleEntry
+	for _, e := range s.lifecycles {
+		rec := e.rec
+		if rec.TTLMs <= 0 || rec.State == LifecycleClosed {
+			continue
+		}
+		if rec.State != LifecycleIdle && !rec.State.Terminal() {
+			continue
+		}
+		if now.Sub(rec.UpdatedAt) < time.Duration(rec.TTLMs)*time.Millisecond {
+			continue
+		}
+		candidates = append(candidates, e)
+	}
+	s.lifecycleMu.Unlock()
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].rec.ID < candidates[j].rec.ID })
+
+	var targets []*lifecycleEntry
+	var recs []*Lifecycle
+	for _, e := range candidates {
+		s.latchLifecycleTakeover(e)
+		rec := s.lifecycleSnapshot(e)
+		if !rec.TookOverAt.IsZero() {
+			skipped = append(skipped, rec.ID)
+			continue
+		}
+		targets = append(targets, e)
+		recs = append(recs, s.lifecycleSnapshot(e))
+	}
+	if len(targets) == 0 {
+		return nil, skipped
+	}
+	return s.closeLifecycleEntries(targets, recs), skipped
 }
 
 // lifecycleHandoff snapshots the lifecycles and the tailers of the agent

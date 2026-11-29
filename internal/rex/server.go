@@ -430,6 +430,7 @@ func (s *Server) serve() error {
 		close(s.hostDone)
 	}()
 	go s.watchIdle()
+	go s.lifecycleTTLReaper()
 	go s.portsLoop()
 	s.remoteLoad()
 	go func() {
