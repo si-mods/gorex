@@ -346,12 +346,12 @@ enum URLOpenRunner {
             preferredStyle: .alert)
         // An alert a sheet's dismissal takes away answers as a cancel.
         alert.onUnexpectedDismiss = { replies.reply(call.callID, .failed(code: "cancelled", message: cancel)) }
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
-            alert.markHandled()
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak alert] _ in
+            alert?.markHandled()
             replies.reply(call.callID, .failed(code: "cancelled", message: cancel))
         })
-        alert.addAction(UIAlertAction(title: String(localized: "Open"), style: .default) { _ in
-            alert.markHandled()
+        alert.addAction(UIAlertAction(title: String(localized: "Open"), style: .default) { [weak alert] _ in
+            alert?.markHandled()
             Task {
                 let opened = await UIApplication.shared.open(url)
                 replies.reply(call.callID, opened ? .opened("external") : .failed(
