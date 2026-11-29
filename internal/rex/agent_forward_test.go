@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,5 +315,184 @@ func TestSSHAgentBackwardCompatibility(t *testing.T) {
 	var resp Response
 	if err := json.Unmarshal(line, &resp); err != nil || resp.Error != "" {
 		t.Fatalf("old client hello against new server failed: %q err=%v", string(line), err)
+	}
+}
+
+func TestSSHAgentDelegatePolicy(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "/tmp/server-own-agent.sock")
+	s := newServer(nil, nil)
+	s.dir = t.TempDir()
+	close(s.hostDone)
+	t.Cleanup(func() {
+		s.shutdown("test")
+		// Wait for any in-flight writeLayout before t.TempDir() removes s.dir.
+		s.layoutFile.Lock()
+		_ = os.RemoveAll(s.dir)
+		s.layoutFile.Unlock()
+	})
+
+	// 1. Remote delegate with forwarding OFF unsets SSH_AUTH_SOCK.
+	ssOff, err := s.createDelegatedTab(t.TempDir(), "del-off", []string{"/bin/sh", "-c", `printf 'DEL_OFF=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-ssOff.done
+	if !strings.Contains(string(ssOff.capture(0).Screen), "DEL_OFF=[UNSET]") {
+		t.Fatalf("delegate with forwarding off leaked SSH_AUTH_SOCK: %q", string(ssOff.capture(0).Screen))
+	}
+
+	// 2. Remote delegate with forwarding ON receives the forwarded socket.
+	wantSock := "/tmp/forwarded-agent.sock"
+	ssOn, err := s.createDelegatedTab(t.TempDir(), "del-on", []string{"/bin/sh", "-c", `printf 'DEL_ON=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", true, wantSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-ssOn.done
+	if !strings.Contains(string(ssOn.capture(0).Screen), "DEL_ON=["+wantSock+"]") {
+		t.Fatalf("delegate with forwarding on did not get %q: %q", wantSock, string(ssOn.capture(0).Screen))
+	}
+}
+
+func TestSSHAgentSessionUserDirAndSweep(t *testing.T) {
+	srvDir := t.TempDir()
+	// With sessUser set, the socket dir must NOT live inside srvDir (root's 0700 GOREX_DIR).
+	u := &sessionUser{uid: uint32(os.Getuid()), gid: uint32(os.Getgid())}
+	dir, err := makeAgentSocketDir(srvDir, u)
+	if err != nil {
+		t.Fatalf("makeAgentSocketDir(sessUser): %v", err)
+	}
+	defer os.RemoveAll(dir)
+	if strings.HasPrefix(dir, srvDir) {
+		t.Fatalf("sessUser agent dir %q should not be inside server dir %q", dir, srvDir)
+	}
+	st, err := os.Stat(dir)
+	if err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatalf("sessUser agent dir perm = %v err=%v, want 0700", st, err)
+	}
+
+	// Stale ag-* directories under serverDir/agent are swept on startup.
+	stale := filepath.Join(srvDir, "agent", "ag-stale123")
+	if err := os.MkdirAll(stale, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{dir: srvDir}
+	s.sweepStaleAgentDirs()
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("expected stale dir %s to be swept", stale)
+	}
+}
+
+func TestSSHAgentBoundedConcurrency(t *testing.T) {
+	origLimit := maxAgentInflight
+	maxAgentInflight = 2
+	t.Cleanup(func() { maxAgentInflight = origLimit })
+
+	// Local agent socket that blocks until release is closed, tracking peak concurrency.
+	dir, err := os.MkdirTemp("/tmp", "gorex-agcap-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	localSock := filepath.Join(dir, "slow.sock")
+	ln, err := net.Listen("unix", localSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+
+	var active, peak atomic.Int32
+	release := make(chan struct{})
+	reachedCap := make(chan struct{})
+	var capOnce sync.Once
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				cur := active.Add(1)
+				for {
+					p := peak.Load()
+					if cur <= p || peak.CompareAndSwap(p, cur) {
+						break
+					}
+				}
+				if cur >= 2 {
+					capOnce.Do(func() { close(reachedCap) })
+				}
+				defer active.Add(-1)
+				if _, err := readAgentProtoFrame(conn); err != nil {
+					return
+				}
+				<-release
+				// Empty identities list: type=12, count=0.
+				_ = writeAgentProtoFrame(conn, []byte{12, 0, 0, 0, 0})
+			}(c)
+		}
+	}()
+
+	_, srvSock := startTestServer(t)
+	c, err := ConnectSocketKeepalive(srvSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.remote = true
+	defer c.Close()
+	if _, err := c.Hello(); err != nil {
+		t.Fatal(err)
+	}
+	fwd, err := c.StartSSHAgentForward(func() string { return localSock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fwd.Close()
+
+	// Saturate the 2 slots.
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ac, err := net.DialTimeout("unix", fwd.Socket(), 5*time.Second)
+			if err != nil {
+				return
+			}
+			defer ac.Close()
+			_ = writeAgentProtoFrame(ac, []byte{sshAgentRequestIdentities})
+			_, _ = readAgentProtoFrame(ac)
+		}()
+	}
+	select {
+	case <-reachedCap:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("did not reach inflight cap")
+	}
+
+	// A 3rd concurrent request must fail immediately with SSH_AGENT_FAILURE instead of queuing.
+	ac3, err := net.DialTimeout("unix", fwd.Socket(), 5*time.Second)
+	if err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	defer ac3.Close()
+	_ = ac3.SetDeadline(time.Now().Add(2 * time.Second))
+	if err := writeAgentProtoFrame(ac3, []byte{sshAgentRequestIdentities}); err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	reply, err := readAgentProtoFrame(ac3)
+	close(release)
+	wg.Wait()
+	if err != nil {
+		t.Fatalf("overflow request read error: %v", err)
+	}
+	if len(reply) != 1 || reply[0] != sshAgentFailure {
+		t.Fatalf("overflow reply = %v, want [SSH_AGENT_FAILURE (5)]", reply)
+	}
+	if p := peak.Load(); p > 2 {
+		t.Fatalf("peak concurrent local agent calls = %d, want <= 2", p)
 	}
 }

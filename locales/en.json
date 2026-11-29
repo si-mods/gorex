@@ -3064,5 +3064,29 @@
 	"hostsSSHAgentActive": "agent forwarded",
 	"@hostsSSHAgentActive": {
 		"description": "Status segment in a connected host's diagnostic line when SSH agent forwarding is active."
+	},
+	"hostsAddSSHNote": "Connect over SSH using your local OpenSSH config and ssh-agent. First-contact host keys must already be in known_hosts; password prompts are not supported.",
+	"@hostsAddSSHNote": {
+		"description": "Add Remote Host sheet note shown when the address field starts with ssh://."
+	},
+	"hostsBadSSHAddress": "Enter a valid ssh://[user@]host[:port][/socket] address without a password, query, or fragment.",
+	"@hostsBadSSHAddress": {
+		"description": "Validation error in Add Remote Host when an ssh:// address is invalid."
+	},
+	"hostsSSHHostKeyChanged": "SSH host key changed; refusing to connect. Check ~/.ssh/known_hosts.",
+	"@hostsSSHHostKeyChanged": {
+		"description": "Error shown when an ssh:// host presents a different host key than known_hosts."
+	},
+	"hostsSSHHostKeyUnknown": "SSH host key is not in known_hosts. Verify and trust it with ssh first.",
+	"@hostsSSHHostKeyUnknown": {
+		"description": "Error shown when an ssh:// host key is not yet in known_hosts."
+	},
+	"hostsSSHAuthUnsupported": "SSH authentication failed. Load your key in ssh-agent; password prompts are not supported.",
+	"@hostsSSHAuthUnsupported": {
+		"description": "Error shown when an ssh:// host requires password/passphrase auth or refuses the key."
+	},
+	"hostsSSHNoSocket": "No GoRex server socket found on the SSH host.",
+	"@hostsSSHNoSocket": {
+		"description": "Error shown when socket discovery finds no GoRex or Rex socket on an ssh:// host."
 	}
 }

@@ -109,6 +109,34 @@ func hostsAddCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitUsage, true
 	}
 
+	// If the desktop app is running, route through its server command channel
+	// so the app's in-memory host list stays the single writer of hosts.json.
+	if local, err := rex.ConnectExisting(); err == nil {
+		res, cerr := local.Command(rex.LayoutCommand{
+			Op:           "hosts.add",
+			Name:         name,
+			Host:         addr,
+			ForwardAgent: *forwardAgent,
+		})
+		local.Close()
+		if cerr == nil && res.Code != "desktop_unavailable" {
+			if res.Code != "" {
+				fmt.Fprintf(errOut, "gorex hosts add: %s\n", res.Error)
+				return ExitFailed, true
+			}
+			if *asJSON {
+				WriteJSON(out, struct {
+					ID           string `json:"id"`
+					Name         string `json:"name"`
+					ForwardAgent bool   `json:"forwardAgent,omitempty"`
+				}{ID: res.New, Name: name, ForwardAgent: *forwardAgent})
+				return ExitOK, true
+			}
+			fmt.Fprintf(out, "added %s (%s)\n", printable(name), res.New)
+			return ExitOK, true
+		}
+	}
+
 	dir := rex.Dir()
 	list, err := hosts.Load(dir)
 	if err != nil {
@@ -161,6 +189,30 @@ func hostsRmCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitUsage, true
 	}
 	target := strings.TrimSpace(fs.Arg(0))
+	if local, err := rex.ConnectExisting(); err == nil {
+		res, cerr := local.Command(rex.LayoutCommand{Op: "hosts.rm", Host: target})
+		local.Close()
+		if cerr == nil && res.Code != "desktop_unavailable" {
+			if res.Code == "host_not_found" {
+				fmt.Fprintf(errOut, "gorex hosts rm: no host %q\n", target)
+				return ExitTarget, true
+			}
+			if res.Code != "" {
+				fmt.Fprintf(errOut, "gorex hosts rm: %s\n", res.Error)
+				return ExitFailed, true
+			}
+			if *asJSON {
+				WriteJSON(out, struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				}{ID: res.New, Name: res.Name})
+				return ExitOK, true
+			}
+			fmt.Fprintf(out, "removed %s (%s)\n", printable(res.Name), res.New)
+			return ExitOK, true
+		}
+	}
+
 	dir := rex.Dir()
 	list, err := hosts.Load(dir)
 	if err != nil {

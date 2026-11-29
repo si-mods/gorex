@@ -1141,7 +1141,7 @@ func tailcatStatus(addr string) (TailcatStatus, error) {
 // stays local.
 func remoteCommand(c LayoutCommand) bool {
 	switch c.Op {
-	case "windows.set", "kills.taken", "show.taken", "adopt.taken":
+	case "windows.set", "kills.taken", "show.taken", "adopt.taken", "hosts.add", "hosts.rm":
 		return false
 	case "tab.set":
 		return c.TabLayout == nil || hostPanesOnly(*c.TabLayout)

@@ -156,7 +156,7 @@ func validateHost(address, name, pairAs string, hosts []*hostConn) string {
 		return locales.HostsEnterAddress()
 	case isSSH:
 		if _, err := rex.ParseSSHAddress(address); err != nil {
-			return err.Error()
+			return locales.HostsBadSSHAddress()
 		}
 	case !validAddress(address) && !isIPAddress(address):
 		return locales.HostsBadAddress()
@@ -791,7 +791,12 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				ui.Text(c, page.note()).FontSize(fontSubhead).TextColor(k.danger).LineHeight(1.3)
 			}
 		default:
-			ui.Text(c, locales.HostsAddNote()).FontSize(fontSubhead).TextColor(k.textMuted).LineHeight(1.3)
+			isSSH := rex.IsSSHAddress(page.address)
+			note := locales.HostsAddNote()
+			if isSSH {
+				note = locales.HostsAddSSHNote()
+			}
+			ui.Text(c, note).FontSize(fontSubhead).TextColor(k.textMuted).LineHeight(1.3)
 			a.foundHostRows(c, k)
 			field := func(label string, input func() ui.Element) {
 				ui.Column(c).Gap(4).Children(func() {
@@ -801,7 +806,6 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					}
 				})
 			}
-			isSSH := rex.IsSSHAddress(page.address)
 			field(locales.HostsAddress(), func() ui.Element {
 				in := ui.TextInput(c.Key("address"), &page.address).Font(monoFamily()).
 					Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()

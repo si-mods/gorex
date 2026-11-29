@@ -23,6 +23,41 @@ func TestValidateHostSSH(t *testing.T) {
 	if msg := validateHost("ssh://alice:secret@alice-laptop", "Alice Laptop", "", nil); msg == "" {
 		t.Fatal("validateHost ssh:// with password succeeded, want error")
 	}
+	if msg := validateHost("ssh://alice%3Asecret@alice-laptop", "Alice Laptop", "", nil); msg != locales.HostsBadSSHAddress() {
+		t.Fatalf("validateHost ssh:// with encoded password = %q, want localized %q", msg, locales.HostsBadSSHAddress())
+	}
+}
+
+func TestHostsCommandAddAndRm(t *testing.T) {
+	t.Setenv("GOREX_DIR", t.TempDir())
+	a := &App{}
+	t.Cleanup(func() { a.stopHosts() })
+
+	res := a.command(rex.LayoutCommand{
+		Op:           "hosts.add",
+		Name:         "Alice Laptop",
+		Host:         "ssh://alice@alice-laptop",
+		ForwardAgent: true,
+	})
+	if res.Code != "" || res.New == "" {
+		t.Fatalf("hosts.add failed: %+v", res)
+	}
+	if len(a.hosts) != 1 || a.hosts[0].Name != "Alice Laptop" || !a.hosts[0].ForwardAgent {
+		t.Fatalf("a.hosts = %+v", a.hosts)
+	}
+
+	dup := a.command(rex.LayoutCommand{Op: "hosts.add", Name: "Alice Laptop", Host: "ssh://bob@bob-box"})
+	if dup.Code != "name_taken" {
+		t.Fatalf("duplicate name = %+v, want name_taken", dup)
+	}
+
+	rm := a.command(rex.LayoutCommand{Op: "hosts.rm", Host: "Alice Laptop"})
+	if rm.Code != "" || rm.New != res.New {
+		t.Fatalf("hosts.rm failed: %+v", rm)
+	}
+	if len(a.hosts) != 0 {
+		t.Fatalf("expected 0 hosts after hosts.rm, got %d", len(a.hosts))
+	}
 }
 
 func TestHostsSettingsSSHAndAgentUI(t *testing.T) {

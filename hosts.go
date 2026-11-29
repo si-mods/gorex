@@ -132,11 +132,12 @@ type hostConn struct {
 	// is placed, or would have been (newPaneRun).
 	creating chan struct{}
 
-	// mu guards client, changed, Kills of savedHost, expect, and agentFwd,
-	// the active SSH agent forwarding tunnel for this host.
-	mu       sync.Mutex
-	client   *rex.Client // nil while not connected
-	agentFwd *rex.SSHAgentForward
+	// mu guards client, changed, Kills of savedHost, expect, agentFwd, and
+	// agentLoop (non-nil while a forwarding loop owns this client).
+	mu        sync.Mutex
+	client    *rex.Client // nil while not connected
+	agentFwd  *rex.SSHAgentForward
+	agentStop chan struct{}
 	// changed closes as client changes (setClient).
 	changed chan struct{}
 	expect  map[string]bool
@@ -204,6 +205,10 @@ func (h *hostConn) close() {
 	c := h.client
 	fwd := h.agentFwd
 	h.agentFwd = nil
+	if h.agentStop != nil {
+		close(h.agentStop)
+		h.agentStop = nil
+	}
 	h.setClient(nil)
 	h.mu.Unlock()
 	if fwd != nil {
@@ -221,15 +226,21 @@ func (h *hostConn) agentActive() bool {
 	return h.agentFwd != nil
 }
 
-// syncAgentForward starts or stops the SSH agent forwarding tunnel for h to
-// match globalOn && h.ForwardAgent on the current connection.
+// syncAgentForward starts or stops the SSH agent forwarding loop for h to
+// match globalOn && h.ForwardAgent on the current connection. If the agent
+// tunnel drops while the host link is still up, the loop re-forwards with
+// backoff until the host disconnects or forwarding is disabled.
 func (h *hostConn) syncAgentForward(globalOn bool, sockFn func() string, update func(func())) {
 	h.mu.Lock()
 	want := globalOn && h.ForwardAgent && h.client != nil && h.hello.Can(rex.CapabilitySSHAgent)
 	c := h.client
-	fwd := h.agentFwd
 	if !want {
+		fwd := h.agentFwd
 		h.agentFwd = nil
+		if h.agentStop != nil {
+			close(h.agentStop)
+			h.agentStop = nil
+		}
 		h.mu.Unlock()
 		if fwd != nil {
 			fwd.Close()
@@ -239,39 +250,82 @@ func (h *hostConn) syncAgentForward(globalOn bool, sockFn func() string, update 
 		}
 		return
 	}
-	if fwd != nil {
+	if h.agentStop != nil {
 		h.mu.Unlock()
 		return
 	}
+	stop := make(chan struct{})
+	h.agentStop = stop
 	h.mu.Unlock()
 
 	go func() {
-		f, err := c.StartSSHAgentForward(sockFn)
-		if err != nil {
-			log.Printf("gorex: host %s: ssh agent forwarding: %v", h.label(), err)
-			return
-		}
-		h.mu.Lock()
-		stillWant := h.client == c && h.ForwardAgent && h.agentFwd == nil
-		if stillWant {
-			h.agentFwd = f
-		}
-		h.mu.Unlock()
-		if !stillWant {
-			f.Close()
-			return
-		}
-		if update != nil {
-			update(func() {})
-		}
-		<-f.Done()
-		h.mu.Lock()
-		if h.agentFwd == f {
-			h.agentFwd = nil
-		}
-		h.mu.Unlock()
-		if update != nil {
-			update(func() {})
+		defer func() {
+			h.mu.Lock()
+			if h.agentStop == stop {
+				h.agentStop = nil
+			}
+			h.mu.Unlock()
+		}()
+		backoff := time.Second
+		for {
+			select {
+			case <-stop:
+				return
+			case <-c.Closed():
+				return
+			default:
+			}
+			f, err := c.StartSSHAgentForward(sockFn)
+			if err != nil {
+				log.Printf("gorex: host %s: ssh agent forwarding: %v", h.label(), err)
+				select {
+				case <-stop:
+					return
+				case <-c.Closed():
+					return
+				case <-time.After(backoff):
+					backoff = min(backoff*2, 30*time.Second)
+				}
+				continue
+			}
+			backoff = time.Second
+			h.mu.Lock()
+			stillWant := h.client == c && h.ForwardAgent && h.agentStop == stop
+			if stillWant {
+				h.agentFwd = f
+			}
+			h.mu.Unlock()
+			if !stillWant {
+				f.Close()
+				return
+			}
+			if update != nil {
+				update(func() {})
+			}
+			select {
+			case <-f.Done():
+			case <-stop:
+				f.Close()
+			case <-c.Closed():
+				f.Close()
+			}
+			h.mu.Lock()
+			if h.agentFwd == f {
+				h.agentFwd = nil
+			}
+			h.mu.Unlock()
+			if update != nil {
+				update(func() {})
+			}
+			// If the host link is still up and stop wasn't closed, re-forward after a short wait.
+			select {
+			case <-stop:
+				return
+			case <-c.Closed():
+				return
+			case <-time.After(backoff):
+				backoff = min(backoff*2, 30*time.Second)
+			}
 		}
 	}()
 }
@@ -435,8 +489,7 @@ func connectHost(ctx context.Context, address string) (c *rex.Client, hello rex.
 	c, err := dialHost(ctx, address)
 	if err != nil {
 		if rex.IsSSHAddress(address) {
-			msg := err.Error()
-			return nil, hello, func() string { return msg }, failOther
+			return nil, hello, sshConnectReason(err), failOther
 		}
 		return nil, hello, locales.HostsUnreachable, failUnreachable
 	}
@@ -455,6 +508,22 @@ func connectHost(ctx context.Context, address string) (c *rex.Client, hello rex.
 		return nil, hello, func() string { return msg }, failOther
 	}
 	return c, hello, nil, 0
+}
+
+// sshConnectReason maps sentinel SSH transport errors to localized messages.
+func sshConnectReason(err error) func() string {
+	switch {
+	case errors.Is(err, rex.ErrSSHHostKeyChanged):
+		return locales.HostsSSHHostKeyChanged
+	case errors.Is(err, rex.ErrSSHHostKeyUnknown):
+		return locales.HostsSSHHostKeyUnknown
+	case errors.Is(err, rex.ErrSSHAuthUnsupported):
+		return locales.HostsSSHAuthUnsupported
+	case errors.Is(err, rex.ErrSSHNoSocket):
+		return locales.HostsSSHNoSocket
+	default:
+		return locales.HostsUnreachable
+	}
 }
 
 // failureLog logs why connecting to a host failed, once until it changes.
@@ -599,6 +668,10 @@ func (a *App) runHost(h *hostConn, update func(func())) {
 			h.mu.Lock()
 			fwd := h.agentFwd
 			h.agentFwd = nil
+			if h.agentStop != nil {
+				close(h.agentStop)
+				h.agentStop = nil
+			}
 			if h.client == c {
 				h.setClient(nil)
 			}

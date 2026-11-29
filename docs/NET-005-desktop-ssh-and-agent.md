@@ -31,6 +31,7 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
 ## Non-goals
 
 - Desktop `ssh://` transport on Windows. Win32-OpenSSH cannot streamlocal-forward a Unix socket ([`IOS-024`](IOS-024-ssh-tcp.md)). Windows returns a clear unsupported error, and a `direct-tcpip` fallback is left to a follow-up issue.
+- Interactive SSH password or passphrase prompts on desktop. OpenSSH runs non-interactively with `SSH_ASKPASS_REQUIRE=force` so connects fail fast without hanging; users authenticate via `ssh-agent` or unencrypted keys and trust new host keys with `ssh` first.
 - Remote GoRex installation (`rex server install ssh://`). A host without a running GoRex or Rex socket reports an explicit error.
 - Desktop SSH key generation or storage ([`IOS-026`](IOS-026-ssh-keys.md)). Desktop GoRex uses the system `ssh` configuration and local SSH agent.
 - Forwarding key-mutating agent operations (`SSH_AGENTC_ADD_IDENTITY`, `SSH_AGENTC_REMOVE_IDENTITY`, `SSH_AGENTC_LOCK`). The proxy forwards only identity listing and signing requests.
@@ -44,20 +45,20 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
 
 1. In Settings › Remote Hosts, the user clicks Add Remote Host and enters `ssh://alice@alice-laptop`, `ssh://alice@alice-laptop:2222`, or `ssh://alice@alice-laptop/run/gorex/server.sock`. The CLI also accepts `gorex hosts add <name> <address>` and `gorex -S ssh://alice@alice-laptop ls`.
 2. Desktop GoRex validates the address using the [`IOS-023`](IOS-023-ssh-hosts.md) grammar, with `user` optional so `~/.ssh/config` defaults apply.
-3. On macOS and Linux, GoRex opens one pooled system `ssh` ControlMaster per host and forwards the remote GoRex Unix socket to a local AF_UNIX socket under `GOREX_DIR/ssh/` (or a private `0700` directory under the OS temp dir if `GOREX_DIR` exceeds the Unix `sun_path` limit).
+3. On macOS and Linux, GoRex opens one pooled system `ssh` ControlMaster per host and forwards the remote GoRex Unix socket to a local AF_UNIX socket under `GOREX_DIR/ssh/` (or a per-process atomic `os.MkdirTemp` `0700` directory if `GOREX_DIR` exceeds the Unix `sun_path` limit). Pooled masters close on app quit (`OnBeforeQuit`), on CLI exit, and on host removal.
 4. If the address omits `/socket`, GoRex runs socket discovery over the ControlMaster to locate the remote GoRex or Rex socket.
-5. Host keys follow OpenSSH `known_hosts` semantics (`StrictHostKeyChecking=ask`). A changed key is refused immediately with a message naming the host. An unknown host key or password/passphrase invokes the internal `SSH_ASKPASS` bridge (`SSH_ASKPASS_REQUIRE=force`). When no interactive prompt handler or TTY is available, the bridge fails immediately with an actionable error instead of hanging or silently trusting the key.
-6. Once connected, the host behaves like any other remote host: session list, panes, layout sync, reconnect after the SSH link drops, and diagnostics showing the `ssh` transport tag.
-7. Removing the host sends `ssh -O exit` to the ControlMaster, terminates the managed process, and removes the local control and forwarded sockets.
+5. Host keys follow OpenSSH `known_hosts` semantics (`StrictHostKeyChecking=ask`). A changed key is refused immediately with a clear error. An unknown host key or a password/passphrase prompt triggers the non-interactive `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`), which records the prompt and exits non-zero immediately so `ssh` never hangs or silently trusts a key. Password and passphrase prompts are unsupported; users load keys in `ssh-agent` and verify new host keys with `ssh` first.
+6. Once connected, the host behaves like any other remote host: session list, panes, layout sync, reconnect after the SSH link drops, and diagnostics showing the `ssh` transport tag. When the desktop app is running, `gorex hosts add` and `gorex hosts rm` route through the local server's command channel so the app stays the single writer of `hosts.json`.
+7. Removing the host sends `ssh -O exit` to the ControlMaster, kills its process group if needed, and removes the local control and forwarded sockets.
 
 #### Phase 2: SSH agent forwarding
 
 1. Settings › Remote Hosts adds a global **SSH Agent Forwarding** switch (default off) and an **Agent socket** field (default empty, which uses `$SSH_AUTH_SOCK`, or a custom path such as 1Password or Secretive).
 2. Each host row in Settings › Remote Hosts has a per-host **Forward SSH agent** switch (default off, enabled when the global switch is on).
 3. When both switches are on and the remote server advertises the `ssh.agent` capability, the client opens a reverse-stream connection (`op: "ssh.agent"`) over the existing host link (tailcat or `ssh://`).
-4. The remote server creates a `0700` directory with an `agent.sock` Unix socket owned by the session user and returns its path.
-5. Every remote session created while forwarding is active gets `SSH_AUTH_SOCK=<agent.sock>`. Every remote session created while forwarding is off has `SSH_AUTH_SOCK` unset so the remote host's own agent does not leak into remote panes.
-6. When a program inside a remote pane connects to `$SSH_AUTH_SOCK` (for example `ssh-add -l` or `ssh -T git@github.com`), the server forwards the ssh-agent protocol v1 frame over the `ssh.agent` stream to the client. The client forwards the request to its local agent socket and returns the reply.
+4. The remote server creates an atomic `0700` directory with an `agent.sock` Unix socket owned by the session user and returns its path. Under `GOREX_SESSION_USER` (where `GOREX_DIR` is root's `0700` directory), the server places the socket in an atomic `os.MkdirTemp` `0700` directory chowned to the session user so sessions can traverse it. Stale `ag-*` directories under `GOREX_DIR/agent` are swept on server startup.
+5. Every remote session created while forwarding is active (via `create`, `tab.create`, `pane.split`, `delegate`, or `teleport`) gets `SSH_AUTH_SOCK=<agent.sock>`. Every remote session created while forwarding is off has `SSH_AUTH_SOCK` unset so the remote host's own agent does not leak into remote panes.
+6. When a program inside a remote pane connects to `$SSH_AUTH_SOCK` (for example `ssh-add -l` or `ssh -T git@github.com`), the server forwards the ssh-agent protocol v1 frame over the `ssh.agent` stream to the client. The client bounds concurrent in-flight requests (`maxAgentInflight = 8`, replying `SSH_AGENT_FAILURE` when full), forwards allowed requests to its local agent socket, and returns the reply. If the agent tunnel drops while the host link remains up, the desktop app re-forwards with exponential backoff.
 7. When the forwarding client disconnects or disables forwarding, the server closes the listener and removes `agent.sock` and its directory.
 
 ### Model

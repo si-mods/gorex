@@ -9,6 +9,14 @@ import (
 	"strings"
 )
 
+// Sentinel errors for desktop SSH connections so UI callers can localize them.
+var (
+	ErrSSHHostKeyChanged  = errors.New("ssh host key changed")
+	ErrSSHHostKeyUnknown  = errors.New("ssh host key not in known_hosts")
+	ErrSSHAuthUnsupported = errors.New("ssh password or passphrase authentication is unsupported")
+	ErrSSHNoSocket        = errors.New("no gorex socket found on ssh host")
+)
+
 // SSHAddress is a parsed ssh://[user@]host[:port][/socket] host address
 // (docs/NET-005-desktop-ssh-and-agent.md, matching docs/IOS-023-ssh-hosts.md
 // with user optional on desktop so ~/.ssh/config defaults apply).
@@ -71,6 +79,9 @@ func ParseSSHAddress(raw string) (SSHAddress, error) {
 		u, err := url.PathUnescape(userPart)
 		if err != nil {
 			return SSHAddress{}, fmt.Errorf("invalid ssh user encoding: %w", err)
+		}
+		if strings.ContainsRune(u, ':') {
+			return SSHAddress{}, errors.New("ssh address must not contain a password")
 		}
 		if u == "" || strings.HasPrefix(u, "-") {
 			return SSHAddress{}, errors.New("invalid ssh user")

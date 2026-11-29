@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,13 +18,70 @@ import (
 
 const sshAgentSupported = true
 
-func agentSocketBaseDir(serverDir string) string {
+// makeAgentSocketDir creates a fresh 0700 directory for one agent.sock.
+// When sessUser is set, the server's own GOREX_DIR is owned by root (0700) and
+// untraversable by the session user, so we create an atomic private temp dir
+// under os.TempDir() and chown it to sessUser. When serverDir is too long for
+// Unix sun_path (96-byte budget), we likewise use an atomic os.MkdirTemp dir
+// instead of a predictable shared path in /tmp.
+func makeAgentSocketDir(serverDir string, sessUser *sessionUser) (string, error) {
+	if sessUser != nil {
+		dir, err := os.MkdirTemp("", "gorex-ag-")
+		if err != nil {
+			return "", err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		if err := os.Chown(dir, int(sessUser.uid), int(sessUser.gid)); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		return dir, nil
+	}
 	base := filepath.Join(cmp.Or(serverDir, Dir()), "agent")
 	// Keep full path < 96 bytes for macOS/Linux sun_path limits.
-	if len(filepath.Join(base, "ag-0123456789ab", "agent.sock")) > 96 {
-		base = filepath.Join(os.TempDir(), "gorex-agent")
+	if len(filepath.Join(base, "ag-0123456789abcdef", "agent.sock")) > 96 {
+		dir, err := os.MkdirTemp("", "gorex-ag-")
+		if err != nil {
+			return "", err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		return dir, nil
 	}
-	return base
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(base, 0o700); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(base, "ag-")
+	if err != nil {
+		return "", err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+// sweepStaleAgentDirs removes leftover ag-* directories from a crashed server.
+func (s *Server) sweepStaleAgentDirs() {
+	base := filepath.Join(cmp.Or(s.dir, Dir()), "agent")
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(e.Name(), "ag-") {
+			_ = os.RemoveAll(filepath.Join(base, e.Name()))
+		}
+	}
 }
 
 // serveSSHAgent handles an "ssh.agent" reverse-stream connection on the server:
@@ -48,19 +106,11 @@ func (s *Server) serveSSHAgent(conn net.Conn, r *bufio.Reader, first []byte, pee
 		defer kept.unbind(conn)
 	}
 
-	base := agentSocketBaseDir(s.dir)
-	if err := os.MkdirAll(base, 0o700); err != nil {
-		writeSSHAgentResp(conn, sshAgentResp{Error: "rex: creating agent dir: " + err.Error()})
-		return
-	}
-	_ = os.Chmod(base, 0o700)
-
-	dir := filepath.Join(base, "ag-"+newID())
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	dir, err := makeAgentSocketDir(s.dir, s.sessUser)
+	if err != nil {
 		writeSSHAgentResp(conn, sshAgentResp{Error: "rex: creating agent socket dir: " + err.Error()})
 		return
 	}
-	_ = os.Chmod(dir, 0o700)
 	defer os.RemoveAll(dir)
 
 	sockPath := filepath.Join(dir, "agent.sock")
@@ -70,11 +120,16 @@ func (s *Server) serveSSHAgent(conn net.Conn, r *bufio.Reader, first []byte, pee
 		return
 	}
 	defer ln.Close()
-	_ = os.Chmod(sockPath, 0o600)
+	if err := os.Chmod(sockPath, 0o600); err != nil {
+		writeSSHAgentResp(conn, sshAgentResp{Error: "rex: securing agent socket: " + err.Error()})
+		return
+	}
 
 	if u := s.sessUser; u != nil {
-		_ = os.Chown(dir, int(u.uid), int(u.gid))
-		_ = os.Chown(sockPath, int(u.uid), int(u.gid))
+		if err := os.Chown(sockPath, int(u.uid), int(u.gid)); err != nil {
+			writeSSHAgentResp(conn, sshAgentResp{Error: "rex: chowning agent socket: " + err.Error()})
+			return
+		}
 	}
 
 	if kept != nil {

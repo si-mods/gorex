@@ -9055,3 +9055,95 @@ func HostsSSHAgentActive() string { return In(i18n.Locale()).HostsSSHAgentActive
 func (msgs Messages) HostsSSHAgentActive() string {
 	return Catalog.Format(msgs.locale, "hostsSSHAgentActive", nil)
 }
+
+// HostsAddSSHNote says "Connect over SSH using your local OpenSSH config and ssh-agent. First-contact host keys must already be in known_host…"
+// in the language the app shows.
+//
+// Add Remote Host sheet note shown when the address field starts with
+// ssh://.
+func HostsAddSSHNote() string { return In(i18n.Locale()).HostsAddSSHNote() }
+
+// HostsAddSSHNote says "Connect over SSH using your local OpenSSH config and ssh-agent. First-contact host keys must already be in known_host…"
+// in the language of msgs.
+//
+// Add Remote Host sheet note shown when the address field starts with
+// ssh://.
+func (msgs Messages) HostsAddSSHNote() string {
+	return Catalog.Format(msgs.locale, "hostsAddSSHNote", nil)
+}
+
+// HostsBadSSHAddress says "Enter a valid ssh://[user@]host[:port][/socket] address without a password, query, or fragment."
+// in the language the app shows.
+//
+// Validation error in Add Remote Host when an ssh:// address is invalid.
+func HostsBadSSHAddress() string { return In(i18n.Locale()).HostsBadSSHAddress() }
+
+// HostsBadSSHAddress says "Enter a valid ssh://[user@]host[:port][/socket] address without a password, query, or fragment."
+// in the language of msgs.
+//
+// Validation error in Add Remote Host when an ssh:// address is invalid.
+func (msgs Messages) HostsBadSSHAddress() string {
+	return Catalog.Format(msgs.locale, "hostsBadSSHAddress", nil)
+}
+
+// HostsSSHHostKeyChanged says "SSH host key changed; refusing to connect. Check ~/.ssh/known_hosts."
+// in the language the app shows.
+//
+// Error shown when an ssh:// host presents a different host key than
+// known_hosts.
+func HostsSSHHostKeyChanged() string { return In(i18n.Locale()).HostsSSHHostKeyChanged() }
+
+// HostsSSHHostKeyChanged says "SSH host key changed; refusing to connect. Check ~/.ssh/known_hosts."
+// in the language of msgs.
+//
+// Error shown when an ssh:// host presents a different host key than
+// known_hosts.
+func (msgs Messages) HostsSSHHostKeyChanged() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHostKeyChanged", nil)
+}
+
+// HostsSSHHostKeyUnknown says "SSH host key is not in known_hosts. Verify and trust it with ssh first."
+// in the language the app shows.
+//
+// Error shown when an ssh:// host key is not yet in known_hosts.
+func HostsSSHHostKeyUnknown() string { return In(i18n.Locale()).HostsSSHHostKeyUnknown() }
+
+// HostsSSHHostKeyUnknown says "SSH host key is not in known_hosts. Verify and trust it with ssh first."
+// in the language of msgs.
+//
+// Error shown when an ssh:// host key is not yet in known_hosts.
+func (msgs Messages) HostsSSHHostKeyUnknown() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHostKeyUnknown", nil)
+}
+
+// HostsSSHAuthUnsupported says "SSH authentication failed. Load your key in ssh-agent; password prompts are not supported."
+// in the language the app shows.
+//
+// Error shown when an ssh:// host requires password/passphrase auth or
+// refuses the key.
+func HostsSSHAuthUnsupported() string { return In(i18n.Locale()).HostsSSHAuthUnsupported() }
+
+// HostsSSHAuthUnsupported says "SSH authentication failed. Load your key in ssh-agent; password prompts are not supported."
+// in the language of msgs.
+//
+// Error shown when an ssh:// host requires password/passphrase auth or
+// refuses the key.
+func (msgs Messages) HostsSSHAuthUnsupported() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAuthUnsupported", nil)
+}
+
+// HostsSSHNoSocket says "No GoRex server socket found on the SSH host."
+// in the language the app shows.
+//
+// Error shown when socket discovery finds no GoRex or Rex socket on an
+// ssh:// host.
+func HostsSSHNoSocket() string { return In(i18n.Locale()).HostsSSHNoSocket() }
+
+// HostsSSHNoSocket says "No GoRex server socket found on the SSH host."
+// in the language of msgs.
+//
+// Error shown when socket discovery finds no GoRex or Rex socket on an
+// ssh:// host.
+func (msgs Messages) HostsSSHNoSocket() string {
+	return Catalog.Format(msgs.locale, "hostsSSHNoSocket", nil)
+}

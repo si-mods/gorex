@@ -4,6 +4,7 @@ package rex
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -29,19 +30,20 @@ stricthostkeychecking ask
 
 func TestClassifySSHError(t *testing.T) {
 	addr := SSHAddress{User: "alice", Host: "alice-laptop"}
+	cfg := SSHConfig{User: "alice", Hostname: "192.0.2.10", Port: 2222}
 
-	changed := classifySSHError(addr, "@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.\n", "", io.EOF)
-	if !strings.Contains(changed.Error(), "host key") || !strings.Contains(changed.Error(), "changed") {
+	changed := classifySSHError(addr, cfg, "@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.\n", "", io.EOF)
+	if !errors.Is(changed, ErrSSHHostKeyChanged) || !strings.Contains(changed.Error(), "192.0.2.10") {
 		t.Fatalf("changed host key error = %q", changed.Error())
 	}
 
-	unknown := classifySSHError(addr, "Host key verification failed.", "The authenticity of host 'alice-laptop' can't be established.\nAre you sure you want to continue connecting (yes/no)?", io.EOF)
-	if !strings.Contains(unknown.Error(), "known_hosts") {
+	unknown := classifySSHError(addr, cfg, "Host key verification failed.", "The authenticity of host 'alice-laptop' can't be established.\nAre you sure you want to continue connecting (yes/no)?", io.EOF)
+	if !errors.Is(unknown, ErrSSHHostKeyUnknown) {
 		t.Fatalf("unknown host key error = %q", unknown.Error())
 	}
 
-	passPrompt := classifySSHError(addr, "Permission denied (publickey,password).", "alice@alice-laptop's password:", io.EOF)
-	if !strings.Contains(passPrompt.Error(), "interactive") {
+	passPrompt := classifySSHError(addr, cfg, "Permission denied (publickey,password).", "alice@alice-laptop's password:", io.EOF)
+	if !errors.Is(passPrompt, ErrSSHAuthUnsupported) {
 		t.Fatalf("password prompt error = %q", passPrompt.Error())
 	}
 }

@@ -44,6 +44,7 @@ var GhosttyWarnings func() []string
 // Main runs the command line. handled is false when args are the app's, as
 // an AppKit argument, and the GUI should start.
 func Main(args []string, out, errOut io.Writer, version string) (code int, handled bool) {
+	defer rex.CloseAllSSHHosts()
 	serverTarget = ""
 	if len(args) == 0 {
 		return 0, false

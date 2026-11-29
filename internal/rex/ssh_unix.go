@@ -25,35 +25,29 @@ import (
 // sshBinary is the OpenSSH client binary name; tests replace it.
 var sshBinary = "ssh"
 
-// SSHAskpassHandler answers interactive SSH prompts (host key confirmation,
-// password, passphrase). Returning ok=false refuses the prompt.
-type SSHAskpassHandler func(prompt string) (answer string, ok bool)
-
-var (
-	sshAskpassMu      sync.Mutex
-	sshAskpassHandler SSHAskpassHandler
-)
-
-// SetSSHAskpassHandler sets the process-wide interactive handler for SSH
-// askpass prompts. Pass nil to fail non-interactively without hanging.
-func SetSSHAskpassHandler(h SSHAskpassHandler) {
-	sshAskpassMu.Lock()
-	sshAskpassHandler = h
-	sshAskpassMu.Unlock()
-}
-
-func getSSHAskpassHandler() SSHAskpassHandler {
-	sshAskpassMu.Lock()
-	defer sshAskpassMu.Unlock()
-	return sshAskpassHandler
-}
-
 // SSHConfig holds effective settings parsed from `ssh -G`.
 type SSHConfig struct {
 	Hostname              string
 	User                  string
 	Port                  int
 	StrictHostKeyChecking string
+}
+
+// effectiveTarget returns the user@hostname resolved by `ssh -G`, falling back
+// to addr.Target().
+func (c SSHConfig) effectiveTarget(addr SSHAddress) string {
+	host := c.Hostname
+	if host == "" {
+		host = addr.Host
+	}
+	user := c.User
+	if user == "" {
+		user = addr.User
+	}
+	if user != "" {
+		return user + "@" + host
+	}
+	return host
 }
 
 // InspectSSHConfig runs `ssh -G` to read the effective OpenSSH configuration
@@ -133,6 +127,9 @@ type sshTunnel struct {
 type sshPool struct {
 	mu      sync.Mutex
 	tunnels map[string]*sshTunnel
+	// tempDir is an atomic private 0700 temp dir created only when
+	// GOREX_DIR/ssh would exceed Unix sun_path limits; removed on closeAll.
+	tempDir string
 }
 
 func newSSHPool() *sshPool {
@@ -156,14 +153,41 @@ func CloseAllSSHHosts() {
 	defaultSSHPool.closeAll()
 }
 
+func (p *sshPool) socketDirLocked() (string, error) {
+	dir := filepath.Join(Dir(), "ssh")
+	// 12-hex + ".sock.000000" leaves margin for OpenSSH's temp suffix under
+	// macOS's 104-byte and Linux's 108-byte sun_path limits.
+	if len(filepath.Join(dir, "0123456789ab.sock.000000")) <= 96 {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", fmt.Errorf("rex: creating ssh socket dir: %w", err)
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return "", fmt.Errorf("rex: securing ssh socket dir: %w", err)
+		}
+		return dir, nil
+	}
+	if p.tempDir == "" {
+		td, err := os.MkdirTemp("", "gorex-ssh-")
+		if err != nil {
+			return "", fmt.Errorf("rex: creating temp ssh socket dir: %w", err)
+		}
+		if err := os.Chmod(td, 0o700); err != nil {
+			_ = os.RemoveAll(td)
+			return "", fmt.Errorf("rex: securing temp ssh socket dir: %w", err)
+		}
+		p.tempDir = td
+	}
+	return p.tempDir, nil
+}
+
 func (p *sshPool) get(addr SSHAddress) (*sshTunnel, error) {
 	key := addr.Canonical()
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	t := p.tunnels[key]
 	if t == nil {
-		dir, err := sshSocketDir()
+		dir, err := p.socketDirLocked()
 		if err != nil {
-			p.mu.Unlock()
 			return nil, err
 		}
 		sum := sha256.Sum256([]byte(key))
@@ -176,7 +200,6 @@ func (p *sshPool) get(addr SSHAddress) (*sshTunnel, error) {
 		}
 		p.tunnels[key] = t
 	}
-	p.mu.Unlock()
 	return t, nil
 }
 
@@ -197,26 +220,15 @@ func (p *sshPool) closeAll() {
 		all = append(all, t)
 		delete(p.tunnels, k)
 	}
+	td := p.tempDir
+	p.tempDir = ""
 	p.mu.Unlock()
 	for _, t := range all {
 		t.close()
 	}
-}
-
-// sshSocketDir returns a 0700 directory for SSH ControlPath and forwarded
-// sockets, keeping paths short enough for Unix sun_path limits (104 bytes on
-// macOS, 108 bytes on Linux).
-func sshSocketDir() (string, error) {
-	dir := filepath.Join(Dir(), "ssh")
-	// 12-hex + ".sock" = 17 chars; leave margin for OpenSSH's temp suffix.
-	if len(filepath.Join(dir, "0123456789ab.sock.000000")) > 96 {
-		dir = filepath.Join(os.TempDir(), fmt.Sprintf("gorex-ssh-%d", os.Getuid()))
+	if td != "" {
+		_ = os.RemoveAll(td)
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("rex: creating ssh socket dir: %w", err)
-	}
-	_ = os.Chmod(dir, 0o700)
-	return dir, nil
 }
 
 // connectSSH connects to a remote GoRex server over ssh:// using a pooled
@@ -244,6 +256,7 @@ func connectSSH(ctx context.Context, rawAddr string) (*Client, error) {
 		}
 		conn, err = (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", localSock)
 		if err != nil {
+			t.close()
 			return nil, fmt.Errorf("rex: dialing forwarded ssh socket for %s: %w", addr.Host, err)
 		}
 	}
@@ -272,10 +285,12 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 	}
 	t.stopLocked()
 
-	// Inspect effective config via ssh -G (best effort for non-standard fake ssh).
-	_, _ = InspectSSHConfig(ctx, t.addr)
+	cfg, err := InspectSSHConfig(ctx, t.addr)
+	if err != nil {
+		return "", err
+	}
 
-	askpass, err := startAskpassBridge(getSSHAskpassHandler())
+	askpass, err := startNonInteractiveAskpass()
 	if err != nil {
 		return "", err
 	}
@@ -297,7 +312,7 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("rex: starting ssh for %s: %w", t.addr.Host, err)
+		return "", fmt.Errorf("rex: starting ssh for %s: %w", cfg.effectiveTarget(t.addr), err)
 	}
 	done := make(chan struct{})
 	t.cmd = cmd
@@ -312,11 +327,11 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 		prompt := askpass.lastPrompt()
 		stderrText := stderr.String()
 		t.stopLocked()
-		return "", classifySSHError(t.addr, stderrText, prompt, err)
+		return "", classifySSHError(t.addr, cfg, stderrText, prompt, err)
 	}
 
 	if !hasSocket {
-		remoteSock, err := t.discoverRemoteSocket(ctx)
+		remoteSock, err := t.discoverRemoteSocket(ctx, cfg)
 		if err != nil {
 			t.stopLocked()
 			return "", err
@@ -325,14 +340,14 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 		if err := t.addForward(ctx, remoteSock); err != nil {
 			stderrText := stderr.String()
 			t.stopLocked()
-			return "", classifySSHError(t.addr, stderrText, askpass.lastPrompt(), err)
+			return "", classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
 		}
 	}
 
 	if err := t.waitLocalSocket(ctx, done); err != nil {
 		stderrText := stderr.String()
 		t.stopLocked()
-		return "", classifySSHError(t.addr, stderrText, askpass.lastPrompt(), err)
+		return "", classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
 	}
 	return t.localSock, nil
 }
@@ -446,7 +461,7 @@ func (t *sshTunnel) waitLocalSocket(ctx context.Context, done <-chan struct{}) e
 // remote host.
 const remoteSocketProbe = `for p in "$GOREX_SERVER" "${GOREX_DIR:+$GOREX_DIR/server.sock}" "${XDG_DATA_HOME:+$XDG_DATA_HOME/gorex/server.sock}" "$HOME/.local/share/gorex/server.sock" "$HOME/Library/Application Support/GoRex/server.sock" "$HOME/.gorex/server.sock" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/rex/server.sock}" "$HOME/.local/share/rex/server.sock" "/run/rex/server.sock" "/var/run/rex/server.sock" "$HOME/Library/Application Support/rex/server.sock"; do [ -n "$p" ] && [ -S "$p" ] && printf '%s\n' "$p" && exit 0; done; exit 1`
 
-func (t *sshTunnel) discoverRemoteSocket(ctx context.Context) (string, error) {
+func (t *sshTunnel) discoverRemoteSocket(ctx context.Context, cfg SSHConfig) (string, error) {
 	args := []string{
 		"-S", t.ctlPath,
 		"-o", "ControlMaster=no",
@@ -466,11 +481,11 @@ func (t *sshTunnel) discoverRemoteSocket(ctx context.Context) (string, error) {
 	cmd.Stderr = &errBuf
 	cmd.Stdin = nil
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("no gorex socket found on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", t.addr.Host)
+		return "", fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
 	}
 	sock := strings.TrimSpace(out.String())
 	if sock == "" || !strings.HasPrefix(sock, "/") {
-		return "", fmt.Errorf("no gorex socket found on %s", t.addr.Host)
+		return "", fmt.Errorf("%w on %s", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
 	}
 	return sock, nil
 }
@@ -528,6 +543,8 @@ func (t *sshTunnel) stopLocked() {
 		case <-t.done:
 		case <-time.After(1500 * time.Millisecond):
 			if t.cmd.Process != nil {
+				// Kill the Setsid process group so no child ssh process leaks.
+				_ = syscall.Kill(-t.cmd.Process.Pid, syscall.SIGKILL)
 				_ = t.cmd.Process.Kill()
 			}
 			<-t.done
@@ -544,30 +561,35 @@ func (t *sshTunnel) stopLocked() {
 }
 
 // classifySSHError turns OpenSSH stderr and any askpass prompt into a clear,
-// actionable error message.
-func classifySSHError(addr SSHAddress, stderrText, prompt string, err error) error {
+// actionable error wrapping the corresponding sentinel error.
+func classifySSHError(addr SSHAddress, cfg SSHConfig, stderrText, prompt string, err error) error {
+	target := cfg.effectiveTarget(addr)
 	lowerErr := strings.ToLower(stderrText)
 	lowerPrompt := strings.ToLower(prompt)
 
 	if strings.Contains(stderrText, "REMOTE HOST IDENTIFICATION HAS CHANGED") ||
 		strings.Contains(lowerErr, "host key verification failed") ||
 		strings.Contains(stderrText, "POSSIBLE DNS SPOOFING") {
-		return fmt.Errorf("ssh host key for %s has changed; refusing to connect (check ~/.ssh/known_hosts)", addr.Host)
+		if strings.Contains(lowerPrompt, "authenticity of host") ||
+			strings.Contains(lowerPrompt, "continue connecting") {
+			return fmt.Errorf("%w for %s; verify and trust it first (for example: ssh %s)", ErrSSHHostKeyUnknown, target, target)
+		}
+		return fmt.Errorf("%w for %s; refusing to connect (check ~/.ssh/known_hosts)", ErrSSHHostKeyChanged, target)
 	}
 	if strings.Contains(lowerPrompt, "authenticity of host") ||
 		strings.Contains(lowerPrompt, "continue connecting") {
-		return fmt.Errorf("ssh host key for %s is not in known_hosts; verify and trust it first (for example: ssh %s)", addr.Host, addr.Target())
+		return fmt.Errorf("%w for %s; verify and trust it first (for example: ssh %s)", ErrSSHHostKeyUnknown, target, target)
 	}
 	if prompt != "" {
-		return fmt.Errorf("ssh authentication for %s requires interactive input (%s); load your key in ssh-agent or connect interactively", addr.Host, strings.TrimSpace(prompt))
+		return fmt.Errorf("%w for %s; load your key in ssh-agent", ErrSSHAuthUnsupported, target)
 	}
 	if strings.Contains(lowerErr, "permission denied") {
-		return fmt.Errorf("ssh authentication failed for %s: permission denied", addr.Host)
+		return fmt.Errorf("%w for %s: permission denied", ErrSSHAuthUnsupported, target)
 	}
 	if msg := firstErrorLine(stderrText); msg != "" {
-		return fmt.Errorf("ssh %s: %s", addr.Host, msg)
+		return fmt.Errorf("ssh %s: %s", target, msg)
 	}
-	return fmt.Errorf("ssh %s: %w", addr.Host, err)
+	return fmt.Errorf("ssh %s: %w", target, err)
 }
 
 func firstErrorLine(s string) string {
@@ -581,106 +603,46 @@ func firstErrorLine(s string) string {
 	return ""
 }
 
-// askpassBridge runs a per-connect SSH_ASKPASS helper so ssh never hangs on
-// /dev/tty. Without an interactive handler it records the prompt and exits 1.
-type askpassBridge struct {
+// nonInteractiveAskpass runs a minimal 0700 SSH_ASKPASS script that records
+// what OpenSSH asked and exits 1 immediately so ssh never hangs on /dev/tty.
+type nonInteractiveAskpass struct {
 	dir        string
 	scriptPath string
 	promptFile string
-	sockPath   string
-	ln         net.Listener
 }
 
-func startAskpassBridge(handler SSHAskpassHandler) (*askpassBridge, error) {
-	base, err := sshSocketDir()
+func startNonInteractiveAskpass() (*nonInteractiveAskpass, error) {
+	dir, err := os.MkdirTemp("", "gorex-ap-")
 	if err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp(base, "ap-")
-	if err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil {
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	_ = os.Chmod(dir, 0o700)
-
-	b := &askpassBridge{
+	b := &nonInteractiveAskpass{
 		dir:        dir,
 		scriptPath: filepath.Join(dir, "askpass.sh"),
 		promptFile: filepath.Join(dir, "prompt.txt"),
 	}
-
-	if handler == nil {
-		script := "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$GOREX_SSH_ASKPASS_PROMPT\"\nexit 1\n"
-		if err := os.WriteFile(b.scriptPath, []byte(script), 0o700); err != nil {
-			_ = os.RemoveAll(dir)
-			return nil, err
-		}
-		return b, nil
-	}
-
-	b.sockPath = filepath.Join(dir, "ask.sock")
-	ln, err := net.Listen("unix", b.sockPath)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
-	}
-	_ = os.Chmod(b.sockPath, 0o600)
-	b.ln = ln
-
-	exe, err := os.Executable()
-	if err != nil {
-		ln.Close()
-		_ = os.RemoveAll(dir)
-		return nil, err
-	}
-	// Quote exe safely for POSIX sh.
-	quotedExe := "'" + strings.ReplaceAll(exe, "'", "'\\''") + "'"
-	script := "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$GOREX_SSH_ASKPASS_PROMPT\"\nexec " + quotedExe + " -ssh-askpass \"$1\"\n"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$GOREX_SSH_ASKPASS_PROMPT\"\nexit 1\n"
 	if err := os.WriteFile(b.scriptPath, []byte(script), 0o700); err != nil {
-		ln.Close()
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				r := bufio.NewReader(conn)
-				prompt, err := r.ReadString('\n')
-				if err != nil {
-					return
-				}
-				ans, ok := handler(strings.TrimRight(prompt, "\r\n"))
-				if !ok {
-					_, _ = io.WriteString(conn, "deny\n")
-					return
-				}
-				_, _ = io.WriteString(conn, "ok\n"+ans+"\n")
-			}(c)
-		}
-	}()
-
 	return b, nil
 }
 
-func (b *askpassBridge) env() []string {
-	env := []string{
+func (b *nonInteractiveAskpass) env() []string {
+	return []string{
 		"SSH_ASKPASS=" + b.scriptPath,
 		"SSH_ASKPASS_REQUIRE=force",
 		"DISPLAY=gorex",
 		"GOREX_SSH_ASKPASS_PROMPT=" + b.promptFile,
 	}
-	if b.sockPath != "" {
-		env = append(env, "GOREX_SSH_ASKPASS_SOCK="+b.sockPath)
-	}
-	return env
 }
 
-func (b *askpassBridge) lastPrompt() string {
+func (b *nonInteractiveAskpass) lastPrompt() string {
 	data, err := os.ReadFile(b.promptFile)
 	if err != nil {
 		return ""
@@ -688,43 +650,8 @@ func (b *askpassBridge) lastPrompt() string {
 	return strings.TrimSpace(string(data))
 }
 
-func (b *askpassBridge) close() {
-	if b.ln != nil {
-		b.ln.Close()
-	}
+func (b *nonInteractiveAskpass) close() {
 	if b.dir != "" {
 		_ = os.RemoveAll(b.dir)
 	}
-}
-
-// RunSSHAskpassClient is invoked by `gorex -ssh-askpass <prompt>` when OpenSSH
-// calls the askpass script. It connects to GOREX_SSH_ASKPASS_SOCK, sends the
-// prompt, and writes the answer to w.
-func RunSSHAskpassClient(prompt string, w io.Writer) error {
-	sock := os.Getenv("GOREX_SSH_ASKPASS_SOCK")
-	if sock == "" {
-		return errors.New("ssh cannot ask questions without an interactive handler")
-	}
-	c, err := net.DialTimeout("unix", sock, 5*time.Second)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	if _, err := io.WriteString(c, strings.ReplaceAll(prompt, "\n", " ")+"\n"); err != nil {
-		return err
-	}
-	r := bufio.NewReader(c)
-	status, err := r.ReadString('\n')
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(status) != "ok" {
-		return errors.New("prompt refused")
-	}
-	ans, err := r.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return err
-	}
-	_, err = io.WriteString(w, strings.TrimRight(ans, "\r\n")+"\n")
-	return err
 }

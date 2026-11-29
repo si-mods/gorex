@@ -32,6 +32,10 @@ const (
 // maxAgentFrame caps a single ssh-agent protocol v1 message payload.
 const maxAgentFrame = 256 << 10
 
+// maxAgentInflight caps concurrent local-agent proxy requests per forwarding
+// tunnel so a remote host cannot pile up goroutines or file descriptors.
+var maxAgentInflight = 8
+
 // AllowedAgentRequest reports whether msgType is permitted through the SSH
 // agent forwarding proxy. Key-mutating operations (add, remove, lock, unlock)
 // are refused so a remote host cannot alter the user's local agent.
@@ -285,15 +289,22 @@ func (f *SSHAgentForward) serve(r *bufio.Reader, localSockFn func() string) {
 		}
 	}
 
+	sem := make(chan struct{}, max(maxAgentInflight, 1))
 	for {
 		reqID, payload, err := readAgentTunnelFrame(r)
 		if err != nil {
 			return
 		}
-		go func(id uint32, req []byte) {
-			reply := proxyLocalAgentRequest(localSockFn(), req)
-			sendReply(id, reply)
-		}(reqID, payload)
+		select {
+		case sem <- struct{}{}:
+			go func(id uint32, req []byte) {
+				defer func() { <-sem }()
+				reply := proxyLocalAgentRequest(localSockFn(), req)
+				sendReply(id, reply)
+			}(reqID, payload)
+		default:
+			sendReply(reqID, []byte{sshAgentFailure})
+		}
 	}
 }
 

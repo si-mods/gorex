@@ -143,7 +143,7 @@ func (d *delegatedRun) snapshot(ss *session) DelegateResult {
 // via MOD-010 quick launcher, attaches it to the matching project tab via
 // layout, delivers the prompt via bracketed paste + Return, and tails its
 // transcript JSONL for clean results.
-func (s *Server) doDelegate(req Request, peer string, _ *keptConn) (any, error) {
+func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, error) {
 	if req.Delegate == nil {
 		return nil, errors.New("rex: delegate requires options")
 	}
@@ -190,7 +190,8 @@ func (s *Server) doDelegate(req Request, peer string, _ *keptConn) (any, error) 
 	}
 
 	tabName := delegateTabName(agentID, opt.From, opt.Name, opt.Prompt)
-	ss, err := s.createDelegatedTab(dir, tabName, cmd, extraEnv, peer, opt.From, agentID)
+	agentUnset, agentSock := kept.agentEnv(peer != "")
+	ss, err := s.createDelegatedTab(dir, tabName, cmd, extraEnv, peer, opt.From, agentID, agentUnset, agentSock)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +466,7 @@ func summarizeDelegatePrompt(prompt string, maxRunes int) string {
 // createDelegatedTab starts the agent session and attaches it to the
 // matching project in the layout (or ungrouped tabs) so desktop/iOS/web
 // show the live interactive TUI immediately.
-func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, from, agentID string) (*session, error) {
+func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, from, agentID string, sshAgentUnset bool, sshAgentSock string) (*session, error) {
 	var created *session
 	var createErr error
 
@@ -500,6 +501,8 @@ func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, f
 		Agent:         agentID,
 		ParentSession: from,
 		StampInput:    true,
+		sshAgentUnset: sshAgentUnset,
+		sshAgentSock:  sshAgentSock,
 	}, peer)
 	if err != nil {
 		return nil, err

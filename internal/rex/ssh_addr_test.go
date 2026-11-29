@@ -81,6 +81,8 @@ func TestParseSSHAddress(t *testing.T) {
 		"ssh://",
 		"ssh://@alice-laptop",
 		"ssh://alice:secret@alice-laptop",
+		"ssh://alice%3Asecret@alice-laptop",
+		"ssh://alice%3asecret@alice-laptop",
 		"ssh://alice@alice-laptop?foo=bar",
 		"ssh://alice@alice-laptop#frag",
 		"ssh://alice@alice laptop",

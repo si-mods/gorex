@@ -344,6 +344,20 @@ func (s *Server) unkeep(k *keptConn) {
 	}
 }
 
+// lookupKept returns the keptConn for id owned by peer, or nil if absent.
+func (s *Server) lookupKept(id, peer string) *keptConn {
+	if id == "" {
+		return nil
+	}
+	s.mu.Lock()
+	k := s.kept[id]
+	s.mu.Unlock()
+	if k == nil || k.peer != peer {
+		return nil
+	}
+	return k
+}
+
 // bind attaches conn through the control connection id; false when that
 // is gone.
 func (s *Server) bind(id string, conn net.Conn, peer string) (*keptConn, bool) {
@@ -477,6 +491,7 @@ func (s *Server) serve() error {
 	}()
 	go s.watchIdle()
 	go s.portsLoop()
+	s.sweepStaleAgentDirs()
 	s.remoteLoad()
 	go func() {
 		<-s.quit
