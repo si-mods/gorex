@@ -210,10 +210,6 @@ nonisolated enum RemoteControl {
 /// in-app browser, Quick Look over a downloaded file, or a question before
 /// another app opens a link. Each path answers its call exactly once.
 enum URLOpenRunner {
-    /// The preview shown last; a new file replaces it rather than stacking
-    /// another over it.
-    @MainActor private static weak var preview: UIViewController?
-
     @MainActor
     static func run(_ call: ClientPerform, host: Host, replies: PerformCalls) {
         guard call.action == "url.open" else {
@@ -316,17 +312,15 @@ enum URLOpenRunner {
     }
 
     /// Replaces the preview that shows, if one does, so that files do not
-    /// stack.
+    /// stack: another file's, or the one a tapped path opened.
     @MainActor
     private static func showPreview(_ url: URL, from top: UIViewController) {
-        let old = preview?.presentingViewController != nil ? preview : nil
         let next = OpenedFiles.Preview(url, closed: {})
-        preview = next
-        let present = { top.present(next, animated: true) }
-        if let old {
-            old.presentingViewController?.dismiss(animated: false, completion: present)
+        let old = top as? QLPreviewController
+        if let old, let below = old.presentingViewController {
+            below.dismiss(animated: false) { below.present(next, animated: true) }
         } else {
-            present()
+            top.present(next, animated: true)
         }
     }
 
