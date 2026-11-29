@@ -350,13 +350,15 @@ trust the page's origin on each host:
 list from its Pair dialog: **Rex QR…** → **Web (LAN)** → **Allow
 https://web.gorex.uk**, and the same tab opens the page in a browser.
 
-On a push to `main` that touches the page's files (`web/**`, `assets/**`,
-`ios/GoRex/ghostty-themes.json`, `go.mod`/`go.sum`), `.github/workflows/web.yml`
-deploys it the same way: it runs `node build.mjs --ci`, then Wrangler 4.152.0's
-`deploy`, in `web/`. It reads two secrets, `CLOUDFLARE_API_TOKEN` (a token with
-the Workers Scripts: Edit permission) and `CLOUDFLARE_ACCOUNT_ID`; a run with
-neither skips the deploy, as the R2 job skips its upload without the R2
-secrets. `gh workflow run web.yml -R si-mods/gorex` deploys on demand.
+On a push to `main` that touches the page's files (`web/**`, `assets/**`, or
+a file that runs every check, such as `go.mod`/`go.sum` or `ci.yml`), the
+`linux` job of `.github/workflows/ci.yml` deploys it the same way: it runs
+`node build.mjs --ci`, then Wrangler 4.152.0's `deploy`, in `web/`. It reads
+two secrets, `CLOUDFLARE_API_TOKEN` (a token with the Workers Scripts: Edit
+permission) and `CLOUDFLARE_ACCOUNT_ID`; a run with neither skips the deploy,
+as the R2 upload skips without the R2 secrets.
+`gh workflow run ci.yml -R si-mods/gorex -f deploy_web=true` deploys on demand
+from `main`.
 
 `web/_headers`, which the build copies into `dist`, sets the files'
 headers on Cloudflare:

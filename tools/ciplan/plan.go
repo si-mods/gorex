@@ -144,7 +144,7 @@ func plan(files []string, g graph) result {
 			r.web = true
 		}
 		if strings.HasPrefix(f, "web/") || strings.HasPrefix(f, "assets/") {
-			r.webR2 = true // .github/workflows/web.yml's paths
+			r.webR2 = true // web_r2: build, R2 upload and Worker deploy in ci.yml
 		}
 		for _, t := range ruleTests {
 			if t.reads(f) {
