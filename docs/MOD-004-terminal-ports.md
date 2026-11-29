@@ -3,7 +3,7 @@ name: MOD-004
 description: "How GoRex reports the TCP ports that the programs of a terminal listen on, at Rex API revisions 15 and 16. Use when you change port reporting or the ports_changed event."
 metadata:
   created: "2026-11-20"
-  updated: "2026-11-20"
+  updated: "2026-11-29"
 ---
 
 # MOD-004: A terminal's listening ports
@@ -51,6 +51,7 @@ In this doc, a pane is a terminal block of a session. A session is a space in Go
 - A terminal has one port snapshot. An entry holds the protocol, the address, the port, the process id and `first_seen_at`. The snapshot holds the processes and a status.
 - The status is `ok`, `partial` or `unsupported`. `partial` means that the server could not inspect some processes.
 - The scan reads the processes in the terminal's process tree and the system socket table. It does not read the terminal emulator.
+- Internal loopback listeners of known agent CLIs (such as `agy`) are omitted so their built-in IPC sockets are not reported as user services; sockets opened by their child processes are still reported.
 - The scan interval is 10 seconds after input or output. The interval grows to 5 minutes while the terminal is idle. A call, a new terminal or a change resets the interval to 10 seconds.
 - An event carries the full snapshot. A client replaces its list. The server sends at most one event for each terminal each second. It also limits the events of all terminals together. A burst sends one event at the start and one event at the end.
 - A scan that fails sends no event. An empty first snapshot sends no event.
