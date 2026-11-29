@@ -90,6 +90,9 @@ done
 	if got.Status != "completed" || got.Result != "cli:ping one" || got.Session == "" || !rex.IsUUID(got.AgentSession) {
 		t.Fatalf("delegate output = %+v", got)
 	}
+	if got.ServerDir != rex.Dir() {
+		t.Fatalf("delegate serverDir = %q, want %q", got.ServerDir, rex.Dir())
+	}
 
 	// 2. Warm follow-up with --session.
 	code, _, out2, errOut2 := runMain(t, "delegate", "--session", got.Session, "--timeout", "10s", "--json", "--", "ping two")

@@ -505,6 +505,9 @@ func splitCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if code, stop := parse(fs, args); stop {
 		return code, true
 	}
+	if code, stop := guardEphemeral(errOut); stop {
+		return code, true
+	}
 	if sid.value() == "" {
 		fmt.Fprintln(errOut, "gorex split: no session; use -s or GOREX_SESSION")
 		return ExitTarget, true
@@ -542,6 +545,9 @@ func closeCmd(args []string, out, errOut io.Writer) (int, bool) {
 	tab := fs.Bool("tab", false, "close the tab, not the pane")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
+		return code, true
+	}
+	if code, stop := guardEphemeral(errOut); stop {
 		return code, true
 	}
 	if sid.value() == "" {
@@ -598,6 +604,9 @@ func newCmd(args []string, out, errOut io.Writer) (int, bool) {
 	agent := fs.String("agent", rex.ActorCLI, "agent label for the tab badge")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
+		return code, true
+	}
+	if code, stop := guardEphemeral(errOut); stop {
 		return code, true
 	}
 	projectSet := false

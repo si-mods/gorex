@@ -25,6 +25,9 @@ func startServer(t *testing.T) *rex.Client {
 	t.Helper()
 	t.Setenv("GOREX_DIR", t.TempDir())
 	t.Setenv("GOREX_SESSION", "")
+	// The helper serves on a temporary directory: an isolated test opts in,
+	// as an end-to-end run does.
+	t.Setenv(AllowEphemeralEnv, "1")
 	go func() { _ = rex.Serve() }()
 	for i := 0; i < 100; i++ {
 		if _, err := os.Stat(rex.SocketPath()); err == nil {
@@ -615,6 +618,7 @@ func TestSessionCommandReachesItsServer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("GOREX_SERVER", "")
 	t.Setenv("GOREX_SESSION", "")
+	t.Setenv(AllowEphemeralEnv, "1")
 	spawn := func(dir string) {
 		t.Setenv("GOREX_DIR", dir)
 		os.Setenv("HOME", realHome)
