@@ -42,7 +42,7 @@ struct RemoteHostsView: View {
                         .listRowBackground(Color.card)
                 }
                 ForEach(hosts) { h in
-                    HostRow(host: h, approve: h.canReapproveTailcat ? { sheet = .reapprove(h.config) } : nil) {
+                    HostRow(host: h, approve: h.showsNeedsApproval ? { sheet = .reapprove(h.config) } : nil) {
                         sheet = .details(h.config)
                     }
                 }
@@ -159,7 +159,7 @@ private struct HostRow: View {
             } else {
                 Text(status)
                     .font(.subheadline)
-                    .foregroundStyle(host.tailcatRefused ? Color.orange : Color.gray)
+                    .foregroundStyle(host.needsTailcatApproval ? Color.orange : Color.gray)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -183,7 +183,7 @@ private struct HostRow: View {
         switch host.status {
         case .online: "Connected"
         case .connecting: "Connecting…"
-        case .offline: host.tailcatRefused ? "Needs Approval" : "Offline"
+        case .offline: host.needsTailcatApproval ? "Needs Approval" : "Offline"
         }
     }
 }

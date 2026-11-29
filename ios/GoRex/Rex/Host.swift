@@ -569,16 +569,26 @@ final class Host: Identifiable {
     /// Whether the host is Demo Mode's, which runs on the phone.
     var isDemo: Bool { config.demo == true }
     private(set) var status = Status.connecting
-    /// True when the tailcat server explicitly refused this device's key
-    /// (docs/IOS-039-icloud-hosts-sync.md).
-    private(set) var tailcatRefused = false
+    /// True when this tailcat host was synced from another device and has not
+    /// yet connected on this device, or when the server explicitly refused this
+    /// device's key (docs/IOS-039-icloud-hosts-sync.md).
+    var needsTailcatApproval = false
+    /// Called when the host reaches `.online` so HostStore records approval on
+    /// this device.
+    var onOnline: (() -> Void)?
 
-    /// Whether this offline tailcat host already has its synced address and can
-    /// open one-tap re-approval without scanning a QR code.
+    /// Whether this offline tailcat host has a synced address and can open
+    /// one-tap re-approval from the menu without scanning a QR code.
     var canReapproveTailcat: Bool {
         guard let addr = config.tailcat?.address, !addr.isEmpty else { return false }
         if case .offline = status { return true }
         return false
+    }
+
+    /// Whether the host row/section should prominently display Needs Approval
+    /// and an inline Approve button.
+    var showsNeedsApproval: Bool {
+        canReapproveTailcat && needsTailcatApproval
     }
     /// The question an action of this host asks now, which the app shows
     /// and answers (docs/MOD-005-client-prompts.md); nil for none.
@@ -945,7 +955,7 @@ final class Host: Identifiable {
             // the token again once, as after a rotate, and then it waits
             // for the user (docs/IOS-024-ssh-tcp.md).
             if let error, (error as? RexError)?.code == "refused" {
-                if self.config.tailcat != nil { self.tailcatRefused = true }
+                if self.config.tailcat != nil { self.needsTailcatApproval = true }
                 self.isRetrying = false
                 switch Self.refusalStep(sent: sent, now: self.config.lanToken,
                                         ssh: self.config.ssh != nil && self.config.sendsToken,
@@ -977,8 +987,9 @@ final class Host: Identifiable {
                 reconnectSince = nil
                 isRetrying = false
                 tokenRelearned = false
-                tailcatRefused = false
+                needsTailcatApproval = false
                 status = .online
+                onOnline?()
                 attempts = 0
                 settle(.success(c))
                 ConnectionLog.note("\(name): online, \(elapsed.ms)")
@@ -2279,14 +2290,25 @@ final class HostStore {
     @ObservationIgnored private let defaults: UserDefaults
     /// Called on local user mutations so CloudHosts can mirror them to iCloud.
     @ObservationIgnored var onLocalChange: ((CloudHosts.LocalChange) -> Void)?
+    /// Tailcat host IDs already approved on this device (local-only).
+    @ObservationIgnored private var approvedTailcatIDs: Set<String>
+    private static let approvedTailcatKey = "tailcatApprovedHostIDs"
 
     init(tokens: LANTokens = KeychainLANTokens(), defaults: UserDefaults = .standard) {
         self.tokens = tokens
         self.defaults = defaults
+        var approved = Set(defaults.stringArray(forKey: Self.approvedTailcatKey) ?? [])
         // A saved list never holds the demo host; one from an older build
         // that did is dropped, as it answers nothing.
         var saved = (defaults.data(forKey: "hosts")
             .flatMap { try? JSONDecoder().decode([HostConfig].self, from: $0) } ?? []).filter { $0.demo != true }
+        // Existing local tailcat hosts from before iCloud sync are already approved here.
+        let hadApprovedKey = defaults.object(forKey: Self.approvedTailcatKey) != nil
+        if !hadApprovedKey {
+            for c in saved where c.tailcat != nil { approved.insert(c.id.uuidString.lowercased()) }
+            defaults.set(Array(approved), forKey: Self.approvedTailcatKey)
+        }
+        self.approvedTailcatIDs = approved
         // The token of a host that sends one: the system's way, and an
         // ssh:// host whose endpoint is tcp:// or discovered — the hosts
         // add and learnToken keep one for (docs/IOS-024-ssh-tcp.md).
@@ -2294,10 +2316,28 @@ final class HostStore {
             saved[i].lanToken = tokens.token(for: saved[i].id)
         }
         hosts = saved.map(Host.init)
+        for h in hosts {
+            if h.config.tailcat != nil, !approved.contains(h.id.uuidString.lowercased()) {
+                h.needsTailcatApproval = true
+            }
+            wireApproval(h)
+        }
         Host.tailcatHosts(saved)
         Host.sshHosts(saved)
         hosts.forEach { $0.connect() }
         Self.current = self
+    }
+
+    private func wireApproval(_ h: Host) {
+        h.onOnline = { [weak self, id = h.id] in
+            self?.markTailcatApproved(id)
+        }
+    }
+
+    private func markTailcatApproved(_ id: UUID) {
+        let key = id.uuidString.lowercased()
+        guard approvedTailcatIDs.insert(key).inserted else { return }
+        defaults.set(Array(approvedTailcatIDs), forKey: Self.approvedTailcatKey)
     }
 
     /// The Demo Mode host, while the user explores one.
@@ -2322,6 +2362,8 @@ final class HostStore {
     /// Adds a host; the engine hears of it before it connects.
     func add(_ config: HostConfig) {
         let h = Host(config)
+        if config.tailcat != nil { markTailcatApproved(config.id) }
+        wireApproval(h)
         hosts.append(h)
         tokens.set(config.auth, for: config.id)
         save()
@@ -2482,6 +2524,10 @@ final class HostStore {
             if moved { h.reconnect() }
         } else {
             let h = Host(config)
+            if config.tailcat != nil, !approvedTailcatIDs.contains(config.id.uuidString.lowercased()) {
+                h.needsTailcatApproval = true
+            }
+            wireApproval(h)
             hosts.append(h)
             save()
             h.connect()

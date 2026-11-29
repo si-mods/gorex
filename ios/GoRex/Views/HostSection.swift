@@ -236,11 +236,11 @@ struct HostSection: View {
     /// shows it (NetworkDiagnostics, the developer page's debug info).
     private func offline() -> some View {
         HStack(spacing: 12) {
-            Label(host.tailcatRefused ? "Needs Approval" : "Offline",
-                  systemImage: host.tailcatRefused ? "checkmark.shield" : "wifi.slash")
+            Label(host.showsNeedsApproval ? "Needs Approval" : "Offline",
+                  systemImage: host.showsNeedsApproval ? "checkmark.shield" : "wifi.slash")
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(host.tailcatRefused ? Color.orange : Color.secondary)
-            if host.canReapproveTailcat {
+                .foregroundStyle(host.showsNeedsApproval ? Color.orange : Color.secondary)
+            if host.showsNeedsApproval {
                 Button("Approve on Computer") { reapproving = true }
                     .buttonStyle(.glass)
                     .controlSize(.small)
