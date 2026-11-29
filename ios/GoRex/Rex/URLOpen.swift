@@ -18,6 +18,9 @@ nonisolated enum URLOpen {
         case browser(URL)
         /// A file on the host, downloaded and shown in Quick Look.
         case quicklook(path: String)
+        /// A Markdown file on the host, downloaded and rendered in the app
+        /// (docs/IOS-037-markdown-preview.md).
+        case markdown(path: String)
         /// Another scheme's link, which asks before another app opens it.
         case ask(URL, scheme: String)
 
@@ -28,6 +31,7 @@ nonisolated enum URLOpen {
             case .mail: return "mail"
             case .browser: return "browser"
             case .quicklook: return "quicklook"
+            case .markdown: return "markdown"
             case .ask: return "external"
             }
         }
@@ -94,7 +98,7 @@ nonisolated enum URLOpen {
             guard !path.isEmpty else {
                 return .fail(.badURL(String(localized: "The file link names no path.")))
             }
-            return .open(.quicklook(path: path))
+            return .open(MarkdownHTML.isMarkdown(path) ? .markdown(path: path) : .quicklook(path: path))
         default:
             return .open(.ask(url, scheme: scheme))
         }
@@ -242,8 +246,8 @@ enum URLOpenRunner {
             }
         case .browser(let url):
             Task { await browser(url, call: call, host: host, replies: replies) }
-        case .quicklook(let path):
-            Task { await file(path, call: call, host: host, replies: replies) }
+        case .quicklook(let path), .markdown(let path):
+            Task { await file(path, opens: target.opened, call: call, host: host, replies: replies) }
         case .ask(let url, let scheme):
             Task { await ask(url, scheme: scheme, call: call, replies: replies) }
         }
@@ -275,10 +279,11 @@ enum URLOpenRunner {
         }
     }
 
-    /// Downloads a file from the host, as a tapped path does, and shows it
-    /// in Quick Look.
+    /// Downloads a file from the host, as a tapped path does, and shows it:
+    /// a Markdown file in the app's viewer, another file in Quick Look.
     @MainActor
-    private static func file(_ path: String, call: ClientPerform, host: Host, replies: PerformCalls) async {
+    private static func file(_ path: String, opens kind: String, call: ClientPerform,
+                             host: Host, replies: PerformCalls) async {
         guard host.canDownload else {
             replies.reply(call.callID, .failed(
                 code: "failed",
@@ -301,11 +306,20 @@ enum URLOpenRunner {
                     message: String(localized: "No screen is open to show the file.")))
                 return
             }
-            guard replies.reply(call.callID, .opened("quicklook")) else {
+            let next: UIViewController
+            if kind == "markdown" {
+                let viewer = MarkdownPreviewController(fileURL: url, hostPath: path, closed: {})
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else {
+                next = OpenedFiles.Preview(url, closed: {})
+            }
+            guard replies.reply(call.callID, .opened(kind)) else {
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
                 return
             }
-            showPreview(url, from: top)
+            showPreview(next, from: top)
         } catch {
             failure(error, call: call, replies: replies)
         }
@@ -314,14 +328,29 @@ enum URLOpenRunner {
     /// Replaces the preview that shows, if one does, so that files do not
     /// stack: another file's, or the one a tapped path opened.
     @MainActor
-    private static func showPreview(_ url: URL, from top: UIViewController) {
-        let next = OpenedFiles.Preview(url, closed: {})
-        let old = top as? QLPreviewController
-        if let old, let below = old.presentingViewController {
+    private static func showPreview(_ next: UIViewController, from top: UIViewController) {
+        // A Markdown viewer shows inside a navigation controller, which is
+        // what the presenter dismisses.
+        var current = top
+        while let nav = current.navigationController,
+              nav.viewControllers.first === current,
+              nav.presentingViewController != nil {
+            current = nav
+        }
+        if isPreview(current), let below = current.presentingViewController {
             below.dismiss(animated: false) { below.present(next, animated: true) }
         } else {
             top.present(next, animated: true)
         }
+    }
+
+    /// Whether a controller is one a file opened, and the next file replaces.
+    @MainActor
+    private static func isPreview(_ controller: UIViewController) -> Bool {
+        if controller is QLPreviewController || controller is MarkdownPreviewController { return true }
+        if let nav = controller as? UINavigationController,
+           nav.viewControllers.first is MarkdownPreviewController { return true }
+        return false
     }
 
     /// Asks before another app opens a link of a scheme the app does not
