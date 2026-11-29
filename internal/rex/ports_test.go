@@ -63,6 +63,51 @@ func TestDedupeSockets(t *testing.T) {
 	}
 }
 
+// TestFilterPortSockets omits internal loopback listeners of agy while
+// keeping user services (including child processes and non-loopback binds).
+func TestFilterPortSockets(t *testing.T) {
+	socks := []portSocket{
+		{PID: 100, Port: 50356, Address: "127.0.0.1", Protocol: "tcp"},
+		{PID: 100, Port: 50357, Address: "::1", Protocol: "tcp"},
+		{PID: 101, Port: 50358, Address: "127.0.0.1", Protocol: "tcp"},
+		{PID: 102, Port: 50359, Address: "127.0.0.1", Protocol: "tcp"},
+		{PID: 103, Port: 8080, Address: "0.0.0.0", Protocol: "tcp"},
+		{PID: 200, Port: 5173, Address: "127.0.0.1", Protocol: "tcp"},
+		{PID: 201, Port: 8000, Address: "127.0.0.1", Protocol: "tcp"},
+		{PID: 300, Port: 9000, Address: "127.0.0.1", Protocol: "tcp"},
+	}
+	procs := map[int]PortProcess{
+		100: {PID: 100, Name: "agy", Path: "/home/alice/.local/bin/agy", Argv0: "/home/alice/.local/bin/agy"},
+		101: {PID: 101, Name: "antigravity-cli", Path: "/usr/local/bin/antigravity-cli"},
+		102: {PID: 102, Name: "agy", Path: `C:\Users\alice\.local\bin\agy.exe`, Argv0: "agy.exe"},
+		103: {PID: 103, Name: "agy", Path: "/home/alice/.local/bin/agy"},
+		200: {PID: 200, Name: "node", Path: "/usr/local/bin/node", Script: "/home/alice/app/server.js"},
+		201: {PID: 201, Name: "python3", Path: "/usr/bin/python3", Cwd: "/home/alice/agy"},
+		// PID 300 intentionally absent (uninspectable process) and must stay.
+	}
+
+	gotSocks, gotProcs := filterPortSockets(socks, procs)
+	wantPorts := []int{8080, 5173, 8000, 9000}
+	if len(gotSocks) != len(wantPorts) {
+		t.Fatalf("filtered sockets = %+v, want %d entries", gotSocks, len(wantPorts))
+	}
+	for i, want := range wantPorts {
+		if gotSocks[i].Port != want {
+			t.Fatalf("gotSocks[%d].Port = %d, want %d (all: %+v)", i, gotSocks[i].Port, want, gotSocks)
+		}
+	}
+	for _, dropped := range []int{100, 101, 102} {
+		if _, exists := gotProcs[dropped]; exists {
+			t.Fatalf("dropped pid %d still present in procs: %+v", dropped, gotProcs)
+		}
+	}
+	for _, kept := range []int{103, 200, 201} {
+		if _, exists := gotProcs[kept]; !exists {
+			t.Fatalf("kept pid %d missing from procs: %+v", kept, gotProcs)
+		}
+	}
+}
+
 // TestPortProcessNames keeps the process fields Rex's clients read.
 func TestPortProcessNames(t *testing.T) {
 	p, ok := portProcess(os.Getpid(), "test")

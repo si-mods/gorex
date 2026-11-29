@@ -1,6 +1,7 @@
 package rex
 
 import (
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,6 +165,7 @@ func (s *Server) scanPorts(ss *session, now time.Time) (PortsResult, bool) {
 		}
 		procs[sk.PID] = p
 	}
+	socks, procs = filterPortSockets(socks, procs)
 
 	seen := make(map[string]time.Time, len(socks))
 	entries := make([]PortEntry, 0, len(socks))
@@ -276,6 +278,73 @@ func dedupeSockets(in []portSocket) []portSocket {
 // and port is a new entry.
 func portsKey(sk portSocket) string {
 	return sk.Protocol + "\x00" + sk.Address + "\x00" + strconv.Itoa(sk.Port) + "\x00" + strconv.Itoa(sk.PID)
+}
+
+// internalLoopbackPrograms lists programs that bind internal loopback TCP
+// sockets on startup (such as an agent CLI's own IPC server) rather than
+// user-facing services. Their own loopback sockets are omitted from port
+// scans while sockets opened by their child processes are still reported.
+var internalLoopbackPrograms = map[string]bool{
+	"agy":             true,
+	"antigravity":     true,
+	"antigravity-cli": true,
+}
+
+// filterPortSockets drops sockets that belong to a program's internal
+// loopback listeners, along with any process entries no longer referenced
+// by the remaining sockets.
+func filterPortSockets(socks []portSocket, procs map[int]PortProcess) ([]portSocket, map[int]PortProcess) {
+	if len(socks) == 0 {
+		return socks, procs
+	}
+	kept := make([]portSocket, 0, len(socks))
+	used := make(map[int]bool, len(procs))
+	for _, sk := range socks {
+		if p, ok := procs[sk.PID]; ok && isInternalPort(sk, p) {
+			continue
+		}
+		kept = append(kept, sk)
+		if sk.PID != 0 {
+			used[sk.PID] = true
+		}
+	}
+	if len(kept) == len(socks) {
+		return socks, procs
+	}
+	filteredProcs := make(map[int]PortProcess, len(used))
+	for pid := range used {
+		if p, ok := procs[pid]; ok {
+			filteredProcs[pid] = p
+		}
+	}
+	return kept, filteredProcs
+}
+
+// isInternalPort reports whether sk is an internal loopback listener of a
+// known program in internalLoopbackPrograms.
+func isInternalPort(sk portSocket, p PortProcess) bool {
+	ip := net.ParseIP(sk.Address)
+	if ip == nil || !ip.IsLoopback() {
+		return false
+	}
+	for _, raw := range []string{p.Name, p.Argv0, p.Path} {
+		if internalLoopbackPrograms[portProgramBase(raw)] {
+			return true
+		}
+	}
+	return false
+}
+
+// portProgramBase normalizes a process name, argv[0], or executable path to
+// a lowercase base name without a leading dash or .exe suffix.
+func portProgramBase(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	s := strings.ReplaceAll(raw, `\`, "/")
+	s = strings.TrimPrefix(s[strings.LastIndexByte(s, '/')+1:], "-")
+	s = strings.ToLower(s)
+	return strings.TrimSuffix(s, ".exe")
 }
 
 // portProcess describes a process that holds a socket. ok is false when
