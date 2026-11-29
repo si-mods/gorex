@@ -49,6 +49,8 @@ func TestArchBoundariesViolations(t *testing.T) {
 	write("tools/verify/bad.go", "package main\nimport _ \"gorex/internal/rex\"\n")
 	// Unclassified package -> forbidden even with zero gorex imports
 	write("internal/unclassified/bad.go", "package unclassified\n")
+	// Root package importing tools/ or internal/testrex -> forbidden
+	write("root_bad.go", "package main\nimport (\n\t_ \"gorex/tools/verify\"\n\t_ \"gorex/internal/testrex\"\n)\n")
 	// Allowed: web/jsbridge importing web/wsclient
 	write("web/jsbridge/ok.go", "package jsbridge\nimport _ \"gorex/web/wsclient\"\n")
 	// Test file importing testrex -> allowed
@@ -70,6 +72,8 @@ func TestArchBoundariesViolations(t *testing.T) {
 		"locales/bad.go",
 		"tools/verify/bad.go",
 		"internal/unclassified/bad.go",
+		"root_bad.go: . imports tools/verify",
+		"root_bad.go: . imports internal/testrex",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing expected violation %q in:\n%s", want, out)

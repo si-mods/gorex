@@ -197,6 +197,7 @@ func validateIOSCatalog(path string, data []byte) ([]string, error) {
 	var cat struct {
 		SourceLanguage string `json:"sourceLanguage"`
 		Strings        map[string]struct {
+			ExtractionState string                     `json:"extractionState"`
 			ShouldTranslate *bool                      `json:"shouldTranslate"`
 			Localizations   map[string]json.RawMessage `json:"localizations"`
 		} `json:"strings"`
@@ -212,12 +213,31 @@ func validateIOSCatalog(path string, data []byte) ([]string, error) {
 		errs = append(errs, fmt.Sprintf("%s: empty strings catalog", path))
 	}
 	for key, entry := range cat.Strings {
+		if entry.ExtractionState == "stale" {
+			errs = append(errs, fmt.Sprintf("%s: key %q has stale extractionState", path, key))
+		}
 		if strings.Contains(key, "...") {
 			errs = append(errs, fmt.Sprintf("%s: key %q uses ASCII '...' instead of '…'", path, key))
 		}
 		if key != "" && (entry.ShouldTranslate == nil || *entry.ShouldTranslate) {
-			if _, ok := entry.Localizations["zh-Hans"]; !ok {
+			rawZh, ok := entry.Localizations["zh-Hans"]
+			if !ok {
 				errs = append(errs, fmt.Sprintf("%s: key %q missing zh-Hans localization", path, key))
+			} else {
+				var loc struct {
+					StringUnit *struct {
+						State string `json:"state"`
+						Value string `json:"value"`
+					} `json:"stringUnit"`
+				}
+				if json.Unmarshal(rawZh, &loc) == nil && loc.StringUnit != nil {
+					if loc.StringUnit.State != "translated" {
+						errs = append(errs, fmt.Sprintf("%s: key %q (zh-Hans) state = %q, want \"translated\"", path, key, loc.StringUnit.State))
+					}
+					if strings.TrimSpace(loc.StringUnit.Value) == "" {
+						errs = append(errs, fmt.Sprintf("%s: key %q (zh-Hans) has empty translation value", path, key))
+					}
+				}
 			}
 		}
 		for lang, raw := range entry.Localizations {
@@ -271,6 +291,17 @@ func TestValidateIOSCatalogViolations(t *testing.T) {
 					"zh-Hans": {"stringUnit": {"state": "translated", "value": "等待中..."}}
 				}
 			},
+			"StaleKey": {
+				"extractionState": "stale",
+				"localizations": {
+					"zh-Hans": {"stringUnit": {"state": "translated", "value": "旧"}}
+				}
+			},
+			"NeedsReview": {
+				"localizations": {
+					"zh-Hans": {"stringUnit": {"state": "needs_review", "value": "   "}}
+				}
+			},
 			"BrandLiteral": {
 				"shouldTranslate": false
 			}
@@ -286,6 +317,9 @@ func TestValidateIOSCatalogViolations(t *testing.T) {
 		`key "Copy..." uses ASCII '...'`,
 		`key "Untranslated" missing zh-Hans localization`,
 		`key "BadZh" (zh-Hans) uses ASCII '...'`,
+		`key "StaleKey" has stale extractionState`,
+		`key "NeedsReview" (zh-Hans) state = "needs_review", want "translated"`,
+		`key "NeedsReview" (zh-Hans) has empty translation value`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing expected violation %q in:\n%s", want, got)

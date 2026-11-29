@@ -84,9 +84,7 @@ func plan(files []string, f facts) []check {
 		case strings.HasSuffix(p, ".go"):
 			goFiles = append(goFiles, p)
 			addDir(pathDir(p))
-			if strings.HasPrefix(p, "internal/") || strings.HasPrefix(p, "ios/") || strings.HasPrefix(p, "web/") || strings.HasPrefix(p, "locales/") || strings.HasPrefix(p, "tools/") {
-				arch = true
-			}
+			arch = true
 		}
 		// Trigger generated-SSOT drift tests when any input or cross-platform output changes.
 		switch p {
@@ -162,6 +160,12 @@ func plan(files []string, f facts) []check {
 			cs = append(cs, check{name: "go test", args: []string{"go", "test", "-count=1", "{pkgs}"}, pkgsFor: f.goos, pkgsList: sub})
 		}
 		if root {
+			if !f.full {
+				cs = append(cs, check{
+					name: "go test rules",
+					args: []string{"go", "test", "-count=1", "-run", "^(TestNoNewRootInit|TestNoInternalInit|TestNoNewRootPanic|TestWorkflowsTargetFork|TestNoExcuseComments|TestIOSCatalogIntegrity|TestCatalogNoUnusedKeys)$", "."},
+				})
+			}
 			c := check{name: "go test root", args: []string{"go", "test", "-count=1", "-timeout", "40m", "."}}
 			if !f.full {
 				c.skip = "slow UI tests; run with -full (CI runs them)"
