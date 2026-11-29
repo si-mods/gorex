@@ -35,8 +35,10 @@ jobs:
           # pattern carries its trailing separator, so prose that names a
           # directory ("the /tmp directory") does not match. A markdown image
           # points at one of them in the body, so it matches too.
+          # The body usually cites nothing, which makes grep exit 1; the runner
+          # uses `bash -eo pipefail`, so the group keeps that a success.
           cited=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
-            | grep -Eoi '(/private/tmp/|/var/folders/|/tmp/|/Users/|file://|[a-z]:\\)' \
+            | { grep -Eoi '(/private/tmp/|/var/folders/|/tmp/|/Users/|file://|[a-z]:\\)' || true; } \
             | sort -u | paste -sd ' ' -)
           if [ -n "$cited" ]; then
             msg="The pull request body cites local paths ($cited); attach images so a reviewer can open them (commit under docs/screenshots/ and link the raw URL, or upload to GitHub)."
