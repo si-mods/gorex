@@ -483,6 +483,22 @@ final class ComposerUITests: XCTestCase {
         shot("settings-layout-default-dark")
 
         needsQuickKeysReset = true
+        // WYSIWYG drag-to-sort directly on the bottom preview bar: drag Enter
+        // from the rightmost editable slot to the leftmost slot (Escape).
+        let previewEsc = app.otherElements["composer.quickKeys.preview.esc"]
+        let previewEnter = app.otherElements["composer.quickKeys.preview.enter"]
+        XCTAssertTrue(previewEsc.waitForExistence(timeout: 5))
+        XCTAssertTrue(previewEnter.waitForExistence(timeout: 5))
+        XCTAssertLessThan(previewEsc.frame.midX, previewEnter.frame.midX)
+        previewEnter.press(forDuration: 0.15, thenDragTo: previewEsc)
+        let reorderDeadline = Date().addingTimeInterval(3)
+        while previewEnter.frame.midX >= previewEsc.frame.midX, Date() < reorderDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertLessThan(previewEnter.frame.midX, previewEsc.frame.midX)
+        shot("settings-layout-dragged-dark")
+        resetQuickKeysIfNeeded()
+
         for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.paste"] {
             let row = app.buttons[id]
             for _ in 0..<3 where !row.isHittable { app.swipeUp() }

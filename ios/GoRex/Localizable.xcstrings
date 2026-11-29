@@ -131,6 +131,16 @@
         }
       }
     },
+    "Drag icons to reorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动图标可调整顺序"
+          }
+        }
+      }
+    },
     "Swipe left on the compose bar to show these keys. Drag handles change their order, and the close button stays on the right to return to the message field.": {
       "localizations": {
         "zh-Hans": {

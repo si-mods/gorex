@@ -167,4 +167,23 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
     static func current(in defaults: UserDefaults = .standard) -> [ComposerQuickKey] {
         decode(defaults.string(forKey: storageKey))
     }
+
+    /// Maps a horizontal position `x` along a track of `count` equal slots
+    /// (each `slotWidth` points wide) to the clamped slot index.
+    static func slotIndex(at x: CGFloat, slotWidth: CGFloat, count: Int) -> Int {
+        guard count > 1, slotWidth > 0 else { return 0 }
+        return max(0, min(count - 1, Int(floor(x / slotWidth))))
+    }
+
+    /// Reorders `keys` by moving `key` to `targetIndex` (clamped to valid
+    /// bounds). Returns `nil` when `key` is missing or already at the target.
+    static func moved(_ key: ComposerQuickKey, to targetIndex: Int, in keys: [ComposerQuickKey]) -> [ComposerQuickKey]? {
+        guard let from = keys.firstIndex(of: key), keys.count > 1 else { return nil }
+        let to = max(0, min(keys.count - 1, targetIndex))
+        guard from != to else { return nil }
+        var next = keys
+        let item = next.remove(at: from)
+        next.insert(item, at: to)
+        return next
+    }
 }
