@@ -129,6 +129,7 @@ final class HTMLSchemeHandler: NSObject, WKURLSchemeHandler {
     private let loader: Loader
     private let entryMaxBytes: Int
     private var cachedEntryURL: URL?
+    private var entryOverride: (data: Data, mime: String)?
     private let onEntryUpdated: (@MainActor (Data) -> Void)?
     private let queue: BoundedTasks
     private var active: Set<ObjectIdentifier> = []
@@ -156,6 +157,10 @@ final class HTMLSchemeHandler: NSObject, WKURLSchemeHandler {
         cachedEntryURL = url
     }
 
+    func setEntryOverride(data: Data, mime: String = "text/html; charset=utf-8") {
+        entryOverride = (data, mime)
+    }
+
     func cancelAll() {
         active.removeAll()
         let tasks = inFlight.values
@@ -173,6 +178,11 @@ final class HTMLSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let mime = HTMLResourcePath.mimeType(for: hostPath)
         let isEntry = resolver.isEntry(url)
+
+        if isEntry, let override = entryOverride {
+            respond(task: urlSchemeTask, url: url, status: 200, mime: override.mime, data: override.data)
+            return
+        }
 
         if isEntry, let cached = cachedEntryURL {
             active.insert(id)

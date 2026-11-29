@@ -19,14 +19,78 @@ type procInfo struct {
 // the program better than they do: node …/codex.js is codex.
 var interpreters = map[string]bool{
 	"node": true, "bun": true, "deno": true, "python": true, "python3": true,
-	"ruby": true, "perl": true, "php": true, "sh": true, "bash": true,
+	"pypy": true, "pypy3": true, "ruby": true, "perl": true, "php": true,
+	"sh": true, "bash": true,
+}
+
+func isPythonInterpreter(lower string) bool {
+	switch lower {
+	case "python", "python2", "python3", "pypy", "pypy3":
+		return true
+	}
+	rest, ok := strings.CutPrefix(lower, "python")
+	if !ok || rest == "" {
+		return false
+	}
+	rest = strings.TrimSuffix(rest, "t")
+	if rest == "" || rest[0] < '0' || rest[0] > '9' {
+		return false
+	}
+	return strings.Trim(rest, "0123456789.") == ""
+}
+
+func isInterpreter(name string) bool {
+	lower := strings.ToLower(name)
+	return interpreters[lower] || isPythonInterpreter(lower)
+}
+
+func inlinePythonProgram(exePath, argv0, code string) string {
+	switch {
+	case strings.Contains(code, "acp_adapter.entry"):
+		return "hermes-acp"
+	case strings.Contains(code, "import hermes_bootstrap"),
+		strings.Contains(code, "from hermes_cli."),
+		strings.Contains(code, "run_module('hermes_cli."),
+		strings.Contains(code, `run_module("hermes_cli.`):
+		return "hermes"
+	case strings.Contains(code, "base64.b64decode"):
+		for _, p := range []string{exePath, argv0} {
+			s := strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
+			if strings.Contains(s, "/.hermes/") {
+				return "hermes"
+			}
+		}
+	}
+	return ""
+}
+
+func pythonModuleProgram(mod string) string {
+	switch {
+	case mod == "acp_adapter" || strings.HasPrefix(mod, "acp_adapter."):
+		return "hermes-acp"
+	case mod == "hermes_cli" || strings.HasPrefix(mod, "hermes_cli.") || mod == "run_agent":
+		return "hermes"
+	}
+	return ""
+}
+
+func trimScriptExt(script string) string {
+	lower := strings.ToLower(script)
+	for _, suf := range []string{"-script.pyw", "-script.py", ".exe", ".js", ".mjs", ".cjs", ".ts", ".pyw", ".py", ".rb"} {
+		if strings.HasSuffix(lower, suf) && len(script) > len(suf) {
+			script = script[:len(script)-len(suf)]
+			break
+		}
+	}
+	return strings.TrimSuffix(script, "-cli")
 }
 
 // programName returns the name a process is best known by.
 func (p procInfo) programName() string {
 	name := strings.TrimPrefix(p.name, "-")
 	if len(p.args) > 0 {
-		base := strings.TrimPrefix(filepath.Base(p.args[0]), "-")
+		arg0 := strings.ReplaceAll(p.args[0], `\`, "/")
+		base := strings.TrimPrefix(arg0[strings.LastIndexByte(arg0, '/')+1:], "-")
 		if ext := filepath.Ext(base); strings.EqualFold(ext, ".exe") {
 			base = strings.TrimSuffix(base, ext)
 		}
@@ -45,20 +109,46 @@ func (p procInfo) programName() string {
 	if i := indexFold(name, ".exe."); i > 0 {
 		name = name[:i]
 	}
-	if interpreters[name] && len(p.args) > 1 {
-		for _, a := range p.args[1:] {
+	if isInterpreter(name) && len(p.args) > 1 {
+		isPy := isPythonInterpreter(strings.ToLower(name))
+		for i := 1; i < len(p.args); i++ {
+			a := p.args[i]
+			if a == "-c" {
+				if isPy && i+1 < len(p.args) {
+					if prog := inlinePythonProgram(p.path, p.args[0], p.args[i+1]); prog != "" {
+						return prog
+					}
+				}
+				break
+			}
+			if a == "-m" {
+				if isPy && i+1 < len(p.args) {
+					if prog := pythonModuleProgram(p.args[i+1]); prog != "" {
+						return prog
+					}
+				}
+				break
+			}
+			if isPy && (a == "-X" || a == "-W") {
+				i++
+				continue
+			}
 			if strings.HasPrefix(a, "-") {
 				continue
 			}
-			script := filepath.Base(a)
-			if ext := filepath.Ext(script); ext == ".js" || ext == ".mjs" || ext == ".cjs" || ext == ".ts" || ext == ".py" || ext == ".rb" {
-				script = strings.TrimSuffix(script, ext)
-			}
-			// npm runs …\npm\bin\npm-cli.js where no link names it npm.
-			script = strings.TrimSuffix(script, "-cli")
-			// node …/bin/codex.js; but node demo/snake.mjs stays node.
-			if strings.Contains(filepath.ToSlash(a), "/bin/") || strings.Contains(a, "node_modules") {
+			slash := strings.ReplaceAll(a, `\`, "/")
+			script := trimScriptExt(slash[strings.LastIndexByte(slash, '/')+1:])
+			lowerSlash := strings.ToLower(slash)
+			// node …/bin/codex.js or python …/Scripts/hermes.exe; but node demo/snake.mjs stays node.
+			if strings.Contains(lowerSlash, "/bin/") ||
+				strings.Contains(lowerSlash, "/sbin/") ||
+				strings.Contains(lowerSlash, "/scripts/") ||
+				strings.Contains(lowerSlash, "/libexec/") ||
+				strings.Contains(slash, "node_modules") {
 				return script
+			}
+			if isPy && script == "run_agent" && strings.Contains(lowerSlash, "hermes") {
+				return "hermes"
 			}
 			break
 		}

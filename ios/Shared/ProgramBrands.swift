@@ -188,6 +188,8 @@ extension Program {
         p["g++"] = p["gnu"]
         p["cpp"] = p["gnu"]
         p["grok-build"] = p["grok"]
+        p["hermes-agent"] = p["hermes"]
+        p["hermes-acp"] = p["hermes"]
         p["hf"] = p["hugging-face"]
         p["bob"] = p["ibm-bob"]
         p["jjui"] = p["jj"]

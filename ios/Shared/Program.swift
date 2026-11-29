@@ -124,13 +124,23 @@ struct Program {
         "terminal": "terminal",
     ]
 
+    private static func isVersionedPython(_ lower: String) -> Bool {
+        guard lower.hasPrefix("python") else { return false }
+        var rest = lower.dropFirst("python".count)
+        if rest.last == "t" { rest = rest.dropLast() }
+        guard let first = rest.first, first.isASCII && first.isNumber else { return false }
+        return rest.allSatisfy { ($0.isASCII && $0.isNumber) || $0 == "." }
+    }
+
     /// How a program shows, by the name of its process; none is the shell
     /// at its prompt.
     static func of(_ process: String?) -> Program {
         guard let process, !process.isEmpty else { return shellTile }
         var name = (process as NSString).lastPathComponent
         if name.hasPrefix("-") { name.removeFirst() }
-        if let p = programs[name.lowercased()] { return p }
+        let lower = name.lowercased()
+        if let p = programs[lower] { return p }
+        if isVersionedPython(lower), let py = programs["python"] { return py }
         if shells.contains(name) {
             var p = shellTile
             p.name = name

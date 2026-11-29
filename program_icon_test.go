@@ -258,6 +258,7 @@ func TestAllBrandTilesParseAndRender(t *testing.T) {
 	// Spot-check key newly added brand tiles and command aliases.
 	samples := []string{
 		"cursor", "opencode", "pi", "gemini", "copilot", "ollama", "amp", "openclaw",
+		"hermes", "hermes-agent", "hermes-acp", "python3.12",
 		"uv", "fish", "nu", "tailscale", "k9s", "jj", "yazi", "zig",
 		"vite", "vercel", "cloudflare", "terraform", "xcode", "typst", "duckdb", "nix",
 	}

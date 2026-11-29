@@ -16,6 +16,13 @@ nonisolated final class ProgramTests: XCTestCase {
         }
         XCTAssertEqual(Host.program(["name": "claude"]), "claude")
         XCTAssertEqual(Host.program(["argv0": "", "name": "claude"]), "claude")
+        // An interpreter's script wins over argv0 (e.g. Hermes running under store python3).
+        XCTAssertEqual(Host.program(["script": "/Users/me/.local/bin/hermes", "argv0": "python3", "name": "Python"]), "hermes")
+        XCTAssertEqual(Host.program(["script": "hermes", "argv0": "/Users/me/.hermes/tools/bin/python3", "name": "hermes"]), "hermes")
+        XCTAssertEqual(Program.of("hermes").name, "Hermes")
+        XCTAssertEqual(Program.of("hermes-agent").name, "Hermes")
+        XCTAssertEqual(Program.of("hermes-acp").name, "Hermes")
+        XCTAssertEqual(Program.of("python3.12").name, "Python")
     }
 
     @MainActor func testTileMotionMapping() {

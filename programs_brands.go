@@ -208,6 +208,8 @@ func registerRexBrands(m map[string]program) {
 	m["g++"] = m["gnu"]
 	m["cpp"] = m["gnu"]
 	m["grok-build"] = m["grok"]
+	m["hermes-agent"] = m["hermes"]
+	m["hermes-acp"] = m["hermes"]
 	m["hf"] = m["hugging-face"]
 	m["bob"] = m["ibm-bob"]
 	m["jjui"] = m["jj"]

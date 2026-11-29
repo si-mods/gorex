@@ -1317,7 +1317,7 @@ type DirMkdir struct {
 // ("agents.list", CapabilityAgents, docs/MOD-010-agent-launchers.md).
 type AgentInfo struct {
 	// ID is the canonical program key matching programs.go (for example
-	// "claude", "codex", "agy", "omp", "devin").
+	// "claude", "codex", "agy", "omp", "devin", "hermes").
 	ID string `json:"id"`
 	// Name is the human-readable display name.
 	Name string `json:"name"`

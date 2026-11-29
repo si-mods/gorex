@@ -138,7 +138,15 @@ func windowsAgentDirs(home string) []string {
 		parts = append(parts, filepath.Join(appData, "npm"))
 	}
 	if home != "" {
-		parts = append(parts, filepath.Join(home, ".local", "bin"))
+		hermesHome := filepath.Join(home, ".hermes")
+		if d := os.Getenv("HERMES_HOME"); filepath.IsAbs(d) {
+			hermesHome = d
+		}
+		parts = append(parts,
+			filepath.Join(home, ".local", "bin"),
+			filepath.Join(hermesHome, "hermes-agent", ".hermes", "bin"),
+			filepath.Join(hermesHome, "bin"),
+		)
 	}
 	if d := os.Getenv("BUN_INSTALL"); filepath.IsAbs(d) {
 		parts = append(parts, filepath.Join(d, "bin"))

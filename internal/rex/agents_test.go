@@ -20,14 +20,15 @@ func TestDetectAgentsInDirs(t *testing.T) {
 	}
 	writeBin("claude", 0o755)
 	writeBin("codex", 0o755)
+	writeBin("hermes", 0o755)
 	writeBin("agy", 0o644) // not executable, must be skipped
 	if err := os.Mkdir(filepath.Join(dir, "omp"), 0o755); err != nil {
 		t.Fatal(err) // directory, must be skipped
 	}
 
 	got := detectAgentsInDirs([]string{dir}, "/bin/zsh")
-	if len(got) != 2 {
-		t.Fatalf("got %d agents (%+v), want 2", len(got), got)
+	if len(got) != 3 {
+		t.Fatalf("got %d agents (%+v), want 3", len(got), got)
 	}
 	if got[0].ID != "claude" || got[0].Name != "Claude Code" {
 		t.Errorf("agent 0 = %+v, want claude", got[0])
@@ -40,11 +41,14 @@ func TestDetectAgentsInDirs(t *testing.T) {
 	if got[1].ID != "codex" || got[1].Name != "Codex" {
 		t.Errorf("agent 1 = %+v, want codex", got[1])
 	}
+	if got[2].ID != "hermes" || got[2].Name != "Hermes" {
+		t.Errorf("agent 2 = %+v, want hermes", got[2])
+	}
 
 	// Unknown shell falls back to the resolved binary path.
 	gotOther := detectAgentsInDirs([]string{dir}, "/usr/bin/customsh")
-	if len(gotOther) != 2 {
-		t.Fatalf("got %d agents for custom shell, want 2", len(gotOther))
+	if len(gotOther) != 3 {
+		t.Fatalf("got %d agents for custom shell, want 3", len(gotOther))
 	}
 	wantPath := []string{filepath.Join(dir, "claude")}
 	if !slices.Equal(gotOther[0].Command, wantPath) {

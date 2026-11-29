@@ -1429,6 +1429,14 @@
       "target": "grok"
     },
     {
+      "name": "hermes-agent",
+      "target": "hermes"
+    },
+    {
+      "name": "hermes-acp",
+      "target": "hermes"
+    },
+    {
       "name": "hf",
       "target": "hugging-face"
     },

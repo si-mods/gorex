@@ -370,6 +370,7 @@ type processInfo struct {
 	Name   string `json:"name"`
 	Path   string `json:"path,omitempty"`
 	Argv0  string `json:"argv0,omitempty"`
+	Script string `json:"script,omitempty"`
 	Cwd    string `json:"cwd,omitempty"`
 }
 
@@ -413,6 +414,14 @@ func blockProcess(c *control, s *mSession, b *mBlock, a args) (any, *apiError) {
 		}
 		if len(info.Args) > 0 {
 			fg.Argv0 = info.Args[0]
+			slash := strings.ReplaceAll(fg.Argv0, `\`, "/")
+			base := strings.TrimPrefix(slash[strings.LastIndexByte(slash, '/')+1:], "-")
+			if strings.HasSuffix(strings.ToLower(base), ".exe") {
+				base = base[:len(base)-4]
+			}
+			if info.Program != "" && base != "" && !strings.EqualFold(base, info.Program) {
+				fg.Script = info.Program
+			}
 		}
 		out["foreground"] = fg
 	}

@@ -73,8 +73,14 @@ func agentSearchDirs(home, shell string) []string {
 		if d := os.Getenv("MISE_DATA_DIR"); filepath.IsAbs(d) {
 			mise = d
 		}
+		hermesHome := filepath.Join(home, ".hermes")
+		if d := os.Getenv("HERMES_HOME"); filepath.IsAbs(d) {
+			hermesHome = d
+		}
 		parts = append(parts,
 			filepath.Join(home, ".local", "bin"),
+			filepath.Join(hermesHome, "hermes-agent", ".hermes", "bin"),
+			filepath.Join(hermesHome, "bin"),
 			filepath.Join(home, ".bun", "bin"),
 			filepath.Join(home, ".npm-global", "bin"),
 			filepath.Join(home, ".volta", "bin"),

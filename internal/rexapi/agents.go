@@ -39,7 +39,7 @@ func methodGorexAgentsList(c *control, a args) (any, *apiError) {
 // agentsListEntry is gorex.agents.list's entry of the help document.
 var agentsListEntry = map[string]any{
 	"name":        "gorex.agents.list",
-	"description": "List the known agent CLIs installed on this machine (claude, codex, agy, omp, devin), with the command to launch each directly. GoRex's own method: use it only when the welcome's features list gorex.agents.",
+	"description": "List the known agent CLIs installed on this machine (claude, codex, agy, omp, devin, hermes), with the command to launch each directly. GoRex's own method: use it only when the welcome's features list gorex.agents.",
 	"invoke":      map[string]any{"method": "gorex.agents.list"},
 	"input_schema": map[string]any{
 		"type":                 "object",
@@ -79,7 +79,7 @@ var agentsListEntry = map[string]any{
 var llmsAgents = []byte(`
 ### gorex.agents.list
 
-Feature: ` + "`gorex.agents`" + `. List the known agent CLIs installed on this machine (` + "`claude`" + `, ` + "`codex`" + `, ` + "`agy`" + `, ` + "`omp`" + `, ` + "`devin`" + `).
+Feature: ` + "`gorex.agents`" + `. List the known agent CLIs installed on this machine (` + "`claude`" + `, ` + "`codex`" + `, ` + "`agy`" + `, ` + "`omp`" + `, ` + "`devin`" + `, ` + "`hermes`" + `).
 
 Arguments: none.
 

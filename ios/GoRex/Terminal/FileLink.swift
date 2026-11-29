@@ -17,9 +17,10 @@ nonisolated enum FileLink {
     }
 
     /// The target of a link Ghostty found in the text, else of a program's
-    /// OSC 8 link, which only a file:// URL makes a file's.
+    /// OSC 8 link (a file:// URL or a scheme-less file path such as Python
+    /// Rich's Markdown links, which always asks before downloading).
     static func target(_ text: String, matched: Bool) -> Target? {
-        guard matched else { return fileURLTarget(text, hidden: true) }
+        guard matched else { return osc8Target(text) }
         // A word ends at a space or at the full-width punctuation of prose
         // (web/src/links.ts proseDelimiters), which has no space round it.
         let word = trimmed(String(text.prefix { !$0.isWhitespace && !proseDelimiters.contains($0) }))
@@ -34,6 +35,23 @@ nonisolated enum FileLink {
         // its tail printed unseen) asks, and shows the file the host opens.
         guard climbs(path) else { return .file(path, hidden: spans) }
         let c = clean(path)
+        guard c != "/", c != "." else { return nil }
+        return .file(c, hidden: true)
+    }
+
+    /// An OSC 8 hyperlink's file target: a file:// URL or a scheme-less file
+    /// path (as Rich / Textual Markdown links emit), always marked hidden so
+    /// the app confirms the real host path before downloading.
+    private static func osc8Target(_ text: String) -> Target? {
+        if text.lowercased().hasPrefix("file:") {
+            return fileURLTarget(text, hidden: true)
+        }
+        guard !text.isEmpty,
+              !text.contains(where: \.isWhitespace),
+              !text.contains(":"),
+              let p = path(text),
+              !webPath(p) else { return nil }
+        let c = clean(p)
         guard c != "/", c != "." else { return nil }
         return .file(c, hidden: true)
     }
@@ -83,9 +101,9 @@ nonisolated enum FileLink {
         return vol + (body.isEmpty ? "." : body)
     }
 
-    /// The full-width punctuation of prose, which has no space round a
-    /// path; the gallery's scanner splits words at it too.
-    static let proseDelimiters = Set("，。；：！？、（）【】《》「」『』")
+    /// The full-width punctuation of prose and TUI box-drawing borders, which
+    /// have no space round a path; the gallery's scanner splits words at it too.
+    static let proseDelimiters = Set("，。；：！？、（）【】《》「」『』│┃║╭╮╯╰┌┐└┘├┤┬┴┼─━═")
 
     /// The path a matched word prints, without the place in the file
     /// (main.go:12:3, main.cs(12,3), a.swift#L12C3) and the name of the option or
@@ -133,22 +151,62 @@ nonisolated enum FileLink {
         return p.hasPrefix("//") || p.hasPrefix("/??/")
     }
 
-    /// A word without what likely ends the sentence around it rather than
-    /// it: punctuation, as the 。 of prose, and a closing bracket it did
-    /// not open.
+    /// A word without surrounding quotes, backticks, Markdown link wrappers,
+    /// sentence-ending punctuation, or closing brackets it did not open.
     static func trimmed(_ text: String) -> String {
         var s = text
-        let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+        let closePairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+        let wrapPairs: [Character: Character] = ["(": ")", "[": "]", "{": "}", "<": ">"]
         while let c = s.last {
-            if ".,;:!?'\"".contains(c) || (!c.isASCII && c.isPunctuation) {
+            if ".,;:!?'\"".contains(c) || c == "`" || c == ">" || (!c.isASCII && c.isPunctuation) {
                 s.removeLast()
-            } else if let open = pairs[c], s.count(where: { $0 == c }) > s.count(where: { $0 == open }) {
+            } else if let open = closePairs[c], s.count(where: { $0 == c }) > s.count(where: { $0 == open }) {
                 s.removeLast()
             } else {
                 break
             }
         }
+        // Unwrap Markdown inline links such as [report.html](/tmp/report.html).
+        if (s.hasPrefix("[") || s.hasPrefix("![")),
+           let mid = s.range(of: "]("),
+           s.hasSuffix(")") {
+            let inner = s[mid.upperBound..<s.index(before: s.endIndex)]
+            if !inner.isEmpty { s = String(inner) }
+        }
+        while let first = s.first {
+            if "'\"`<".contains(first) {
+                s.removeFirst()
+            } else if let close = wrapPairs[first], s.count >= 2, s.last == close {
+                s.removeFirst()
+                s.removeLast()
+            } else if closePairs.values.contains(first),
+                      let close = wrapPairs[first],
+                      s.count(where: { $0 == first }) > s.count(where: { $0 == close }) {
+                s.removeFirst()
+            } else {
+                break
+            }
+        }
+        while let c = s.last, "'\"`>".contains(c) {
+            s.removeLast()
+        }
         return s
+    }
+
+    /// Whether a bare filename (without a slash) has a previewable document or
+    /// image extension so tapping `report.html`, `README.md`, or `chart.png`
+    /// streams and previews it without matching arbitrary code identifiers.
+    static func isPreviewableFile(_ path: String) -> Bool {
+        if HTMLResourcePath.isHTML(path) || MarkdownHTML.isMarkdown(path) { return true }
+        guard !path.isEmpty, !path.hasSuffix("/"), !path.hasSuffix("\\") else { return false }
+        let name = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
+        switch name[name.index(after: dot)...].lowercased() {
+        case "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif", "heic", "heif", "tif", "tiff", "pdf":
+            return true
+        default:
+            return false
+        }
     }
 
     /// Whether a path reads as a web address without its scheme, as
@@ -371,7 +429,8 @@ nonisolated enum FileLink {
         if let url = WebLink.url(token, matched: true) { return .web(url) }
         if let t = target(token, matched: true) {
             switch t {
-            case .file(let p, let hidden) where !hidden && p.contains("/"): return .file(p, hidden: false)
+            case .file(let p, let hidden) where !hidden && (p.contains("/") || isPreviewableFile(p)):
+                return .file(p, hidden: false)
             case .web(let u): return .web(u)
             default: break
             }

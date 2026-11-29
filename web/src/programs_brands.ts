@@ -192,6 +192,8 @@ export function registerRexBrands(m: Map<string, Program>): void {
   m.set("g++", m.get("gnu")!);
   m.set("cpp", m.get("gnu")!);
   m.set("grok-build", m.get("grok")!);
+  m.set("hermes-agent", m.get("hermes")!);
+  m.set("hermes-acp", m.get("hermes")!);
   m.set("hf", m.get("hugging-face")!);
   m.set("bob", m.get("ibm-bob")!);
   m.set("jjui", m.get("jj")!);

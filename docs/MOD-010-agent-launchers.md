@@ -3,7 +3,7 @@ name: MOD-010
 description: "Each GoRex host detects installed agent CLIs and clients offer them as quick launchers on the New Tab row under each project. Use when changing agent CLI detection, gorex.agents.list, or project launcher rows."
 metadata:
   created: "2026-11-22"
-  updated: "2026-11-23"
+  updated: "2026-11-29"
 ---
 
 # MOD-010: Agent CLI launchers under each project
@@ -18,7 +18,7 @@ Opening an agent CLI in a project takes two steps. First, the user taps `New Tab
 
 ## Goal
 
-- Each GoRex server detects which known agent CLIs exist on its host: `claude`, `codex`, `agy`, `omp`, and `devin`.
+- Each GoRex server detects which known agent CLIs exist on its host: `claude`, `codex`, `agy`, `omp`, `devin`, and `hermes`.
 - Clients fetch the installed agent CLIs per host and extend the `New Tab` row under each open project: the row keeps its plain-shell affordance on the left, and gains a right-side cluster of the project's pinned agent glyphs plus a `▾` button that opens a menu of every installed agent CLI.
 - Tapping a pinned agent glyph or an agent's menu item opens a new tab in the project folder running that agent CLI directly. Exiting the agent CLI ends the session and closes the tab.
 - Pinned agent glyphs are monochrome brand marks at the same visual weight as the row's `+` and `▾`; full brand tiles stay reserved for running tabs so launchers never outshine live sessions.
@@ -50,14 +50,14 @@ Each detected agent is an `AgentInfo` record:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | Canonical program key matching `programs.go` (`claude`, `codex`, `agy`, `omp`, `devin`) |
-| `name` | string | Human-readable display name (`Claude Code`, `Codex`, `Antigravity`, `omp`, `Devin`) |
+| `id` | string | Canonical program key matching `programs.go` (`claude`, `codex`, `agy`, `omp`, `devin`, `hermes`) |
+| `name` | string | Human-readable display name (`Claude Code`, `Codex`, `Antigravity`, `omp`, `Devin`, `Hermes`) |
 | `command` | `[]string` | Exact argv to pass to `tab.create` or `session.new_window` |
 
 Detection runs on the host server:
 
-- **Unix (macOS and Linux)**: GoRex builds the search `PATH` by combining the session user's login interactive shell `PATH` (probed with a 2-second timeout and cached for 60 seconds), the server process `PATH`, and common user binary directories (`~/.local/bin`, `$BUN_INSTALL/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.local/share/pnpm`, mise and asdf shims, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). For each known agent `id`, GoRex checks for a regular executable file in that `PATH`. When the user's shell is a known POSIX or fish shell (`zsh`, `bash`, `sh`, `fish`, `ksh`, `dash`), `command` is `[shell, "-lic", "exec '<resolvedPath>'"]` so the agent inherits the user's login environment and replaces the shell process. For other shells, `command` is `[resolvedPath]`.
-- **Windows**: GoRex resolves each known agent `id` with `exec.LookPath`, then falls back to the Windows registry `PATH` and common user tool directories (`%APPDATA%\npm`, `~/.local/bin`, `$BUN_INSTALL\bin`, `~/.bun/bin`, `%LOCALAPPDATA%\Volta\bin`, `%LOCALAPPDATA%\pnpm`, mise shims), accepting only `.exe` and `.cmd` files. When a PowerShell is on `PATH` (the session user's own shell when it is one, else `pwsh.exe`, else `powershell.exe`), `command` is `[shell, "-Command", "& '<resolvedPath>'; exit $LASTEXITCODE"]`, so the agent runs after the profile and inherits the environment it sets, as `-lic` gives on Unix. Without a PowerShell, `command` is `[resolvedPath]` for an `.exe`, and `[comspec, "/c", resolvedPath]` for a `.cmd`, since CreateProcess cannot run a batch file (npm installs CLIs as `.cmd` shims on Windows).
+- **Unix (macOS and Linux)**: GoRex builds the search `PATH` by combining the session user's login interactive shell `PATH` (probed with a 2-second timeout and cached for 60 seconds), the server process `PATH`, and common user binary directories (`~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `$BUN_INSTALL/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.local/share/pnpm`, mise and asdf shims, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). For each known agent `id`, GoRex checks for a regular executable file in that `PATH`. When the user's shell is a known POSIX or fish shell (`zsh`, `bash`, `sh`, `fish`, `ksh`, `dash`), `command` is `[shell, "-lic", "exec '<resolvedPath>'"]` so the agent inherits the user's login environment and replaces the shell process. For other shells, `command` is `[resolvedPath]`.
+- **Windows**: GoRex resolves each known agent `id` with `exec.LookPath`, then falls back to the Windows registry `PATH` and common user tool directories (`%APPDATA%\npm`, `~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `~/.hermes/bin`, `$BUN_INSTALL\bin`, `~/.bun/bin`, `%LOCALAPPDATA%\Volta\bin`, `%LOCALAPPDATA%\pnpm`, mise shims), accepting only `.exe` and `.cmd` files. When a PowerShell is on `PATH` (the session user's own shell when it is one, else `pwsh.exe`, else `powershell.exe`), `command` is `[shell, "-Command", "& '<resolvedPath>'; exit $LASTEXITCODE"]`, so the agent runs after the profile and inherits the environment it sets, as `-lic` gives on Unix. Without a PowerShell, `command` is `[resolvedPath]` for an `.exe`, and `[comspec, "/c", resolvedPath]` for a `.cmd`, since CreateProcess cannot run a batch file (npm installs CLIs as `.cmd` shims on Windows).
 
 ### Code
 
@@ -89,7 +89,7 @@ Detection runs on the host server:
 
 ## Security
 
-`gorex.agents.list` reveals only which of five fixed known agent CLI binaries exist in the session user's `PATH`. It accepts no arbitrary paths or commands and is restricted to the same authorized callers as `gorex.dir.list` and `session.create`.
+`gorex.agents.list` reveals only which of six fixed known agent CLI binaries exist in the session user's `PATH`. It accepts no arbitrary paths or commands and is restricted to the same authorized callers as `gorex.dir.list` and `session.create`.
 
 ## Migration
 
