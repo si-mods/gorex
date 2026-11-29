@@ -32,7 +32,6 @@ Every workflow in `.github/workflows` is in this table. "instabox" means one san
 | `ci.yml` | `test-windows` | self-hosted Windows runner | The same as `linux`. Pull requests from forks do not run it. |
 | `pr-verified.yml` | `verified` | `instabox-medium` | `pull_request_target`: opened, edited, synchronize, reopened. |
 | `maintenance.yml` | `audit` | `instabox-medium` | Monday 03:17 UTC, manual. It also posts the CI health report. |
-| `web.yml` | `deploy` | `instabox-medium` | Push to main that changes `web/**`, `assets/**`, `go.mod`, `go.sum` or the workflow. Manual. |
 | `testflight.yml` | `guard` | `instabox-medium` | Push to main that changes `ios/**`, `go.mod`, `go.sum` or `internal/tailnode/**`. Manual. |
 | `testflight.yml` | `upload` | self-hosted Mac runner (`gorex-testflight`) | The same as `guard`. |
 | `release.yml` | `guard` | `instabox-medium` | Manual, on main. |
@@ -46,7 +45,7 @@ Every workflow in `.github/workflows` is in this table. "instabox" means one san
 
 ### The one-job rule
 
-`ci.yml` has one instabox job, `linux`. It runs on one `instabox-large` machine (8 vCPU, 16 GiB). All Linux checks are steps of this job: plan, what-to-test, gofmt, vet, build, lint, web test, test and the R2 upload. A step that does not apply is skipped inside the job, and it costs no start.
+`ci.yml` has one instabox job, `linux`. It runs on one `instabox-large` machine (8 vCPU, 16 GiB). All Linux checks are steps of this job: plan, what-to-test, gofmt, vet, build, lint, web test, test, the R2 upload and the Cloudflare Workers deploy. A step that does not apply is skipped inside the job, and it costs no start.
 
 Add a step to `linux`. Do not add a job. A new instabox job names its expected starts a day in the PR. See [A new job on instabox](lessons.md#a-new-job-on-instabox).
 
@@ -78,7 +77,7 @@ From the changed files, `plan` in `tools/ciplan/plan.go` builds the sets below. 
 - **gofmt.** It checks the changed `.go` files that still exist.
 - **build.** The cross-build for four targets runs when any `.go` file changed, when an embed that is not only for tests changed, or when a `readsElsewhere` entry marks it.
 - **web.** A change under `web/` that is not a `.go` file runs the web typecheck and the web tests.
-- **web-r2.** A change under `web/` or `assets/` builds and uploads the web client to R2, on a push to main only.
+- **web-r2.** A change under `web/` or `assets/` builds the web client, uploads it to R2 and deploys the `gorex-web` Worker on a push to main only. A manual run with `-f deploy_web=true` builds and deploys it too, without the R2 upload.
 
 ### Everything runs
 
@@ -102,7 +101,7 @@ These cases run all the checks:
 | iOS only (#1247) | `TestNoExcuseComments` in the root package, because it reads `.swift` files. The what-to-test step also runs on every pull request. |
 | Docs only (#1233) | Nothing. The paths filter starts no run. |
 | `internal/rex` (#1212) | vet and lint on the package and its importers, the cross-build, the root package, and 10 other packages. |
-| `web/src` (#1058) | The web typecheck and tests, and `TestNoExcuseComments`. On a push to main, `web-r2` also runs. |
+| `web/src` (#1058) | The web typecheck and tests, and `TestNoExcuseComments`. On a push to main, `web-r2` also builds and deploys the web client. |
 | Docs, `tools/cistats` and `maintenance.yml` (#1267) | vet and lint on `./tools/cistats`, tests of `./tools/ciplan` and `./tools/cistats`, and `TestNoExcuseComments` and `TestWorkflowsTargetFork` in the root package. No web. `linux` took 4 minutes (237 s) and `test-windows` 32 s. A full run takes 15 to 27 minutes. |
 
 ## Rules for authors
