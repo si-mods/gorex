@@ -29,13 +29,23 @@ nonisolated final class CloudSettingsTests: XCTestCase {
 
     @MainActor func testCloudWinsAtStart() {
         let (s, cloud, d) = make()
-        cloud.values = ["theme": "Nord", "fontSize": 15.0, "scheme": "light", "fontLigatures": 1.0]
+        cloud.values = [
+            "theme": "Nord",
+            "fontSize": 15.0,
+            "scheme": "light",
+            "fontLigatures": 1.0,
+            "composerMode": 1.0,
+            ComposerQuickKey.storageKey: "esc,enter",
+        ]
         d.set("Gruvbox Dark", forKey: "theme")
         d.set(12.0, forKey: "fontSize")
+        d.set(false, forKey: "composerMode")
         s.start()
         XCTAssertEqual(d.string(forKey: "theme"), "Nord")
         XCTAssertEqual(d.double(forKey: "fontSize"), 15.0)
         XCTAssertTrue(d.bool(forKey: "fontLigatures"))
+        XCTAssertTrue(d.bool(forKey: "composerMode"))
+        XCTAssertEqual(d.string(forKey: ComposerQuickKey.storageKey), "esc,enter")
         XCTAssertEqual(d.string(forKey: "scheme"), "light")
         XCTAssertEqual(cloud.values["theme"] as? String, "Nord")
         XCTAssertTrue(cloud.writes.isEmpty)
@@ -46,13 +56,31 @@ nonisolated final class CloudSettingsTests: XCTestCase {
         d.set("Nord", forKey: "theme")
         d.set(14.0, forKey: "fontSize")
         d.set(false, forKey: "fontLigatures")
+        d.set(true, forKey: "composerMode")
+        d.set("esc,tab,enter", forKey: ComposerQuickKey.storageKey)
         d.set("https://api.example.com", forKey: Polish.baseKey)
         s.start()
         XCTAssertEqual(cloud.values["theme"] as? String, "Nord")
         XCTAssertEqual(cloud.values["fontSize"] as? Double, 14.0)
         XCTAssertEqual(cloud.values["fontLigatures"] as? Double, 0.0)
+        XCTAssertEqual(cloud.values["composerMode"] as? Double, 1.0)
+        XCTAssertEqual(cloud.values[ComposerQuickKey.storageKey] as? String, "esc,tab,enter")
         XCTAssertEqual(cloud.values[Polish.baseKey] as? String, "https://api.example.com")
         XCTAssertNil(cloud.values["scheme"])
+    }
+
+    @MainActor func testExternalComposerQuickKeysNotifies() {
+        let (s, cloud, d) = make()
+        d.set("esc,tab", forKey: ComposerQuickKey.storageKey)
+        s.start()
+        cloud.writes = []
+        let told = expectation(forNotification: .composerQuickKeys, object: nil)
+        cloud.values[ComposerQuickKey.storageKey] = "esc,delete,enter"
+        s.cloudChanged(keys: [ComposerQuickKey.storageKey], reason: nil)
+        XCTAssertEqual(d.string(forKey: ComposerQuickKey.storageKey), "esc,delete,enter")
+        wait(for: [told], timeout: 1)
+        s.flush()
+        XCTAssertTrue(cloud.writes.isEmpty)
     }
 
     @MainActor func testExternalChangeAppliedAndTold() {
@@ -121,13 +149,17 @@ nonisolated final class CloudSettingsTests: XCTestCase {
         let (s, cloud, d) = make()
         d.set("alice-phone", forKey: "clientLabel")
         cloud.values["clientLabel"] = "bob-phone"
+        d.set(false, forKey: RemoteControl.key)
+        d.set(true, forKey: "developerMode")
         s.start()
         d.set("small", forKey: "dictationModel")
         s.flush()
-        s.cloudChanged(keys: ["clientLabel"], reason: nil)
+        s.cloudChanged(keys: ["clientLabel", RemoteControl.key, "developerMode"], reason: nil)
         XCTAssertEqual(d.string(forKey: "clientLabel"), "alice-phone")
         XCTAssertEqual(cloud.values["clientLabel"] as? String, "bob-phone")
         XCTAssertNil(cloud.values["dictationModel"])
+        XCTAssertNil(cloud.values[RemoteControl.key])
+        XCTAssertNil(cloud.values["developerMode"])
     }
 
     /// A change waits to settle: nothing is sent at once, and the last value is.

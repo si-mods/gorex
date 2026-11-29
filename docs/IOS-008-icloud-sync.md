@@ -3,7 +3,7 @@ name: IOS-008
 description: "Rex Go syncs its settings and the dictation API key between the devices of one user through iCloud. Use when you add or change a synced setting."
 metadata:
   created: "2026-11-18"
-  updated: "2026-11-20"
+  updated: "2026-11-29"
 ---
 
 # IOS-008: Rex Go: iCloud sync
@@ -24,17 +24,18 @@ A user with an iPhone and an iPad sets Rex Go up twice. The user sets the theme,
   - Keychain sync needs no entitlement.
   - With iCloud Keychain off, the item stays on the device.
 - **Preferences** go in the iCloud key-value store (`NSUbiquitousKeyValueStore`). The app mirrors the store with `UserDefaults`. The app keeps reading and writing `UserDefaults` as before, `@AppStorage` included.
-  - The keys are `scheme` (Interface), `theme`, `fontSize`, `fontFamily`, `minimumContrast`, `polishBase` and `polishModel`.
+  - The keys are `scheme` (Interface), `theme`, `fontSize`, `fontFamily`, `fontLigatures`, `minimumContrast`, `composerMode`, `composerQuickKeys`, `polishBase` and `polishModel`.
   - Values are strings and numbers only.
   - `CloudSettings` (`ios/GoRex/Rex`) does the mirror.
 
 ### What does not sync
 
 - `clientLabel`: the name of each device.
+- `remoteControl`: whether a host may ask this specific device to open links or files.
 - Tailscale keys and state: they are the identity of a device on the tailnet.
 - `dictationModel`: each device downloads its own models, and some models need more memory than another device has.
 - `hosts`: the Keychain holds the token of a LAN gateway for each device.
-- `backgrounds`, `expanded`, the input trace and anything else that this document does not list.
+- `developerMode`, `backgrounds`, `expanded`, the input trace and anything else that this document does not list.
 
 ### Merge
 
@@ -51,7 +52,7 @@ A user with an iPhone and an iPad sets Rex Go up twice. The user sets the theme,
   - The app pushes only a change made on the device. Nothing loops, and a value that came from the cloud does not go back.
 - When the user removes a key on a device, the app removes it in the cloud too. An empty API key means that polish is off. When the user clears the key, it clears on every device.
 - The app saves the API key when the user submits the field, when the page closes or when the app leaves the foreground. It saves the key only if the user typed it in, and not at each keystroke. A partial key does not sync. A stale field does not overwrite a key that iCloud brought.
-- The app sends the terminals the same notifications as Settings does (`.terminalFont`, `.terminalTheme`, `.minimumContrast`). Open terminals follow the change.
+- The app sends the terminals the same notifications as Settings does (`.terminalFont`, `.terminalTheme`, `.minimumContrast`, `.composerQuickKeys`). Open terminals follow the change.
 
 ### Maple Mono
 

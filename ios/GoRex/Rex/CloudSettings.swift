@@ -47,6 +47,8 @@ final class CloudSettings {
         ("fontFamily", false, .terminalFont),
         ("fontLigatures", true, .terminalFont),
         ("minimumContrast", true, .minimumContrast),
+        ("composerMode", true, nil),
+        (ComposerQuickKey.storageKey, false, .composerQuickKeys),
         (Polish.baseKey, false, nil),
         (Polish.modelKey, false, nil),
     ]
