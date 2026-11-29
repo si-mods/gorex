@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,9 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	keep := fs.Bool("keep", false, "keep the delegated tab open after clean synchronous exit")
 	timeout := fs.Duration("timeout", 10*time.Minute, "synchronous wait timeout (0 waits indefinitely)")
 	cancelOnTimeout := fs.Bool("cancel-on-timeout", false, "kill the remote session if --timeout expires")
+	taskID := fs.String("id", "", "task ID: a repeat call with the same --owner and --id returns that instance")
+	owner := fs.String("owner", "delegate", "lifecycle owner the --id belongs to")
+	ttl := fs.Duration("ttl", 0, "close the idle or failed instance after this long (0 keeps it until closed)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
@@ -33,6 +37,10 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 
 	if *timeout < 0 {
 		fmt.Fprintln(errOut, "gorex delegate: --timeout must not be negative")
+		return ExitUsage, true
+	}
+	if *ttl < 0 {
+		fmt.Fprintln(errOut, "gorex delegate: --ttl must not be negative")
 		return ExitUsage, true
 	}
 	if *mode != "full" && *mode != "read-only" && *mode != "yolo" {
@@ -69,15 +77,24 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if hostLabel == "" {
 		hostLabel = h.Host.Name
 	}
+	lifecycle := h.Can(rex.CapabilityLifecycle)
+	if !lifecycle {
+		set := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+		if set["id"] || set["owner"] || set["ttl"] {
+			fmt.Fprintln(errOut, "gorex delegate: --id, --owner and --ttl need a GoRex server with the lifecycle protocol; upgrade GoRex on that host")
+			return ExitFailed, true
+		}
+	}
 
 	// Fetch result of an existing delegated session.
 	if *resultSID != "" {
-		res, err := c.DelegateResult(*resultSID)
+		res, rec, err := delegateResultOf(c, *resultSID, lifecycle)
 		if err != nil {
 			fmt.Fprintln(errOut, err)
 			return ExitFailed, true
 		}
-		return emitDelegateResult(out, errOut, hostLabel, res, *asJSON), true
+		return emitDelegateResult(out, errOut, hostLabel, res, rec, *asJSON), true
 	}
 
 	// Handle Ctrl-C during synchronous waits by cancelling the remote session.
@@ -87,16 +104,57 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	// Always start the remote turn asynchronously so we receive the session
 	// handle immediately and never block a single RPC past the server's
 	// keepalive timeout. For synchronous mode we then subscribe to OSC 7501
-	// session events + periodic DelegateResult checks.
+	// session events + periodic DelegateResult checks. The spawn goes through
+	// the lifecycle protocol when the server serves it (CapabilityLifecycle):
+	// a repeat call with the same --owner and --id returns the instance that
+	// is already there (docs/MOD-017-lifecycle.md). An older server keeps the
+	// "delegate" ops.
 	var started rex.DelegateResult
+	var lc *rex.Lifecycle
 	closeOnComplete := false
-	if *sessionID != "" {
+	switch {
+	case *sessionID != "" && lifecycle:
+		rec, gerr := delegateLifecycleOf(c, *sessionID)
+		if gerr != nil {
+			err = gerr
+			break
+		}
+		res, serr := c.LifecycleSend(rex.LifecycleSendOptions{
+			ID: rec.ID, Owner: rec.Owner, Prompt: prompt, Async: true,
+		})
+		if serr != nil {
+			err = serr
+			break
+		}
+		started, lc = res.Delegate, res.Lifecycle
+	case *sessionID != "":
 		started, err = c.DelegateSend(rex.DelegateSendOptions{
 			SID:    *sessionID,
 			Prompt: prompt,
 			Async:  true,
 		})
-	} else {
+	case lifecycle:
+		closeOnComplete = !*keep && !*async
+		res, serr := c.LifecycleSpawn(rex.LifecycleSpawnOptions{
+			ID:            *taskID,
+			Owner:         *owner,
+			Kind:          "agent",
+			Dir:           *dir,
+			Name:          *name,
+			Agent:         rex.LifecycleAgentSpec{ID: *agent, Mode: *mode, Resume: *resume},
+			Prompt:        prompt,
+			Keep:          *keep,
+			KeepBranch:    true,
+			TTLMs:         ttl.Milliseconds(),
+			ParentSession: delegateOrigin(),
+			WaitUntil:     "ready",
+		})
+		if serr != nil {
+			err = serr
+			break
+		}
+		started, lc = delegateResultFromLifecycle(res.Lifecycle), res.Lifecycle
+	default:
 		closeOnComplete = !*keep && !*async
 		started, err = c.Delegate(rex.DelegateOptions{
 			Agent:  *agent,
@@ -124,18 +182,112 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitFailed, true
 	}
 
-	if *async || started.Status != "running" {
-		if closeOnComplete && started.Status == "completed" {
-			_ = c.Kill(started.Session)
+	// closeTab ends a tab the CLI keeps for a synchronous caller that did not
+	// ask for --keep: a lifecycle close, which keeps the worktree, else the
+	// legacy kill.
+	closeTab := func(sid string) {
+		if lc != nil {
+			_, _ = c.LifecycleClose(rex.LifecycleCloseOptions{ID: lc.ID, Owner: lc.Owner, KeepBranch: true, Force: true})
+			return
 		}
-		return emitDelegateResult(out, errOut, hostLabel, started, *asJSON), true
+		_ = c.Kill(sid)
 	}
 
-	res, exitCode := waitDelegateSubscribed(ctx, c, hostLabel, started, *timeout, *cancelOnTimeout, closeOnComplete)
+	if *async || started.Status != "running" {
+		if closeOnComplete && started.Status == "completed" {
+			closeTab(started.Session)
+		}
+		return emitDelegateResult(out, errOut, hostLabel, started, refreshDelegateLifecycle(c, lc, *asJSON), *asJSON), true
+	}
+
+	res, exitCode := waitDelegateSubscribed(ctx, c, hostLabel, started, *timeout, *cancelOnTimeout, closeOnComplete, closeTab)
 	if exitCode == ExitInterrupted {
 		return ExitInterrupted, true
 	}
-	return emitDelegateResult(out, errOut, hostLabel, res, *asJSON), true
+	return emitDelegateResult(out, errOut, hostLabel, res, refreshDelegateLifecycle(c, lc, *asJSON), *asJSON), true
+}
+
+// refreshDelegateLifecycle reads the lifecycle record again, as the turn and
+// a close changed its state since the spawn answered.
+func refreshDelegateLifecycle(c *rex.Client, lc *rex.Lifecycle, asJSON bool) *rex.Lifecycle {
+	if !asJSON || lc == nil {
+		return lc
+	}
+	if g, err := c.LifecycleGet(rex.LifecycleGetOptions{ID: lc.ID, Owner: lc.Owner}); err == nil {
+		return g.Lifecycle
+	}
+	return lc
+}
+
+// delegateResultOf reads the status and result of a delegated session: its
+// lifecycle record when the server manages one, else the "delegate.result"
+// op (a server that predates the lifecycle protocol, or a session that is
+// not a delegated tab).
+func delegateResultOf(c *rex.Client, sid string, lifecycle bool) (rex.DelegateResult, *rex.Lifecycle, error) {
+	if lifecycle {
+		rec, err := delegateLifecycleOf(c, sid)
+		if err == nil {
+			return delegateResultFromLifecycle(rec), rec, nil
+		}
+		if !strings.Contains(err.Error(), "no lifecycle") {
+			return rex.DelegateResult{}, nil, err
+		}
+	}
+	res, err := c.DelegateResult(sid)
+	return res, nil, err
+}
+
+// delegateLifecycleOf reads the lifecycle a --session or --result argument
+// names: by its ID, else by the session ID of one of its panes.
+func delegateLifecycleOf(c *rex.Client, idOrSID string) (*rex.Lifecycle, error) {
+	if g, err := c.LifecycleGet(rex.LifecycleGetOptions{ID: idOrSID, IncludeCapture: true}); err == nil {
+		return g.Lifecycle, nil
+	}
+	g, err := c.LifecycleGet(rex.LifecycleGetOptions{SID: idOrSID, IncludeCapture: true})
+	if err != nil {
+		return nil, err
+	}
+	return g.Lifecycle, nil
+}
+
+// delegateResultFromLifecycle maps a lifecycle record onto the fields
+// delegate has always printed, so --result and --json keep them.
+func delegateResultFromLifecycle(l *rex.Lifecycle) rex.DelegateResult {
+	res := rex.DelegateResult{
+		Session:      l.PrimarySID(),
+		Agent:        l.Agent.ID,
+		Mode:         l.Agent.Mode,
+		Status:       delegateStatusOfLifecycle(l),
+		AgentSession: l.Agent.AgentSession,
+		Result:       l.Result,
+		RawCapture:   l.RawCapture,
+		Error:        l.Error,
+	}
+	for _, p := range l.Panes {
+		if p.SID == res.Session {
+			res.ExitCode = p.ExitCode
+			break
+		}
+	}
+	if res.Result != "" && res.Status != "blocked" && res.Status != "failed" {
+		res.RawCapture = ""
+	}
+	return res
+}
+
+// delegateStatusOfLifecycle is the lifecycle state in delegate's words.
+func delegateStatusOfLifecycle(l *rex.Lifecycle) string {
+	switch l.State {
+	case rex.LifecycleFailed:
+		return "failed"
+	case rex.LifecycleIdle, rex.LifecycleClosed:
+		return "completed"
+	case rex.LifecycleBusy:
+		if l.Substatus == "blocked" {
+			return "blocked"
+		}
+	}
+	return "running"
 }
 
 // waitDelegateSubscribed subscribes to the server's OSC 7501 / session
@@ -150,6 +302,7 @@ func waitDelegateSubscribed(
 	timeout time.Duration,
 	cancelOnTimeout bool,
 	closeOnComplete bool,
+	closeTab func(sid string),
 ) (rex.DelegateResult, int) {
 	sid := started.Session
 	_ = c.Subscribe()
@@ -171,7 +324,7 @@ func waitDelegateSubscribed(
 		}
 		if r.Status != "running" {
 			if closeOnComplete && r.Status == "completed" {
-				_ = c.Kill(sid)
+				closeTab(sid)
 			}
 			return r, true, nil
 		}
@@ -229,21 +382,34 @@ func waitDelegateSubscribed(
 }
 
 type delegateOutput struct {
-	Host         string `json:"host,omitempty"`
-	ServerDir    string `json:"serverDir,omitempty"`
-	Session      string `json:"session"`
-	Agent        string `json:"agent,omitempty"`
-	Mode         string `json:"mode,omitempty"`
-	Status       string `json:"status"`
-	ExitCode     int    `json:"exitCode,omitempty"`
-	AgentSession string `json:"agentSession,omitempty"`
-	Result       string `json:"result,omitempty"`
-	RawCapture   string `json:"rawCapture,omitempty"`
-	Error        string `json:"error,omitempty"`
+	Host         string             `json:"host,omitempty"`
+	ServerDir    string             `json:"serverDir,omitempty"`
+	Session      string             `json:"session"`
+	Agent        string             `json:"agent,omitempty"`
+	Mode         string             `json:"mode,omitempty"`
+	Status       string             `json:"status"`
+	ExitCode     int                `json:"exitCode,omitempty"`
+	AgentSession string             `json:"agentSession,omitempty"`
+	Result       string             `json:"result,omitempty"`
+	RawCapture   string             `json:"rawCapture,omitempty"`
+	Error        string             `json:"error,omitempty"`
+	Lifecycle    *delegateLifecycle `json:"lifecycle,omitempty"`
 }
 
-func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult, asJSON bool) int {
+// delegateLifecycle names the lifecycle instance a delegate call used, for
+// a caller that repeats the call by its (owner, id).
+type delegateLifecycle struct {
+	ID    string `json:"id"`
+	Owner string `json:"owner"`
+	State string `json:"state"`
+}
+
+func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult, lc *rex.Lifecycle, asJSON bool) int {
 	if asJSON {
+		var life *delegateLifecycle
+		if lc != nil {
+			life = &delegateLifecycle{ID: lc.ID, Owner: lc.Owner, State: string(lc.State)}
+		}
 		WriteJSON(out, delegateOutput{
 			Host:         host,
 			ServerDir:    delegateServerDir(),
@@ -256,6 +422,7 @@ func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult
 			Result:       r.Result,
 			RawCapture:   r.RawCapture,
 			Error:        r.Error,
+			Lifecycle:    life,
 		})
 	} else {
 		if r.Result != "" {

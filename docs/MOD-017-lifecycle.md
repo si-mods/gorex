@@ -462,9 +462,9 @@ Adding `gorex.lifecycle.*`, `gorex.lifecycle_changed`, `handoff.Lifecycles`, and
 
 ## Phases
 
-1. **Server lifecycle engine & `#1285` rollback:** `internal/rex/lifecycle.go`, `handoff.Lifecycles`, `layout.jsonl` persistence, and `doDelegate*` rewired onto it.
-2. **Rex API & CLI observation:** `internal/rexapi/lifecycle.go` (`gorex.lifecycle.*`, `gorex.lifecycle_changed`, `/llms.txt` and `help.all` schemas), `gorex lifecycle` subcommands, and event-driven `gorex wait --status`.
-3. **CLI `delegate` migration & coordinator reaper:** `internal/cli/delegate.go` migrated to `gorex.lifecycle.*` with `--id`/`--owner`/`--ttl` flags, background TTL reaper, and `keep_branch` worktree close checks.
+1. **Server lifecycle engine & `#1285` rollback:** `internal/rex/lifecycle.go`, `handoff.Lifecycles`, `layout.jsonl` persistence, and `doDelegate*` rewired onto it. — done.
+2. **Rex API & CLI observation:** `internal/rexapi/lifecycle.go` (`gorex.lifecycle.*`, `gorex.lifecycle_changed`, `/llms.txt` and `help.all` schemas), `gorex lifecycle` subcommands, and event-driven `gorex wait --status`. — done.
+3. **CLI `delegate` migration & coordinator reaper:** `internal/cli/delegate.go` migrated to `gorex.lifecycle.*` with `--id`/`--owner`/`--ttl` flags, background TTL reaper, and `keep_branch` worktree close checks. — done.
 4. **Rex Go & desktop integration:** `ios/GoRex/Rex/Host.swift` and desktop launcher migrated to `gorex.lifecycle.spawn` and `gorex.lifecycle_changed`.
 
 ## Open questions

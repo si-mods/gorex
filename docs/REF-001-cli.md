@@ -56,6 +56,9 @@ gorex send [-s SESSION] [--key KEY]... [--enter] [--agent NAME] [--json] [TEXT..
 gorex paste [-s SESSION] [--agent NAME] [--json] TEXT...
 gorex capture [-s SESSION] [--history BYTES] [--raw] [--json]
 gorex wait [-s SESSION | --lifecycle ID [--owner OWNER]] [--json] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D]
+gorex delegate [--agent ID] [--dir DIR] [--name NAME] [--mode MODE] [--resume ID] [--timeout D] [--cancel-on-timeout] [--async] [--keep] [--id TASK_ID] [--owner OWNER] [--ttl D] [--json] -- PROMPT...
+gorex delegate --session SESSION [--timeout D] [--json] -- PROMPT...
+gorex delegate --result SESSION [--json]
 gorex lifecycle list [--owner OWNER] [--prefix PREFIX] [--state STATE]... [--project PROJECT] [--space SPACE] [--json]
 gorex lifecycle get ID [--owner OWNER] [--capture] [--json]
 gorex lifecycle close ID [--owner OWNER] [--keep-branch] [--force] [--json]
@@ -179,6 +182,21 @@ of the server the task went to (omitted with `-S`).
   reaches the state — `ready` already passed by `busy` or `idle` — or
   exits 1 at once when it fails or closes first. `--status` defaults to
   `ready`, and `--json` prints the record.
+- `delegate` starts an agent turn in a tab the server manages
+  ([MOD-017](MOD-017-lifecycle.md), [MOD-016](MOD-016-peer-delegation.md)),
+  waits for the prompt to be accepted, and with no `--async` for the turn.
+  `--keep` leaves the tab open after a clean synchronous exit, which closes
+  it otherwise (keeping the worktree); `--async` returns as soon as the
+  instance is ready. `--id TASK_ID` and `--owner OWNER` (default `delegate`)
+  name the instance, so a repeat call with the same pair and options returns
+  the tab that is already there and a different spec exits 1 with a
+  conflict; `--ttl D` closes the instance once it has sat idle or failed for
+  that long. `--session SESSION` and `--result SESSION` read and continue an
+  existing instance, by its ID or a pane's session ID. `--json` prints the
+  fields it always did (`session`, `agent`, `status`, `result`, …) plus
+  `lifecycle: {id, owner, state}` when the server serves the protocol. On a
+  server without it, `--id`, `--owner` and `--ttl` exit 1, and the call
+  keeps the `delegate` ops.
 - `lifecycle` reads and ends the tabs the server manages for callers
   (`gorex delegate` among them), by the caller's `(owner, id)`:
   `list` filters `--owner`, `--prefix`, `--state`, `--project` and
@@ -191,6 +209,9 @@ of the server the task went to (omitted with `-S`).
   `--dry-run` naming them, and leaves a taken-over tab unless `--force`.
   A JSON `list` is `{"lifecycles": […]}`, `close` and `get` the record,
   and `reap` `{"reaped": […], "skipped_taken_over": […]}`.
+  The server itself sweeps every minute: an idle or failed instance whose
+  `ttl_ms` (`delegate --ttl`) passed is closed unless a human took it over,
+  and a worktree is never force-removed by that sweep.
 - `run` creates a session, runs the command, prints what the screen shows
   when it ends, and exits with the program's status.
 - `split` changes the layout; the command after `--` runs in the new
