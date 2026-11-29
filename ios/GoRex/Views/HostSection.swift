@@ -418,13 +418,14 @@ struct HostSection: View {
 
     /// A project's bottom row: the New Tab row of No Project, and, when
     /// the host offers agent CLIs, a right-side cluster of the project's
-    /// pinned glyphs and a ▾ menu of them all
+    /// pinned glyphs and a ▾ menu of the remaining ones
     /// (docs/MOD-010-agent-launchers.md).
     @ViewBuilder private func projectNewTabRow(_ s: Host.Session) -> some View {
         if host.agents.isEmpty {
             newTabRow { newProjectTab(s) }
         } else {
             let glyphs = Host.launcherGlyphs(s.project?.launchers, of: host.agents)
+            let menuAgents = Host.launcherMenuAgents(s.project?.launchers, of: host.agents)
             HStack(spacing: 0) {
                 Button { newProjectTab(s) } label: {
                     Label("New Tab", systemImage: "plus")
@@ -449,7 +450,7 @@ struct HostSection: View {
                     .hoverEffect(.highlight)
                     .accessibilityLabel("New \(agent.name) Tab")
                 }
-                Menu { agentMenu(s) } label: {
+                Menu { agentMenu(s, agents: menuAgents) } label: {
                     Image(systemName: "chevron.down")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -466,22 +467,25 @@ struct HostSection: View {
         }
     }
 
-    /// The ▾ menu of a project's launcher cluster: every agent CLI the
-    /// host has, its brand tile and name, then how to choose the pins.
-    @ViewBuilder private func agentMenu(_ s: Host.Session) -> some View {
-        ForEach(host.agents) { agent in
-            Button { newProjectTab(s, command: agent.command) } label: {
-                // An iOS menu item renders one icon and one plain-text
-                // title: no place for a pin check (the sheet shows them).
-                Label {
-                    Text(agent.name)
-                } icon: {
-                    ProgramTile(program: .of(agent.id), scale: 1, plate: false)
-                        .frame(width: 21, height: 16)
+    /// The ▾ menu of a project's launcher cluster: the installed agent CLIs
+    /// not already shown as glyph buttons on the row, then how to choose the
+    /// pins.
+    @ViewBuilder private func agentMenu(_ s: Host.Session, agents: [Host.Agent]) -> some View {
+        if !agents.isEmpty {
+            ForEach(agents) { agent in
+                Button { newProjectTab(s, command: agent.command) } label: {
+                    // An iOS menu item renders one icon and one plain-text
+                    // title: no place for a pin check (the sheet shows them).
+                    Label {
+                        Text(agent.name)
+                    } icon: {
+                        ProgramTile(program: .of(agent.id), scale: 1, plate: false)
+                            .frame(width: 21, height: 16)
+                    }
                 }
             }
+            Divider()
         }
-        Divider()
         Button("Configure Pinned…", systemImage: "pin") { configuringLaunchers = s }
     }
 

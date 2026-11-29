@@ -683,7 +683,7 @@ final class Host: Identifiable {
     private(set) var agents: [Agent] = []
 
     /// The most pinned agent CLIs a project's New Tab row shows as glyph
-    /// buttons; its menu lists every installed one
+    /// buttons; its menu lists the remaining installed ones
     /// (docs/MOD-010-agent-launchers.md).
     static let launcherGlyphCap = 3
 
@@ -699,6 +699,14 @@ final class Host: Identifiable {
     /// first launcherGlyphCap of them.
     static func launcherGlyphs(_ launchers: [String]?, of agents: [Agent]) -> [Agent] {
         Array(pinnedAgents(launchers, of: agents).prefix(launcherGlyphCap))
+    }
+
+    /// The installed agent CLIs a New Tab row's ▾ menu lists: those not
+    /// already shown as glyph buttons on the row, in display order
+    /// (docs/MOD-010-agent-launchers.md).
+    static func launcherMenuAgents(_ launchers: [String]?, of agents: [Agent]) -> [Agent] {
+        let shown = Set(launcherGlyphs(launchers, of: agents).map(\.id))
+        return agents.filter { !shown.contains($0.id) }
     }
 
     /// The welcome's feature of a connection that reached the host on its

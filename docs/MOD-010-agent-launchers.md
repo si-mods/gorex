@@ -37,7 +37,7 @@ Opening an agent CLI in a project takes two steps. First, the user taps `New Tab
 1. When a client connects to a host that advertises agent detection, the client fetches the host's installed agent CLIs once per connection.
 2. Under each expanded project (a workspace with a folder), if the host has one or more installed agent CLIs, the `New Tab` row gains a right-side cluster:
    - Up to the first three of the project's pinned agent CLIs, each a monochrome brand glyph button that opens a tab running that agent CLI.
-   - A `▾` (chevron) button that opens a menu listing every installed agent CLI with its brand tile and name and a check on the pinned ones, plus the pin configuration (the same controls as the project menu's `Quick Launchers` submenu).
+   - A `▾` (chevron) button that opens a menu: on desktop and web it lists every installed agent CLI with its brand tile, name, and a check on the pinned ones plus the pin controls; on iOS, where menu items carry no pin checks and `Configure Pinned…` opens a sheet, it lists only the installed agent CLIs not already shown as glyphs on the row (omitting the divider when none remain) plus `Configure Pinned…`.
    - With no pinned agents the cluster is just the `▾`; with no installed agents at all the row is plain `New Tab`.
    - On the desktop the row exists only under the shown project's tabs — the desktop sidebar has no `New Tab` row of its own, so it appears only where `New Tab` has no other home; the other projects keep their header `+`.
 3. Tapping a pinned glyph or a menu item verifies the project folder (as `New Tab` does) and opens a new tab in that folder running the agent CLI.
