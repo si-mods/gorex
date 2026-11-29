@@ -18,6 +18,9 @@ nonisolated enum URLOpen {
         case browser(URL)
         /// A file on the host, downloaded and shown in Quick Look.
         case quicklook(path: String)
+        /// An HTML file on the host, downloaded and shown in the in-app viewer
+        /// with relative assets streamed on demand (docs/IOS-028-html-viewer.md).
+        case html(path: String)
         /// A Markdown file on the host, downloaded and rendered in the app
         /// (docs/IOS-037-markdown-preview.md).
         case markdown(path: String)
@@ -31,6 +34,7 @@ nonisolated enum URLOpen {
             case .mail: return "mail"
             case .browser: return "browser"
             case .quicklook: return "quicklook"
+            case .html: return "html"
             case .markdown: return "markdown"
             case .ask: return "external"
             }
@@ -97,6 +101,9 @@ nonisolated enum URLOpen {
             let path = url.path(percentEncoded: false)
             guard !path.isEmpty else {
                 return .fail(.badURL(String(localized: "The file link names no path.")))
+            }
+            if HTMLResourcePath.isHTML(path) {
+                return .open(.html(path: path))
             }
             return .open(MarkdownHTML.isMarkdown(path) ? .markdown(path: path) : .quicklook(path: path))
         default:
@@ -246,7 +253,7 @@ enum URLOpenRunner {
             }
         case .browser(let url):
             Task { await browser(url, call: call, host: host, replies: replies) }
-        case .quicklook(let path), .markdown(let path):
+        case .quicklook(let path), .html(let path), .markdown(let path):
             Task { await file(path, opens: target.opened, call: call, host: host, replies: replies) }
         case .ask(let url, let scheme):
             Task { await ask(url, scheme: scheme, call: call, replies: replies) }
@@ -279,6 +286,52 @@ enum URLOpenRunner {
         }
     }
 
+    /// Downloads and shows a sibling file tapped inside a `url.open` Markdown preview.
+    @MainActor
+    private static func openSiblingFile(_ path: String, pane: (session: String, block: String), host: Host) async {
+        guard host.canDownload else { return }
+        do {
+            let download = try await host.download(path, block: pane.block, session: pane.session,
+                                                   maxBytes: OpenedFiles.maxBytes)
+            let url = try await OpenedFiles.save(download, path: path)
+            guard let top = await topController() else {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                return
+            }
+            let loader: HTMLSchemeHandler.Loader = { resourcePath, maxBytes in
+                try await host.download(resourcePath, block: pane.block, session: pane.session, maxBytes: maxBytes)
+            }
+            let next: UIViewController
+            if HTMLResourcePath.isHTML(url.lastPathComponent) {
+                let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: loader, closed: {})
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else if MarkdownHTML.isMarkdown(url.lastPathComponent) {
+                let viewer = MarkdownPreviewController(
+                    fileURL: url,
+                    hostPath: path,
+                    loader: loader,
+                    openSibling: { nextSibling in
+                        Task { @MainActor in
+                            await openSiblingFile(nextSibling, pane: pane, host: host)
+                        }
+                    },
+                    closed: {}
+                )
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else {
+                next = OpenedFiles.Preview(url, closed: {})
+            }
+            showPreview(next, from: top)
+        } catch {
+            let reason = (error as? RexError).map { FileLink.reason(code: $0.code, message: $0.message) } ?? error.localizedDescription
+            alert(title: String(localized: "Can't Open File"), message: reason + "\n" + path)
+        }
+    }
+
     /// Downloads a file from the host, as a tapped path does, and shows it:
     /// a Markdown file in the app's viewer, another file in Quick Look.
     @MainActor
@@ -306,9 +359,27 @@ enum URLOpenRunner {
                     message: String(localized: "No screen is open to show the file.")))
                 return
             }
+            let loader: HTMLSchemeHandler.Loader = { resourcePath, maxBytes in
+                try await host.download(resourcePath, block: pane.block, session: pane.session, maxBytes: maxBytes)
+            }
             let next: UIViewController
-            if kind == "markdown" {
-                let viewer = MarkdownPreviewController(fileURL: url, hostPath: path, closed: {})
+            if kind == "html" {
+                let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: loader, closed: {})
+                let nav = UINavigationController(rootViewController: viewer)
+                nav.modalPresentationStyle = .fullScreen
+                next = nav
+            } else if kind == "markdown" {
+                let viewer = MarkdownPreviewController(
+                    fileURL: url,
+                    hostPath: path,
+                    loader: loader,
+                    openSibling: { sibling in
+                        Task { @MainActor in
+                            await openSiblingFile(sibling, pane: pane, host: host)
+                        }
+                    },
+                    closed: {}
+                )
                 let nav = UINavigationController(rootViewController: viewer)
                 nav.modalPresentationStyle = .fullScreen
                 next = nav
@@ -347,9 +418,9 @@ enum URLOpenRunner {
     /// Whether a controller is one a file opened, and the next file replaces.
     @MainActor
     private static func isPreview(_ controller: UIViewController) -> Bool {
-        if controller is QLPreviewController || controller is MarkdownPreviewController { return true }
+        if controller is QLPreviewController || controller is MarkdownPreviewController || controller is HTMLViewerController { return true }
         if let nav = controller as? UINavigationController,
-           nav.viewControllers.first is MarkdownPreviewController { return true }
+           nav.viewControllers.first is MarkdownPreviewController || nav.viewControllers.first is HTMLViewerController { return true }
         return false
     }
 

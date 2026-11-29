@@ -132,6 +132,11 @@ nonisolated final class MarkdownTests: XCTestCase {
         XCTAssertEqual(destination("javascript:alert(1)"), .ignore)
         XCTAssertEqual(MarkdownLink.destination(of: local, hostPath: host, localFile: local), .sameFile)
         XCTAssertEqual(destination("about:blank#section"), .allow)
+        XCTAssertEqual(destination("gorex-file://local/notes.md#section"), .allow)
+        XCTAssertEqual(destination("gorex-file://local/notes.md"), .sameFile)
+        XCTAssertEqual(destination("gorex-file://local/assets/chart.png"), .hostFile("/home/alice/assets/chart.png"))
+        XCTAssertEqual(destination("gorex-file://local/report.html"), .hostFile("/home/alice/report.html"))
+        XCTAssertEqual(destination("gorex-file://local/%2e%2e/secret"), .ignore)
     }
 
     func testTildePathsNameTheSameFile() {

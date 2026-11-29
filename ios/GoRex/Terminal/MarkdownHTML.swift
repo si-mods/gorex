@@ -528,17 +528,20 @@ nonisolated enum MarkdownHTML {
 
 /// Where a link in a rendered Markdown document goes
 /// (docs/IOS-037-markdown-preview.md): a web page to Safari, a link inside
-/// this document to the page itself, this same file to the viewer again, and
-/// anything else nowhere. No other scheme ever reaches an app.
+/// this document to the page itself, this same file to the viewer again, a
+/// relative sibling file under the Markdown file's directory to `hostFile`,
+/// and anything else nowhere. No other scheme ever reaches an app.
 nonisolated enum MarkdownLink {
     enum Destination: Equatable {
         /// A web page, which opens in Safari.
         case safari(URL)
         /// A link this document navigates to itself, as `#section`.
         case allow
-        /// A `file:` link that names the document the viewer already shows.
+        /// A link that names the document the viewer already shows.
         case sameFile
-        /// A link the viewer ignores: another file, or another scheme.
+        /// A relative sibling file on the host under the entry file's directory.
+        case hostFile(String)
+        /// A link the viewer ignores: another file outside the directory, or another scheme.
         case ignore
     }
 
@@ -550,6 +553,15 @@ nonisolated enum MarkdownLink {
             // A fragment link in a page loaded from a string keeps the
             // document's address; a link to another address does not.
             return url.fragment == nil ? .ignore : .allow
+        case HTMLResourcePath.scheme:
+            let resolver = HTMLResourcePath(entryPath: hostPath)
+            if resolver.isEntry(url) {
+                return url.fragment == nil ? .sameFile : .allow
+            }
+            if let sibling = resolver.hostPath(for: url) {
+                return .hostFile(sibling)
+            }
+            return .ignore
         case "file":
             return isSameFile(url, hostPath: hostPath, localFile: localFile) ? .sameFile : .ignore
         default:

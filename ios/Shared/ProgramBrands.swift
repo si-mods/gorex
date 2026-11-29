@@ -52,7 +52,7 @@ extension Program {
         p["goose"] = .init(name: "Goose", glyph: "brand:goose", tileBg: 0xffffff, tileFg: 0x000000, tileBorder: true)
         p["gradle"] = .init(name: "Gradle", glyph: "brand:gradle", tileBg: 0x00ccc1, tileFg: 0xffffff, tileBgGradient: .init(angleDegrees: 10.0, stops: [(0x00ccc1, 0.0), (0x009ec8, 1.0)]))
         p["grok"] = .init(name: "Grok", glyph: "brand:grok", tileBg: 0x000000, tileFg: 0xffffff)
-        p["hermes"] = .init(name: "Hermes", glyph: "brand:hermes", tileBg: 0xf2f2f2, tileFg: 0x0a04f2, tileBorder: true)
+        p["hermes"] = .init(name: "Hermes", glyph: "brand:hermes", tileBg: 0xffffff, tileFg: 0x000000, tileBorder: true)
         p["heroku"] = .init(name: "Heroku", glyph: "brand:heroku", tileBg: 0x7432b6, tileFg: 0xffffff)
         p["homey"] = .init(name: "Homey", glyph: "brand:homey", tileBg: 0x0090fe, tileFg: 0xffffff)
         p["hugging-face"] = .init(name: "Hugging Face", glyph: "brand:hugging-face", tileBg: 0xffd000, tileFg: 0x562800)
@@ -188,6 +188,8 @@ extension Program {
         p["g++"] = p["gnu"]
         p["cpp"] = p["gnu"]
         p["grok-build"] = p["grok"]
+        p["hermes-agent"] = p["hermes"]
+        p["hermes-acp"] = p["hermes"]
         p["hf"] = p["hugging-face"]
         p["bob"] = p["ibm-bob"]
         p["jjui"] = p["jj"]

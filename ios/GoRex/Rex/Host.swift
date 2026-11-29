@@ -1517,16 +1517,28 @@ final class Host: Identifiable {
         }
     }
 
-    /// The name of a foreground process, from process or process_changed.
-    /// argv0 is a path by / or, from a Windows host, by \ with .exe.
+    /// The name of a foreground process, from process or process_changed:
+    /// script first (when an interpreter runs a CLI), then argv0, then name.
     static func program(_ p: Any?) -> String? {
         guard let p = p as? [String: Any] else { return nil }
+        let script = (p["script"] as? String).map { s in
+            var name = String(s[(s.lastIndex { $0 == "/" || $0 == "\\" }.map(s.index(after:)) ?? s.startIndex)...])
+            let lower = name.lowercased()
+            for suf in ["-script.pyw", "-script.py", ".exe", ".js", ".mjs", ".cjs", ".ts", ".pyw", ".py", ".rb"] {
+                if lower.hasSuffix(suf), name.count > suf.count {
+                    name.removeLast(suf.count)
+                    break
+                }
+            }
+            if name.hasSuffix("-cli"), name.count > 4 { name.removeLast(4) }
+            return name
+        }
         let argv0 = (p["argv0"] as? String).map { a in
             var name = String(a[(a.lastIndex { $0 == "/" || $0 == "\\" }.map(a.index(after:)) ?? a.startIndex)...])
             if name.lowercased().hasSuffix(".exe") { name.removeLast(4) }
             return name
         }
-        return [argv0, p["name"] as? String].compactMap { $0 }.first { !$0.isEmpty }
+        return [script, argv0, p["name"] as? String].compactMap { $0 }.first { !$0.isEmpty }
     }
 
     /// Opens a relay from the host's own address to a pane's loopback

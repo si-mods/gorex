@@ -72,7 +72,7 @@ func registerRexBrands(m map[string]program) {
 	m["goose"] = program{Name: "Goose", Glyph: "brand:goose", TileBg: ui.Hex("#ffffff"), TileFg: ui.Hex("#000000"), TileBorder: true}
 	m["gradle"] = program{Name: "Gradle", Glyph: "brand:gradle", TileBg: ui.Hex("#00ccc1"), TileFg: ui.Hex("#ffffff"), TileBgGradient: &grad_gradle}
 	m["grok"] = program{Name: "Grok", Glyph: "brand:grok", TileBg: ui.Hex("#000000"), TileFg: ui.Hex("#ffffff")}
-	m["hermes"] = program{Name: "Hermes", Glyph: "brand:hermes", TileBg: ui.Hex("#f2f2f2"), TileFg: ui.Hex("#0a04f2"), TileBorder: true}
+	m["hermes"] = program{Name: "Hermes", Glyph: "brand:hermes", TileBg: ui.Hex("#ffffff"), TileFg: ui.Hex("#000000"), TileBorder: true}
 	m["heroku"] = program{Name: "Heroku", Glyph: "brand:heroku", TileBg: ui.Hex("#7432b6"), TileFg: ui.Hex("#ffffff")}
 	m["homey"] = program{Name: "Homey", Glyph: "brand:homey", TileBg: ui.Hex("#0090fe"), TileFg: ui.Hex("#ffffff")}
 	m["hugging-face"] = program{Name: "Hugging Face", Glyph: "brand:hugging-face", TileBg: ui.Hex("#ffd000"), TileFg: ui.Hex("#562800")}
@@ -208,6 +208,8 @@ func registerRexBrands(m map[string]program) {
 	m["g++"] = m["gnu"]
 	m["cpp"] = m["gnu"]
 	m["grok-build"] = m["grok"]
+	m["hermes-agent"] = m["hermes"]
+	m["hermes-acp"] = m["hermes"]
 	m["hf"] = m["hugging-face"]
 	m["bob"] = m["ibm-bob"]
 	m["jjui"] = m["jj"]

@@ -3,7 +3,7 @@ name: WEB-001
 description: "The web and iOS clients open a file that a pane prints by downloading it from the host. Use when you change file links or downloads."
 metadata:
   created: "2026-11-12"
-  updated: "2026-11-20"
+  updated: "2026-11-29"
 ---
 
 # WEB-001: Opening a host's files from the web and iOS clients
@@ -152,12 +152,12 @@ Differences from the web client:
 
 As built on iOS:
 
-- Ghostty finds the links itself. Its default link pattern matches a path with a slash (`./`, `../`, `~/`, `/abs`, `dir/x.ext`) and hands over the text as printed. `FileLink` then applies the rules of the web client to it. A place in the file, the `--name=` of an option, and closing punctuation and brackets go. A folder, a backslash and a `:` are not a file. So a bare name such as `notes.md` and a quoted path with a space are not links.
+- Ghostty finds the links itself. Its default link pattern matches a path with a slash (`./`, `../`, `~/`, `/abs`, `dir/x.ext`) and hands over the text as printed. `FileLink` then applies the rules of the web client to it. A place in the file, the `--name=` of an option, surrounding backticks, quotes, Markdown `[label](path)` wrappers and closing punctuation and brackets go. A folder, a backslash and a `:` are not a file. When Ghostty's single-row matcher finds nothing at a tap, `FileLink.wrappedLink` inspects the tapped token and adjacent TUI-wrapped rows (splitting at whitespace, full-width prose punctuation and box-drawing borders), opening wrapped paths and bare previewable filenames (`html`, `htm`, `md`, `markdown`, `pdf`, and image extensions) in the pane's working directory.
   - A `(12,3)` place goes with the others.
   - Prose in full-width punctuation after a path (`/tmp/x.png，请查看`) is cut off, as the web client does.
   - A path that starts with `$` is not a link either, because the host does not expand variables.
   - The path of another machine is not a file, printed or in a `file://` URL, by the `remotePath` of the web client (`FileLink.remote`).
-- Ghostty hands over the URL of an OSC 8 link without the text that it prints. So a tap on any OSC 8 `file://` link asks first. An alert names the host and the full path, with Cancel and Open.
+- Ghostty hands over the URL of an OSC 8 link without the text that it prints. So a tap on any OSC 8 `file://` link or scheme-less OSC 8 file path (such as those emitted by Python `Rich` Markdown links in agent TUIs) asks first. An alert names the host and the full path, with Cancel and Open.
   - A path or `file://` URL that the terminal prints as text opens with one tap. It asks first in two cases. In the first case, the text that Ghostty matched goes on past the word of the path (a path printed unseen, then a name). In the second case, cleaning changes the path of the URL (`FileLink.clean`, as the `cleanPath` of the web client). The app shows and downloads the clean path.
   - A path with a `..` segment, printed or not, asks too (`FileLink.climbs`).
 - On an older host, a tap on a path does nothing, so `Server does not accept downloads` never shows. The `not_supported` of the server shows the `The host does not send files` of the web client.

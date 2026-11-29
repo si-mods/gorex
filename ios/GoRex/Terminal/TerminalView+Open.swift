@@ -100,14 +100,22 @@ extension TerminalView {
         let typing = typingBeforeLink
         resignFirstResponder()
         let restore: () -> Void = { [weak self] in if typing { self?.becomeFirstResponder() } }
+        let host = session.host, block = session.block, sid = session.session
+        let loader: HTMLSchemeHandler.Loader = { resourcePath, maxBytes in
+            try await host.download(resourcePath, block: block, session: sid, maxBytes: maxBytes)
+        }
         if HTMLResourcePath.isHTML(url.lastPathComponent) {
-            let host = session.host, block = session.block, sid = session.session
-            let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: { resourcePath, maxBytes in
-                try await host.download(resourcePath, block: block, session: sid, maxBytes: maxBytes)
-            }, closed: restore)
+            let viewer = HTMLViewerController(fileURL: url, hostPath: path, loader: loader, closed: restore)
             presentFullScreen(viewer)
         } else if MarkdownHTML.isMarkdown(url.lastPathComponent) {
-            presentFullScreen(MarkdownPreviewController(fileURL: url, hostPath: path, closed: restore))
+            let viewer = MarkdownPreviewController(
+                fileURL: url,
+                hostPath: path,
+                loader: loader,
+                openSibling: { [weak self] sibling in self?.openFile(sibling) },
+                closed: restore
+            )
+            presentFullScreen(viewer)
         } else {
             present(OpenedFiles.Preview(url, closed: restore))
         }

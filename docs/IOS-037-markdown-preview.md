@@ -27,7 +27,7 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 
 - Editing or saving the file. The viewer is read-only, as Quick Look's is.
 - Collecting a history of Markdown files, or a table of contents.
-- Unfolding the file's assets like [IOS-028](IOS-028-html-viewer.md) does for HTML: only local images render, and no image is downloaded.
+- Fetching remote web images (`http://` or `https://`): only relative local images under the Markdown file's directory stream from the host.
 - A server change. `client.reply` keeps its `opened` word vocabulary and gains `markdown`.
 
 ## Design
@@ -38,8 +38,8 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 - A Markdown file opens `MarkdownPreviewController` in a full-screen `UINavigationController`, in the terminal's light or dark appearance, as an HTML file opens [IOS-028](IOS-028-html-viewer.md)'s viewer.
 - The navigation bar shows the file's name. Its trailing items are the Rendered/Source segmented control and Done.
 - Both trailing items hide the bar's shared background (`hidesSharedBackground`): iOS 26 otherwise draws a glass capsule behind each item, which next to the switch's own capsule read as a doubled background. Done is a plain checkmark glyph, not the filled `systemItem: .done` treatment, and the switch keeps its capsule and its selected segment.
-- Rendered shows the document in a web view. Source shows the file's text in a monospaced, read-only text view.
-- A link to `http` or `https` opens in Safari. A `file:` link opens only when it names this same file, which shows the document again. A link to another file, or another scheme, does nothing.
+- Rendered shows the document in a web view served from `gorex-file://local/<entryName>` through `HTMLSchemeHandler` ([IOS-028](IOS-028-html-viewer.md)), so relative local images (`./diagram.png`, `assets/shot.jpg`) stream on demand from the host confined to the Markdown file's directory. Source shows the file's text in a monospaced, read-only text view.
+- A link to `http` or `https` opens in Safari. A fragment link inside the document scrolls it. A `file:` or `gorex-file:` link that names this same file shows the document again, and a relative `gorex-file:` link under the file's directory downloads and previews that sibling file. Every other scheme and path does nothing.
 - Done, or a dismissal from outside, removes the file's temporary folder, as Quick Look's preview does, and restores the keyboard if it was up.
 - A `url.open` call with a `file:` link whose path is Markdown downloads the file as [IOS-036](IOS-036-url-open.md) describes, shows the viewer, and answers `opened: "markdown"`. Other files answer `opened: "quicklook"`. A viewer that is already up is dismissed before the next file shows, so files do not stack.
 
@@ -69,9 +69,9 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 
 - Every text path escapes its characters: headings, paragraphs, code, lists, tables, quotes, link text and image alt text. A file cannot add markup, an element or an attribute of its own.
 - The web view has JavaScript disabled in its configuration and its page carries no script. Nothing in the viewer evaluates a string.
-- The page names no remote resource. The converter drops an image whose source is a web address and shows only its alt text, and the viewer loads no URL but the page it builds from the file's text.
+- The page names no remote network resource. The converter drops an image whose source is a web address and shows only its alt text, while relative local images load strictly through `HTMLSchemeHandler` under the Markdown file's directory (rejecting `..` traversal).
 - The web view uses a non-persistent data store, so cookies and caches do not survive it.
-- A link leaves the page only in three ways: `http` and `https` open in Safari, a `file:` link to this same file shows the document again, and a link inside the document scrolls it. Every other scheme and every other file is ignored, so a file cannot make another app open.
+- A link leaves the page only in bounded ways: `http` and `https` open in Safari, a link to this same file shows the document again, a link inside the document scrolls it, and a relative sibling file under the same directory opens through `openFile`. Every other scheme and path outside the directory is ignored, so a file cannot make another app open or climb out of its folder.
 - The downloaded file lands in the app's temporary folder, which goes as the viewer closes.
 
 ## Tests

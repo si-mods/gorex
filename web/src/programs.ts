@@ -112,8 +112,10 @@ export function programOf(process?: string): Program {
   if (!process) return shellTile;
   let name = process.slice(process.lastIndexOf("/") + 1);
   if (name.startsWith("-")) name = name.slice(1);
-  const known = programs.get(name.toLowerCase());
+  const lower = name.toLowerCase();
+  const known = programs.get(lower);
   if (known) return known;
+  if (/^python\d[\d.]*t?$/.test(lower)) return python;
   if (shells.has(name)) return { ...shellTile, name };
   // Any other program: its own name, on a tile of a color of its own.
   return p(name, "square-terminal", hashColor(name), 0xffffff, { tileGlyph: "terminal" });
@@ -127,16 +129,29 @@ function hashColor(s: string): number {
   return palette[h % palette.length];
 }
 
-/** The name of a foreground process, from process or process_changed: argv0's, else the name. */
+/** The name of a foreground process, from process or process_changed: script, then argv0, else name. */
 export function programName(fg: any): string | undefined {
   if (!fg || typeof fg !== "object") return undefined;
+  let script: string | undefined;
+  if (typeof fg.script === "string") {
+    let s = fg.script.slice(Math.max(fg.script.lastIndexOf("/"), fg.script.lastIndexOf("\\")) + 1);
+    const lower = s.toLowerCase();
+    for (const suf of ["-script.pyw", "-script.py", ".exe", ".js", ".mjs", ".cjs", ".ts", ".pyw", ".py", ".rb"]) {
+      if (lower.endsWith(suf) && s.length > suf.length) {
+        s = s.slice(0, -suf.length);
+        break;
+      }
+    }
+    if (s.endsWith("-cli") && s.length > 4) s = s.slice(0, -4);
+    script = s;
+  }
   let argv0: string | undefined;
   if (typeof fg.argv0 === "string") {
     // argv0 is a path by / or, from a Windows host, by \ with .exe.
     argv0 = fg.argv0.slice(Math.max(fg.argv0.lastIndexOf("/"), fg.argv0.lastIndexOf("\\")) + 1);
     if (argv0!.toLowerCase().endsWith(".exe")) argv0 = argv0!.slice(0, -4);
   }
-  return [argv0, fg.name].find((s) => typeof s === "string" && s !== "");
+  return [script, argv0, fg.name].find((s) => typeof s === "string" && s !== "");
 }
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");

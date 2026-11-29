@@ -56,7 +56,7 @@ export function registerRexBrands(m: Map<string, Program>): void {
   m.set("goose", p("Goose", "brand:goose", 0xffffff, 0x000000, { tileBorder: true }));
   m.set("gradle", p("Gradle", "brand:gradle", 0x00ccc1, 0xffffff, { tileBgGradient: "linear-gradient(10deg, #00ccc1 0%, #009ec8 100%)" }));
   m.set("grok", p("Grok", "brand:grok", 0x000000, 0xffffff));
-  m.set("hermes", p("Hermes", "brand:hermes", 0xf2f2f2, 0x0a04f2, { tileBorder: true }));
+  m.set("hermes", p("Hermes", "brand:hermes", 0xffffff, 0x000000, { tileBorder: true }));
   m.set("heroku", p("Heroku", "brand:heroku", 0x7432b6, 0xffffff));
   m.set("homey", p("Homey", "brand:homey", 0x0090fe, 0xffffff));
   m.set("hugging-face", p("Hugging Face", "brand:hugging-face", 0xffd000, 0x562800));
@@ -192,6 +192,8 @@ export function registerRexBrands(m: Map<string, Program>): void {
   m.set("g++", m.get("gnu")!);
   m.set("cpp", m.get("gnu")!);
   m.set("grok-build", m.get("grok")!);
+  m.set("hermes-agent", m.get("hermes")!);
+  m.set("hermes-acp", m.get("hermes")!);
   m.set("hf", m.get("hugging-face")!);
   m.set("bob", m.get("ibm-bob")!);
   m.set("jjui", m.get("jj")!);

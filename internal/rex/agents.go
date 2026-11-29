@@ -22,6 +22,7 @@ var knownAgents = []knownAgent{
 	{ID: "agy", Name: "Antigravity"},
 	{ID: "omp", Name: "omp"},
 	{ID: "devin", Name: "Devin"},
+	{ID: "hermes", Name: "Hermes"},
 }
 
 // agentsCacheTTL is how long a server reuses its detected agent list

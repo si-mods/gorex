@@ -224,8 +224,12 @@ var (
 // programOf returns how a program shows, by the name of its process.
 func programOf(name string) program {
 	name = strings.TrimPrefix(path.Base(name), "-")
-	if p, ok := programs[strings.ToLower(name)]; ok {
+	lower := strings.ToLower(name)
+	if p, ok := programs[lower]; ok {
 		return p
+	}
+	if rex.IsVersionedPython(lower) {
+		return programs["python"]
 	}
 	if shells[name] {
 		p := shellTile

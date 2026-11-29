@@ -38,7 +38,7 @@ An agent on the host prints a URL, or names a file, and wants the person to see 
 - `http` and `https` open in Safari and report `safari`.
 - `mailto` opens in Mail and reports `mail`.
 - A link whose host is `localhost`, `127.0.0.1` or `::1`, with a port, opens through `gorex.port.open` — the same relay the Ports sheet opens — and the relay's address is shown in `SFSafariViewController`, reporting `browser`. The port is the link's, else the scheme's (80 or 443).
-- `file:` downloads the path through the existing `download` call for the terminal on screen and shows it in Quick Look, reporting `quicklook`. A preview already up is dismissed before the new one presents, so files do not stack.
+- `file:` downloads the path through the existing `download` call for the terminal on screen and shows `.html` / `.htm` in `HTMLViewerController` (`opened: "html"`), `.md` / `.markdown` in `MarkdownPreviewController` (`opened: "markdown"`), and any other file in Quick Look (`opened: "quicklook"`). A preview already up is dismissed before the new one presents, so files do not stack.
 - Any other scheme shows an alert that names the scheme. Open hands the link to the system and reports `external`; Cancel answers `cancelled`. An alert a sheet's dismissal takes away answers `cancelled` too.
 - An empty link, one over 8192 bytes, one without a host for `http(s)`, or a `file:` link without a path answers `bad_url`. A relay or download that fails answers `failed`, keeping the host's words; a `remote_control_off` error keeps its code.
 - The app answers a call once. A `client_perform_ended` for a call the app has open drops a late answer; one for a call it never had changes nothing.

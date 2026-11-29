@@ -3,12 +3,16 @@ import WebKit
 
 /// Shows a downloaded Markdown file as a document, or as its source, over
 /// the terminal (docs/IOS-037-markdown-preview.md). The page comes from
-/// `MarkdownHTML`: no script runs in it, it names no remote resource, and a
-/// link opens in Safari or, for this same file, shows it again. The file's
-/// folder goes as the viewer closes, as Quick Look's does.
+/// `MarkdownHTML`: no script runs in it, remote network images are dropped,
+/// and relative local images under the file's directory stream on demand
+/// from the host through `HTMLSchemeHandler`. The file's folder goes as the
+/// viewer closes, as Quick Look's does.
 final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
     private let fileURL: URL
-    private let hostPath: String
+    private let entryPath: String
+    private let resolver: HTMLResourcePath
+    private let schemeHandler: HTMLSchemeHandler?
+    private let openSibling: ((String) -> Void)?
     private let closed: () -> Void
     private var didClose = false
     private var didLoad = false
@@ -18,9 +22,22 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private let mode = UISegmentedControl(items: [String(localized: "Rendered"), String(localized: "Source")])
 
-    init(fileURL: URL, hostPath: String, closed: @escaping () -> Void) {
+    init(fileURL: URL,
+         hostPath: String,
+         loader: HTMLSchemeHandler.Loader? = nil,
+         openSibling: ((String) -> Void)? = nil,
+         closed: @escaping () -> Void) {
         self.fileURL = fileURL
-        self.hostPath = hostPath
+        let entry = hostPath.isEmpty ? fileURL.lastPathComponent : hostPath
+        self.entryPath = entry
+        let resolver = HTMLResourcePath(entryPath: entry)
+        self.resolver = resolver
+        if let loader {
+            self.schemeHandler = HTMLSchemeHandler(resolver: resolver, cachedEntryURL: nil, loader: loader)
+        } else {
+            self.schemeHandler = nil
+        }
+        self.openSibling = openSibling
         self.closed = closed
         super.init(nibName: nil, bundle: nil)
     }
@@ -50,6 +67,9 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         config.websiteDataStore = .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if let schemeHandler {
+            config.setURLSchemeHandler(schemeHandler, forURLScheme: HTMLResourcePath.scheme)
+        }
         let web = WKWebView(frame: .zero, configuration: config)
         web.backgroundColor = .systemBackground
         web.scrollView.backgroundColor = .systemBackground
@@ -109,7 +129,17 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         guard !didClose else { return }
         didLoad = true
         sourceView.text = text
-        webView.loadHTMLString(MarkdownHTML.page(text), baseURL: nil)
+        renderHTML(text)
+    }
+
+    private func renderHTML(_ text: String) {
+        let html = MarkdownHTML.page(text)
+        if let schemeHandler {
+            schemeHandler.setEntryOverride(data: Data(html.utf8))
+            webView.load(URLRequest(url: resolver.entryURL))
+        } else {
+            webView.loadHTMLString(html, baseURL: nil)
+        }
     }
 
     @objc private func modeChanged() {
@@ -129,6 +159,7 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
     private func finish() {
         guard !didClose else { return }
         didClose = true
+        schemeHandler?.cancelAll()
         webView?.stopLoading()
         webView?.navigationDelegate = nil
         try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
@@ -160,13 +191,18 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
-        switch MarkdownLink.destination(of: url, hostPath: hostPath, localFile: fileURL) {
+        switch MarkdownLink.destination(of: url, hostPath: entryPath, localFile: fileURL) {
         case .allow:
             decisionHandler(.allow)
         case .sameFile:
             // The page reloads from the same text: another file never loads.
             decisionHandler(.cancel)
-            if didLoad { webView.loadHTMLString(MarkdownHTML.page(sourceView.text), baseURL: nil) }
+            if didLoad { renderHTML(sourceView.text) }
+        case .hostFile(let siblingPath):
+            decisionHandler(.cancel)
+            if let openSibling {
+                dismiss(animated: true) { openSibling(siblingPath) }
+            }
         case .safari(let target):
             UIApplication.shared.open(target)
             decisionHandler(.cancel)
