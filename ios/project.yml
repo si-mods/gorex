@@ -178,6 +178,7 @@ targets:
       - GoRex/Terminal/WebLink.swift
       - GoRex/Terminal/FileLink.swift
       - GoRex/Terminal/HTMLViewer.swift
+      - GoRex/Terminal/OpenedFiles.swift
       - GoRex/Gallery/GalleryScanner.swift
       - GoRex/Gallery/GalleryStore.swift
       - GoRex/Gallery/PaneGallery.swift

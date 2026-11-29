@@ -565,6 +565,9 @@ final class Host: Identifiable {
     /// The question an action of this host asks now, which the app shows
     /// and answers (docs/MOD-005-client-prompts.md); nil for none.
     private(set) var prompt: Prompt?
+    /// The perform calls this host asked the app to do, each answered once
+    /// (docs/IOS-036-url-open.md).
+    @ObservationIgnored let perform = PerformCalls()
     private(set) var sessions: [Session] = []
     /// What each block shows, by block. The dictionary changes only as
     /// blocks come; a block's own changes redraw only the views that read
@@ -807,6 +810,7 @@ final class Host: Identifiable {
 
     init(_ config: HostConfig) {
         self.config = config
+        perform.send = { [weak self] callID, reply in self?.sendPerform(callID, reply) }
     }
 
     /// Whether the host's connections go through the built-in Tailscale.
@@ -1239,6 +1243,12 @@ final class Host: Identifiable {
             prompt = Prompt.from(e.payload)
         case "client_prompt_ended":
             if let id = e.payload["call_id"] as? String, prompt?.callID == id { prompt = nil }
+        case "client_perform_requested":
+            guard let call = ClientPerform.from(e.payload) else { return }
+            perform.begin(call.callID)
+            URLOpenRunner.run(call, host: self, replies: perform)
+        case "client_perform_ended":
+            if let id = e.payload["call_id"] as? String { perform.end(id) }
         case "block_event":
             guard let block = e.payload["block_id"] as? String else { return }
             let eventName = e.payload["name"] as? String
@@ -1547,6 +1557,36 @@ final class Host: Identifiable {
                 _ = try await c.call("client.reply", ["call_id": prompt.callID, "result": result])
             } catch {
                 ConnectionLog.note("\(self.config.name): prompt answer: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// The pane a perform call works from, for the relay a loopback link
+    /// needs or the file a `file:` link downloads: the terminal on screen,
+    /// else the first pane of the first session.
+    var performPane: (session: String, block: String)? {
+        if let t = pushTarget, sessions.contains(where: { $0.id == t.session }) { return t }
+        for s in sessions {
+            if let block = s.view?.windows?.lazy.compactMap({ $0.block ?? $0.blockIDs.first }).first {
+                return (s.id, block)
+            }
+        }
+        return nil
+    }
+
+    /// Tells the host a perform call's answer, as `client.reply`.
+    private func sendPerform(_ callID: String, _ reply: ClientReply) {
+        guard let c = control else {
+            ConnectionLog.note("\(config.name): perform \(callID): not connected")
+            return
+        }
+        var args = reply.body
+        args["call_id"] = callID
+        Task {
+            do {
+                _ = try await c.call("client.reply", args)
+            } catch {
+                ConnectionLog.note("\(config.name): perform \(callID): \(error.localizedDescription)")
             }
         }
     }

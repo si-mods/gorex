@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("theme") private var theme = TerminalTheme.standard
     @AppStorage("clientLabel") private var label = ""
     @AppStorage(TailnetSettings.onKey) private var tailnet = false
+    @AppStorage(RemoteControl.key) private var remoteControl = true
     @State private var query = ""
     /// The icon on the Home Screen, for the row to name; the page changes it.
     @State private var appIcon = AppIcon.current
@@ -27,7 +28,10 @@ struct SettingsView: View {
         let version = Bundle.main.version
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         return [
-            [Item(title: "Themes", icon: tile("paintpalette.fill", .pink), value: theme.isEmpty ? String(localized: "Host Colors") : theme,
+            [Item(title: "General", icon: tile("gearshape.fill", .gray),
+                  value: String(localized: remoteControl ? "On" : "Off"),
+                  page: { AnyView(GeneralSettings()) }),
+             Item(title: "Themes", icon: tile("paintpalette.fill", .pink), value: theme.isEmpty ? String(localized: "Host Colors") : theme,
                   page: { AnyView(Themes(selection: $theme)) }),
              Item(title: "App Icon", icon: AnyView(appIcon.image(size: 30)), value: String(localized: appIcon.title),
                   page: { AnyView(AppIconView(current: $appIcon)) })],
@@ -350,6 +354,28 @@ private enum Fonts {
     /// (UIAppFonts) for this.
     static func face(_ family: String, size: CGFloat) -> Font {
         family == sfMono ? .system(size: size, design: .monospaced) : .custom(family.isEmpty ? "JetBrains Mono" : family, size: size)
+    }
+}
+
+/// Settings > General: what a host may ask this device to do, and the
+/// Remote Control switch a refused perform call names
+/// (docs/IOS-036-url-open.md).
+private struct GeneralSettings: View {
+    @AppStorage(RemoteControl.key) private var remoteControl = true
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Remote Control", isOn: $remoteControl)
+                    .listRowBackground(Color.card)
+            } footer: {
+                Text("Lets a host ask this device to open a link or show a file. Turn it off and the host's request is refused with the sentence that names this switch: “\(RemoteControl.hint)”")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
+        .navigationTitle("General")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
