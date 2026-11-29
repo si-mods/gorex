@@ -231,10 +231,14 @@ final class CloudHosts {
         for h in store.hosts where !h.isDemo {
             var updated = h.config
             var changed = false
-            if let tc = updated.tailcat, tc.address.isEmpty,
-               let addr = secrets.address(for: h.id), !addr.isEmpty {
-                updated.tailcat = HostConfig.Tailcat(address: addr, machine: tc.machine)
-                changed = true
+            if let tc = updated.tailcat {
+                if tc.address.isEmpty, let addr = secrets.address(for: h.id), !addr.isEmpty {
+                    updated.tailcat = HostConfig.Tailcat(address: addr, machine: tc.machine)
+                    changed = true
+                } else if !tc.address.isEmpty, secrets.address(for: h.id) != tc.address {
+                    // Retry pushing a tailcat secret missed while the Keychain was locked.
+                    secrets.set(tc.address, for: h.id)
+                }
             }
             if updated.sendsToken, (updated.lanToken ?? "").isEmpty,
                let tok = tokens.token(for: h.id), !tok.isEmpty {
@@ -391,10 +395,12 @@ final class CloudHosts {
             return
         }
 
-        if existing != nil, localTime > record.timestamp {
-            // Local edit is newer than cloud: push local version back.
+        if localTime > record.timestamp {
+            // Local state (edit or deletion) is newer than the cloud record.
             if let existing, existing.demo != true {
                 pushHost(existing, updatedAt: localTime)
+            } else if existing == nil {
+                pushTombstone(id: id, deletedAt: localTime)
             }
             return
         }
@@ -423,7 +429,11 @@ final class CloudHosts {
               let record = try? JSONDecoder().decode(CloudOrderRecord.self, from: data) else {
             return
         }
-        guard record.updatedAt >= orderTime else { return }
+        guard record.updatedAt >= orderTime else {
+            let ids = store.hosts.filter { !$0.isDemo }.map(\.id)
+            if !ids.isEmpty { pushOrder(ids, updatedAt: orderTime) }
+            return
+        }
         orderTime = record.updatedAt
         saveTimes()
         let cloudOrder = record.ids.compactMap(UUID.init(uuidString:))

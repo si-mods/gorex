@@ -223,6 +223,32 @@ nonisolated final class CloudHostsTests: XCTestCase {
         XCTAssertEqual(revived.name, "Revived Mac")
     }
 
+    @MainActor func testNewerLocalDeleteRejectsOlderCloudRecord() throws {
+        var t = Date(timeIntervalSince1970: 1_700_000_000)
+        let cloud = FakeCloud()
+        let secrets = MemoryTailcatSecrets()
+        let tokens = MemoryLANTokens()
+
+        let (storeA, syncA) = makeDevice(cloud: cloud, secrets: secrets, tokens: tokens, clock: { t })
+        syncA.start(storeA)
+
+        let h = try XCTUnwrap(HostConfig(pairing: "https://alice-mac.example.ts.net"))
+        storeA.add(h)
+        syncA.flush()
+
+        // Delete locally at t + 10, but do not flush yet (settle window).
+        t = t.addingTimeInterval(10)
+        storeA.remove(h.id)
+        XCTAssertNil(storeA.host(h.id))
+
+        // An older active cloud record arrives before flush: must not resurrect.
+        syncA.cloudChanged(keys: [CloudHosts.cloudKey(for: h.id)], reason: NSUbiquitousKeyValueStoreServerChange)
+        XCTAssertNil(storeA.host(h.id))
+        let cloudData = try XCTUnwrap(cloud.values[CloudHosts.cloudKey(for: h.id)] as? Data)
+        let record = try JSONDecoder().decode(CloudHostRecord.self, from: cloudData)
+        XCTAssertTrue(record.isTombstone)
+    }
+
     @MainActor func testOrderSyncsAndKeepsLocalExtras() throws {
         var t = Date(timeIntervalSince1970: 1_700_000_000)
         let cloud = FakeCloud()

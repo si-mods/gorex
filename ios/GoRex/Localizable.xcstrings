@@ -6991,6 +6991,16 @@
         }
       }
     },
+    "Turn on iCloud Keychain or scan the QR code again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请开启 iCloud 钥匙串或重新扫描二维码"
+          }
+        }
+      }
+    },
     "Turn on Remote Control in Settings > General on the device.": {
       "localizations": {
         "zh-Hans": {
