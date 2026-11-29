@@ -323,9 +323,15 @@ func TestLifecycleTransitions(t *testing.T) {
 	seenSend := waitLifecycleStates(t, events, "T-1", func(ev []lifecycleChange) bool {
 		return len(ev) > 0 && ev[len(ev)-1].Payload.State == LifecycleIdle
 	})
-	wantSend := []LifecycleState{LifecycleAwaitingPrompt, LifecycleBusy, LifecycleIdle}
-	if got := lifecycleStates(seenSend); !slices.Equal(got, wantSend) {
-		t.Fatalf("after send transitions = %v, want %v", got, wantSend)
+	// A turn that settles before busy is marked can hide a middle hop, so the
+	// send must leave idle through awaiting_prompt or busy and come back to
+	// idle; both hops are not always observable on a fast agent.
+	gotSend := lifecycleStates(seenSend)
+	if !slices.Contains(gotSend, LifecycleAwaitingPrompt) && !slices.Contains(gotSend, LifecycleBusy) {
+		t.Fatalf("after send transitions = %v, want awaiting_prompt or busy before idle", gotSend)
+	}
+	if gotSend[len(gotSend)-1] != LifecycleIdle {
+		t.Fatalf("after send transitions = %v, want idle last", gotSend)
 	}
 	if seenSend[0].Payload.LifecycleSeq != seen[len(seen)-1].Payload.LifecycleSeq+1 {
 		t.Fatalf("send seq %d after %d", seenSend[0].Payload.LifecycleSeq, seen[len(seen)-1].Payload.LifecycleSeq)

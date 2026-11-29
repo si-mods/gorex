@@ -450,7 +450,20 @@ func (s *Server) lifecycleEventLocked(e *lifecycleEntry, prev LifecycleState) (l
 // says, counts up its seq, wakes its waiters, publishes the transition and
 // journals it.
 func (s *Server) setLifecycleState(e *lifecycleEntry, state LifecycleState, change func(l *Lifecycle)) {
+	s.setLifecycleStateFrom(e, nil, state, change)
+}
+
+// setLifecycleStateFrom is setLifecycleState for a transition that only
+// leaves the states in from (every state when from is empty): the check and
+// the change happen in one step, so two goroutines that see the same turn
+// end make one transition and publish one event. It reports whether the
+// transition happened.
+func (s *Server) setLifecycleStateFrom(e *lifecycleEntry, from []LifecycleState, state LifecycleState, change func(l *Lifecycle)) bool {
 	s.lifecycleMu.Lock()
+	if len(from) > 0 && !slices.Contains(from, e.rec.State) {
+		s.lifecycleMu.Unlock()
+		return false
+	}
 	prev := e.rec.State
 	e.rec.State = state
 	e.rec.Seq++
@@ -471,6 +484,7 @@ func (s *Server) setLifecycleState(e *lifecycleEntry, state LifecycleState, chan
 	}
 	s.publishLifecycle(snap, prev)
 	s.journalLifecycle(snap)
+	return true
 }
 
 // wakeLifecycle wakes any caller waiting on e without changing its state.
@@ -586,46 +600,34 @@ func (s *Server) lifecycleTurnDone(d *delegatedRun, status string) {
 	}
 	switch status {
 	case "completed":
-		if s.lifecycleStateOf(e) == LifecycleBusy {
-			s.setLifecycleState(e, LifecycleIdle, func(l *Lifecycle) {
-				l.Substatus, l.Error, l.ErrorCode = "", "", ""
-				if d != nil {
-					d.mu.Lock()
-					l.Result = d.result
-					d.mu.Unlock()
-				}
-			})
-		}
+		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy}, LifecycleIdle, func(l *Lifecycle) {
+			l.Substatus, l.Error, l.ErrorCode = "", "", ""
+			d.mu.Lock()
+			l.Result = d.result
+			d.mu.Unlock()
+		})
 	case "failed":
 		var raw string
 		if ss, err := s.session(d.sid); err == nil {
 			raw = truncateTail(sessionPlainText(ss), lifecycleRawCapture)
 		}
-		if st := s.lifecycleStateOf(e); st == LifecycleBusy || st == LifecycleReady || st == LifecycleIdle {
-			s.setLifecycleState(e, LifecycleFailed, func(l *Lifecycle) {
-				l.RolledBack = false
-				l.ErrorCode = "turn_failed"
-				if d != nil {
-					d.mu.Lock()
-					l.Error = d.errText
-					d.mu.Unlock()
-				}
-				if l.RawCapture == "" && raw != "" {
-					l.RawCapture = raw
-				}
-			})
-		}
+		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy, LifecycleReady, LifecycleIdle}, LifecycleFailed, func(l *Lifecycle) {
+			l.RolledBack = false
+			l.ErrorCode = "turn_failed"
+			d.mu.Lock()
+			l.Error = d.errText
+			d.mu.Unlock()
+			if l.RawCapture == "" && raw != "" {
+				l.RawCapture = raw
+			}
+		})
 	case "blocked":
-		if s.lifecycleStateOf(e) == LifecycleBusy {
-			s.setLifecycleState(e, LifecycleBusy, func(l *Lifecycle) {
-				l.Substatus = "blocked"
-				if d != nil {
-					d.mu.Lock()
-					l.Error = d.errText
-					d.mu.Unlock()
-				}
-			})
-		}
+		s.setLifecycleStateFrom(e, []LifecycleState{LifecycleBusy}, LifecycleBusy, func(l *Lifecycle) {
+			l.Substatus = "blocked"
+			d.mu.Lock()
+			l.Error = d.errText
+			d.mu.Unlock()
+		})
 	}
 }
 
