@@ -10,9 +10,6 @@ struct ProgramTiles: View {
     var state: String? = nil
     /// Whether a light page gets each tile a white ring behind it (ProgramTile).
     var plate = true
-    /// Optional host and window for the top-right agent corner mark on the front tile.
-    var host: Host? = nil
-    var window: SessionView.Window? = nil
 
     /// Points to a DIP of the desktop's tiles, which are 21×16.
     static let scale: CGFloat = 1.5
@@ -23,7 +20,6 @@ struct ProgramTiles: View {
     var body: some View {
         let k = Self.scale
         let done = state == "done"
-        let hasAgent = host != nil && window != nil && host?.windowAgentState(window!) != nil
         ZStack(alignment: .leading) {
             ForEach(Array(back.prefix(2).enumerated()).reversed(), id: \.offset) { i, p in
                 let inset = CGFloat(i + 1) * 0.8 * k
@@ -33,13 +29,7 @@ struct ProgramTiles: View {
             }
             ProgramTile(program: .of(front), plate: plate).frame(width: 21 * k, height: 16 * k)
                 .overlay(alignment: .topTrailing) {
-                    if done { DoneDot().offset(x: hasAgent ? -9.5 : 2.5, y: -2.5) }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if let host, let window {
-                        AgentTileBadge(host: host, window: window)
-                            .offset(x: 3.5, y: -3.5)
-                    }
+                    if done { DoneDot().offset(x: 2.5, y: -2.5) }
                 }
                 .tileBounce(state: state)
         }
@@ -107,14 +97,34 @@ struct WorkingDots: View {
 
 /// Trailing status indicator for a window or inbox row: attention dot for
 /// blocked/error (and optionally done), progress ring or animated working
-/// dots while working.
+/// dots while working. A window row an agent drives adds its `sparkles` mark
+/// here, beside the state's, at most one of each
+/// (docs/IOS-038-tile-status-marks.md).
 struct ProgramStatusMark: View {
     let state: String?
     let progress: Int?
+    /// Whether an agent drives the row's window: its `sparkles` mark shows, in
+    /// the row's own agent blue, beside the state's.
+    var agent = false
     var dotSize: CGFloat = 7
     var showDone = false
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        HStack(spacing: 4) {
+            if agent {
+                // The row's title says it in words; the mark is drawing only.
+                Image(systemName: AgentHighlight.badgeSymbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AgentHighlight.color(for: scheme))
+                    .accessibilityHidden(true)
+            }
+            stateMark
+        }
+    }
+
+    @ViewBuilder private var stateMark: some View {
         switch state {
         case "blocked":
             Circle().fill(Color.attention).frame(width: dotSize, height: dotSize).accessibilityLabel("Needs Input")

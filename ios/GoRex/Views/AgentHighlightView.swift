@@ -113,10 +113,11 @@ struct AgentPaneOutline: View {
 }
 
 /// Circular `sparkles` corner mark placed at `.topTrailing` of a program tile
-/// (`ProgramTiles` in `WindowRow`, `StatusRow` in `StatusInbox`, and the header
-/// tile in `TerminalScreen`). Uses no text label, stays resident on
-/// agent-created panes until human takeover or exit, and fades across the final
-/// 3 s of the 60 s CLI idle window on human-created panes touched by a script.
+/// (`StatusRow` in `StatusInbox`, and the header tile in `TerminalScreen`; a
+/// window row's tile carries no mark, docs/IOS-038-tile-status-marks.md). Uses
+/// no text label, stays resident on agent-created panes until human takeover or
+/// exit, and fades across the final 3 s of the 60 s CLI idle window on
+/// human-created panes touched by a script.
 struct AgentTileBadge: View {
     let stateProvider: (Date) -> AgentHighlight.State?
     let trackingKey: AnyHashable
@@ -128,16 +129,6 @@ struct AgentTileBadge: View {
     @State private var sysReduceMotion = AgentHighlight.isReduceMotionEnabled
     @State private var onScreen = false
     @State private var tick = Date.now
-
-    init(host: Host, window: SessionView.Window, onExpire: (() -> Void)? = nil) {
-        self.stateProvider = { now in host.windowAgentState(window, at: now) }
-        self.onExpire = {
-            host.expireWindowAgentsIfNeeded(window, at: .now)
-            onExpire?()
-        }
-        let actors = window.blockIDs.map { blockAgentSignature(host, $0) }.joined(separator: "|")
-        self.trackingKey = AnyHashable(actors)
-    }
 
     init(host: Host, block: String, onExpire: (() -> Void)? = nil) {
         self.stateProvider = { now in host.agentState(for: block, at: now) }

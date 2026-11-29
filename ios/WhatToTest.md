@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 ## en-US
 - The Markdown preview's top-right controls now sit flat on the bar — a plain checkmark for Done and one Rendered/Source capsule, in dark and light.
 - Tapping a Markdown file path now shows it as a readable document with headings, code, lists and tables, plus a Rendered/Source switch; HTML and other files open as before.
+- Tabs an agent drives now show a small sparkles mark beside the row's status dot instead of a badge over the program icon, so the icon stays clear.
 - Composer Mode quick keys now use a clean Notes-style glass bar with Enter beside the right-edge close button, and you can customize their icons and order in Settings > Terminal > Layout.
 - Tabs started by an agent now show a sparkles badge on the top-right corner of their program tile (no text label) and keep it with the blue pane outline until you type in them or they close.
 - Fixed swiping left on the iPhone compose bar dismissing an open keyboard when expanding the quick-keys strip; the keyboard and bar now stay steady in place.
@@ -210,6 +211,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 ## zh-Hans
 - Markdown 预览右上角的控件不再叠出双层背景：完成改为一枚简洁的对勾，渲染/源码切换只保留一层胶囊，深浅色下都清晰。
 - 点击终端里的 Markdown 文件路径，现在会显示为排版好的文档（标题、代码块、列表、表格），并可切换渲染与源码视图；HTML 和其他文件保持原样。
+- 由 agent 操作的标签页改在行尾状态旁显示一枚小小的星芒标记，不再把角标压在程序图标上，图标保持清晰。
 - 在 Composer 模式下，左滑第二页升级为备忘录风格单层液态玻璃图标栏，默认将回车放在最右侧关闭钮旁，并可在「设置 › 终端 › 布局」自定义图标与顺序。
 - 由智能体或命令行创建的标签页与分屏改在程序图标右上角常驻显示星芒角标（不再占行显示文字标签）并保留窗格蓝色描边，直到你手动输入接管或会话结束。
 - 修复在 iPhone 的 Composer 模式下键盘已打开时左滑展开快捷按键条会把键盘收起的问题，现在键盘与消息栏保持原位不跳动。
