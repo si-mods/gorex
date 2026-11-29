@@ -1071,7 +1071,9 @@ func actionCmd(args []string, out, errOut io.Writer) (int, bool) {
 			fmt.Fprintf(errOut, "gorex action run: %q is not KEY=VALUE\n", pair)
 			return ExitUsage, true
 		}
-		actionArgs[k] = parseValue(v)
+		// Keep action arguments as strings: the CLI does not know the
+		// action's schema, and 123 for a name must stay "123".
+		actionArgs[k] = v
 	}
 	c, code := connect(errOut)
 	if c == nil {
@@ -1104,10 +1106,6 @@ func actionCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	return ExitOK, true
 }
-
-// parseValue keeps an action argument a string: the CLI does not know the
-// action's schema, and 123 for a name must stay "123".
-func parseValue(v string) any { return v }
 
 func codeForResult(res rex.LayoutCommand) int {
 	switch res.Code {

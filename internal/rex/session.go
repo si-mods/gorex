@@ -1117,15 +1117,9 @@ func (s *session) write(p []byte) {
 	s.p.write(p)
 }
 
-// paste writes text to the program as the terminal's paste keys would:
-// bracketed when the program asked for bracketed pastes, else with its
-// newlines as returns. A console that drops the terminal's paste event, a
-// ConPTY on Windows, gets a paste this way.
-func (s *session) paste(text string) error {
-	return s.pasteFromActor(text, ActorCLI, "", "")
-}
-
-// pasteFromActor writes text as a paste and updates actor bookkeeping.
+// pasteFromActor writes text to the program as the terminal's paste keys would
+// (bracketed when the program asked for bracketed pastes, else with its
+// newlines as returns) and updates actor bookkeeping.
 func (s *session) pasteFromActor(text, actor, agent, parentSession string) error {
 	if text == "" {
 		return nil

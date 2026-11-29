@@ -147,16 +147,6 @@ func sidebarRole(token string) (theme.Role, bool) {
 	return theme.RoleByName(token)
 }
 
-// hexColor parses a hex color without ui.Hex's panic on bad input.
-func hexColor(s string) (col ui.Color, ok bool) {
-	defer func() {
-		if recover() != nil {
-			ok = false
-		}
-	}()
-	return ui.Hex(s), true
-}
-
 // checkSidebarColors drops invalid sidebar.colorCustomizations entries of
 // s at load and says why, once.
 func checkSidebarColors(s *settings) {
@@ -180,7 +170,7 @@ func checkSidebarColors(s *settings) {
 func validStyleColor(raw json.RawMessage) bool {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		_, ok := hexColor(s)
+		_, ok := theme.Hex(s)
 		return ok
 	}
 	var pair struct {
@@ -198,7 +188,7 @@ func validStyleColor(raw json.RawMessage) bool {
 		if json.Unmarshal(side, &v) != nil {
 			return false
 		}
-		if _, ok := hexColor(v); !ok {
+		if _, ok := theme.Hex(v); !ok {
 			return false
 		}
 	}

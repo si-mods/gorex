@@ -232,12 +232,6 @@ func (a *applying) start(dir string, cols, rows int, command []string) (*layout.
 	return a.startInWithActor(dir, false, cols, rows, command, "", "", "", false)
 }
 
-// startIn is start, of a session that starts in dir or not at all when
-// strict (CreateOptions.DirStrict).
-func (a *applying) startIn(dir string, strict bool, cols, rows int, command []string) (*layout.Node, error) {
-	return a.startInWithActor(dir, strict, cols, rows, command, "", "", "", false)
-}
-
 func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
 	if a.n < len(a.made) {
 		n := *a.made[a.n]
@@ -390,11 +384,7 @@ func hasLocal(t *layout.Tab) bool {
 // indexOf returns the place of leaf n among a tree's leaves, -1 for none.
 func indexOf(root, n *layout.Node) int { return slices.Index(layout.Leaves(root), n) }
 
-// startPane starts the session of a new pane, as the window does.
-func (s *Server) startPane(dir string, strict bool, cols, rows int, command []string) (*layout.Node, error) {
-	return s.startPaneWithActor(dir, strict, cols, rows, command, "", "", "", false)
-}
-
+// startPaneWithActor starts the session of a new pane, as the window does.
 func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
 	<-s.hostDone
 	var env []string

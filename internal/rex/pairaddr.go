@@ -180,7 +180,7 @@ func (s *Server) pairByAddress(w http.ResponseWriter, req *http.Request, leaf []
 	switch {
 	case !r.pairOpenLocked():
 		refused = "rex: the server is not pairing"
-	case pairName(string(name)) == "":
+	case pairaddr.Name(string(name)) == "":
 		refused = "rex: name this machine to pair it"
 	case r.allowedLocked(k.String()):
 		refused = "rex: this machine is allowed there already"
@@ -188,7 +188,7 @@ func (s *Server) pairByAddress(w http.ResponseWriter, req *http.Request, leaf []
 		slices.ContainsFunc(r.byAddr, func(q *addrPending) bool { return q.key == k.String() }):
 		refused = "rex: this machine's request waits there already"
 	default:
-		p.key, p.Name, p.RequestedAt = k.String(), pairName(string(name)), time.Now()
+		p.key, p.Name, p.RequestedAt = k.String(), pairaddr.Name(string(name)), time.Now()
 		p.Code = pairCode(x, leaf, kc, ks, nc, ns)
 		if until := time.Now().Add(pairWindow); until.After(r.pairUntil) {
 			r.pairUntil = until

@@ -68,7 +68,7 @@ func rexMirrorCmd(args []string, out, errOut io.Writer) (int, bool) {
 		title = t
 	}
 	if title != "" {
-		fmt.Fprintf(sw, "\x1b]2;%s\x1b\\", oscSafe(title))
+		fmt.Fprintf(sw, "\x1b]2;%s\x1b\\", printable(title))
 	}
 	status, hasStatus := peer.ProgramStatus(ctx, *session, *block)
 	if hasStatus {
@@ -143,7 +143,7 @@ func rexMirrorCmd(args []string, out, errOut io.Writer) (int, bool) {
 			case <-t.C:
 				if nt := peer.Title(ctx, *session, *block); nt != "" && nt != lastTitle {
 					lastTitle = nt
-					fmt.Fprintf(sw, "\x1b]2;%s\x1b\\", oscSafe(nt))
+					fmt.Fprintf(sw, "\x1b]2;%s\x1b\\", printable(nt))
 				}
 				st, ok := peer.ProgramStatus(ctx, *session, *block)
 				if key := statusKey(st, ok); key != lastStatus {
@@ -177,9 +177,6 @@ func (s *syncWriter) Write(p []byte) (int, error) {
 	defer s.mu.Unlock()
 	return s.w.Write(p)
 }
-
-// oscSafe drops the control characters an OSC title cannot hold.
-func oscSafe(s string) string { return printable(s) }
 
 // statusOSC is a program status report, as OSC 7501 carries it.
 func statusOSC(st rexpeer.Status) string {

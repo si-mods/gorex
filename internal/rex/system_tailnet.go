@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"gorex/internal/pairaddr"
+
 	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
@@ -216,7 +218,7 @@ func tailnetSnapshotOf(st *ipnstate.Status, ip netip.Addr, dev net.Interface, no
 // peer loses it: a machine of its own named NAME-gorex shows as NAME.
 // The name is only shown; the host's target is the node's identity.
 func tailnetName(host string) string {
-	name := pairName(host)
+	name := pairaddr.Name(host)
 	if base, ok := strings.CutSuffix(name, "-gorex"); ok && base != "" {
 		return base
 	}
