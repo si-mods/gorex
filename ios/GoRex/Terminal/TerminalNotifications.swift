@@ -8,4 +8,6 @@ extension Notification.Name {
     static let terminalTheme = Notification.Name("terminalTheme")
     /// Settings changed the terminal font family, size or ligatures.
     static let terminalFont = Notification.Name("terminalFont")
+    /// Settings changed the composer's quick-keys selection or order.
+    static let composerQuickKeys = Notification.Name("composerQuickKeys")
 }

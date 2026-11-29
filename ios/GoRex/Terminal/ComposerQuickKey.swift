@@ -1,0 +1,170 @@
+import UIKit
+
+/// Terminal quick-key actions available on Composer Mode's Notes-style second
+/// page (`docs/IOS-030-composer-centric-bar.md`). Users can toggle keys across
+/// Rex-style `Primary`, `Editing`, and `Navigation` sections and reorder them
+/// via `Edit` in `Settings > Terminal > Layout`, while the close button
+/// (`composer.keys.collapse`) stays pinned at the far right.
+enum ComposerQuickKey: String, CaseIterable, Identifiable {
+    enum Group: CaseIterable {
+        case primary
+        case editing
+        case navigation
+
+        var title: LocalizedStringResource {
+            switch self {
+            case .primary: "Primary"
+            case .editing: "Editing"
+            case .navigation: "Navigation"
+            }
+        }
+
+        var keys: [ComposerQuickKey] {
+            switch self {
+            case .primary: [.esc, .tab, .shiftTab, .ctrlC, .more]
+            case .editing: [.delete, .paste, .forwardDelete, .enter, .home, .end, .pageUp, .pageDown]
+            case .navigation: [.stick, .up, .down, .left, .right]
+            }
+        }
+    }
+
+    case esc
+    case tab
+    case delete
+    case stick
+    case more
+    case enter
+    case shiftTab = "shift_tab"
+    case ctrlC = "ctrl_c"
+    case paste
+    case forwardDelete = "forward_delete"
+    case home
+    case end
+    case pageUp = "page_up"
+    case pageDown = "page_down"
+    case up
+    case down
+    case left
+    case right
+
+    static let storageKey = "composerQuickKeys"
+    /// Default order: `Enter` sits on the right immediately before the pinned `✕`.
+    static let defaultKeys: [ComposerQuickKey] = [.esc, .tab, .delete, .stick, .more, .enter]
+    static let defaultRaw = defaultKeys.map(\.rawValue).joined(separator: ",")
+
+    /// Optically balanced arrow-stick icon sized and stroked (`1.35 pt`) to match
+    /// `17 pt` regular SF Symbols on the Notes-style Liquid Glass toolbar.
+    static let stickGlyph = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
+        let c = CGPoint(x: 10, y: 10)
+        let ring = UIBezierPath(arcCenter: c, radius: 8.6, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
+        ring.lineWidth = 1.35
+        ring.stroke()
+        UIBezierPath(arcCenter: c, radius: 2.1, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+        for i in 0..<4 {
+            let head = UIBezierPath()
+            head.move(to: CGPoint(x: 0, y: -6.9))
+            head.addLine(to: CGPoint(x: 1.75, y: -4.8))
+            head.addLine(to: CGPoint(x: -1.75, y: -4.8))
+            head.close()
+            head.apply(CGAffineTransform(rotationAngle: CGFloat(i) * .pi / 2).concatenating(CGAffineTransform(translationX: c.x, y: c.y)))
+            head.fill()
+        }
+    }.withRenderingMode(.alwaysTemplate)
+
+    var id: String { rawValue }
+
+    /// Accessibility label on the compact Composer toolbar button.
+    var barLabel: LocalizedStringResource {
+        switch self {
+        case .esc: "Esc"
+        case .tab: "Tab"
+        case .delete: "Delete"
+        case .stick: "Arrow Keys"
+        case .more: "More Keys"
+        case .enter: "Enter"
+        case .shiftTab: "Shift+Tab"
+        case .ctrlC: "Ctrl+C"
+        case .paste: "Paste"
+        case .forwardDelete: "Forward Delete"
+        case .home: "Home"
+        case .end: "End"
+        case .pageUp: "Page Up"
+        case .pageDown: "Page Down"
+        case .up: "Up Arrow"
+        case .down: "Down Arrow"
+        case .left: "Left Arrow"
+        case .right: "Right Arrow"
+        }
+    }
+
+    /// Row title inside Rex-style `Settings > Terminal > Layout`.
+    var settingsTitle: LocalizedStringResource {
+        switch self {
+        case .esc: "Escape"
+        case .delete: "Backspace"
+        case .enter: "Return"
+        default: barLabel
+        }
+    }
+
+    var symbolName: String? {
+        switch self {
+        case .esc: "escape"
+        case .tab: "arrow.right.to.line"
+        case .delete: "delete.left"
+        case .stick: nil
+        case .more: "ellipsis"
+        case .enter: "return"
+        case .shiftTab: "arrow.left.to.line"
+        case .ctrlC: "xmark.circle"
+        case .paste: "doc.on.clipboard"
+        case .forwardDelete: "delete.right"
+        case .home: "arrow.up.to.line"
+        case .end: "arrow.down.to.line"
+        case .pageUp: "chevron.up.2"
+        case .pageDown: "chevron.down.2"
+        case .up: "arrow.up"
+        case .down: "arrow.down"
+        case .left: "arrow.left"
+        case .right: "arrow.right"
+        }
+    }
+
+    var accessibilityID: String? {
+        switch self {
+        case .more: "composer.keys"
+        default: nil
+        }
+    }
+
+    func icon(pointSize: CGFloat = 17, weight: UIImage.SymbolWeight = .regular) -> UIImage? {
+        if let symbolName {
+            return UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight))
+        }
+        return Self.stickGlyph
+    }
+
+    static func decode(_ raw: String?) -> [ComposerQuickKey] {
+        guard let raw else { return defaultKeys }
+        var seen = Set<ComposerQuickKey>()
+        var parsed: [ComposerQuickKey] = []
+        for part in raw.split(separator: ",") {
+            let token = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let key = ComposerQuickKey(rawValue: token), seen.insert(key).inserted {
+                parsed.append(key)
+            }
+        }
+        return parsed.isEmpty ? defaultKeys : parsed
+    }
+
+    static func encode(_ keys: [ComposerQuickKey]) -> String {
+        var seen = Set<ComposerQuickKey>()
+        let unique = keys.filter { seen.insert($0).inserted }
+        let list = unique.isEmpty ? defaultKeys : unique
+        return list.map(\.rawValue).joined(separator: ",")
+    }
+
+    static func current(in defaults: UserDefaults = .standard) -> [ComposerQuickKey] {
+        decode(defaults.string(forKey: storageKey))
+    }
+}

@@ -8,10 +8,10 @@ import UniformTypeIdentifiers
 /// as soon as the draft wraps or includes a newline, the field reflows in place
 /// across the full width above a dedicated `[ +  …  Mic  Send ]` bottom action
 /// row (Grok-style), growing smoothly up to `fieldMax` before scrolling. On
-/// iPhone, swiping left on the bar (or choosing `More Keys` in `+`) unfurls the
-/// inline 7-key strip across the bottom row, and swiping right returns to the
-/// message field. Attachments stage in a temporary folder and upload as one
-/// batch before pasting the text and sending Return.
+/// iPhone, swiping left on the bar (or choosing `More Keys` in `+`) unfurls a
+/// Notes-style pure-glass quick-keys strip across the bottom row, and swiping
+/// right or tapping `✕` returns to the message field. Attachments stage in a
+/// temporary folder and upload as one batch before pasting the text and sending Return.
 final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate {
     /// A staged attachment: its file in the folder, and its thumbnail for
     /// the strip, nil for a file that is no image.
@@ -50,16 +50,28 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     }()
     private let attach = QuickKeyButton()
     private let send = QuickKeyButton()
-    /// Inline quick-keys pill on iPhone (IOS-030): unfurls full-width across
-    /// the bottom 36 pt action row from `+` › `More Keys` so all 7 keys meet
-    /// Apple HIG's 44 × 44 pt minimum tap target while keeping any multi-line
-    /// draft visible above it.
+    /// Notes-style pure-glass quick-keys bar on iPhone (IOS-030): sits directly
+    /// on the outer Liquid Glass capsule (`backgroundColor = .clear`, no nested
+    /// inner fill) with unified `17 pt` monochrome icons and a pinned rightmost
+    /// `✕` (`collapseBtn`) so every control meets Apple HIG's 44 × 44 pt minimum.
     private let quickPill = QuickPillView()
+    private let keysFadeHost = QuickPillView()
+    private let keysScroll = QuickKeysScrollView()
     private let quickKeys = QuickStackView()
+    private let collapseBtn = QuickKeyButton()
+    private var collapseWidth: NSLayoutConstraint!
+    private var keyWidthConstraints: [NSLayoutConstraint] = []
+    private let keysFadeMask: CAGradientLayer = {
+        let g = CAGradientLayer()
+        g.startPoint = CGPoint(x: 0, y: 0.5)
+        g.endPoint = CGPoint(x: 1, y: 0.5)
+        return g
+    }()
+    private var lastKeysFade: (w: CGFloat, h: CGFloat, left: Bool, right: Bool)?
+    private var lastQuickAvailW: CGFloat = 0
     private var quickKeysExpanded = false
-    private let stickBtn = QuickKeyButton()
-    private var stickDrag: UILongPressGestureRecognizer?
-    private let keysMenuBtn = QuickKeyButton()
+    private weak var activeStickBtn: UIButton?
+    private weak var stickDrag: UILongPressGestureRecognizer?
     private let pad = StickPad()
     private var repeating: Task<Void, Never>?
     private var pressing: Task<Void, Never>?
@@ -310,142 +322,62 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         strip.showsHorizontalScrollIndicator = false
         strip.isHidden = true
 
-        // Inline 7-key strip (IOS-030), unfurled across the row from `+` › `More Keys`.
-        func quickButton(image: UIImage?, label: String, id: String? = nil, tint: UIColor = .label) -> UIButton {
-            var c = UIButton.Configuration.filled()
-            c.image = image
-            c.baseBackgroundColor = .clear
-            c.baseForegroundColor = tint
-            c.cornerStyle = .capsule
-            c.contentInsets = .zero
-            let b = QuickKeyButton(configuration: c)
-            b.accessibilityLabel = label
-            b.accessibilityIdentifier = id
-            b.configurationUpdateHandler = { btn in
-                UIView.performWithoutAnimation {
-                    var cfg = btn.configuration ?? c
-                    cfg.baseBackgroundColor = btn.isHighlighted ? .secondarySystemFill : .clear
-                    btn.configuration = cfg
-                }
+        // Notes-style pure-glass quick-keys bar (IOS-030): sits directly on the
+        // outer Liquid Glass capsule with no nested inner fill, unified 17 pt
+        // monochrome icons, customizable key order, and a pinned rightmost `✕`.
+        let closeCfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+        var closeBtnCfg = UIButton.Configuration.filled()
+        closeBtnCfg.image = UIImage(systemName: "xmark", withConfiguration: closeCfg)
+        closeBtnCfg.baseBackgroundColor = .clear
+        closeBtnCfg.baseForegroundColor = .label
+        closeBtnCfg.cornerStyle = .capsule
+        closeBtnCfg.contentInsets = .zero
+        collapseBtn.configuration = closeBtnCfg
+        collapseBtn.accessibilityLabel = String(localized: "Hide")
+        collapseBtn.accessibilityIdentifier = "composer.keys.collapse"
+        collapseBtn.configurationUpdateHandler = { btn in
+            UIView.performWithoutAnimation {
+                var cfg = btn.configuration ?? closeBtnCfg
+                cfg.baseBackgroundColor = btn.isHighlighted ? .tertiarySystemFill : .clear
+                btn.configuration = cfg
             }
-            b.translatesAutoresizingMaskIntoConstraints = false
-            b.heightAnchor.constraint(equalToConstant: 32).isActive = true
-            return b
         }
-        let symCfg = UIImage.SymbolConfiguration(pointSize: 13.5, weight: .regular)
-        let escBtn = quickButton(image: UIImage(systemName: "escape", withConfiguration: symCfg), label: String(localized: "Esc"))
-        escBtn.addAction(UIAction { [weak self] _ in
-            self?.tick.impactOccurred()
-            self?.terminal?.send("escape")
-        }, for: .touchUpInside)
-
-        let tabBtn = quickButton(image: UIImage(systemName: "arrow.right.to.line", withConfiguration: symCfg), label: String(localized: "Tab"))
-        tabBtn.addAction(UIAction { [weak self] _ in
-            self?.tick.impactOccurred()
-            self?.terminal?.send("tab")
-        }, for: .touchUpInside)
-
-        let enterBtn = quickButton(image: UIImage(systemName: "return", withConfiguration: symCfg), label: String(localized: "Enter"))
-        enterBtn.addAction(UIAction { [weak self] _ in
-            self?.tick.impactOccurred()
-            self?.terminal?.send("enter")
-        }, for: .touchUpInside)
-
-        let deleteBtn = quickButton(image: UIImage(systemName: "delete.left", withConfiguration: symCfg), label: String(localized: "Delete"))
-        deleteBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.pressing?.cancel()
-            self.pressing = Task { [weak self] in
-                var delay = 0.4
-                repeat {
-                    guard let self else { break }
-                    self.terminal?.send("backspace", holding: true)
-                    self.tick.impactOccurred(intensity: 0.5)
-                    try? await Task.sleep(for: .seconds(delay))
-                    delay = 0.05
-                } while !Task.isCancelled
-            }
-        }, for: .touchDown)
-        deleteBtn.addAction(UIAction { [weak self] _ in
-            self?.pressing?.cancel()
-            self?.terminal?.release()
-        }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
-
-        var stickCfg = UIButton.Configuration.filled()
-        stickCfg.image = KeyBar.stick
-        stickCfg.baseBackgroundColor = .clear
-        stickCfg.baseForegroundColor = .label
-        stickCfg.cornerStyle = .capsule
-        stickCfg.contentInsets = .zero
-        stickBtn.configuration = stickCfg
-        stickBtn.accessibilityLabel = String(localized: "Arrow Keys")
-        stickBtn.translatesAutoresizingMaskIntoConstraints = false
-        stickBtn.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let drag = UILongPressGestureRecognizer(target: self, action: #selector(steer))
-        drag.minimumPressDuration = 0
-        drag.allowableMovement = .greatestFiniteMagnitude
-        stickBtn.addGestureRecognizer(drag)
-        stickDrag = drag
-
-        var menuCfg = UIButton.Configuration.filled()
-        menuCfg.image = UIImage(systemName: "ellipsis", withConfiguration: symCfg)
-        menuCfg.baseBackgroundColor = .clear
-        menuCfg.baseForegroundColor = .label
-        menuCfg.cornerStyle = .capsule
-        menuCfg.contentInsets = .zero
-        keysMenuBtn.configuration = menuCfg
-        keysMenuBtn.accessibilityLabel = String(localized: "More Keys")
-        keysMenuBtn.accessibilityIdentifier = "composer.keys"
-        keysMenuBtn.showsMenuAsPrimaryAction = true
-        keysMenuBtn.addAction(UIAction { [weak self] _ in self?.tick.impactOccurred() }, for: .touchDown)
-        keysMenuBtn.menu = UIMenu(children: [
-            UIAction(title: String(localized: "Ctrl+C"), image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
-                self?.terminal?.sendCtrlC()
-            },
-            UIAction(title: String(localized: "Shift+Tab"), image: UIImage(systemName: "arrow.left.to.line")) { [weak self] _ in
-                self?.terminal?.sendShiftTab()
-            },
-            UIDeferredMenuElement.uncached { [weak self] done in
-                var tail: [UIMenuElement] = []
-                if self?.terminal?.keyboardUp == true {
-                    tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
-                        _ = self?.terminal?.resignFirstResponder()
-                    })
-                }
-                tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
-                    self?.requestClose()
-                })
-                done([UIMenu(options: .displayInline, children: tail)])
-            },
-        ])
-        keysMenuBtn.translatesAutoresizingMaskIntoConstraints = false
-        keysMenuBtn.heightAnchor.constraint(equalToConstant: 32).isActive = true
-
-        let closeCfg = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        let collapseBtn = quickButton(image: UIImage(systemName: "xmark", withConfiguration: closeCfg),
-                                      label: String(localized: "Hide"),
-                                      id: "composer.keys.collapse",
-                                      tint: .secondaryLabel)
+        collapseBtn.translatesAutoresizingMaskIntoConstraints = false
+        collapseBtn.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        collapseWidth = collapseBtn.widthAnchor.constraint(equalToConstant: 48)
+        collapseWidth.isActive = true
         collapseBtn.addAction(UIAction { [weak self] _ in
             self?.tick.impactOccurred()
             self?.setQuickKeysExpanded(false, animated: true)
         }, for: .touchUpInside)
 
         quickKeys.axis = .horizontal
-        quickKeys.distribution = .fillEqually
         quickKeys.alignment = .center
         quickKeys.spacing = 0
-        quickKeys.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
         quickKeys.translatesAutoresizingMaskIntoConstraints = false
-        for v in [escBtn, tabBtn, enterBtn, deleteBtn, stickBtn, keysMenuBtn, collapseBtn] { quickKeys.addArrangedSubview(v) }
 
-        quickPill.backgroundColor = .tertiarySystemFill
-        quickPill.layer.cornerRadius = 18
-        quickPill.clipsToBounds = true
+        keysScroll.contentInsetAdjustmentBehavior = .never
+        keysScroll.delaysContentTouches = false
+        keysScroll.canCancelContentTouches = true
+        keysScroll.showsHorizontalScrollIndicator = false
+        keysScroll.showsVerticalScrollIndicator = false
+        keysScroll.alwaysBounceHorizontal = false
+        keysScroll.isScrollEnabled = false
+        keysScroll.delegate = self
+        keysScroll.translatesAutoresizingMaskIntoConstraints = false
+        keysScroll.addSubview(quickKeys)
+
+        keysFadeHost.translatesAutoresizingMaskIntoConstraints = false
+        keysFadeHost.addSubview(keysScroll)
+
+        quickPill.backgroundColor = .clear
         quickPill.alpha = 0
         quickPill.isHidden = true
+        quickPill.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
         quickPill.translatesAutoresizingMaskIntoConstraints = false
-        quickPill.addSubview(quickKeys)
+        quickPill.addSubview(keysFadeHost)
+        quickPill.addSubview(collapseBtn)
+        rebuildQuickKeys()
 
         voiceHolder.alpha = 0
         voiceHolder.isHidden = true
@@ -509,9 +441,20 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             quickPill.trailingAnchor.constraint(equalTo: rowBox.trailingAnchor),
             quickPill.bottomAnchor.constraint(equalTo: rowBox.bottomAnchor),
             quickPill.heightAnchor.constraint(equalToConstant: Self.fieldMin),
-            quickKeys.leadingAnchor.constraint(equalTo: quickPill.leadingAnchor, constant: 2),
-            quickKeys.trailingAnchor.constraint(equalTo: quickPill.trailingAnchor, constant: -2),
-            quickKeys.centerYAnchor.constraint(equalTo: quickPill.centerYAnchor),
+            collapseBtn.trailingAnchor.constraint(equalTo: quickPill.trailingAnchor, constant: -2),
+            collapseBtn.centerYAnchor.constraint(equalTo: quickPill.centerYAnchor),
+            keysFadeHost.leadingAnchor.constraint(equalTo: quickPill.leadingAnchor, constant: 2),
+            keysFadeHost.trailingAnchor.constraint(equalTo: collapseBtn.leadingAnchor),
+            keysFadeHost.topAnchor.constraint(equalTo: quickPill.topAnchor),
+            keysFadeHost.bottomAnchor.constraint(equalTo: quickPill.bottomAnchor),
+            keysScroll.leadingAnchor.constraint(equalTo: keysFadeHost.leadingAnchor),
+            keysScroll.trailingAnchor.constraint(equalTo: keysFadeHost.trailingAnchor),
+            keysScroll.topAnchor.constraint(equalTo: keysFadeHost.topAnchor),
+            keysScroll.bottomAnchor.constraint(equalTo: keysFadeHost.bottomAnchor),
+            quickKeys.leadingAnchor.constraint(equalTo: keysScroll.contentLayoutGuide.leadingAnchor),
+            quickKeys.trailingAnchor.constraint(equalTo: keysScroll.contentLayoutGuide.trailingAnchor),
+            quickKeys.centerYAnchor.constraint(equalTo: keysScroll.frameLayoutGuide.centerYAnchor),
+            quickKeys.heightAnchor.constraint(equalTo: keysScroll.frameLayoutGuide.heightAnchor),
             voiceHolder.leadingAnchor.constraint(equalTo: rowBox.leadingAnchor),
             voiceHolder.trailingAnchor.constraint(equalTo: rowBox.trailingAnchor),
             voiceHolder.bottomAnchor.constraint(equalTo: rowBox.bottomAnchor),
@@ -559,11 +502,17 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         addSubview(pad)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
                                                name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(quickKeysSettingChanged),
+                                               name: .composerQuickKeys, object: nil)
     }
 
     @objc private func keyboardFrameChanged() {
         guard multiLine else { return }
         setNeedsLayout()
+    }
+
+    @objc private func quickKeysSettingChanged() {
+        rebuildQuickKeys()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -572,14 +521,24 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         super.layoutSubviews()
         let w = rowBox.bounds.width
         let effMax = effectiveFieldMax
-        if w > 0, abs(w - lastRowWidth) > 0.5 || (multiLine && abs(effMax - lastEffectiveMax) > 0.5) {
+        let quickW = max(0, quickPill.bounds.width - 4)
+        let quickChanged = quickW > 0 && abs(quickW - lastQuickAvailW) > 0.5
+        if w > 0, abs(w - lastRowWidth) > 0.5 || (multiLine && abs(effMax - lastEffectiveMax) > 0.5) || quickChanged {
             lastRowWidth = w
             lastEffectiveMax = effMax
+            if quickChanged {
+                lastQuickAvailW = quickW
+                layoutQuickKeys()
+            }
             updateFieldLayout(animated: false)
             super.layoutSubviews()
         }
         field.layoutIfNeeded()
         updateScrollFade()
+        if keysScroll.isScrollEnabled {
+            keysScroll.layoutIfNeeded()
+            updateQuickKeysFade()
+        }
         if hint.bounds.width > 0, hint.intrinsicContentSize.width > hint.bounds.width {
             let fade = min(24, hint.bounds.width * 0.25) / hint.bounds.width
             CATransaction.begin()
@@ -908,12 +867,251 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
     }
 
+    /// Rebuilds the Notes-style quick-keys buttons from `UserDefaults` so
+    /// customizing icons or order in Settings updates open terminals live.
+    private func rebuildQuickKeys() {
+        pressing?.cancel()
+        repeating?.cancel()
+        pad.isHidden = true
+        if steered {
+            terminal?.release()
+            steered = false
+        }
+        arrow = nil
+        activeStickBtn = nil
+        stickDrag = nil
+        keysScroll.stickView = nil
+        keyWidthConstraints = []
+        for sub in quickKeys.arrangedSubviews {
+            quickKeys.removeArrangedSubview(sub)
+            sub.removeFromSuperview()
+        }
+        for key in ComposerQuickKey.current() {
+            let btn = makeQuickButton(for: key)
+            let w = btn.widthAnchor.constraint(equalToConstant: 48)
+            w.isActive = true
+            keyWidthConstraints.append(w)
+            quickKeys.addArrangedSubview(btn)
+        }
+        lastQuickAvailW = 0
+        layoutQuickKeys()
+        setNeedsLayout()
+    }
+
+    private func makeQuickButton(for key: ComposerQuickKey) -> UIButton {
+        var c = UIButton.Configuration.filled()
+        c.image = key.icon(pointSize: 17, weight: .regular)
+        c.baseBackgroundColor = .clear
+        c.baseForegroundColor = .label
+        c.cornerStyle = .capsule
+        c.contentInsets = .zero
+        let b = QuickKeyButton(configuration: c)
+        b.accessibilityLabel = String(localized: key.barLabel)
+        b.accessibilityIdentifier = key.accessibilityID
+        b.configurationUpdateHandler = { btn in
+            UIView.performWithoutAnimation {
+                var cfg = btn.configuration ?? c
+                cfg.baseBackgroundColor = btn.isHighlighted ? .tertiarySystemFill : .clear
+                btn.configuration = cfg
+            }
+        }
+        b.translatesAutoresizingMaskIntoConstraints = false
+        b.heightAnchor.constraint(equalToConstant: 36).isActive = true
+
+        func attachRepeat(_ name: String) {
+            b.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                self.pressing?.cancel()
+                self.pressing = Task { [weak self] in
+                    var delay = 0.4
+                    repeat {
+                        guard let self else { break }
+                        self.terminal?.send(name, holding: true)
+                        self.tick.impactOccurred(intensity: delay == 0.4 ? 1 : 0.5)
+                        try? await Task.sleep(for: .seconds(delay))
+                        delay = 0.05
+                    } while !Task.isCancelled
+                }
+            }, for: .touchDown)
+            b.addAction(UIAction { [weak self] _ in
+                self?.pressing?.cancel()
+                self?.terminal?.release()
+            }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        }
+
+        switch key {
+        case .esc:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("escape")
+            }, for: .touchUpInside)
+        case .tab:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("tab")
+            }, for: .touchUpInside)
+        case .enter:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("enter")
+            }, for: .touchUpInside)
+        case .delete:
+            attachRepeat("backspace")
+        case .forwardDelete:
+            attachRepeat("delete")
+        case .home:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("home")
+            }, for: .touchUpInside)
+        case .end:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("end")
+            }, for: .touchUpInside)
+        case .pageUp:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("page_up")
+            }, for: .touchUpInside)
+        case .pageDown:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.send("page_down")
+            }, for: .touchUpInside)
+        case .up:
+            attachRepeat("arrow_up")
+        case .down:
+            attachRepeat("arrow_down")
+        case .left:
+            attachRepeat("arrow_left")
+        case .right:
+            attachRepeat("arrow_right")
+        case .shiftTab:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.sendShiftTab()
+            }, for: .touchUpInside)
+        case .ctrlC:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.sendCtrlC()
+            }, for: .touchUpInside)
+        case .paste:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.paste(nil)
+            }, for: .touchUpInside)
+        case .stick:
+            let drag = UILongPressGestureRecognizer(target: self, action: #selector(steer))
+            drag.minimumPressDuration = 0
+            drag.allowableMovement = .greatestFiniteMagnitude
+            b.addGestureRecognizer(drag)
+            activeStickBtn = b
+            stickDrag = drag
+            keysScroll.stickView = b
+        case .more:
+            b.showsMenuAsPrimaryAction = true
+            b.addAction(UIAction { [weak self] _ in self?.tick.impactOccurred() }, for: .touchDown)
+            b.menu = UIMenu(children: [
+                UIAction(title: String(localized: "Ctrl+C"), image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                    self?.terminal?.sendCtrlC()
+                },
+                UIAction(title: String(localized: "Shift+Tab"), image: UIImage(systemName: "arrow.left.to.line")) { [weak self] _ in
+                    self?.terminal?.sendShiftTab()
+                },
+                UIDeferredMenuElement.uncached { [weak self] done in
+                    var tail: [UIMenuElement] = []
+                    if self?.terminal?.keyboardUp == true {
+                        tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
+                            _ = self?.terminal?.resignFirstResponder()
+                        })
+                    }
+                    tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
+                        self?.requestClose()
+                    })
+                    done([UIMenu(options: .displayInline, children: tail)])
+                },
+            ])
+        }
+        return b
+    }
+
+    /// Sizes quick-key slots equally across the capsule when every configured
+    /// key plus `✕` fits at ≥ 46 pt, and switches seamlessly to Notes-style
+    /// edge-faded horizontal scrolling (48 pt per key, `✕` pinned right) when
+    /// the user enables more keys in Settings.
+    private func layoutQuickKeys() {
+        let fallbackW = max(260, (bounds.width > 0 ? bounds.width - Self.hPad * 2 : 361) - 4)
+        let availW = quickPill.bounds.width > 4 ? quickPill.bounds.width - 4 : fallbackW
+        let n = max(1, keyWidthConstraints.count)
+        let minFixedSlot: CGFloat = 46
+        let overflows = CGFloat(n + 1) * minFixedSlot > availW + 0.5
+        if overflows {
+            collapseWidth.constant = 44
+            for c in keyWidthConstraints { c.constant = 48 }
+            if !keysScroll.isScrollEnabled {
+                keysScroll.isScrollEnabled = true
+            }
+            updateQuickKeysFade()
+        } else {
+            let slotW = floor((availW / CGFloat(n + 1)) * 2) / 2
+            for c in keyWidthConstraints { c.constant = slotW }
+            collapseWidth.constant = max(44, availW - slotW * CGFloat(n))
+            if keysScroll.isScrollEnabled {
+                keysScroll.isScrollEnabled = false
+            }
+            if keysScroll.contentOffset.x != 0 {
+                keysScroll.contentOffset = .zero
+            }
+            if keysFadeHost.layer.mask != nil {
+                keysFadeHost.layer.mask = nil
+                lastKeysFade = nil
+            }
+        }
+    }
+
+    private func updateQuickKeysFade() {
+        let w = keysFadeHost.bounds.width, h = keysFadeHost.bounds.height
+        guard keysScroll.isScrollEnabled, w > 24, h > 0 else {
+            if keysFadeHost.layer.mask != nil {
+                keysFadeHost.layer.mask = nil
+                lastKeysFade = nil
+            }
+            return
+        }
+        let maxX = max(0, keysScroll.contentSize.width - keysScroll.bounds.width)
+        let fadeLeft = keysScroll.contentOffset.x > 1
+        let fadeRight = keysScroll.contentOffset.x < maxX - 1
+        guard fadeLeft || fadeRight else {
+            keysFadeHost.layer.mask = nil
+            lastKeysFade = nil
+            return
+        }
+        if let prev = lastKeysFade, prev.w == w, prev.h == h, prev.left == fadeLeft, prev.right == fadeRight {
+            return
+        }
+        lastKeysFade = (w, h, fadeLeft, fadeRight)
+        let lFrac = min(0.18, 16 / w)
+        let rFrac = min(0.22, 20 / w)
+        let clear = UIColor.clear.cgColor
+        let solid = UIColor.black.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        keysFadeMask.frame = keysFadeHost.bounds
+        keysFadeMask.colors = [fadeLeft ? clear : solid, solid, solid, fadeRight ? clear : solid]
+        keysFadeMask.locations = [0, NSNumber(value: Double(lFrac)), NSNumber(value: Double(1 - rFrac)), 1]
+        keysFadeHost.layer.mask = keysFadeMask
+        CATransaction.commit()
+    }
+
     /// Smoothly expands or collapses the inline quick-keys pill with spring
     /// physics (or a plain fade under Reduce Motion).
     private func setQuickKeysExpanded(_ expanded: Bool, animated: Bool) {
         guard expanded != quickKeysExpanded else { return }
         quickKeysExpanded = expanded
         if expanded {
+            layoutQuickKeys()
             quickPill.isHidden = false
             quickPill.isUserInteractionEnabled = false
         } else {
@@ -923,16 +1121,19 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
         let still = isReduceMotion
         if expanded {
-            quickKeys.transform = still ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
+            quickPill.transform = still ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
         }
         let apply = {
             self.syncChromeVisibility(still: still)
             self.quickPill.alpha = expanded ? 1 : 0
-            self.quickKeys.transform = (expanded || still) ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
+            self.quickPill.transform = (expanded || still) ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
         }
         let done: (Bool) -> Void = { _ in
             if self.quickKeysExpanded {
                 self.quickPill.isUserInteractionEnabled = true
+                if self.keysScroll.isScrollEnabled {
+                    self.updateQuickKeysFade()
+                }
             } else {
                 self.quickPill.isHidden = true
             }
@@ -980,8 +1181,22 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             if !strip.isHidden, strip.frame.contains(convert(p, to: strip.superview)) {
                 return false
             }
-            if quickKeysExpanded, !quickPill.isHidden, stickBtn.frame.contains(convert(p, to: stickBtn.superview)) {
-                return false
+            if quickKeysExpanded, !quickPill.isHidden {
+                if let stickBtn = activeStickBtn, stickBtn.superview != nil,
+                   stickBtn.bounds.contains(convert(p, to: stickBtn)) {
+                    return false
+                }
+                // When overflow scrolling is active and scrolled away from the
+                // leading edge, let horizontal drags inside `keysScroll` scroll
+                // back first instead of collapsing (while `collapseBtn` still
+                // accepts a swipe or tap at any offset).
+                if g === swipeRight,
+                   keysScroll.isScrollEnabled,
+                   keysScroll.contentOffset.x > 2,
+                   !collapseBtn.bounds.contains(convert(p, to: collapseBtn)),
+                   keysFadeHost.bounds.contains(convert(p, to: keysFadeHost)) {
+                    return false
+                }
             }
             let inField = !fieldClip.passthrough && fieldClip.frame.contains(convert(p, to: rowBox))
             if inField, field.isFirstResponder, field.selectedRange.length > 0 {
@@ -997,7 +1212,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             let v = dismissPan.velocity(in: self)
             guard v.y > 0, v.y > abs(v.x) else { return false }
             let p = g.location(in: self)
-            if quickKeysExpanded, !quickPill.isHidden, stickBtn.frame.contains(convert(p, to: stickBtn.superview)) {
+            if quickKeysExpanded, !quickPill.isHidden,
+               let stickBtn = activeStickBtn, stickBtn.superview != nil,
+               stickBtn.bounds.contains(convert(p, to: stickBtn)) {
                 return false
             }
             let inField = fieldClip.frame.contains(convert(p, to: rowBox))
@@ -1033,6 +1250,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if g === swipeLeft || g === swipeRight,
            !(field.isFirstResponder && field.selectedRange.length > 0),
            other.view?.isDescendant(of: field) == true {
+            return true
+        }
+        if g === swipeRight, quickKeysExpanded, keysScroll.isScrollEnabled, keysScroll.contentOffset.x <= 2, other.view === keysScroll {
             return true
         }
         return false
@@ -1110,8 +1330,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === field else { return }
-        updateScrollFade()
+        if scrollView === field {
+            updateScrollFade()
+        } else if scrollView === keysScroll {
+            updateQuickKeysFade()
+        }
     }
 
     /// The photo picker over the terminal; each pick is staged as its
@@ -1395,6 +1618,31 @@ private final class FieldClipView: UIView {
 private final class RowBoxView: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: -4, dy: -6).contains(point)
+    }
+}
+
+/// Horizontal scroll view for overflow quick keys that keeps 44 pt vertical
+/// hit targets, cancels button touches into a scroll when dragged, and leaves
+/// 4-way drags on the arrow stick to `stickDrag`.
+private final class QuickKeysScrollView: UIScrollView {
+    weak var stickView: UIView?
+
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        view !== stickView
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer,
+           let stickView, stickView.superview != nil,
+           stickView.bounds.contains(gestureRecognizer.location(in: stickView)) {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dy = max(0, (44 - bounds.height) / 2)
+        return bounds.insetBy(dx: 0, dy: -dy).contains(point)
     }
 }
 

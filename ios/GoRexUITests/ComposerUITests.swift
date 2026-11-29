@@ -125,12 +125,27 @@ final class ComposerUITests: XCTestCase {
         toggleMenuBtn.tap()
         let moreKeys = app.buttons["composer.keys"]
         let collapseBtn = app.buttons["composer.keys.collapse"]
+        let escBtn = app.buttons["Esc"]
+        let tabBtn = app.buttons["Tab"]
         let deleteBtn = app.buttons["Delete"]
-        XCTAssertTrue(moreKeys.waitForExistence(timeout: 5))
-        XCTAssertTrue(collapseBtn.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Tab"].waitForExistence(timeout: 5))
+        let stickBtn = app.buttons["Arrow Keys"]
+        let enterBtn = app.buttons["Enter"]
+        XCTAssertTrue(escBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(tabBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(deleteBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(stickBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(moreKeys.waitForExistence(timeout: 5))
+        XCTAssertTrue(enterBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(collapseBtn.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(deleteBtn.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(enterBtn.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(collapseBtn.frame.width, 44)
+        XCTAssertLessThan(escBtn.frame.midX, tabBtn.frame.midX)
+        XCTAssertLessThan(tabBtn.frame.midX, deleteBtn.frame.midX)
+        XCTAssertLessThan(deleteBtn.frame.midX, stickBtn.frame.midX)
+        XCTAssertLessThan(stickBtn.frame.midX, moreKeys.frame.midX)
+        XCTAssertLessThan(moreKeys.frame.midX, enterBtn.frame.midX)
+        XCTAssertLessThan(enterBtn.frame.midX, collapseBtn.frame.midX)
         XCTAssertLessThan(abs(moreKeys.frame.midY - restRowY), 4)
         shot("composer-single-row-expanded")
 
@@ -303,6 +318,151 @@ final class ComposerUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         _ = app.keyboards.element.waitForExistence(timeout: 5)
         shot("composer-swipe-right-light-reduce-motion")
+    }
+
+    /// Verifies custom quick-keys order (`-composerQuickKeys`) and customizing
+    /// icons via Rex-style `Settings > Terminal > Layout` (`Primary`, `Editing`,
+    /// `Navigation` checkmarks, `Edit` reorder mode, and overflow horizontal
+    /// scroll while keeping `✕` pinned on the right).
+    func testCustomizeQuickKeysInSettings() throws {
+        // 1. Custom order via defaults places keys in the configured sequence
+        // while keeping `✕` (`composer.keys.collapse`) pinned on the far right.
+        app.terminate()
+        app.launchArguments = ["-scheme", "light", "-theme", "Apple System Colors Light", "-composerMode", "YES", "-composerQuickKeys", "enter,esc,shift_tab,ctrl_c"]
+        app.launch()
+        try terminal()
+        let bar = app.otherElements["composer"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        bar.swipeLeft()
+        let enterBtn = app.buttons["Enter"]
+        let escBtn = app.buttons["Esc"]
+        let shiftTabBtn = app.buttons["Shift+Tab"]
+        let ctrlCBtn = app.buttons["Ctrl+C"]
+        let collapseBtn = app.buttons["composer.keys.collapse"]
+        XCTAssertTrue(enterBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(escBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(shiftTabBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(ctrlCBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(collapseBtn.waitForExistence(timeout: 5))
+        XCTAssertLessThan(enterBtn.frame.midX, escBtn.frame.midX)
+        XCTAssertLessThan(escBtn.frame.midX, shiftTabBtn.frame.midX)
+        XCTAssertLessThan(shiftTabBtn.frame.midX, ctrlCBtn.frame.midX)
+        XCTAssertLessThan(ctrlCBtn.frame.midX, collapseBtn.frame.midX)
+        shot("composer-custom-four-keys-light")
+
+        // 2. Open Rex-style Settings > Terminal > Layout in dark appearance to
+        // capture Primary/Editing checkmarks + Edit reorder mode, then toggle
+        // extra keys so overflow scrolling activates and updates live.
+        app.terminate()
+        app.launchArguments = ["-scheme", "dark", "-theme", "Gruvbox Dark", "-composerMode", "YES"]
+        app.launch()
+        try terminal()
+        let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+        XCTAssertTrue(backBtn.waitForExistence(timeout: 5))
+        backBtn.tap()
+
+        let settingsBtn = app.buttons["Settings"]
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 10))
+        settingsBtn.tap()
+
+        let terminalRow = app.staticTexts["Terminal"].firstMatch
+        XCTAssertTrue(terminalRow.waitForExistence(timeout: 10))
+        terminalRow.tap()
+
+        let quickKeysLink = app.buttons["settings.composer.quickKeys"]
+        for _ in 0..<4 where !quickKeysLink.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(quickKeysLink.waitForExistence(timeout: 5))
+        quickKeysLink.tap()
+        XCTAssertTrue(app.otherElements["composer.quickKeys.preview"].waitForExistence(timeout: 5))
+        shot("settings-layout-default-dark")
+
+        let rowShiftTab = app.buttons["composer.quickKeys.row.shift_tab"]
+        XCTAssertTrue(rowShiftTab.waitForExistence(timeout: 5))
+        rowShiftTab.tap()
+
+        let rowCtrlC = app.buttons["composer.quickKeys.row.ctrl_c"]
+        XCTAssertTrue(rowCtrlC.waitForExistence(timeout: 5))
+        rowCtrlC.tap()
+        shot("settings-layout-customized-dark")
+
+        let editBtn = app.buttons["composer.quickKeys.edit"]
+        XCTAssertTrue(editBtn.waitForExistence(timeout: 5))
+        editBtn.tap()
+        XCTAssertTrue(app.staticTexts["Order"].waitForExistence(timeout: 5))
+        shot("settings-layout-edit-dark")
+        editBtn.tap()
+
+        func dismissSettingsFromLayout() {
+            for _ in 0..<3 {
+                if app.buttons["Close"].exists && app.buttons["Close"].isHittable {
+                    app.buttons["Close"].tap()
+                    break
+                }
+                let navBack = app.navigationBars.buttons.element(boundBy: 0)
+                if navBack.exists {
+                    navBack.tap()
+                }
+            }
+            _ = app.navigationBars["Settings"].waitForNonExistence(timeout: 5)
+        }
+
+        // Close Settings and open Shell: the expanded quick-keys bar shows the
+        // added keys with `✕` still pinned and hittable on the right edge.
+        dismissSettingsFromLayout()
+        let shellRow = app.buttons["Shell"]
+        XCTAssertTrue(shellRow.waitForExistence(timeout: 10))
+        shellRow.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        message.tap()
+        _ = app.keyboards.element.waitForExistence(timeout: 5)
+        bar.swipeLeft()
+        let readyDeadline = Date().addingTimeInterval(5)
+        while !collapseBtn.isHittable, Date() < readyDeadline {
+            _ = collapseBtn.exists
+        }
+        XCTAssertTrue(collapseBtn.isHittable)
+        XCTAssertGreaterThanOrEqual(collapseBtn.frame.width, 44)
+        shot("composer-overflow-scroll-dark")
+
+        // Also capture Layout and overflow scroll in light appearance, then reset.
+        app.terminate()
+        app.launchArguments = ["-scheme", "light", "-theme", "Apple System Colors Light", "-composerMode", "YES"]
+        app.launch()
+        try terminal()
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        message.tap()
+        _ = app.keyboards.element.waitForExistence(timeout: 5)
+        bar.swipeLeft()
+        XCTAssertTrue(collapseBtn.waitForExistence(timeout: 5))
+        shot("composer-overflow-scroll-light")
+
+        collapseBtn.tap()
+        if app.keyboards.element.exists {
+            let mid = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            mid.press(forDuration: 0.05, thenDragTo: mid.withOffset(CGVector(dx: 0, dy: 90)))
+            _ = app.keyboards.element.waitForNonExistence(timeout: 5)
+        }
+        backBtn.tap()
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 10))
+        settingsBtn.tap()
+        XCTAssertTrue(terminalRow.waitForExistence(timeout: 10))
+        terminalRow.tap()
+        for _ in 0..<4 where !quickKeysLink.isHittable {
+            app.swipeUp()
+        }
+        quickKeysLink.tap()
+        XCTAssertTrue(app.otherElements["composer.quickKeys.preview"].waitForExistence(timeout: 5))
+        shot("settings-layout-customized-light")
+        let resetBtn = app.buttons["composer.quickKeys.reset"]
+        for _ in 0..<6 where !resetBtn.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(resetBtn.waitForExistence(timeout: 5))
+        resetBtn.tap()
+        shot("settings-layout-default-light")
+        dismissSettingsFromLayout()
     }
 
     /// Verifies Composer Mode over a light terminal theme ("Apple System Colors Light")
