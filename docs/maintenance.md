@@ -77,6 +77,13 @@ A flag, an early return or `isEnabled = false` needs a linked issue that
 says what must happen before the code comes back or is deleted. With no
 issue, delete the code now: git keeps it.
 
+## Pull request evidence
+
+Evidence in a pull request body is a link a reviewer can open, never a local
+path: commit the image under `docs/screenshots/` and link its raw URL, or
+upload it to GitHub. `pr-verified.yml` fails a body that cites `/tmp/`,
+`/private/tmp/`, `/var/folders/`, `/Users/`, `file://` or a `C:\` path.
+
 ## CI health
 
 `maintenance.yml` posts a weekly report on sandbox starts and CI duration as a
