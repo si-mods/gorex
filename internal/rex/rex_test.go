@@ -18,9 +18,6 @@ import (
 // TestMain runs the test binary as a server when Spawn or an upgrade
 // starts it so, as main does the app's.
 func TestMain(m *testing.M) {
-	if fakeClaudeMain() {
-		os.Exit(0)
-	}
 	// A copy named so fails to take over, as a build that cannot would.
 	if len(os.Args) > 2 && os.Args[2] == "-resume" && strings.Contains(filepath.Base(os.Args[0]), "no-resume") {
 		os.Exit(1)

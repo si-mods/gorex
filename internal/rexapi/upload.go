@@ -126,9 +126,6 @@ func (g *Gateway) features() []string {
 	if g.hello.Can(rex.CapabilityPush) {
 		features = append(features, featurePush)
 	}
-	if g.hello.Can(rex.CapabilityLifecycle) {
-		features = append(features, featureLifecycle)
-	}
 	return features
 }
 
@@ -144,12 +141,6 @@ func (g *Gateway) featureVersions() map[string]int {
 			m = map[string]int{}
 		}
 		m[featurePush] = featurePushVersion
-	}
-	if g.hello.Can(rex.CapabilityLifecycle) {
-		if m == nil {
-			m = map[string]int{}
-		}
-		m[featureLifecycle] = featureLifecycleVersion
 	}
 	return m
 }

@@ -17,12 +17,10 @@ import (
 // each kind.
 type subscriber struct {
 	remote        bool
-	peer          string
 	pending       map[string]bool
 	wantTransfers bool
 	transfers     []Transfer
 	takeovers     []TakeoverEvent
-	lifecycles    []lifecycleSubscriberEvent
 	wake          chan struct{}
 	done          chan struct{}
 	// write sends a line on the connection, as the subscriber's events
@@ -36,11 +34,9 @@ type subscriber struct {
 }
 
 // subscribe tells write, a control connection's, of the changes to come,
-// and of the transfers when transfers, until unsubscribe. peer is the
-// remote peer's key, "" on this machine's socket: a remote subscriber
-// hears of the lifecycles its own peer started, no others.
-func (s *Server) subscribe(write func([]byte), remote, transfers bool, peer string) *subscriber {
-	sub := &subscriber{remote: remote, peer: peer, pending: map[string]bool{}, wantTransfers: transfers, wake: make(chan struct{}, 1), done: make(chan struct{}), write: write}
+// and of the transfers when transfers, until unsubscribe.
+func (s *Server) subscribe(write func([]byte), remote bool, transfers bool) *subscriber {
+	sub := &subscriber{remote: remote, pending: map[string]bool{}, wantTransfers: transfers, wake: make(chan struct{}, 1), done: make(chan struct{}), write: write}
 	s.subMu.Lock()
 	if s.subs == nil {
 		s.subs = map[*subscriber]struct{}{}
@@ -55,8 +51,8 @@ func (s *Server) subscribe(write func([]byte), remote, transfers bool, peer stri
 				return
 			}
 			s.subMu.Lock()
-			pending, transfers, takeovers, lifecycles := sub.pending, sub.transfers, sub.takeovers, sub.lifecycles
-			sub.pending, sub.transfers, sub.takeovers, sub.lifecycles = map[string]bool{}, nil, nil, nil
+			pending, transfers, takeovers := sub.pending, sub.transfers, sub.takeovers
+			sub.pending, sub.transfers, sub.takeovers = map[string]bool{}, nil, nil
 			s.subMu.Unlock()
 			// The sessions first: a new tab's layout names a new session.
 			for _, kind := range []string{"sessions", "layout", "theme", "ports"} {
@@ -90,13 +86,6 @@ func (s *Server) subscribe(write func([]byte), remote, transfers bool, peer stri
 			}
 			for _, tk := range takeovers {
 				b, _ := json.Marshal(Event{Kind: "takeover", Takeover: &tk})
-				write(b)
-			}
-			// Lifecycle transitions are edge-triggered, in the order they
-			// happened: a waiter reads the state it wants, not the last
-			// one of a kind.
-			for _, lc := range lifecycles {
-				b, _ := json.Marshal(Event{Kind: "lifecycle", Lifecycle: lc.Record, PreviousState: lc.Previous})
 				write(b)
 			}
 			// An ended session's transfer is told its last state too. The
@@ -141,7 +130,6 @@ func (s *Server) sessionsChanged() { s.notify("sessions") }
 // agentTookOver queues an edge-triggered human takeover event for every
 // subscriber without blocking the session's PTY or control caller.
 func (s *Server) agentTookOver(ev TakeoverEvent) {
-	s.lifecycleTookOver(ev.SID, ev.At)
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
 	for sub := range s.subs {
@@ -150,34 +138,6 @@ func (s *Server) agentTookOver(ev TakeoverEvent) {
 		} else {
 			sub.takeovers = append(sub.takeovers, ev)
 		}
-		select {
-		case sub.wake <- struct{}{}:
-		default:
-		}
-	}
-}
-
-// lifecycleSubscriberEvent is one lifecycle transition queued for the
-// subscribers of the connection.
-type lifecycleSubscriberEvent struct {
-	Record   *Lifecycle
-	Previous LifecycleState
-}
-
-// publishLifecycle queues a lifecycle transition for every subscriber
-// without blocking the state machine: a remote subscriber hears only of
-// the lifecycles its peer started.
-func (s *Server) publishLifecycle(rec *Lifecycle, prev LifecycleState) {
-	if rec == nil {
-		return
-	}
-	s.subMu.Lock()
-	defer s.subMu.Unlock()
-	for sub := range s.subs {
-		if !lifecycleOwnedByPeer(rec.Owner, sub.peer) {
-			continue
-		}
-		sub.lifecycles = append(sub.lifecycles, lifecycleSubscriberEvent{Record: rec.clone(), Previous: prev})
 		select {
 		case sub.wake <- struct{}{}:
 		default:

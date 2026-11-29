@@ -65,13 +65,6 @@ type Server struct {
 	// applyMu makes the changes of the layout the server makes itself
 	// (apply) one at a time.
 	applyMu sync.Mutex
-	// lifecycleMu guards the managed lifecycles, the watchers told of
-	// their transitions, and the record fields the operations change
-	// (docs/MOD-017-lifecycle.md).
-	lifecycleMu       sync.Mutex
-	lifecycles        map[string]*lifecycleEntry
-	lifecycleSubs     map[chan lifecycleChange]struct{}
-	lifecycleEventSeq uint64
 	// kept are the control connections kept alive (Request.Keepalive), by
 	// Hello.Conn, with the connections attached through them.
 	kept map[string]*keptConn
@@ -383,10 +376,6 @@ func Serve() error {
 	}
 	s.journal.started()
 	s.migrateLayout()
-	// A run that ended without a stop left its managed tabs, which the
-	// journal names: they keep their ids, and a pre-ready one failed with
-	// the run (recoverLifecycles).
-	s.recoverLifecycles(entries)
 	// The sessions of the layout's panes start again once it listens: an
 	// attach to one waits for its own.
 	go s.restoreLost(journalOwners(entries), s.lostPanes())
@@ -430,7 +419,6 @@ func (s *Server) serve() error {
 		close(s.hostDone)
 	}()
 	go s.watchIdle()
-	go s.lifecycleTTLReaper()
 	go s.portsLoop()
 	s.remoteLoad()
 	go func() {
@@ -656,7 +644,7 @@ func (s *Server) control(conn net.Conn, r *bufio.Reader, first []byte, peer stri
 			}
 			// Before the answer: no change after it goes untold.
 			if req.Op == "subscribe" && sub == nil {
-				sub = s.subscribe(write, remote, req.Transfers, peer)
+				sub = s.subscribe(write, remote, req.Transfers)
 				s.setPromptCapable(sub, promptCapable)
 			}
 			// Kills wait for the session to end, layout commands for the
