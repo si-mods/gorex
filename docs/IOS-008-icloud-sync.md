@@ -34,7 +34,7 @@ A user with an iPhone and an iPad sets Rex Go up twice. The user sets the theme,
 - `remoteControl`: whether a host may ask this specific device to open links or files.
 - Tailscale keys and state: they are the identity of a device on the tailnet.
 - `dictationModel`: each device downloads its own models, and some models need more memory than another device has.
-- `hosts`: the Keychain holds the token of a LAN gateway for each device.
+- `hosts`: handled separately in [`IOS-039`](IOS-039-icloud-hosts-sync.md), because tailcat addresses and LAN tokens need iCloud Keychain and each device keeps its own client key.
 - `developerMode`, `backgrounds`, `expanded`, the input trace and anything else that this document does not list.
 
 ### Merge
