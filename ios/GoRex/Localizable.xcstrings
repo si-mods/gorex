@@ -3568,16 +3568,6 @@
         }
       }
     },
-    "New Tab with No Project": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建无项目的标签页"
-          }
-        }
-      }
-    },
     "New Tab, Rename, Color, Move to Space and Close Project, which asks first.": {
       "localizations": {
         "zh-Hans": {
