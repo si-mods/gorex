@@ -166,7 +166,10 @@ func Teleport(ctx context.Context, src *Client, sid string, dst *Client, step fu
 
 	step(TeleportSending, m.Link)
 	// The target refuses at once what it would refuse after the package.
-	tc, _, err := dst.openFile(ctx, Request{Op: "teleport", Teleport: &m})
+	dst.mu.Lock()
+	connID := dst.connID
+	dst.mu.Unlock()
+	tc, _, err := dst.openFile(ctx, Request{Op: "teleport", Teleport: &m, Conn: connID})
 	if err != nil {
 		return SessionInfo{}, err
 	}

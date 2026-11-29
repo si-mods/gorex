@@ -39,7 +39,11 @@ type Client struct {
 	// keepalive asks the server to keep the connection alive (Hello);
 	// connID is its id there once it does, and attached the connections
 	// attached through it, which close with it, as the server closes them.
+	// remote tells that this client connected to a remote host (tailcat or
+	// ssh://), so its hello declares SSHAgent="none" until agent forwarding
+	// starts.
 	keepalive bool
+	remote    bool
 	connID    string
 	attached  map[net.Conn]struct{}
 	lost      bool // the attached were closed
@@ -446,7 +450,11 @@ func (c *Client) Hello() (h Hello, err error) {
 	c.mu.Lock()
 	caps := append([]string(nil), c.caps...)
 	c.mu.Unlock()
-	err = c.call(Request{Op: "hello", Keepalive: c.keepalive, Capabilities: caps}, &h)
+	req := Request{Op: "hello", Keepalive: c.keepalive, Capabilities: caps}
+	if c.remote {
+		req.SSHAgent = "none"
+	}
+	err = c.call(req, &h)
 	if err == nil && c.keepalive && h.Keepalive > 0 && h.Conn != "" {
 		c.pinging.Do(func() {
 			c.mu.Lock()

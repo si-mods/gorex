@@ -539,6 +539,7 @@ func newSession(id string, o CreateOptions, owner string, changed func(), sp spa
 	home := sp.home()
 	dir := sessionDir(o.Dir, home)
 	env := sessionEnv(id, o.Env, owner == "", sp.user)
+	env = applySSHAgentEnv(env, o.sshAgentUnset, o.sshAgentSock)
 	p, err := startPTY(sessionSpawn{path: path, argv: argv, dir: dir, env: env, cols: cols, rows: rows, user: sp.user, exe: sp.exe})
 	if err != nil {
 		return nil, err
@@ -806,6 +807,27 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser) []str
 		env = append(env, "LANG=en_US.UTF-8")
 	}
 	return fillRegistryEnv(append(env, extra...), runAs != nil)
+}
+
+// applySSHAgentEnv enforces the remote client's SSH agent forwarding policy on
+// a session's environment: when unset is true, any inherited SSH_AUTH_SOCK is
+// stripped, and sock (when non-empty) is set in its place.
+func applySSHAgentEnv(env []string, unset bool, sock string) []string {
+	if !unset {
+		return env
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		if k == "SSH_AUTH_SOCK" {
+			continue
+		}
+		out = append(out, kv)
+	}
+	if sock != "" {
+		out = append(out, "SSH_AUTH_SOCK="+sock)
+	}
+	return out
 }
 
 // startRead starts reading the terminal, until its output ends or a pause.
