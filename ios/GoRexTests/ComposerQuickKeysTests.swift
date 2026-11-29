@@ -60,4 +60,18 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         XCTAssertNil(ComposerQuickKey.moved(.ctrlC, to: 0, in: base))
         XCTAssertNil(ComposerQuickKey.moved(.esc, to: 0, in: [.esc]))
     }
+
+    @MainActor func testStickGlyphMatchesRegularSymbolOpticalSize() throws {
+        let stick = try XCTUnwrap(ComposerQuickKey.stick.icon())
+        let esc = try XCTUnwrap(UIImage(
+            systemName: "escape",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large)
+        ))
+        XCTAssertEqual(stick.size, CGSize(width: 24, height: 24))
+        // `UIButton.Configuration` renders 17 pt regular SF Symbols at `.large`
+        // scale (~22 pt for `escape`); keep the 24 pt canvas (21.75 pt ring)
+        // closely matched so the circular arrow-stick icon does not look tiny.
+        XCTAssertLessThanOrEqual(abs(stick.size.width - esc.size.width), 3.0)
+        XCTAssertLessThanOrEqual(abs(stick.size.height - esc.size.height), 3.0)
+    }
 }

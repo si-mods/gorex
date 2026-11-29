@@ -52,19 +52,20 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
     static let defaultKeys: [ComposerQuickKey] = [.esc, .tab, .delete, .stick, .more, .enter]
     static let defaultRaw = defaultKeys.map(\.rawValue).joined(separator: ",")
 
-    /// Optically balanced arrow-stick icon sized and stroked (`1.35 pt`) to match
-    /// `17 pt` regular SF Symbols on the Notes-style Liquid Glass toolbar.
-    static let stickGlyph = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
-        let c = CGPoint(x: 10, y: 10)
-        let ring = UIBezierPath(arcCenter: c, radius: 8.6, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
-        ring.lineWidth = 1.35
+    /// Optically balanced arrow-stick icon sized (`21.75 pt` outer ring on a
+    /// `24 pt` canvas) and stroked (`1.55 pt`) to match `17 pt` regular SF
+    /// Symbols (such as `escape`) on the Notes-style Liquid Glass toolbar.
+    static let stickGlyph = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+        let c = CGPoint(x: 12, y: 12)
+        let ring = UIBezierPath(arcCenter: c, radius: 10.1, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
+        ring.lineWidth = 1.55
         ring.stroke()
-        UIBezierPath(arcCenter: c, radius: 2.1, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+        UIBezierPath(arcCenter: c, radius: 2.5, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
         for i in 0..<4 {
             let head = UIBezierPath()
-            head.move(to: CGPoint(x: 0, y: -6.9))
-            head.addLine(to: CGPoint(x: 1.75, y: -4.8))
-            head.addLine(to: CGPoint(x: -1.75, y: -4.8))
+            head.move(to: CGPoint(x: 0, y: -8.1))
+            head.addLine(to: CGPoint(x: 2.05, y: -5.6))
+            head.addLine(to: CGPoint(x: -2.05, y: -5.6))
             head.close()
             head.apply(CGAffineTransform(rotationAngle: CGFloat(i) * .pi / 2).concatenating(CGAffineTransform(translationX: c.x, y: c.y)))
             head.fill()
