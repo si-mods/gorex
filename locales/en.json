@@ -3168,5 +3168,9 @@
 	"hostsSSHAuthValue": "OpenSSH config & ssh-agent",
 	"@hostsSSHAuthValue": {
 		"description": "Read-only value describing how desktop GoRex authenticates SSH hosts."
+	},
+	"hostsSSHConfigFound": "From ~/.ssh/config",
+	"@hostsSSHConfigFound": {
+		"description": "Section header in the Add Remote Host SSH form listing aliases discovered in ~/.ssh/config."
 	}
 }

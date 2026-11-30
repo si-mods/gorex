@@ -38,24 +38,40 @@ func TestValidateHostSSH(t *testing.T) {
 
 func TestAddHostSSHStructuredForm(t *testing.T) {
 	origSection := settingsUI.section
+	origScan := scanSSHConfigHosts
 	t.Cleanup(func() {
 		settingsUI.section = origSection
+		scanSSHConfigHosts = origScan
 		closeAddHost()
 	})
 	settingsUI.section = "hosts"
+	scanSSHConfigHosts = func() []rex.SSHConfigHost {
+		return []rex.SSHConfigHost{
+			{Alias: "alice-laptop", Hostname: "192.0.2.10", User: "alice", Port: 22},
+			{Alias: "build-box", Hostname: "192.0.2.20", User: "ci", Port: 2222},
+		}
+	}
 
-	a := &App{}
+	a := &App{
+		hosts: []*hostConn{newHostConn(savedHost{ID: "h1", Name: "alice-laptop", Address: "ssh://alice@alice-laptop"})},
+	}
 	a.openAddHost()
 
 	// Switch to SSH mode.
 	hostsUI.mode = addModeSSH
-	tt := ui.NewTester(a.settingsView, 780, 660)
+	tt := ui.NewTester(a.settingsView, 780, 720)
 	tt.Frame()
 	tt.Advance(time.Second)
 
 	for _, want := range []string{
 		locales.HostsAddModeAddress(),
 		locales.HostsAddModeSSH(),
+		locales.HostsSSHConfigFound(),
+		"alice-laptop",
+		locales.HostsAlreadySaved(),
+		"build-box",
+		"ci@192.0.2.20:2222",
+		locales.HostsAddFound(),
 		locales.HostsSSHHost(),
 		locales.HostsSSHPort(),
 		locales.HostsSSHUser(),
@@ -66,6 +82,20 @@ func TestAddHostSSHStructuredForm(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Errorf("SSH mode missing %q in %v", want, tt.Texts())
 		}
+	}
+	if shotDir := os.Getenv("GOREX_SSH_SHOT_DIR"); shotDir != "" {
+		if err := os.MkdirAll(shotDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(shotDir, "add-ssh-aliases-light.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
 	}
 	if tt.HasText(locales.HostsPairAs()) {
 		t.Errorf("SSH mode should hide Pair as")

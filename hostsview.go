@@ -30,10 +30,11 @@ var hostsUI struct {
 	address, name, pairAs string
 	// Structured SSH fields when mode == addModeSSH.
 	sshHost, sshPort, sshUser, sshSocket string
-	sshSubmitted                         bool          // Add was clicked in SSH mode
-	refocus                              bool          // move keyboard focus back to the primary field
-	formErr                              func() string // what is wrong, said when drawn
-	note                                 func() string // why the host is not reached while it is asked to approve
+	sshAliases                           []rex.SSHConfigHost // concrete Host aliases from ~/.ssh/config
+	sshSubmitted                         bool                // Add was clicked in SSH mode
+	refocus                              bool                // move keyboard focus back to the primary field
+	formErr                              func() string       // what is wrong, said when drawn
+	note                                 func() string       // why the host is not reached while it is asked to approve
 	stage                                addStage
 	fingerprint                          string             // this machine's, while the host is asked to approve it
 	code                                 string             // the pairing code of an IP address, to compare with the host's
@@ -112,6 +113,10 @@ func (a *App) openSettingsAt(id string) {
 	}
 }
 
+// scanSSHConfigHosts reads concrete Host aliases from ~/.ssh/config; tests
+// replace it.
+var scanSSHConfigHosts = rex.ScanSSHConfigHosts
+
 // openAddHost opens the sheet that adds a host, its fields empty, and the
 // hosts the tailnet shows.
 func (a *App) openAddHost() {
@@ -120,6 +125,7 @@ func (a *App) openAddHost() {
 	page.adding, page.mode = true, addModeAddress
 	page.address, page.name, page.pairAs = "", "", a.localName()
 	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted = "", "", "", "", false
+	page.sshAliases = scanSSHConfigHosts()
 	page.refocus = false
 	page.formErr, page.fingerprint = nil, ""
 	a.refreshTailnetFound()
@@ -159,6 +165,7 @@ func closeAddHost() {
 	page := &hostsUI
 	page.adding, page.mode, page.address, page.name, page.formErr = false, addModeAddress, "", "", nil
 	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted, page.refocus = "", "", "", "", false, false
+	page.sshAliases = nil
 }
 
 // addHostDefaultName returns the suggested host name derived from the entered
@@ -896,6 +903,63 @@ func (a *App) foundHostRows(c *ui.Context, k *colors) {
 	})
 }
 
+// sshConfigHostRows lists concrete Host aliases discovered from ~/.ssh/config
+// in SSH mode so the user can connect with one click.
+func (a *App) sshConfigHostRows(c *ui.Context, k *colors) {
+	page := &hostsUI
+	if len(page.sshAliases) == 0 {
+		return
+	}
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, locales.HostsSSHConfigFound()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
+		drawRows := func() {
+			ui.Column(c).Gap(6).Children(func() {
+				for _, alias := range page.sshAliases {
+					targetURL := alias.SSHURL()
+					saved := slices.ContainsFunc(a.hosts, func(h *hostConn) bool { return h.Address == targetURL })
+					taken := !saved && nameTaken(alias.Alias, nil, a.hosts)
+					ui.Row(c.Key("ssh-alias-" + alias.Alias)).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Size(16, 16).Shrink(0).Children(func() { glyphIcon(c, "server", 16, k.textMuted) })
+						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+							ui.Text(c, alias.Alias).FontSize(fontCallout).FontWeight(500).TextColor(k.text).SingleLine().Ellipsis("…")
+							switch {
+							case saved:
+								ui.Text(c, locales.HostsAlreadySaved()).FontSize(fontFootnote).TextColor(k.textMuted)
+							case taken:
+								ui.Text(c, locales.HostsNameTaken()).FontSize(fontFootnote).TextColor(k.textMuted)
+							default:
+								if detail := alias.Detail(); detail != "" {
+									ui.Text(c, detail).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Ellipsis("…")
+								}
+							}
+						})
+						if saved || taken {
+							return
+						}
+						if ui.Button(c.Key("ssh-alias-add"), locales.HostsAddFound()).Clicked() {
+							page.sshHost = alias.Alias
+							page.sshUser = alias.User
+							if alias.Port > 0 && alias.Port != 22 {
+								page.sshPort = strconv.Itoa(alias.Port)
+							} else {
+								page.sshPort = ""
+							}
+							page.sshSocket = ""
+							page.name = alias.Alias
+							a.submitHost()
+						}
+					})
+				}
+			})
+		}
+		if len(page.sshAliases) > 3 {
+			ui.Scroll(c).MaxHeight(140).Children(drawRows)
+		} else {
+			drawRows()
+		}
+	})
+}
+
 // addHostSheet is the sheet that adds a host: its fields, then the
 // connection's progress and the fingerprint to approve.
 func (a *App) addHostSheet(c *ui.Context, k *colors) {
@@ -976,6 +1040,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				namePlaceholder = locales.HostsNamePlaceholder()
 			}
 			if isSSHMode {
+				a.sshConfigHostRows(c, k)
 				ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, locales.HostsSSHHost()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
