@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.71.0
+
+### Features
+
+* **rex,rexapi,cli:** automatically restore coding-agent panes after a server restart via a unified server-owned `restore.run` engine (`restoreAgents` setting, `omp` UUID resume, failed-resume bar with `did not resume: <line>`, `gorex restore`, `gorex snapshot`, and Windows layout flush on shutdown; MOD-021) ([#1368](https://github.com/si-mods/gorex/pull/1368))
+
+### Bug Fixes
+
+* **ios:** remove pulsing blue border on agent terminal view ([#1367](https://github.com/si-mods/gorex/pull/1367))
+* **ios:** show current space name in iPad sidebar space picker ([#1366](https://github.com/si-mods/gorex/pull/1366))
+* **ios:** ignore floating and undocked keyboards when sliding terminal ([#1365](https://github.com/si-mods/gorex/pull/1365))
+* **ios:** disable smart punctuation and autocap in Composer field ([#1364](https://github.com/si-mods/gorex/pull/1364))
+* **ios:** enable Composer quick-keys swipe and layout on iPad ([#1363](https://github.com/si-mods/gorex/pull/1363))
+* **ios:** join wrapped file paths broken before a leading slash ([#1362](https://github.com/si-mods/gorex/pull/1362))
+
+### Performance Improvements
+
+* **ci:** speed up linux job via ciplan fix, split Go caches, and in-job test sharding ([#1359](https://github.com/si-mods/gorex/pull/1359))
+
 ## 0.70.5
 
 ### Features
