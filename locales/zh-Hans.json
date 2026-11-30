@@ -365,7 +365,6 @@
 	"hostsRemoveAsk": "移除 {host}？其会话会继续在远程服务器上运行；此窗口会关闭它们的标签页。",
 	"hostsNotConnectedTo": "未连接到 {host}。",
 	"hostsManage": "远程主机…",
-	"hostsSessions": "{n, plural, =0 {没有终端} other {# 个终端}}",
 	"hostsPathDirect": "直连 {endpoint}",
 	"hostsPathRelay": "经 {relay} 中转",
 	"hostsDiagTagTailcat": "tailcat",

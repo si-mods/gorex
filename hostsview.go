@@ -599,7 +599,6 @@ func (a *App) sshAgentSettings(c *ui.Context, k *colors) {
 func (a *App) hostRow(c *ui.Context, k *colors, h *hostConn) {
 	page := &hostsUI
 	label, detail, up := hostStatus(h)
-	sessions := a.sessionsOn(h)
 	groupRow(c, k, h.ID).Gap(8).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			// Its icon is the menu that chooses it.
@@ -621,7 +620,6 @@ func (a *App) hostRow(c *ui.Context, k *colors, h *hostConn) {
 					}
 				})
 			})
-			ui.Text(c, locales.HostsSessions(sessions)).FontSize(fontFootnote).TextColor(k.textFaint).Shrink(0)
 			tailnet := rex.IsTailnetTarget(h.Address)
 			if tailnet && up && ui.Button(c.Key("rex-qr"), locales.HostsRexQR()).Clicked() {
 				openHostPairQR(h)
