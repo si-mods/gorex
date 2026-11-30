@@ -21,7 +21,7 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
 ## Goal
 
 - The desktop Add Remote Host form and CLI (`gorex hosts add`, `gorex -S ssh://...`) accept `ssh://[user@]host[:port][/socket]`.
-- An `ssh://` host connects on macOS and Linux using only `sshd` on the remote machine, with no new listener, port, or certificate.
+- An `ssh://` host connects on macOS, Linux, and Windows using only `sshd` on the remote machine, with no new listener, port, or certificate.
 - A changed SSH host key is refused with a clear message, and first-contact host keys are never silently accepted.
 - Removing an `ssh://` host closes its pooled SSH connection and removes its local forwarded socket.
 - A global switch and a per-host opt-in switch (both default off) forward the client's local SSH agent into remote panes over the existing GoRex host link, setting `SSH_AUTH_SOCK` to a server-side `0700` socket.
@@ -30,8 +30,7 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
 
 ## Non-goals
 
-- Desktop `ssh://` transport on Windows. Win32-OpenSSH cannot streamlocal-forward a Unix socket ([`IOS-024`](IOS-024-ssh-tcp.md)). Windows returns a clear unsupported error, and a `direct-tcpip` fallback is left to a follow-up issue.
-- Interactive SSH password or passphrase prompts on desktop. OpenSSH runs non-interactively with `SSH_ASKPASS_REQUIRE=force` so connects fail fast without hanging; users authenticate via `ssh-agent` or unencrypted keys and trust new host keys with `ssh` first.
+- Interactive SSH password or passphrase prompts on desktop. OpenSSH runs non-interactively with `SSH_ASKPASS_REQUIRE=force` on macOS/Linux and key/agent-only on Windows so connects fail fast without hanging; users authenticate via `ssh-agent` or unencrypted keys and trust new host keys with `ssh` first.
 - Remote GoRex installation (`rex server install ssh://`). A host without a running GoRex or Rex socket reports an explicit error.
 - Desktop SSH key generation or storage ([`IOS-026`](IOS-026-ssh-keys.md)). Desktop GoRex uses the system `ssh` configuration and local SSH agent.
 - Forwarding key-mutating agent operations (`SSH_AGENTC_ADD_IDENTITY`, `SSH_AGENTC_REMOVE_IDENTITY`, `SSH_AGENTC_LOCK`). The proxy forwards only identity listing and signing requests.
@@ -48,7 +47,7 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
    - In **Address** mode, pasting `ssh://alice@alice-laptop`, `ssh://alice@alice-laptop:2222`, or `ssh://alice@alice-laptop/run/gorex/server.sock` also works directly (unmasking the field, hiding **Pair as**, and defaulting **Name** to the SSH target if left blank).
    - The CLI also accepts `gorex hosts add <name> <address>` and `gorex -S ssh://alice@alice-laptop ls`.
 2. Desktop GoRex validates and builds the address using the [`IOS-023`](IOS-023-ssh-hosts.md) grammar (`ParseSSHAddress` / `BuildSSHAddress`), with `user` optional so `~/.ssh/config` defaults apply.
-3. On macOS and Linux, GoRex opens one pooled system `ssh` ControlMaster per host and forwards the remote GoRex Unix socket to a local AF_UNIX socket under `GOREX_DIR/ssh/` (or a per-process atomic `os.MkdirTemp` `0700` directory if `GOREX_DIR` exceeds the Unix `sun_path` limit). Pooled masters close on app quit (`OnBeforeQuit`), on CLI exit, and on host removal.
+3. On macOS and Linux, GoRex opens one pooled system `ssh` ControlMaster per host and forwards the remote GoRex Unix socket to a local AF_UNIX socket under `GOREX_DIR/ssh/` (or a per-process atomic `os.MkdirTemp` `0700` directory if `GOREX_DIR` exceeds the Unix `sun_path` limit). On Windows, Win32-OpenSSH cannot streamlocal-forward a Unix socket, so GoRex opens one pooled in-process `golang.org/x/crypto/ssh` client per host (reading `~/.ssh/config` via `ssh -G` when available, verifying `~/.ssh/known_hosts`, authenticating via the Windows OpenSSH agent pipe `\\.\pipe\openssh-ssh-agent` and unencrypted `IdentityFile` keys, and opening `direct-streamlocal@openssh.com` channels directly to the remote Unix socket, as Rex Go does in [`IOS-023`](IOS-023-ssh-hosts.md)). Pooled connections close on app quit (`OnBeforeQuit`), on CLI exit, and on host removal.
 4. If the address omits `/socket`, GoRex runs socket discovery over the ControlMaster to locate the remote GoRex or Rex socket.
 5. Host keys follow OpenSSH `known_hosts` semantics (`StrictHostKeyChecking=ask`). A changed key is refused immediately with a clear error. An unknown host key or a password/passphrase prompt triggers the non-interactive `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`), which records the prompt and exits non-zero immediately so `ssh` never hangs or silently trusts a key. Password and passphrase prompts are unsupported; users load keys in `ssh-agent` and verify new host keys with `ssh` first.
 6. Once connected, the host behaves like any other remote host: session list, panes, layout sync, reconnect after the SSH link drops, and diagnostics showing the `ssh` transport tag. In Settings › Remote Hosts, each `ssh://` host row also displays its `ssh://` target (while tailcat addresses stay hidden as secrets), matching Rex Go's `HostRow`. When the desktop app is running, `gorex hosts add` and `gorex hosts rm` route through the local server's command channel so the app stays the single writer of `hosts.json`.
