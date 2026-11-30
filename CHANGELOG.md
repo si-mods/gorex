@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.70.2
+
+### Features
+
+* **ui:** replicate Ego Lite animated blue border glow for agent-driven panes ([#1345](https://github.com/si-mods/gorex/pull/1345))
+* **hosts:** align desktop Add Remote Host SSH form with iOS using an Address / SSH switcher, structured fields, inline validation, paste auto-split, and SSH target display in host rows ([#1343](https://github.com/si-mods/gorex/pull/1343))
+* **ext:** open terminal links in the Browser extension from the context menu ([#1342](https://github.com/si-mods/gorex/pull/1342))
+
 ## 0.70.1
 
 ### Features
