@@ -9147,3 +9147,267 @@ func HostsSSHNoSocket() string { return In(i18n.Locale()).HostsSSHNoSocket() }
 func (msgs Messages) HostsSSHNoSocket() string {
 	return Catalog.Format(msgs.locale, "hostsSSHNoSocket", nil)
 }
+
+// HostsAddMode says "Connection type"
+// in the language the app shows.
+//
+// Accessibility label for the Address / SSH switcher in Add Remote Host.
+func HostsAddMode() string { return In(i18n.Locale()).HostsAddMode() }
+
+// HostsAddMode says "Connection type"
+// in the language of msgs.
+//
+// Accessibility label for the Address / SSH switcher in Add Remote Host.
+func (msgs Messages) HostsAddMode() string {
+	return Catalog.Format(msgs.locale, "hostsAddMode", nil)
+}
+
+// HostsAddModeAddress says "Address"
+// in the language the app shows.
+//
+// Segmented option in Add Remote Host for GoRex host address or IP pairing.
+func HostsAddModeAddress() string { return In(i18n.Locale()).HostsAddModeAddress() }
+
+// HostsAddModeAddress says "Address"
+// in the language of msgs.
+//
+// Segmented option in Add Remote Host for GoRex host address or IP pairing.
+func (msgs Messages) HostsAddModeAddress() string {
+	return Catalog.Format(msgs.locale, "hostsAddModeAddress", nil)
+}
+
+// HostsAddModeSSH says "SSH"
+// in the language the app shows.
+//
+// Segmented option in Add Remote Host for structured SSH host fields.
+func HostsAddModeSSH() string { return In(i18n.Locale()).HostsAddModeSSH() }
+
+// HostsAddModeSSH says "SSH"
+// in the language of msgs.
+//
+// Segmented option in Add Remote Host for structured SSH host fields.
+func (msgs Messages) HostsAddModeSSH() string {
+	return Catalog.Format(msgs.locale, "hostsAddModeSSH", nil)
+}
+
+// HostsSSHHost says "Hostname"
+// in the language the app shows.
+//
+// Hostname field label in the Add Remote Host SSH form.
+func HostsSSHHost() string { return In(i18n.Locale()).HostsSSHHost() }
+
+// HostsSSHHost says "Hostname"
+// in the language of msgs.
+//
+// Hostname field label in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHHost() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHost", nil)
+}
+
+// HostsSSHHostPlaceholder says "host.example.com or 192.0.2.10"
+// in the language the app shows.
+//
+// Placeholder for the Hostname field in the Add Remote Host SSH form.
+func HostsSSHHostPlaceholder() string { return In(i18n.Locale()).HostsSSHHostPlaceholder() }
+
+// HostsSSHHostPlaceholder says "host.example.com or 192.0.2.10"
+// in the language of msgs.
+//
+// Placeholder for the Hostname field in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHHostPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHostPlaceholder", nil)
+}
+
+// HostsSSHHostRequired says "Hostname is required."
+// in the language the app shows.
+//
+// Inline validation error when Hostname is empty in the Add Remote Host SSH
+// form.
+func HostsSSHHostRequired() string { return In(i18n.Locale()).HostsSSHHostRequired() }
+
+// HostsSSHHostRequired says "Hostname is required."
+// in the language of msgs.
+//
+// Inline validation error when Hostname is empty in the Add Remote Host SSH
+// form.
+func (msgs Messages) HostsSSHHostRequired() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHostRequired", nil)
+}
+
+// HostsSSHHostInvalid says "Hostname is a name or an IP address, with no port, user or path."
+// in the language the app shows.
+//
+// Inline validation error when Hostname contains invalid syntax in the Add
+// Remote Host SSH form.
+func HostsSSHHostInvalid() string { return In(i18n.Locale()).HostsSSHHostInvalid() }
+
+// HostsSSHHostInvalid says "Hostname is a name or an IP address, with no port, user or path."
+// in the language of msgs.
+//
+// Inline validation error when Hostname contains invalid syntax in the Add
+// Remote Host SSH form.
+func (msgs Messages) HostsSSHHostInvalid() string {
+	return Catalog.Format(msgs.locale, "hostsSSHHostInvalid", nil)
+}
+
+// HostsSSHPort says "Port"
+// in the language the app shows.
+//
+// Port field label in the Add Remote Host SSH form.
+func HostsSSHPort() string { return In(i18n.Locale()).HostsSSHPort() }
+
+// HostsSSHPort says "Port"
+// in the language of msgs.
+//
+// Port field label in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHPort() string {
+	return Catalog.Format(msgs.locale, "hostsSSHPort", nil)
+}
+
+// HostsSSHPortPlaceholder says "22"
+// in the language the app shows.
+//
+// Placeholder for the Port field in the Add Remote Host SSH form.
+func HostsSSHPortPlaceholder() string { return In(i18n.Locale()).HostsSSHPortPlaceholder() }
+
+// HostsSSHPortPlaceholder says "22"
+// in the language of msgs.
+//
+// Placeholder for the Port field in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHPortPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostsSSHPortPlaceholder", nil)
+}
+
+// HostsSSHPortInvalid says "Port must be between 1 and 65535, or blank for 22."
+// in the language the app shows.
+//
+// Inline validation error when Port is invalid in the Add Remote Host SSH
+// form.
+func HostsSSHPortInvalid() string { return In(i18n.Locale()).HostsSSHPortInvalid() }
+
+// HostsSSHPortInvalid says "Port must be between 1 and 65535, or blank for 22."
+// in the language of msgs.
+//
+// Inline validation error when Port is invalid in the Add Remote Host SSH
+// form.
+func (msgs Messages) HostsSSHPortInvalid() string {
+	return Catalog.Format(msgs.locale, "hostsSSHPortInvalid", nil)
+}
+
+// HostsSSHUser says "Username"
+// in the language the app shows.
+//
+// Username field label in the Add Remote Host SSH form.
+func HostsSSHUser() string { return In(i18n.Locale()).HostsSSHUser() }
+
+// HostsSSHUser says "Username"
+// in the language of msgs.
+//
+// Username field label in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHUser() string {
+	return Catalog.Format(msgs.locale, "hostsSSHUser", nil)
+}
+
+// HostsSSHUserPlaceholder says "Optional (~/.ssh/config)"
+// in the language the app shows.
+//
+// Placeholder for the Username field in the Add Remote Host SSH form.
+func HostsSSHUserPlaceholder() string { return In(i18n.Locale()).HostsSSHUserPlaceholder() }
+
+// HostsSSHUserPlaceholder says "Optional (~/.ssh/config)"
+// in the language of msgs.
+//
+// Placeholder for the Username field in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHUserPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostsSSHUserPlaceholder", nil)
+}
+
+// HostsSSHUserInvalid says "Username cannot contain spaces, colons, or start with -."
+// in the language the app shows.
+//
+// Inline validation error when Username is invalid in the Add Remote Host
+// SSH form.
+func HostsSSHUserInvalid() string { return In(i18n.Locale()).HostsSSHUserInvalid() }
+
+// HostsSSHUserInvalid says "Username cannot contain spaces, colons, or start with -."
+// in the language of msgs.
+//
+// Inline validation error when Username is invalid in the Add Remote Host
+// SSH form.
+func (msgs Messages) HostsSSHUserInvalid() string {
+	return Catalog.Format(msgs.locale, "hostsSSHUserInvalid", nil)
+}
+
+// HostsSSHSocket says "Socket (optional)"
+// in the language the app shows.
+//
+// Remote Unix socket field label in the Add Remote Host SSH form.
+func HostsSSHSocket() string { return In(i18n.Locale()).HostsSSHSocket() }
+
+// HostsSSHSocket says "Socket (optional)"
+// in the language of msgs.
+//
+// Remote Unix socket field label in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHSocket() string {
+	return Catalog.Format(msgs.locale, "hostsSSHSocket", nil)
+}
+
+// HostsSSHSocketPlaceholder says "/run/gorex/server.sock"
+// in the language the app shows.
+//
+// Placeholder for the remote Unix socket field in the Add Remote Host SSH
+// form.
+func HostsSSHSocketPlaceholder() string { return In(i18n.Locale()).HostsSSHSocketPlaceholder() }
+
+// HostsSSHSocketPlaceholder says "/run/gorex/server.sock"
+// in the language of msgs.
+//
+// Placeholder for the remote Unix socket field in the Add Remote Host SSH
+// form.
+func (msgs Messages) HostsSSHSocketPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostsSSHSocketPlaceholder", nil)
+}
+
+// HostsSSHSocketInvalid says "Socket must be an absolute path like /run/gorex/server.sock."
+// in the language the app shows.
+//
+// Inline validation error when the remote Unix socket path is invalid in
+// the Add Remote Host SSH form.
+func HostsSSHSocketInvalid() string { return In(i18n.Locale()).HostsSSHSocketInvalid() }
+
+// HostsSSHSocketInvalid says "Socket must be an absolute path like /run/gorex/server.sock."
+// in the language of msgs.
+//
+// Inline validation error when the remote Unix socket path is invalid in
+// the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHSocketInvalid() string {
+	return Catalog.Format(msgs.locale, "hostsSSHSocketInvalid", nil)
+}
+
+// HostsSSHAuthLabel says "Authentication"
+// in the language the app shows.
+//
+// Row label describing SSH authentication in the Add Remote Host SSH form.
+func HostsSSHAuthLabel() string { return In(i18n.Locale()).HostsSSHAuthLabel() }
+
+// HostsSSHAuthLabel says "Authentication"
+// in the language of msgs.
+//
+// Row label describing SSH authentication in the Add Remote Host SSH form.
+func (msgs Messages) HostsSSHAuthLabel() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAuthLabel", nil)
+}
+
+// HostsSSHAuthValue says "OpenSSH config & ssh-agent"
+// in the language the app shows.
+//
+// Read-only value describing how desktop GoRex authenticates SSH hosts.
+func HostsSSHAuthValue() string { return In(i18n.Locale()).HostsSSHAuthValue() }
+
+// HostsSSHAuthValue says "OpenSSH config & ssh-agent"
+// in the language of msgs.
+//
+// Read-only value describing how desktop GoRex authenticates SSH hosts.
+func (msgs Messages) HostsSSHAuthValue() string {
+	return Catalog.Format(msgs.locale, "hostsSSHAuthValue", nil)
+}

@@ -17,6 +17,9 @@ func TestValidateHostSSH(t *testing.T) {
 	if msg := validateHost("ssh://alice@alice-laptop", "Alice Laptop", "", nil); msg != "" {
 		t.Fatalf("validateHost valid ssh:// without pairAs = %q, want empty", msg)
 	}
+	if msg := validateHost("ssh://alice@alice-laptop", "", "", nil); msg != "" {
+		t.Fatalf("validateHost valid ssh:// with empty name = %q, want empty (defaults to target)", msg)
+	}
 	if msg := validateHost("ssh://alice@alice-laptop:2222/run/gorex/server.sock", "Alice Laptop", "", nil); msg != "" {
 		t.Fatalf("validateHost valid ssh:// with port and socket = %q, want empty", msg)
 	}
@@ -25,6 +28,100 @@ func TestValidateHostSSH(t *testing.T) {
 	}
 	if msg := validateHost("ssh://alice%3Asecret@alice-laptop", "Alice Laptop", "", nil); msg != locales.HostsBadSSHAddress() {
 		t.Fatalf("validateHost ssh:// with encoded password = %q, want localized %q", msg, locales.HostsBadSSHAddress())
+	}
+	existing := []*hostConn{newHostConn(savedHost{ID: "h1", Name: "alice@alice-laptop", Address: "ssh://alice@alice-laptop"})}
+	if msg := validateHost("SSH://alice@alice-laptop/", "Other", "", existing); msg != locales.HostsAlreadySaved() {
+		t.Fatalf("validateHost duplicate canonical ssh:// = %q, want %q", msg, locales.HostsAlreadySaved())
+	}
+}
+
+func TestAddHostSSHStructuredForm(t *testing.T) {
+	origSection := settingsUI.section
+	t.Cleanup(func() {
+		settingsUI.section = origSection
+		closeAddHost()
+	})
+	settingsUI.section = "hosts"
+
+	a := &App{}
+	a.openAddHost()
+
+	// Switch to SSH mode.
+	hostsUI.mode = addModeSSH
+	tt := ui.NewTester(a.settingsView, 780, 660)
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	for _, want := range []string{
+		locales.HostsAddModeAddress(),
+		locales.HostsAddModeSSH(),
+		locales.HostsSSHHost(),
+		locales.HostsSSHPort(),
+		locales.HostsSSHUser(),
+		locales.HostsSSHSocket(),
+		locales.HostsSSHAuthLabel(),
+		locales.HostsSSHAuthValue(),
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("SSH mode missing %q in %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText(locales.HostsPairAs()) {
+		t.Errorf("SSH mode should hide Pair as")
+	}
+	// Empty hostname does not show required error before submit.
+	if tt.HasText(locales.HostsSSHHostRequired()) {
+		t.Errorf("empty hostname should not show required error before submit")
+	}
+
+	// Clicking Add with empty hostname shows inline required error.
+	a.submitHost()
+	tt.Frame()
+	if !tt.HasText(locales.HostsSSHHostRequired()) {
+		t.Errorf("expected %q after empty submit, got %v", locales.HostsSSHHostRequired(), tt.Texts())
+	}
+
+	// Invalid values show per-field inline validation errors.
+	hostsUI.sshHost = "alice@alice-laptop"
+	hostsUI.sshPort = "70000"
+	hostsUI.sshUser = "-bad"
+	hostsUI.sshSocket = "relative/server.sock"
+	tt.Frame()
+	for _, want := range []string{
+		locales.HostsSSHHostInvalid(),
+		locales.HostsSSHPortInvalid(),
+		locales.HostsSSHUserInvalid(),
+		locales.HostsSSHSocketInvalid(),
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("expected inline validation %q in %v", want, tt.Texts())
+		}
+	}
+
+	// Pasting an ssh:// URL into Hostname splits it into structured fields.
+	hostsUI.sshHost = "ssh://alice@alice-laptop:2222/run/gorex/server.sock"
+	splitPastedSSHURL()
+	if hostsUI.sshHost != "alice-laptop" || hostsUI.sshPort != "2222" || hostsUI.sshUser != "alice" || hostsUI.sshSocket != "/run/gorex/server.sock" {
+		t.Fatalf("splitPastedSSHURL got host=%q port=%q user=%q socket=%q",
+			hostsUI.sshHost, hostsUI.sshPort, hostsUI.sshUser, hostsUI.sshSocket)
+	}
+	if got := addHostDefaultName(); got != "alice@alice-laptop" {
+		t.Fatalf("addHostDefaultName() = %q, want alice@alice-laptop", got)
+	}
+	hostsUI.sshUser = ""
+	if got := addHostDefaultName(); got != "alice-laptop" {
+		t.Fatalf("addHostDefaultName() without user = %q, want alice-laptop", got)
+	}
+	tt.Frame()
+	for _, unwanted := range []string{
+		locales.HostsSSHHostInvalid(),
+		locales.HostsSSHPortInvalid(),
+		locales.HostsSSHUserInvalid(),
+		locales.HostsSSHSocketInvalid(),
+	} {
+		if tt.HasText(unwanted) {
+			t.Errorf("unexpected validation error %q for valid fields", unwanted)
+		}
 	}
 }
 
@@ -118,27 +215,37 @@ func TestHostsSettingsSSHAndAgentUI(t *testing.T) {
 		}
 	}
 
-	// Render Add Remote Host sheet with an ssh:// address (no Pair as field).
+	// Render Add Remote Host sheet in SSH mode (structured fields, no Pair as).
 	hostsUI.adding = true
-	hostsUI.address = "ssh://alice@alice-laptop"
-	hostsUI.name = "Alice Laptop"
+	hostsUI.mode = addModeSSH
+	hostsUI.sshHost = "alice-laptop"
+	hostsUI.sshPort = "2222"
+	hostsUI.sshUser = "alice"
+	hostsUI.sshSocket = ""
+	hostsUI.name = ""
 	hostsUI.stage = addForm
 	for _, dark := range []bool{false, true} {
 		mode := "light"
 		if dark {
 			mode = "dark"
 		}
-		tt := ui.NewTester(a.settingsView, 780, 620)
+		tt := ui.NewTester(a.settingsView, 780, 680)
 		tt.SetDark(dark)
 		tt.Frame()
 		tt.Advance(time.Second)
 		if !tt.HasText(locales.HostsAddTitle()) {
 			t.Errorf("[%s] missing Add Remote Host title", mode)
 		}
+		if !tt.HasText(locales.HostsSSHHost()) || !tt.HasText(locales.HostsSSHPort()) {
+			t.Errorf("[%s] missing structured SSH fields", mode)
+		}
 		if tt.HasText(locales.HostsPairAs()) {
-			t.Errorf("[%s] Pair as field should be hidden for ssh:// address", mode)
+			t.Errorf("[%s] Pair as field should be hidden in SSH mode", mode)
 		}
 		if shotDir != "" {
+			if err := os.MkdirAll(shotDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
 			f, err := os.Create(filepath.Join(shotDir, "add-ssh-host-"+mode+".png"))
 			if err != nil {
 				t.Fatal(err)

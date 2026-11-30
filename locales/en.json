@@ -3088,5 +3088,77 @@
 	"hostsSSHNoSocket": "No GoRex server socket found on the SSH host.",
 	"@hostsSSHNoSocket": {
 		"description": "Error shown when socket discovery finds no GoRex or Rex socket on an ssh:// host."
+	},
+	"hostsAddMode": "Connection type",
+	"@hostsAddMode": {
+		"description": "Accessibility label for the Address / SSH switcher in Add Remote Host."
+	},
+	"hostsAddModeAddress": "Address",
+	"@hostsAddModeAddress": {
+		"description": "Segmented option in Add Remote Host for GoRex host address or IP pairing."
+	},
+	"hostsAddModeSSH": "SSH",
+	"@hostsAddModeSSH": {
+		"description": "Segmented option in Add Remote Host for structured SSH host fields."
+	},
+	"hostsSSHHost": "Hostname",
+	"@hostsSSHHost": {
+		"description": "Hostname field label in the Add Remote Host SSH form."
+	},
+	"hostsSSHHostPlaceholder": "host.example.com or 192.0.2.10",
+	"@hostsSSHHostPlaceholder": {
+		"description": "Placeholder for the Hostname field in the Add Remote Host SSH form."
+	},
+	"hostsSSHHostRequired": "Hostname is required.",
+	"@hostsSSHHostRequired": {
+		"description": "Inline validation error when Hostname is empty in the Add Remote Host SSH form."
+	},
+	"hostsSSHHostInvalid": "Hostname is a name or an IP address, with no port, user or path.",
+	"@hostsSSHHostInvalid": {
+		"description": "Inline validation error when Hostname contains invalid syntax in the Add Remote Host SSH form."
+	},
+	"hostsSSHPort": "Port",
+	"@hostsSSHPort": {
+		"description": "Port field label in the Add Remote Host SSH form."
+	},
+	"hostsSSHPortPlaceholder": "22",
+	"@hostsSSHPortPlaceholder": {
+		"description": "Placeholder for the Port field in the Add Remote Host SSH form."
+	},
+	"hostsSSHPortInvalid": "Port must be between 1 and 65535, or blank for 22.",
+	"@hostsSSHPortInvalid": {
+		"description": "Inline validation error when Port is invalid in the Add Remote Host SSH form."
+	},
+	"hostsSSHUser": "Username",
+	"@hostsSSHUser": {
+		"description": "Username field label in the Add Remote Host SSH form."
+	},
+	"hostsSSHUserPlaceholder": "Optional (~/.ssh/config)",
+	"@hostsSSHUserPlaceholder": {
+		"description": "Placeholder for the Username field in the Add Remote Host SSH form."
+	},
+	"hostsSSHUserInvalid": "Username cannot contain spaces, colons, or start with -.",
+	"@hostsSSHUserInvalid": {
+		"description": "Inline validation error when Username is invalid in the Add Remote Host SSH form."
+	},
+	"hostsSSHSocket": "Socket (optional)",
+	"@hostsSSHSocket": {
+		"description": "Remote Unix socket field label in the Add Remote Host SSH form."
+	},
+	"hostsSSHSocketPlaceholder": "/run/gorex/server.sock",
+	"@hostsSSHSocketPlaceholder": {
+		"description": "Placeholder for the remote Unix socket field in the Add Remote Host SSH form."
+	},
+	"hostsSSHSocketInvalid": "Socket must be an absolute path like /run/gorex/server.sock.",
+	"@hostsSSHSocketInvalid": {
+		"description": "Inline validation error when the remote Unix socket path is invalid in the Add Remote Host SSH form."
+	},
+	"hostsSSHAuthLabel": "Authentication",
+	"@hostsSSHAuthLabel": {
+		"description": "Row label describing SSH authentication in the Add Remote Host SSH form."
+	},
+	"hostsSSHAuthValue": "OpenSSH config & ssh-agent",
+	"@hostsSSHAuthValue": {
+		"description": "Read-only value describing how desktop GoRex authenticates SSH hosts."
 	}
 }

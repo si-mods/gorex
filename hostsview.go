@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,24 +23,34 @@ import (
 // hostsUI is the page's state; the main thread owns it.
 var hostsUI struct {
 	adding bool // the sheet shows
+	// mode selects Address (0) or structured SSH fields (1) in the Add Host sheet.
+	mode int
 	// The sheet's fields. The address is a secret: its field hides it,
 	// and it is forgotten once the host is saved or the sheet closes.
 	address, name, pairAs string
-	formErr               func() string // what is wrong, said when drawn
-	note                  func() string // why the host is not reached while it is asked to approve
-	stage                 addStage
-	fingerprint           string             // this machine's, while the host is asked to approve it
-	code                  string             // the pairing code of an IP address, to compare with the host's
-	codeAnswer            func(match bool)   // the user's word on the code, while it shows
-	cancel                context.CancelFunc // stops the attempt under way
-	removing              string             // the id of the host Remove asks about
-	renaming              string             // the id of the host whose alias is edited
-	alias                 string             // the alias as it is typed
-	aliasFocus            bool               // the alias field had the focus
-	aliasTaken            string             // the alias refused, another host's
+	// Structured SSH fields when mode == addModeSSH.
+	sshHost, sshPort, sshUser, sshSocket string
+	sshSubmitted                         bool          // Add was clicked in SSH mode
+	formErr                              func() string // what is wrong, said when drawn
+	note                                 func() string // why the host is not reached while it is asked to approve
+	stage                                addStage
+	fingerprint                          string             // this machine's, while the host is asked to approve it
+	code                                 string             // the pairing code of an IP address, to compare with the host's
+	codeAnswer                           func(match bool)   // the user's word on the code, while it shows
+	cancel                               context.CancelFunc // stops the attempt under way
+	removing                             string             // the id of the host Remove asks about
+	renaming                             string             // the id of the host whose alias is edited
+	alias                                string             // the alias as it is typed
+	aliasFocus                           bool               // the alias field had the focus
+	aliasTaken                           string             // the alias refused, another host's
 }
 
 type addStage int
+
+const (
+	addModeAddress = 0
+	addModeSSH     = 1
+)
 
 const (
 	addForm       addStage = iota // the fields
@@ -105,7 +116,9 @@ func (a *App) openSettingsAt(id string) {
 func (a *App) openAddHost() {
 	cancelAddHost()
 	page := &hostsUI
-	page.adding, page.address, page.name, page.pairAs = true, "", "", a.localName()
+	page.adding, page.mode = true, addModeAddress
+	page.address, page.name, page.pairAs = "", "", a.localName()
+	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted = "", "", "", "", false
 	page.formErr, page.fingerprint = nil, ""
 	a.refreshTailnetFound()
 }
@@ -142,22 +155,127 @@ func cancelAddHost() {
 func closeAddHost() {
 	cancelAddHost()
 	page := &hostsUI
-	page.adding, page.address, page.name, page.formErr = false, "", "", nil
+	page.adding, page.mode, page.address, page.name, page.formErr = false, addModeAddress, "", "", nil
+	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted = "", "", "", "", false
+}
+
+// addHostDefaultName returns the suggested host name derived from the entered
+// SSH target (user@host or host), or "" when none applies.
+func addHostDefaultName() string {
+	page := &hostsUI
+	if page.mode == addModeSSH {
+		if addr, err := rex.BuildSSHAddress(page.sshUser, page.sshHost, page.sshPort, page.sshSocket); err == nil {
+			return addr.Target()
+		}
+		if h, err := rex.ValidateSSHHost(page.sshHost); err == nil {
+			if u, err := rex.ValidateSSHUser(page.sshUser); err == nil && u != "" {
+				return u + "@" + h
+			}
+			return h
+		}
+		return ""
+	}
+	if rex.IsSSHAddress(page.address) {
+		if addr, err := rex.ParseSSHAddress(page.address); err == nil {
+			return addr.Target()
+		}
+	}
+	return ""
+}
+
+// sshHostSubtitle formats an ssh:// host's display target (without exposing
+// non-SSH secret addresses).
+func sshHostSubtitle(address string) string {
+	if !rex.IsSSHAddress(address) {
+		return ""
+	}
+	addr, err := rex.ParseSSHAddress(address)
+	if err != nil {
+		return ""
+	}
+	return addr.Canonical()
+}
+
+// sshHostError returns the inline validation message for the Hostname field.
+func sshHostError() string {
+	page := &hostsUI
+	if strings.TrimSpace(page.sshHost) == "" {
+		if page.sshSubmitted {
+			return locales.HostsSSHHostRequired()
+		}
+		return ""
+	}
+	if _, err := rex.ValidateSSHHost(page.sshHost); err != nil {
+		return locales.HostsSSHHostInvalid()
+	}
+	return ""
+}
+
+// sshPortError returns the inline validation message for the Port field.
+func sshPortError() string {
+	if _, err := rex.ValidateSSHPort(hostsUI.sshPort); err != nil {
+		return locales.HostsSSHPortInvalid()
+	}
+	return ""
+}
+
+// sshUserError returns the inline validation message for the Username field.
+func sshUserError() string {
+	if _, err := rex.ValidateSSHUser(hostsUI.sshUser); err != nil {
+		return locales.HostsSSHUserInvalid()
+	}
+	return ""
+}
+
+// sshSocketError returns the inline validation message for the Socket field.
+func sshSocketError() string {
+	if _, err := rex.ValidateSSHSocket(hostsUI.sshSocket); err != nil {
+		return locales.HostsSSHSocketInvalid()
+	}
+	return ""
+}
+
+// splitPastedSSHURL populates the structured SSH fields if the user pasted an
+// ssh:// URL into the Hostname input.
+func splitPastedSSHURL() {
+	page := &hostsUI
+	if !rex.IsSSHAddress(page.sshHost) {
+		return
+	}
+	parsed, err := rex.ParseSSHAddress(page.sshHost)
+	if err != nil {
+		return
+	}
+	page.sshHost = parsed.Host
+	if parsed.Port > 0 {
+		page.sshPort = strconv.Itoa(parsed.Port)
+	} else {
+		page.sshPort = ""
+	}
+	page.sshUser = parsed.User
+	page.sshSocket = parsed.Socket
 }
 
 // validateHost returns what is wrong with a host to add, "" if nothing.
 func validateHost(address, name, pairAs string, hosts []*hostConn) string {
 	address, name = strings.TrimSpace(address), strings.TrimSpace(name)
 	isSSH := rex.IsSSHAddress(address)
+	if isSSH {
+		parsed, err := rex.ParseSSHAddress(address)
+		if err != nil {
+			return locales.HostsBadSSHAddress()
+		}
+		address = parsed.Canonical()
+		if name == "" {
+			name = parsed.Target()
+		}
+	}
 	switch {
 	case name == "":
 		return locales.HostsEnterName()
 	case address == "":
 		return locales.HostsEnterAddress()
 	case isSSH:
-		if _, err := rex.ParseSSHAddress(address); err != nil {
-			return locales.HostsBadSSHAddress()
-		}
 	case !validAddress(address) && !isIPAddress(address):
 		return locales.HostsBadAddress()
 	case strings.TrimSpace(pairAs) == "":
@@ -189,12 +307,36 @@ func (a *App) submitHost() {
 	if page.stage != addForm {
 		return
 	}
-	address, name, pairAs, hosts := page.address, page.name, page.pairAs, a.hosts
+	hosts := a.hosts
+	var address, name, pairAs string
+	if page.mode == addModeSSH {
+		page.sshSubmitted = true
+		addr, err := rex.BuildSSHAddress(page.sshUser, page.sshHost, page.sshPort, page.sshSocket)
+		if err != nil {
+			page.formErr = nil
+			return
+		}
+		address = addr.Canonical()
+		name = strings.TrimSpace(page.name)
+		if name == "" {
+			name = addr.Target()
+		}
+	} else {
+		address, name, pairAs = strings.TrimSpace(page.address), strings.TrimSpace(page.name), page.pairAs
+		if rex.IsSSHAddress(address) {
+			if parsed, err := rex.ParseSSHAddress(address); err == nil {
+				address = parsed.Canonical()
+				if name == "" {
+					name = parsed.Target()
+				}
+			}
+		}
+	}
 	if validateHost(address, name, pairAs, hosts) != "" {
 		page.formErr = func() string { return validateHost(address, name, pairAs, hosts) }
 		return
 	}
-	s := savedHost{ID: newHostID(), Name: strings.TrimSpace(name), Address: strings.TrimSpace(address)}
+	s := savedHost{ID: newHostID(), Name: name, Address: address}
 	ctx, cancel := context.WithCancel(context.Background())
 	page.stage, page.cancel, page.formErr, page.note = addConnecting, cancel, nil, nil
 	// The pairing is the settings window's: it goes on, and saves the host,
@@ -463,6 +605,8 @@ func (a *App) hostRow(c *ui.Context, k *colors, h *hostConn) {
 					ui.Text(c, label).FontSize(fontFootnote).FontWeight(500).TextColor(k.textMuted)
 					if up && h.hello.Host.Model != "" {
 						ui.Text(c, h.hello.Host.Model).FontSize(fontFootnote).TextColor(k.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
+					} else if sshSub := sshHostSubtitle(h.Address); sshSub != "" {
+						ui.Text(c, sshSub).Font(monoFamily()).FontSize(fontFootnote).TextColor(k.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
 					}
 				})
 			})
@@ -538,6 +682,9 @@ func (a *App) hostDiag(c *ui.Context, k *colors, h *hostConn) {
 	switch {
 	case rex.IsSSHAddress(h.Address):
 		tag = locales.HostsDiagTagSSH()
+		if sub := sshHostSubtitle(h.Address); sub != "" {
+			segs = append(segs, sub)
+		}
 	case rex.IsTailnetTarget(h.Address):
 		tag = locales.HostsDiagTagTailnet()
 	case h.path != nil:
@@ -754,12 +901,25 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 		dialogEnter(c, backdrop, panel)
 		backdrop.Background(k.backdrop)
 		dialogPanel(panel, k, 440).Gap(12).Role(ui.RoleDialog).Label(locales.HostsAddTitle())
-		ui.Text(c, locales.HostsAddTitle()).FontSize(fontTitle).FontWeight(700).TextColor(k.text)
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.HostsAddTitle()).FontSize(fontTitle).FontWeight(700).TextColor(k.text).Grow(1)
+			if page.stage == addForm {
+				if ui.Segmented(c.Key("add-mode"), &page.mode, locales.HostsAddModeAddress(), locales.HostsAddModeSSH()).
+					Label(locales.HostsAddMode()).Changed() {
+					page.formErr = nil
+					page.sshSubmitted = false
+				}
+			}
+		})
 		switch page.stage {
 		case addConnecting:
+			targetName := strings.TrimSpace(page.name)
+			if targetName == "" {
+				targetName = addHostDefaultName()
+			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(7, 7).Radius(k.capsule(7)).Background(k.attention)
-				ui.Text(c, locales.HostsConnectingTo(strings.TrimSpace(page.name))).FontSize(fontBody).TextColor(k.textMuted)
+				ui.Text(c, locales.HostsConnectingTo(targetName)).FontSize(fontBody).TextColor(k.textMuted)
 			})
 		case addCode, addApproving:
 			host := strings.TrimSpace(page.name)
@@ -791,13 +951,13 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				ui.Text(c, page.note()).FontSize(fontSubhead).TextColor(k.danger).LineHeight(1.3)
 			}
 		default:
-			isSSH := rex.IsSSHAddress(page.address)
+			isSSHMode := page.mode == addModeSSH
+			isSSHAddr := !isSSHMode && rex.IsSSHAddress(page.address)
 			note := locales.HostsAddNote()
-			if isSSH {
+			if isSSHMode || isSSHAddr {
 				note = locales.HostsAddSSHNote()
 			}
 			ui.Text(c, note).FontSize(fontSubhead).TextColor(k.textMuted).LineHeight(1.3)
-			a.foundHostRows(c, k)
 			field := func(label string, input func() ui.Element) {
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, label).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
@@ -806,22 +966,74 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					}
 				})
 			}
-			field(locales.HostsAddress(), func() ui.Element {
-				in := ui.TextInput(c.Key("address"), &page.address).Font(monoFamily()).
-					Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
-				if !isSSH {
-					in = in.Password()
-				}
-				return in
-			})
-			field(locales.HostsName(), func() ui.Element {
-				return ui.TextInput(c.Key("name"), &page.name).Placeholder(locales.HostsNamePlaceholder()).Label(locales.HostsName())
-			})
-			if !isSSH {
-				field(locales.HostsPairAs(), func() ui.Element {
-					return ui.TextInput(c.Key("pair-as"), &page.pairAs).Label(locales.HostsPairAs())
+			namePlaceholder := addHostDefaultName()
+			if namePlaceholder == "" {
+				namePlaceholder = locales.HostsNamePlaceholder()
+			}
+			if isSSHMode {
+				ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
+					ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, locales.HostsSSHHost()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
+						if ui.TextInput(c.Key("ssh-host"), &page.sshHost).Font(monoFamily()).
+							Placeholder(locales.HostsSSHHostPlaceholder()).Label(locales.HostsSSHHost()).AutoFocus().Changed() {
+							splitPastedSSHURL()
+							page.formErr = nil
+						}
+					})
+					ui.Column(c).Gap(4).Width(96).Shrink(0).Children(func() {
+						ui.Text(c, locales.HostsSSHPort()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
+						if ui.TextInput(c.Key("ssh-port"), &page.sshPort).Font(monoFamily()).
+							Placeholder(locales.HostsSSHPortPlaceholder()).Label(locales.HostsSSHPort()).Changed() {
+							page.formErr = nil
+						}
+					})
 				})
-				ui.Text(c, locales.HostsPairAsHint()).FontSize(fontSubhead).TextColor(k.textMuted).Margin(-6, 0, 0, 0)
+				if msg := sshHostError(); msg != "" {
+					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
+				}
+				if msg := sshPortError(); msg != "" {
+					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
+				}
+				field(locales.HostsSSHUser(), func() ui.Element {
+					return ui.TextInput(c.Key("ssh-user"), &page.sshUser).Font(monoFamily()).
+						Placeholder(locales.HostsSSHUserPlaceholder()).Label(locales.HostsSSHUser())
+				})
+				if msg := sshUserError(); msg != "" {
+					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
+				}
+				field(locales.HostsSSHSocket(), func() ui.Element {
+					return ui.TextInput(c.Key("ssh-socket"), &page.sshSocket).Font(monoFamily()).
+						Placeholder(locales.HostsSSHSocketPlaceholder()).Label(locales.HostsSSHSocket())
+				})
+				if msg := sshSocketError(); msg != "" {
+					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
+				}
+				field(locales.HostsName(), func() ui.Element {
+					return ui.TextInput(c.Key("name"), &page.name).Placeholder(namePlaceholder).Label(locales.HostsName())
+				})
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.HostsSSHAuthLabel()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted)
+					ui.Text(c, locales.HostsSSHAuthValue()).FontSize(fontFootnote).TextColor(k.textMuted).Grow(1)
+				})
+			} else {
+				a.foundHostRows(c, k)
+				field(locales.HostsAddress(), func() ui.Element {
+					in := ui.TextInput(c.Key("address"), &page.address).Font(monoFamily()).
+						Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
+					if !isSSHAddr {
+						in = in.Password()
+					}
+					return in
+				})
+				field(locales.HostsName(), func() ui.Element {
+					return ui.TextInput(c.Key("name"), &page.name).Placeholder(namePlaceholder).Label(locales.HostsName())
+				})
+				if !isSSHAddr {
+					field(locales.HostsPairAs(), func() ui.Element {
+						return ui.TextInput(c.Key("pair-as"), &page.pairAs).Label(locales.HostsPairAs())
+					})
+					ui.Text(c, locales.HostsPairAsHint()).FontSize(fontSubhead).TextColor(k.textMuted).Margin(-6, 0, 0, 0)
+				}
 			}
 			if page.formErr != nil {
 				ui.Text(c, page.formErr()).FontSize(fontSubhead).TextColor(k.danger).LineHeight(1.3)
