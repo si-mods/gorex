@@ -3,7 +3,7 @@ name: NET-005
 description: "Desktop GoRex connects to remote hosts over ssh:// using pooled system ssh and forwards the client SSH agent into remote sessions over the host link. Use when you change desktop SSH hosts, SSH agent forwarding, or the ssh.agent capability."
 metadata:
   created: "2026-11-29"
-  updated: "2026-11-29"
+  updated: "2026-11-30"
 ---
 
 # NET-005: Desktop SSH hosts and SSH agent forwarding
@@ -43,12 +43,15 @@ Remote sessions also have no access to the local SSH agent on the user's worksta
 
 #### Phase 1: Desktop `ssh://` hosts
 
-1. In Settings › Remote Hosts, the user clicks Add Remote Host and enters `ssh://alice@alice-laptop`, `ssh://alice@alice-laptop:2222`, or `ssh://alice@alice-laptop/run/gorex/server.sock`. The CLI also accepts `gorex hosts add <name> <address>` and `gorex -S ssh://alice@alice-laptop ls`.
-2. Desktop GoRex validates the address using the [`IOS-023`](IOS-023-ssh-hosts.md) grammar, with `user` optional so `~/.ssh/config` defaults apply.
+1. In Settings › Remote Hosts, the user clicks Add Remote Host and chooses between **Address** and **SSH** via a segmented switcher (matching Rex Go's `HostForm` in [`IOS-023`](IOS-023-ssh-hosts.md)).
+   - In **SSH** mode, the dialog shows structured fields: **Hostname** (required; pasting an `ssh://` URL auto-fills the fields), **Port** (optional, default 22), **Username** (optional, defaulting to `~/.ssh/config`), **Socket** (optional absolute path such as `/run/gorex/server.sock`), and **Name** (optional, defaulting to `user@host` or `host` and shown as the dynamic placeholder). Per-field inline validation explains invalid values under the relevant field, and **Pair as** is hidden.
+   - In **Address** mode, pasting `ssh://alice@alice-laptop`, `ssh://alice@alice-laptop:2222`, or `ssh://alice@alice-laptop/run/gorex/server.sock` also works directly (unmasking the field, hiding **Pair as**, and defaulting **Name** to the SSH target if left blank).
+   - The CLI also accepts `gorex hosts add <name> <address>` and `gorex -S ssh://alice@alice-laptop ls`.
+2. Desktop GoRex validates and builds the address using the [`IOS-023`](IOS-023-ssh-hosts.md) grammar (`ParseSSHAddress` / `BuildSSHAddress`), with `user` optional so `~/.ssh/config` defaults apply.
 3. On macOS and Linux, GoRex opens one pooled system `ssh` ControlMaster per host and forwards the remote GoRex Unix socket to a local AF_UNIX socket under `GOREX_DIR/ssh/` (or a per-process atomic `os.MkdirTemp` `0700` directory if `GOREX_DIR` exceeds the Unix `sun_path` limit). Pooled masters close on app quit (`OnBeforeQuit`), on CLI exit, and on host removal.
 4. If the address omits `/socket`, GoRex runs socket discovery over the ControlMaster to locate the remote GoRex or Rex socket.
 5. Host keys follow OpenSSH `known_hosts` semantics (`StrictHostKeyChecking=ask`). A changed key is refused immediately with a clear error. An unknown host key or a password/passphrase prompt triggers the non-interactive `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`), which records the prompt and exits non-zero immediately so `ssh` never hangs or silently trusts a key. Password and passphrase prompts are unsupported; users load keys in `ssh-agent` and verify new host keys with `ssh` first.
-6. Once connected, the host behaves like any other remote host: session list, panes, layout sync, reconnect after the SSH link drops, and diagnostics showing the `ssh` transport tag. When the desktop app is running, `gorex hosts add` and `gorex hosts rm` route through the local server's command channel so the app stays the single writer of `hosts.json`.
+6. Once connected, the host behaves like any other remote host: session list, panes, layout sync, reconnect after the SSH link drops, and diagnostics showing the `ssh` transport tag. In Settings › Remote Hosts, each `ssh://` host row also displays its `ssh://` target (while tailcat addresses stay hidden as secrets), matching Rex Go's `HostRow`. When the desktop app is running, `gorex hosts add` and `gorex hosts rm` route through the local server's command channel so the app stays the single writer of `hosts.json`.
 7. Removing the host sends `ssh -O exit` to the ControlMaster, kills its process group if needed, and removes the local control and forwarded sockets.
 
 #### Phase 2: SSH agent forwarding

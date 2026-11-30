@@ -103,3 +103,56 @@ func TestParseSSHAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildSSHAddress(t *testing.T) {
+	valid := []struct {
+		user, host, port, socket string
+		canonical                string
+		target                   string
+	}{
+		{"", "alice-laptop", "", "", "ssh://alice-laptop", "alice-laptop"},
+		{"alice", "alice-laptop", "", "", "ssh://alice@alice-laptop", "alice@alice-laptop"},
+		{"alice", "alice-laptop", "2222", "", "ssh://alice@alice-laptop:2222", "alice@alice-laptop"},
+		{"alice", "alice-laptop", "2222", "/run/gorex/server.sock", "ssh://alice@alice-laptop:2222/run/gorex/server.sock", "alice@alice-laptop"},
+		{"", "::1", "2222", "", "ssh://[::1]:2222", "::1"},
+		{"", "[::1]", "", "", "ssh://[::1]", "::1"},
+		{"alice@example.com", "192.0.2.10", "", "/tmp/my dir/server.sock", "ssh://alice@example.com@192.0.2.10/tmp/my%20dir/server.sock", "alice@example.com@192.0.2.10"},
+	}
+	for _, tc := range valid {
+		got, err := BuildSSHAddress(tc.user, tc.host, tc.port, tc.socket)
+		if err != nil {
+			t.Errorf("BuildSSHAddress(%q, %q, %q, %q) unexpected error: %v", tc.user, tc.host, tc.port, tc.socket, err)
+			continue
+		}
+		if got.Canonical() != tc.canonical {
+			t.Errorf("Canonical() = %q, want %q", got.Canonical(), tc.canonical)
+		}
+		if got.Target() != tc.target {
+			t.Errorf("Target() = %q, want %q", got.Target(), tc.target)
+		}
+	}
+
+	invalid := []struct {
+		name                     string
+		user, host, port, socket string
+	}{
+		{"empty host", "alice", "", "", ""},
+		{"host with port", "alice", "alice-laptop:2222", "", ""},
+		{"host with user", "", "alice@alice-laptop", "", ""},
+		{"host with path", "", "alice-laptop/run/sock", "", ""},
+		{"host leading dash", "", "-oProxyCommand=bad", "", ""},
+		{"bad port zero", "alice", "alice-laptop", "0", ""},
+		{"bad port high", "alice", "alice-laptop", "70000", ""},
+		{"bad port text", "alice", "alice-laptop", "ssh", ""},
+		{"user with password", "alice:secret", "alice-laptop", "", ""},
+		{"user leading dash", "-l", "alice-laptop", "", ""},
+		{"relative socket", "alice", "alice-laptop", "", "run/gorex.sock"},
+		{"root socket", "alice", "alice-laptop", "", "/"},
+		{"socket with query", "alice", "alice-laptop", "", "/run/gorex.sock?x=1"},
+	}
+	for _, tc := range invalid {
+		if _, err := BuildSSHAddress(tc.user, tc.host, tc.port, tc.socket); err == nil {
+			t.Errorf("%s: BuildSSHAddress(%q, %q, %q, %q) succeeded, want error", tc.name, tc.user, tc.host, tc.port, tc.socket)
+		}
+	}
+}
