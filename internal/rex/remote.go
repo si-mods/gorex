@@ -757,9 +757,9 @@ func (s *Server) tailnetIntroduce(req tailnetIntroRequest, fallbackName string) 
 	if err != nil {
 		return tailnetIntroResponse{}, err
 	}
-	name := pairName(req.Name)
+	name := pairaddr.Name(req.Name)
 	if name == "" {
-		name = pairName(fallbackName)
+		name = pairaddr.Name(fallbackName)
 	}
 	if name == "" {
 		name = "Rex Go"
