@@ -2,7 +2,9 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"gorex/internal/layout"
 	"gorex/locales"
@@ -190,6 +192,7 @@ func TestTerminalContextMenuOpenInBrowser(t *testing.T) {
 	a, tt := newTestApp(t)
 	tab := a.tab()
 	p := tab.Focus
+	waitFor(t, tt, "the shell", func() bool { return p.term != nil && strings.Contains(p.term.Text(), testShell.prompt) })
 	p.term.Feed([]byte("\x1b[2J\x1b[Hhttps://example.com/docs\r\nplain text\r\n"))
 	tt.Frame()
 
@@ -231,6 +234,7 @@ func TestTerminalContextMenuOpenInBrowser(t *testing.T) {
 
 	// URL row: choose Tab -> opens a new Browser tab at the link URL.
 	tab.setFocus(p)
+	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
 	tt.RightClickAt(cell(10, 0))
 	if err := tt.ChooseMenuItem(tabItem); err != nil {
@@ -244,11 +248,21 @@ func TestTerminalContextMenuOpenInBrowser(t *testing.T) {
 		t.Fatalf("tab browser pane = %+v", e)
 	}
 
+	// Remote pane: Split is omitted, Tab stays available.
+	a.selectTab(0)
+	tab.setFocus(p)
+	p.host = &hostConn{ID: "alice-laptop"}
+	tt.Frame()
+	tt.RightClickAt(cell(10, 0))
+	if menu := tt.Menu(); slices.Contains(menu, splitItem) || !slices.Contains(menu, tabItem) {
+		t.Fatalf("remote-pane menu = %q, want %q without %q", menu, tabItem, splitItem)
+	}
+	tt.CloseMenu()
+	p.host = nil
+
 	// Disabled Browser pack: URL row shows no browser link items.
 	prefs.DisabledExts = []string{"gorex-browser"}
 	loadExtPacks()
-	a.selectTab(0)
-	tab.setFocus(p)
 	tt.Frame()
 	tt.RightClickAt(cell(10, 0))
 	if menu := tt.Menu(); slices.Contains(menu, splitItem) || slices.Contains(menu, tabItem) {
