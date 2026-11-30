@@ -584,6 +584,27 @@ final class ComposerUITests: XCTestCase {
         }
     }
 
+    /// CLI commands and flags typed into Composer keep literal ASCII hyphens,
+    /// quotes, and lowercase letters (e.g. `omp --resume` does not turn `--`
+    /// into an em-dash `—` or auto-capitalize `omp`).
+    func testComposerPreservesLiteralCLIFlags() throws {
+        if !message.waitForExistence(timeout: 3) {
+            let compose = app.buttons["keybar.compose"]
+            if compose.waitForExistence(timeout: 5) {
+                compose.tap()
+            } else {
+                app.terminate()
+                app.launchArguments = ["-composerMode", "YES"]
+                app.launch()
+                try terminal()
+            }
+        }
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        message.tap()
+        message.typeText("omp --resume \"fix\"")
+        XCTAssertEqual(message.value as? String, "omp --resume \"fix\"")
+    }
+
     private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         s.name = name
