@@ -322,7 +322,7 @@ func (s *Server) doCommand(req Request, peer string, kept *keptConn) (any, error
 	}
 	if applies(*req.Command) {
 		unset, sock := kept.agentEnv(peer != "")
-		return s.applyWithAgent(*req.Command, unset, sock), nil
+		return s.applyWithPeer(*req.Command, peer, unset, sock), nil
 	}
 	return s.command(*req.Command), nil
 }

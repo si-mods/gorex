@@ -155,7 +155,7 @@ Usage:
   gorex [-S HOST] layout [--json]
   gorex [-S HOST] projects [--json]
   gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move SESSION PROJECT [--json]
-  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--json] [-- COMMAND...]
+  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--idempotency-key KEY] [--json] [-- COMMAND...]
   gorex [-S HOST] tab list [--project PROJECT] [--json]
   gorex split [-s SESSION] [--down] [--dir DIR] [--agent NAME] [--json] [-- COMMAND...]
   gorex close [-s SESSION] [--tab] [--json]
@@ -654,7 +654,7 @@ func newCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return codeFor(err), true
 	}
 
-	res, err := createProjectTab(c, proj, resolvedDir, *name, *agent, fs.Args())
+	res, err := createProjectTab(c, proj, resolvedDir, *name, *agent, "", fs.Args())
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true

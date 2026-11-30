@@ -182,6 +182,24 @@ func TestTabNewProjectErrors(t *testing.T) {
 	}
 }
 
+func TestTabNewIdempotencyKey(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	c := startServer(t)
+	seedProjects(t, c, "alpha")
+	before, _ := c.List()
+
+	first := tabCreated(t, "--project", "alpha", "--idempotency-key", "cli-key-1", "--", "sh")
+	second := tabCreated(t, "--project", "alpha", "--idempotency-key", "cli-key-1", "--", "sh")
+	if first.Tab != second.Tab || first.Session != second.Session {
+		t.Fatalf("idempotent tab new mismatch: first=%+v second=%+v", first, second)
+	}
+	if infos, _ := c.List(); len(infos) != len(before)+1 {
+		t.Fatalf("idempotent tab new created duplicate sessions: before=%d after=%d", len(before), len(infos))
+	}
+}
+
 func tabSIDs(tab *layout.Tab) []string {
 	var sids []string
 	for _, r := range tab.Roots() {

@@ -5,7 +5,9 @@ package rex
 import (
 	"bytes"
 	"cmp"
+	"container/list"
 	"encoding/json"
+	"errors"
 	"log"
 	"math"
 	"slices"
@@ -46,11 +48,11 @@ func applies(c LayoutCommand) bool {
 // apply makes a change of the layout a client asks for: on the layout the
 // server keeps, starting and ending the sessions of its panes here.
 func (s *Server) apply(c LayoutCommand) LayoutCommand {
-	return s.applyWithAgent(c, false, "")
+	return s.applyWithPeer(c, "", false, "")
 }
 
-func (s *Server) applyWithAgent(c LayoutCommand, sshAgentUnset bool, sshAgentSock string) LayoutCommand {
-	a := &applying{s: s, sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock}
+func (s *Server) applyWithPeer(c LayoutCommand, peer string, sshAgentUnset bool, sshAgentSock string) LayoutCommand {
+	a := &applying{s: s, peer: peer, sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock}
 	// A project's folder is read before the locks, a folder on a mount
 	// that hangs holding no change of the layout: resolved as dir.list
 	// resolves it (ProjectFolder), so that two paths of one folder are
@@ -110,13 +112,15 @@ func (s *Server) change(a *applying, f func(st *layout.Store) LayoutCommand) Lay
 		s.mu.Unlock()
 		st := layout.Parse(raw)
 		before := encodeLayout(&st)
-		a.n, a.ends, a.kills, a.touched = 0, nil, nil, nil
+		a.n, a.ends, a.kills, a.touched, a.idemRecord = 0, nil, nil, nil, nil
 		res := f(&st)
 		if res.Code != "" {
 			return res
 		}
 		st.Kills = append(st.Kills, a.kills...)
-		res.Revs = a.countRevs(&st)
+		if revs := a.countRevs(&st); len(revs) > 0 {
+			res.Revs = revs
+		}
 		// A command that changes nothing, as a resize at its bound,
 		// leaves the layout as it was, an older one unmigrated.
 		after := encodeLayout(&st)
@@ -130,6 +134,9 @@ func (s *Server) change(a *applying, f func(st *layout.Store) LayoutCommand) Lay
 			applyHook()
 		}
 		if _, err := s.commitLayout(after, rev); err == nil {
+			if rec := a.idemRecord; rec != nil {
+				s.idempotency.put(rec.key.peer, rec.key.key, rec.tabID, rec.sid, rec.sids, s.clockNow())
+			}
 			return res
 		}
 	}
@@ -229,22 +236,24 @@ type applying struct {
 	// folder tells, of a project.adopt, that its project's folder is
 	// there (apply).
 	folder        bool
+	peer          string
+	idemRecord    *idempotencyEntry
 	sshAgentUnset bool
 	sshAgentSock  string
 }
 
 // start returns a new pane's leaf, starting its session in the first pass.
 func (a *applying) start(dir string, cols, rows int, command []string) (*layout.Node, error) {
-	return a.startInWithActor(dir, false, cols, rows, command, "", "", "", false)
+	return a.startInWithActor(dir, false, cols, rows, command, nil, "", "", "", false)
 }
 
-func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
+func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
 	if a.n < len(a.made) {
 		n := *a.made[a.n]
 		a.n++
 		return &n, nil
 	}
-	n, err := a.s.startPaneWithAgent(dir, strict, cols, rows, command, createdBy, agent, parentSession, stampInput, a.sshAgentUnset, a.sshAgentSock)
+	n, err := a.s.startPaneWithAgent(dir, strict, cols, rows, command, extraEnv, createdBy, agent, parentSession, stampInput, a.sshAgentUnset, a.sshAgentSock)
 	if err != nil {
 		return nil, err
 	}
@@ -392,14 +401,17 @@ func indexOf(root, n *layout.Node) int { return slices.Index(layout.Leaves(root)
 
 // startPaneWithActor starts the session of a new pane, as the window does.
 func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
-	return s.startPaneWithAgent(dir, strict, cols, rows, command, createdBy, agent, parentSession, stampInput, false, "")
+	return s.startPaneWithAgent(dir, strict, cols, rows, command, nil, createdBy, agent, parentSession, stampInput, false, "")
 }
 
-func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
+func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
 	<-s.hostDone
 	var env []string
 	if s.host.Name != "" {
 		env = []string{"GOREX_CLIENT=" + s.host.Name}
+	}
+	if len(extraEnv) > 0 {
+		env = append(env, extraEnv...)
 	}
 	ss, err := s.createHeld(CreateOptions{
 		Command: command, Dir: dir, DirStrict: strict, Cols: cols, Rows: rows, Env: env,
@@ -878,10 +890,220 @@ func newSpace(st *layout.Store, name string) *layout.Workspace {
 	return &st.Sessions[len(st.Sessions)-1]
 }
 
-// createTab makes tab.create: a tab of a new session, after the tab of
-// After, else after this machine's tabs, which stay first.
+const (
+	idempotencyTTL = 5 * time.Minute
+	idempotencyCap = 256
+)
+
+type idempotencyKey struct {
+	peer string
+	key  string
+}
+
+type idempotencyEntry struct {
+	key       idempotencyKey
+	tabID     string
+	sid       string
+	sids      []string
+	createdAt time.Time
+}
+
+// idempotencyCache is a bounded in-memory LRU of recent tab.create results,
+// keyed by (peer, idempotencyKey) and guarded by Server.applyMu.
+type idempotencyCache struct {
+	ttl     time.Duration
+	cap     int
+	entries map[idempotencyKey]*list.Element
+	order   *list.List // front is most recently used
+}
+
+func (c *idempotencyCache) maxAge() time.Duration {
+	if c.ttl > 0 {
+		return c.ttl
+	}
+	return idempotencyTTL
+}
+
+func (c *idempotencyCache) limit() int {
+	if c.cap > 0 {
+		return c.cap
+	}
+	return idempotencyCap
+}
+
+func (c *idempotencyCache) get(peer, key string, now time.Time) (idempotencyEntry, bool) {
+	if c.entries == nil {
+		return idempotencyEntry{}, false
+	}
+	k := idempotencyKey{peer: peer, key: key}
+	el, ok := c.entries[k]
+	if !ok {
+		return idempotencyEntry{}, false
+	}
+	e := el.Value.(*idempotencyEntry)
+	if now.Sub(e.createdAt) >= c.maxAge() {
+		c.order.Remove(el)
+		delete(c.entries, k)
+		return idempotencyEntry{}, false
+	}
+	c.order.MoveToFront(el)
+	return *e, true
+}
+
+func (c *idempotencyCache) delete(peer, key string) {
+	if c.entries == nil {
+		return
+	}
+	k := idempotencyKey{peer: peer, key: key}
+	if el, ok := c.entries[k]; ok {
+		c.order.Remove(el)
+		delete(c.entries, k)
+	}
+}
+
+func (c *idempotencyCache) put(peer, key, tabID, sid string, sids []string, now time.Time) {
+	if c.entries == nil {
+		c.entries = map[idempotencyKey]*list.Element{}
+		c.order = list.New()
+	}
+	k := idempotencyKey{peer: peer, key: key}
+	if el, ok := c.entries[k]; ok {
+		e := el.Value.(*idempotencyEntry)
+		e.tabID, e.sid, e.sids, e.createdAt = tabID, sid, slices.Clone(sids), now
+		c.order.MoveToFront(el)
+		return
+	}
+	e := &idempotencyEntry{
+		key:       k,
+		tabID:     tabID,
+		sid:       sid,
+		sids:      slices.Clone(sids),
+		createdAt: now,
+	}
+	el := c.order.PushFront(e)
+	c.entries[k] = el
+	for c.order.Len() > c.limit() {
+		oldest := c.order.Back()
+		c.order.Remove(oldest)
+		delete(c.entries, oldest.Value.(*idempotencyEntry).key)
+	}
+}
+
+func (s *Server) clockNow() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func findTabByID(st *layout.Store, tabID string) *layout.Tab {
+	for i := range st.Sessions {
+		for j := range st.Sessions[i].Tabs {
+			if st.Sessions[i].Tabs[j].ID == tabID {
+				return &st.Sessions[i].Tabs[j]
+			}
+		}
+	}
+	return nil
+}
+
+func validateLayoutSpec(spec *LayoutSpec) error {
+	if spec == nil {
+		return nil
+	}
+	if (spec.A == nil) != (spec.B == nil) {
+		return errors.New("a split in tree needs both a and b")
+	}
+	if spec.A != nil {
+		if err := validateLayoutSpec(spec.A); err != nil {
+			return err
+		}
+		if err := validateLayoutSpec(spec.B); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) buildTree(spec *LayoutSpec, c LayoutCommand, a *applying, defaultDir string, defaultStrict bool, cols, rows int, sids *[]string) (*layout.Node, string, string) {
+	if spec.A == nil && spec.B == nil {
+		dir, strict := defaultDir, defaultStrict
+		if spec.Dir != "" {
+			dir, strict = spec.Dir, false
+		}
+		pCols, pRows := cols, rows
+		if spec.Cols > 0 {
+			pCols = spec.Cols
+		}
+		if spec.Rows > 0 {
+			pRows = spec.Rows
+		}
+		cmd := spec.Command
+		if len(cmd) == 0 && spec == c.Tree {
+			cmd = c.Command
+		}
+		n, err := a.startInWithActor(dir, strict, pCols, pRows, cmd, spec.Env, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI)
+		if err != nil {
+			code := "create_failed"
+			if strings.HasPrefix(err.Error(), FolderMissing) {
+				code = FolderMissing
+			}
+			return nil, code, err.Error()
+		}
+		n.Name = layout.PaneName(spec.Name)
+		*sids = append(*sids, n.SID)
+		return n, "", ""
+	}
+	ratio := spec.Ratio
+	if ratio <= 0 || ratio >= 1 || math.IsNaN(float64(ratio)) || math.IsInf(float64(ratio), 0) {
+		ratio = 0.5
+	}
+	ratio = min(max(ratio, 0.1), 0.9)
+	aCols, aRows, bCols, bRows := cols, rows, cols, rows
+	if cols > 0 && rows > 0 {
+		if spec.Vertical {
+			aRows = max(int(math.Round(float64(rows)*float64(ratio))), 2)
+			bRows = max(rows-aRows, 2)
+		} else {
+			aCols = max(int(math.Round(float64(cols)*float64(ratio))), 10)
+			bCols = max(cols-aCols, 10)
+		}
+	}
+	left, code, msg := s.buildTree(spec.A, c, a, defaultDir, defaultStrict, aCols, aRows, sids)
+	if code != "" {
+		return nil, code, msg
+	}
+	right, code, msg := s.buildTree(spec.B, c, a, defaultDir, defaultStrict, bCols, bRows, sids)
+	if code != "" {
+		return nil, code, msg
+	}
+	return &layout.Node{Vertical: spec.Vertical, Ratio: ratio, A: left, B: right}, "", ""
+}
+
+// createTab makes tab.create: a tab of a new session (or an atomic split
+// tree when c.Tree is set), after the tab of After, else after this machine's
+// tabs, which stay first.
 func (s *Server) createTab(st *layout.Store, c LayoutCommand, a *applying) LayoutCommand {
 	var res LayoutCommand
+	if c.IdempotencyKey != "" {
+		if entry, ok := s.idempotency.get(a.peer, c.IdempotencyKey, s.clockNow()); ok {
+			if existing := findTabByID(st, entry.tabID); existing != nil {
+				res.Tab = entry.tabID
+				res.New = entry.sid
+				res.SIDs = slices.Clone(entry.sids)
+				if existing.Rev > 0 {
+					res.Revs = map[string]uint64{existing.ID: existing.Rev}
+				}
+				return res
+			}
+			// The tab was closed; drop the stale entry and create a fresh tab.
+			s.idempotency.delete(a.peer, c.IdempotencyKey)
+		}
+	}
+	if err := validateLayoutSpec(c.Tree); err != nil {
+		res.Code, res.Error = "bad_args", err.Error()
+		return res
+	}
 	w := defaultSpace(st)
 	if c.Space != "" {
 		w = st.Space(c.Space)
@@ -926,23 +1148,47 @@ func (s *Server) createTab(st *layout.Store, c LayoutCommand, a *applying) Layou
 	if cols <= 0 || rows <= 0 {
 		cols, rows = s.largest(w)
 	}
-	n, err := a.startInWithActor(dir, strict, cols, rows, c.Command, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI)
-	if err != nil {
-		res.Code, res.Error = "create_failed", err.Error()
-		if strings.HasPrefix(err.Error(), FolderMissing) {
-			res.Code = FolderMissing
-			log.Printf("rex: no new tab in space %s: %v", w.ID, err)
+	var root *layout.Node
+	var sids []string
+	if c.Tree != nil {
+		var code, msg string
+		root, code, msg = s.buildTree(c.Tree, c, a, dir, strict, cols, rows, &sids)
+		if code != "" {
+			res.Code, res.Error = code, msg
+			if code == FolderMissing {
+				log.Printf("rex: no new tab in space %s: %s", w.ID, msg)
+			}
+			return res
 		}
-		return res
+	} else {
+		n, err := a.startInWithActor(dir, strict, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI)
+		if err != nil {
+			res.Code, res.Error = "create_failed", err.Error()
+			if strings.HasPrefix(err.Error(), FolderMissing) {
+				res.Code = FolderMissing
+				log.Printf("rex: no new tab in space %s: %v", w.ID, err)
+			}
+			return res
+		}
+		root = n
+		sids = []string{n.SID}
 	}
-	t := layout.Tab{ID: layout.NewTabID(), Name: layout.Label(c.Name), Root: n}
+	t := layout.Tab{ID: layout.NewTabID(), Name: layout.Label(c.Name), Root: root}
 	a.touch(t.ID, nil)
 	insertTab(w, min(at, len(w.Tabs)), t, c.Focus)
 	projectUsed(w)
 	if c.Focus && !slices.Contains(st.Windows, w.ID) {
 		st.Show, st.ShowAt = w.ID, time.Now()
 	}
-	res.New, res.Tab = n.SID, t.ID
+	res.New, res.Tab, res.SIDs = sids[0], t.ID, sids
+	if c.IdempotencyKey != "" {
+		a.idemRecord = &idempotencyEntry{
+			key:   idempotencyKey{peer: a.peer, key: c.IdempotencyKey},
+			tabID: t.ID,
+			sid:   sids[0],
+			sids:  slices.Clone(sids),
+		}
+	}
 	return res
 }
 
@@ -1042,7 +1288,7 @@ func (s *Server) split(p spot, c LayoutCommand, a *applying) LayoutCommand {
 	default:
 		cols = max(cols/2, 10)
 	}
-	n, err := a.startInWithActor(dir, false, cols, rows, c.Command, c.CreatedBy, c.Agent, c.ParentSession, false)
+	n, err := a.startInWithActor(dir, false, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, false)
 	if err != nil {
 		res.Code, res.Error = "create_failed", err.Error()
 		return res

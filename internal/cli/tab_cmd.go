@@ -30,7 +30,7 @@ func tabCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprint(out, `gorex tab — open and list project tabs
 
 Usage:
-  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--json] [-- COMMAND...]
+  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--idempotency-key KEY] [--json] [-- COMMAND...]
   gorex [-S HOST] tab list [--project PROJECT] [--json]
 
 Without --project, tab new uses the project of GOREX_SESSION, else the
@@ -48,16 +48,17 @@ is none. Unlike `+"`gorex new`"+`, it never guesses among projects.
 // when one is given. It is the placement a delegated turn uses, `tab.create`
 // in the project's space, so the pane is a real tab of the project, never an
 // orphan session.
-func createProjectTab(c *rex.Client, proj *layout.Workspace, dir, name, agent string, command []string) (rex.LayoutCommand, error) {
+func createProjectTab(c *rex.Client, proj *layout.Workspace, dir, name, agent, idempotencyKey string, command []string) (rex.LayoutCommand, error) {
 	return c.Command(rex.LayoutCommand{
-		Op:            "tab.create",
-		Space:         proj.ID,
-		Dir:           dir,
-		Name:          name,
-		Command:       command,
-		CreatedBy:     rex.ActorCLI,
-		Agent:         agent,
-		ParentSession: callerParentSession(""),
+		Op:             "tab.create",
+		Space:          proj.ID,
+		Dir:            dir,
+		Name:           name,
+		Command:        command,
+		CreatedBy:      rex.ActorCLI,
+		Agent:          agent,
+		ParentSession:  callerParentSession(""),
+		IdempotencyKey: idempotencyKey,
 	})
 }
 
@@ -103,6 +104,7 @@ func tabNewCmd(args []string, out, errOut io.Writer) (int, bool) {
 	dir := fs.String("dir", "", "directory to start in (defaults to the project's folder)")
 	name := fs.String("name", "", "tab label")
 	agent := fs.String("agent", rex.ActorCLI, "agent label for the tab badge")
+	idemKey := fs.String("idempotency-key", "", "idempotency key (deduplicates retries within 5 minutes)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
@@ -141,7 +143,7 @@ func tabNewCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintln(errOut, "gorex tab new:", err)
 		return codeFor(err), true
 	}
-	res, err := createProjectTab(c, proj, localDir(*dir), *name, *agent, fs.Args())
+	res, err := createProjectTab(c, proj, localDir(*dir), *name, *agent, *idemKey, fs.Args())
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true

@@ -236,26 +236,48 @@ func revisionOf(m *model, sid string) uint64 {
 	return 0
 }
 
-// buildWindow asks the app for a tab of tree in a space, and returns the
-// new panes' GoRex session IDs in layout order, and the app's answers.
-func (g *Gateway) buildWindow(space, label string, tree *specTree, focus bool, after string) ([]string, *apiError) {
+// toLayoutSpec converts the request tree into a rex.LayoutSpec for an atomic
+// multi-pane tab.create.
+func (t *specTree) toLayoutSpec() *rex.LayoutSpec {
+	if t == nil {
+		return nil
+	}
+	if t.leaf {
+		return &rex.LayoutSpec{
+			Name:    t.label,
+			Dir:     t.shell.cwd,
+			Command: t.shell.command,
+			Cols:    t.shell.cols,
+			Rows:    t.shell.rows,
+		}
+	}
+	return &rex.LayoutSpec{
+		Vertical: t.vertical,
+		Ratio:    float32(t.ratio),
+		A:        t.a.toLayoutSpec(),
+		B:        t.b.toLayoutSpec(),
+	}
+}
+
+// buildWindow asks the server for an atomic tab of tree in a space, and returns
+// the new panes' GoRex session IDs in layout order.
+func (g *Gateway) buildWindow(space, label string, tree *specTree, focus bool, after, idempotencyKey string) ([]string, *apiError) {
 	leaves := tree.leaves()
-	first := leaves[0]
 	res, aerr := g.command(rex.LayoutCommand{
-		Op: "tab.create", Space: space, Name: label, Dir: first.shell.cwd, Command: first.shell.command, After: after, Focus: focus,
+		Op:             "tab.create",
+		Space:          space,
+		Name:           label,
+		After:          after,
+		Focus:          focus,
+		Tree:           tree.toLayoutSpec(),
+		IdempotencyKey: idempotencyKey,
 	})
 	if aerr != nil {
 		return nil, aerr
 	}
-	if res.New != "" && first.label != "" {
-		if _, aerr := g.command(rex.LayoutCommand{Op: "pane.rename", Space: space, SID: res.New, Name: first.label}); aerr != nil {
-			return nil, aerr
-		}
-	}
-	sids, err := rex.SplitTree(tree, res.New, (*specTree).split, g.splitIn(space))
-	if err != nil {
-		g.command(rex.LayoutCommand{Op: "tab.close", Space: space, SID: res.New})
-		return nil, err.(*apiError)
+	sids := res.SIDs
+	if len(sids) == 0 && res.New != "" {
+		sids = []string{res.New}
 	}
 	g.applyShellOptions(sids, leaves)
 	return sids, nil
