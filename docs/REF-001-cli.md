@@ -3,39 +3,38 @@ name: REF-001
 description: "The `gorex` command line: the commands that drive sessions without a window, and the agent hooks. Use when you add or change a CLI command."
 metadata:
   created: "2026-10-28"
-  updated: "2026-11-29"
+  updated: "2026-11-30"
 ---
 
 # REF-001: gorex command line
 
 Status: reference. It describes the code in main.
 
-`gorex` is the same binary as the app. From a terminal it drives sessions
-without opening a window; with no arguments it starts the app.
+`gorex` is the same binary as the GoRex app: invoking it with no arguments starts the app, and invoking it with a subcommand drives sessions without opening a window. Passing `-S HOST` before a command targets a saved host from `hosts.json` (by name, alias, or address) instead of the local server.
 
-`-S HOST` before a command uses a saved remote host from `hosts.json`, by
-its name or its alias, or an address, instead of this machine's server. Local-only commands (`hosts`,
-`remote`, `server`, `update`) do not apply remotely. `action` applies remotely when the host turns Remote
-Control on; `layout` reads a host's layout, which every client the host lets in may read (Share Layout
-is gone: a host's layout is where its projects and tabs live).
+```text
+Shell / Agent ──(gorex CLI)──► Local server (GOREX_SERVER / server.sock)
+                    │
+                    ├──(-S HOST)────────► Remote host (hosts.json / address)
+                    └──(do / rexapi)────► Rex API gateway (rexapi.sock / URL)
+```
 
-Every local terminal GoRex opens gets:
+## Inherit session context from environment variables
 
-- `GOREX_SESSION`, the session the terminal belongs to, which commands
-  use when `-s` is not given.
-- `GOREX_BIN_DIR`, and that directory at the front of `PATH`, where a
-  `gorex` shim points at the app binary.
-- `GOREX_SERVER`, the server's socket. `gorex` in the terminal connects
-  to it, and starts no other server, unless `GOREX_DIR` names another.
-- A pane made by the app also gets `GOREX_PANE`, and `GOREX_HOST` for a
-  remote host's pane or `GOREX_CLIENT` for a local one. A pane the server
-  made for a client with no window open gets `GOREX_CLIENT` only.
+Every local terminal opened by GoRex receives these environment variables:
 
-A session a remote client created does not get the shim: its shell is
-already reachable from another machine, and the shim would make this
-machine's local socket look local. It still gets `GOREX_SESSION`.
+| Variable | Meaning |
+| --- | --- |
+| `GOREX_SESSION` | The terminal's session ID, used as the default target when `-s` is omitted. |
+| `GOREX_BIN_DIR` | Directory prepended to `PATH` containing a `gorex` shim pointing at the app binary. |
+| `GOREX_SERVER` | Server socket path; `gorex` connects to it and starts no other server unless `GOREX_DIR` overrides it. |
+| `GOREX_PANE` | Pane ID, set on panes created by the app. |
+| `GOREX_HOST` / `GOREX_CLIENT` | Set on app panes for a remote host (`GOREX_HOST`) or local host (`GOREX_CLIENT`). Headless server panes for a client with no window get `GOREX_CLIENT` only. |
 
-## Commands
+- A session created by a remote client receives `GOREX_SESSION` but no `gorex` shim, so the remote shell does not mistake this machine's local socket for its own.
+- Local-only commands (`hosts`, `remote`, `server`, `update`, `omarchy`) reject `-S`. `action` works remotely when Remote Control is enabled on the target host; `layout` reads any allowed host's layout (Share Layout has been removed).
+
+## Command synopsis
 
 ```sh
 gorex ls [--json]
@@ -74,274 +73,66 @@ gorex rex-mirror --session ID --block ID [--label LABEL] [--socket PATH] [--resi
 gorex version [--json]
 ```
 
-`pack ls` lists the installed icon packs and themes. Each `--json` item has
-a `kind` (`icon-pack` or `theme`); its other fields are as before. The text
-form ends each line with the kind. `pack rm ID` removes the icon pack or the
-theme (with its assets) of that ID.
+## Resolve targets and guard ephemeral servers
 
-`pack update [ID]` fetches the registry and installs again each installed
-icon pack and theme whose registry entry differs from what its install
-record says: the `ref` when the registry pins one, else the `version`. A
-pack with no record, from an older build or a local install, gets the update;
-its installed version is then the one its `pack.json` declares, or "version
-unknown" for a theme. With an `ID` it updates only that pack and says
-when it is up to date. `--check` lists the updates and installs none. The
-update keeps the pack's name, so a theme in use stays in use. `pack ls`
-shows the recorded version of a theme; it does not fetch the registry. See
-[`MOD-012`](MOD-012-program-icon-packs.md), Updates.
+- **Target resolution**: a target matches a full session ID, a workspace/tab/pane label, a 1-based position in `ls`, or an ID suffix of at least 4 characters. Flag precedence is `-b` (pane label) > `-w` (tab label) > `-s` (session); an ambiguous target exits `3`.
+- **Ephemeral server guard**: `new`, `tab new`, `split`, `close`, and `delegate` refuse to mutate a server whose `GOREX_DIR` lies under the system temporary directory, exiting `2` and naming the directory so leaked test env vars do not capture real work. Set `GOREX_ALLOW_EPHEMERAL=1` to opt in for E2E tests; read-only commands (`ls`, `layout`, `tab list`, `capture`, `wait`, `projects`, `version`) still run. `delegate --json` includes `serverDir` (omitted with `-S`).
 
-`omarchy` reports an Omarchy desktop ([`DSK-015`](DSK-015-omarchy.md)) and
-keeps the optional key binding. GoRex follows the desktop's palette by
-itself: on a machine with Omarchy, while `appearance.theme` is unset and
-`appearance.omarchy` is not false, it takes the theme's colors when it
-starts, and repaints the window when the desktop changes theme. It writes
-nothing into the desktop's configuration. `omarchy status` shows the
-detection and its root, the theme name and mode, whether the window
-follows the desktop, and the keys of the binding; `--json` prints one
-object, and the command exits 0 with or without Omarchy. `omarchy bind`
-adds a `SUPER + SHIFT + R` binding to Hyprland's `bindings.lua`
-(`--keys KEYS`), and `omarchy unbind` removes it. The binding sits between
-`-- gorex omarchy: begin` and `-- gorex omarchy: end`, so a write replaces
-it and every other line of the file stays. `bind` and `unbind` exit 1 on
-a machine without Omarchy, and refuse a symlinked file. Each changes this
-machine's files, so `-S` is refused.
+## Manage projects, tabs, panes, and input
 
-Targets are a full session ID, a workspace, tab or pane label, a position
-in `ls` (1 is the first), or the end of an ID (at least four characters).
-`-b` chooses a pane label, `-w` a tab label; `-b` wins over `-w`, which
-wins over `-s`. An ambiguous target exits 3. `rename` gives a pane a label.
+### Create and organize sessions
 
-`new`, `tab new`, `split`, `close` and `delegate` refuse to change sessions
-when the server's directory lies under the system temporary directory, as one named
-by a `GOREX_DIR` a test exported is: that server and its sessions go away
-with the test, so a shell that inherited the variable would send its work
-there. The refusal exits 2 and names the directory; `GOREX_ALLOW_EPHEMERAL=1`
-opts in, which an isolated end-to-end test sets explicitly. Read-only
-commands (`ls`, `layout`, `tab list`, `capture`, `wait`, `projects`,
-`version`) still work. `delegate --json` includes `serverDir`, the directory
-of the server the task went to (omitted with `-S`).
+- **`projects` / `project`**: `projects` (and `project ls`) lists IDs, names, folders, tabs, and panes; `project new` creates a project and its first tab; `project rename` renames it; `project move` moves a session's tab into another project (or out with `--no-project`) without stopping processes.
+- **`new` and `delegate`**: `new` opens a tab in a project and prints its session ID. Without `--project`, it resolves `GOREX_SESSION`'s project, then the active project in `Store.Windows` (or the matching/MRU project on a headless host), exiting `3` if no project exists. `delegate` creates a tab via `tab.create` in `--dir`'s project (never an orphan). `ls` shows project, program, and directory; `ls --json` includes `agentActor` (`createdBy`, `lastCliInputAt`, [`DSK-016`](DSK-016-agent-pane-highlight.md)).
+- **`tab new` and `tab list`**: `tab new` opens a one-pane tab (`--json` prints `{session, project, projectId, tab, name}`), using `--project`, then `GOREX_SESSION`'s project, then an open window's project, and exits `3` listing projects rather than falling back to MRU. `tab list [--project PROJECT]` prints tab ID, label, project, and pane session IDs (`--json` adds `projectId`).
+- **`split`, `close`, `rename`, `events`**: the session server mutates the layout directly so open windows update immediately and closed windows pick it up on launch. `events` streams layout, session, and human takeover (`"event":"takeover"`) changes as JSON lines, including remote hosts when `-S` is set.
 
-- `projects` (and `project ls`) lists the host's projects with their IDs, names,
-  folders, tabs and panes. `project new` creates a project for a folder and opens
-  its first tab in it; `project rename` renames a project; `project move` moves a
-  session's tab into another project (or out of projects with `--no-project`)
-  while keeping its running processes.
-- `new` opens a tab in a project and prints its session ID. Without `--project`,
-  it places the tab in the caller's `GOREX_SESSION` project, else the active
-  project in `Store.Windows` (or the matching/most recently used project on a
-  headless host), and exits 3 when the server has no project yet. `ls` shows
-  each session's project alongside its program and directory, and `ls --json`
-  includes `agentActor` (`createdBy` and `lastCliInputAt`) on every session
-  ([DSK-016](DSK-016-agent-pane-highlight.md)). `delegate` places its tab the
-  same way: a `tab.create` in the project of its `--dir`, never an orphan
-  session.
-- `tab new` opens one tab with one pane in a project and prints the pane's
-  session ID; `--json` prints `{session, project, projectId, tab, name}`.
-  Without `--project`, it uses the caller's `GOREX_SESSION` project, else the
-  project an open window shows, and exits 3 listing the projects when neither
-  names one; it never falls back to the most recently used project. `--dir`
-  sets the starting directory, `--name` the tab label, and the command after
-  `--` runs in the new pane. `tab list [--project PROJECT]` prints each tab's
-  ID, label, project and pane session IDs (`--json` adds `projectId`), so a
-  caller can pick a `-w` target before splitting.
-- `send` types without attaching; `--enter` presses Return. `paste` uses
-  the terminal's paste path, which programs can handle differently. `--agent NAME`
-  on `new`, `tab new`, `split`, `send`, and `paste` sets the agent badge label
-  shown on the tab (default `cli`). `config set agent-highlight off|on` toggles
-  the pane highlight and tab badge in `settings.json`.
-- `send --key KEY` presses a named key or chord, as `alt+m`, `ctrl+c`,
-  `shift+tab`, `escape`, `up` or `f5`; repeat it for several keys. The
-  text goes first, then each key in order, then Return for `--enter`. The
-  server encodes each key as the program's terminal modes ask, as a
-  window's keystroke is: `up` is `ESC O A` in application cursor mode.
-  Keys are letters, digits, the punctuation of a US keyboard, `enter`,
-  `escape` (`esc`), `tab`, `space`, `backspace`, `delete`, `insert`,
-  `home`, `end`, `pageup`, `pagedown`, the arrows, `f1` to `f24`, or a
-  W3C code such as `KeyM`. Modifiers are `shift`, `ctrl`, `alt`
-  (`option`) and `super` (`cmd`, `meta`). Names ignore case: `Alt+M` is
-  `alt+m`, and only `shift` adds shift. Write a shifted character such
-  as `!` as text: `shift+1` is refused, as the character it types depends
-  on the keyboard layout. An agent TUI that queues input during a turn
-  often has a key to send it now, as Alt+M in Antigravity:
-  `gorex send -s <id> --key alt+m`.
-- `capture` prints the screen as text, or the escape sequences with
-  `--raw`.
-- `wait --exit` exits with the program's status; the other conditions
-  exit 0, and a timeout exits 1. `--timeout 0` (the default) waits forever. `--takeover` waits until human UI input takes over an agent-driven session ([DSK-016](DSK-016-agent-pane-highlight.md)).
-- `run` creates a session, runs the command, prints what the screen shows
-  when it ends, and exits with the program's status.
-- `split` changes the layout; the command after `--` runs in the new
-  pane, or a shell does. The session server makes the change, and an
-  open window shows it at once, a closed one as it opens. `close` and
-  `rename` work the same way.
-- `events` prints each layout, session, or human takeover (`"event":"takeover"`) change as one JSON line; with a
-  remote host, it subscribes to that host's layout and takeover events too.
-- `clients` prints the principal, peer key, whether it is remote, through a
-  kept connection, and how many seconds it has been attached.
-- `do` calls one method of the Rex API gateway (`gorex rexapi`, [REF-005](REF-005-rex-api.md)):
-  the gateway of this machine, or the one `-S` names. `-s` and `-c` set
-  `session_id` and `client_id`; the other `KEY=VALUE` pairs are the
-  method's arguments, each a JSON value when it reads as one
-  (`timeout_ms=5000`, `args={"url":"https://example.com"}`) and the
-  string otherwise. `--json` prints the result as JSON; without it a
-  `{"opened": …}` result prints what opened it, and any other result
-  prints as JSON. A method's error exits 1, with its code and message on
-  stderr and, with `--json`, an `error` object on stdout; no gateway
-  there exits 4. `gorex do client.url.open url=https://example.com`
-  asks the single online app client to open a URL, while Remote Control
-  is on: the code is `remote_control_off` otherwise. `-S` takes a
-  gateway address as well as a saved host: `unix://PATH`, `host:port`
-  or `http://host:port`; a saved tailcat host's gateway takes a key this
-  command does not carry, so name that host's Rex API address, or run
-  the command on the host.
-- `hosts` lists saved remote hosts, each by its name and the alias it was
-  given in GoRex, if any; addresses stay hidden.
-- `pair` prints the QR code another device scans to reach a server in Rex:
-  this machine's built-in Tailscale address, which holds no credential, or
-  with `-S` a host's, which its hello carries. `--json` prints the address
-  alone. A server with built-in Tailscale off, or not signed in, sends
-  none, and the command exits 1 saying so.
-- `remote status` shows the local server's remote access without its
-  address; `key=` is the host's public key. `remote key` prints this
-  machine's client key, for a host's allowlist or a relay operator's
-  list. `remote relay HOST` homes the address on a relay of one's own,
-  `remote relay gorex` on the team's (docs/NET-004-public-relay.md).
-  `remote control on|off` lets paired clients run app actions through the
-  window. It applies to every paired client, and persists even while remote access is off.
-  Destructive actions stay refused.
-- `remote pending` prints the pairing requests as JSON: those by address
-  first, each with its code, name and source, then those over tailcat,
-  with their key. `remote approve CODE` approves the request by address
-  of that code, only while it is the one waiting; with two or more, reject
-  them all with `remote reject CODE` and ask again. A key approves or
-  rejects a request over tailcat.
-- `server restart` stops the local server, and the next one starts the
-  sessions of the layout again, as one after a crash does: new shells at
-  the directories their panes were in, with the same ids, so the windows
-  attach to them; what the old ones printed is gone. Quit and End All
-  still ends sessions. It starts no server itself: the open app
-  reconnects and starts the next one, else the next `gorex` command or
-  the next launch does, which brings the sessions back; until then none
-  runs. Run inside a pane, it tells of the new shell first, then ends
-  with the pane. It exits 0 when it is done, 1 when the server is too old
-  to bring its sessions back (quit it once with Quit and End All, or kill
-  it), and 4 when no server runs or the server did not stop.
-- `server upgrade` hands the local server over to the executable you
-  invoked on macOS or Linux. Shell processes and their output survive
-  while clients reconnect. The executable's modification time must be
-  newer than the server's, as for an app-initiated upgrade. The exact
-  build already running is a no-op; an older build, or a different path
-  with the same modification time, is refused.
-- `update` checks the signed release feed and installs a newer version
-  where the executable is on Linux: the directory it runs from, which the
-  user running the command must be able to write, so a system install
-  under `/opt` takes its owner or `sudo`. It installs without opening a
-  window and hands the running server over to the new build, which keeps
-  its sessions. Use the same `GOREX_DIR` as the server if you set one.
-  When a dpkg package installed the build, `update` names it first: that
-  package replaces the build at its next upgrade. On macOS use Check for
-  Updates in the app.
-- `rex-import` reads a Rex server and makes its sessions in GoRex: a space
-  per session, a tab per window, a pane per block. Each pane runs this
-  program's `rex-mirror`, which draws the Rex block and types into it, or
-  runs a shell in its directory with `--shell`; `--resize` lets a mirror
-  give the block the pane's size. Sessions already imported are recorded
-  in `rex-import.json` in the data directory and left alone.
-- `rex-mirror` is what those panes run; it needs the GoRex window open for
-  the import, not to mirror.
-- The window's **Space ▸ Import from Rex**, and the palette's *Import from
-  Rex*, do what `rex-import` does with mirrors, for every session not
-  recorded yet.
-- `action run` runs a built-in action by its ID, through the window.
-  Values after the action are strings; the CLI does not guess types.
-- `float` floats or docks panes through the window: `new` opens a floating
-  terminal, `dock` puts the focused float back among the tiled panes, and
-  the other subcommands name the `float.*` actions.
-- `teleport` moves a pane of this machine to a host
-  ([DSK-003-teleport.md](DSK-003-teleport.md)), named as `-S` names one: by its name as
-  Remote Hosts shows it, or its address. It prints the new session's ID
-  there, and has the server show the pane as that session, with or
-  without a window; with no tab showing the pane, its session ends and
-  the new one waits on the host; when the server cannot show the new
-  session, as of a host the window does not know, both stay and it exits
-  1.
+### Send input, capture output, and wait on state
 
-`gorex rexapi` is not a command of this line: it serves Rex's API to Rex
-clients from the server the app already runs. The server runs that
-gateway itself while the local network listener or built-in Tailscale is
-on; `gorex rexapi` alone runs one of its own, for development.
-`gorex rexapi lan on|off|status`, `gorex rexapi lan listen HOST:PORT`,
-`gorex rexapi lan allow|deny NETWORK`, `gorex rexapi lan token
-show|rotate` and `gorex rexapi lan legacy add|remove|list ADDRESS` set
-the listener on the local network and its pairing token; `gorex rexapi tailscale on|off|login|logout|rename|status`,
-`gorex rexapi pair`, the gateway's own view of the first, and `gorex
-rexapi call METHOD [JSON]` talk to the gateway. See [REF-005-rex-api.md](REF-005-rex-api.md).
+- **`send` and `paste`**: `send` types without attaching (`--enter` presses Return); `paste` uses the terminal paste path. `--agent NAME` on `new`, `tab new`, `split`, `send`, and `paste` sets the tab's agent badge (default `cli`); `config set agent-highlight on|off` toggles the highlight and badge in `settings.json`.
+- **`send --key KEY`**: sends text first, then each `--key` in order, then Return for `--enter`, encoded by the server for the program's active terminal modes (e.g. `up` sends `ESC O A` in application cursor mode). Accepts letters, digits, US punctuation, `enter`, `escape`/`esc`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, arrows, `f1`–`f24`, and W3C codes (`KeyM`), with case-insensitive modifiers `shift`, `ctrl`, `alt`/`option`, and `super`/`cmd`/`meta`. Shifted punctuation must be sent as text (`shift+1` is refused); example for flushing a queued turn in Antigravity: `gorex send -s <id> --key alt+m`.
+- **`capture`, `wait`, `run`**: `capture` prints screen text or `--raw` escape sequences (`--history BYTES` includes scrollback). `wait` blocks until `--exit`, `--idle`, `--status STATE`, `--contains TEXT`, or `--takeover` ([`DSK-016`](DSK-016-agent-pane-highlight.md)), with `--timeout 0` (default) waiting forever; `--exit` returns the program's exit code, other conditions exit `0`, timeout exits `1`. `run` creates a session, runs the command, prints the final screen, and returns the program's exit code.
 
-Exit codes: 0 ok, 1 failed, 2 usage, 3 no such session or target, 4
-server unreachable. A signal exits 130. `run` and `wait --exit` return the
-program's own status, which can collide with 1–4; the rest return the
-codes above. `wait --json`, `run --json` and `action run --json` print a
-JSON object while keeping the same exit status.
+## Drive remote hosts, gateways, packs, and the desktop
 
-## Agents
+| Command group | Behavior and key rules |
+| --- | --- |
+| `clients`, `hosts`, `pair` | `clients` prints principal, peer key, remote/kept flags, and attached seconds. `hosts` lists saved names and aliases (addresses hidden). `pair` prints the built-in Tailscale QR (no credential; `-S` reads from host hello; `--json` prints address; exits `1` if Tailscale is off or signed out). |
+| `do` | Calls one Rex API gateway method ([`REF-005`](REF-005-rex-api.md)) locally or via `-S` (saved host, `unix://PATH`, `host:port`, `http://host:port`; saved tailcat hosts lack keys so use their Rex API address or run on the host). `-s`/`-c` set `session_id`/`client_id`; `KEY=VALUE` parses as JSON when valid, else string. Prints `opened` target for `{"opened": ...}`, else JSON. Exits `1` on method error (with `error` JSON on stdout under `--json`), `4` if no gateway. Example: `gorex do client.url.open url=https://example.com` (`remote_control_off` when Remote Control is off). |
+| `remote` | `status` hides address and prints `key=`; `key` prints local client key; `relay HOST\|gorex` sets relay ([`NET-004`](NET-004-public-relay.md)); `control on\|off` persists across remote-access toggles (destructive actions stay refused); `pending` lists JSON requests (address codes first, then tailcat keys); `approve CODE` works only when one code waits (with two+, `reject CODE` all and retry); keys approve/reject tailcat requests. |
+| `server` & `update` | `server restart` stops the local server so the next launch/command recreates layout shells with the same IDs and directories (old output lost; exits `0` ok, `1` too old, `4` unreachable). `server upgrade` hands off in place on macOS/Linux keeping shells and output (requires newer executable mtime; same build is no-op; older or same-mtime different path refused). `update` installs Linux signed releases in place (warns if dpkg-managed; `/opt` needs owner/`sudo`) and hands off the server; macOS uses Check for Updates. |
+| `pack` | `pack ls` lists installed icon packs and themes (`kind`: `icon-pack` or `theme`; shows recorded version without network). `pack update [--check] [ID]` compares registry `ref` (else `version`) against install record (`pack.json` or `"version unknown"` when missing), keeping pack name so active themes stay active ([`MOD-012`](MOD-012-program-icon-packs.md)). `pack rm ID` deletes the pack or theme and its assets. |
+| `omarchy` | Follows Omarchy desktop palette when `appearance.theme` is unset and `appearance.omarchy` is not false ([`DSK-015`](DSK-015-omarchy.md)). `status` exits `0` with/without Omarchy; `bind [--keys KEYS]` writes `SUPER + SHIFT + R` between `-- gorex omarchy: begin` and `-- gorex omarchy: end` in Hyprland's `bindings.lua`; `unbind` removes it. `bind`/`unbind` exit `1` without Omarchy and refuse symlinks and `-S`. |
+| `action`, `float`, `teleport`, `rex-import` | `action run` executes a built-in window action (values stay strings). `float` runs `float.*` window actions (`new`, `dock`, etc.). `teleport PANE HOST` moves a local pane to a host ([`DSK-003`](DSK-003-teleport.md)), printing the new session ID and exiting `1` if the server cannot show it. `rex-import` mirrors a Rex server into spaces/tabs/panes via `rex-mirror` (or `--shell`; `--resize` passes pane size; tracked in `rex-import.json`; same as **Space ▸ Import from Rex**). |
+| `gorex rexapi` | Separate gateway command family ([`REF-005`](REF-005-rex-api.md)): `lan on\|off\|status\|listen\|allow\|deny\|token\|legacy`, `tailscale on\|off\|login\|logout\|rename\|status`, `pair`, and `call METHOD [JSON]`. Runs automatically inside the server when LAN or built-in Tailscale is enabled. |
 
-A local session's shell already has `gorex` on `PATH`, so an agent can run:
+## Exit codes
 
-```sh
-gorex new --dir /tmp/demo
-gorex send -s <id> --enter 'make test'
-gorex wait -s <id> --contains FAIL --timeout 120s
-gorex capture -s <id>
-```
+| Code | Meaning |
+| --- | --- |
+| `0` | Success. |
+| `1` | Command or method failed (also timeout in `wait`, or Omarchy absent in `omarchy bind`/`unbind`). |
+| `2` | Usage error, or mutation refused on an ephemeral temp `GOREX_DIR`. |
+| `3` | No such session/target, ambiguous target, or no project available for `new` / `tab new`. |
+| `4` | Server or Rex API gateway unreachable, or server did not stop on `server restart`. |
+| `130` | Interrupted by signal. |
 
-### The skill and its hooks
+`run` and `wait --exit` pass through the child program's exit status (which can collide with `1`–`4`). `wait --json`, `run --json`, and `action run --json` print JSON while keeping the same exit code.
 
-`gorex skill setup` installs a `gorex` skill that points at the guide the
-installed binary prints, so upgrading GoRex updates what agents are told.
-It finds Claude Code (`~/.claude`), Codex (`~/.codex`), Antigravity CLI
-(`~/.gemini/antigravity-cli` or `~/.gemini/config`), Devin
-(`~/.config/devin`, or `$XDG_CONFIG_HOME/devin`), OpenCode
-(`~/.config/opencode`, or `$XDG_CONFIG_HOME/opencode`), and Pi
-(`~/.pi/agent`, or `$PI_CODING_AGENT_DIR`). A named `--agent` is set up
-even when its directory is absent; an unknown one is an error.
+## Set up agent skills and session-start hooks
 
-The skill goes into Claude Code's own `skills/gorex` directory, into
-`~/.gemini/config/skills/gorex` for Antigravity CLI, and into the shared
-`~/.agents/skills/gorex` directory that Codex, Devin, OpenCode and Pi
-read. With no agent found, only the shared skill is written.
+Because local terminals put `gorex` on `PATH`, agents can drive panes directly (`gorex new --dir /tmp/demo`, `gorex send -s <id> --enter 'make test'`, `gorex wait -s <id> --contains FAIL --timeout 120s`, `gorex capture -s <id>`). `gorex skill setup` installs a thin `gorex` skill pointing at the binary's own guide (`gorex skill show`) so upgrades refresh agent instructions automatically.
 
-Claude Code, Codex, Antigravity CLI and Devin also get a session-start
-hook, added to `~/.claude/settings.json`, `~/.codex/hooks.json`,
-`~/.gemini/config/hooks.json` and `~/.config/devin/config.json`. The hook
-runs `gorex __internal session-start --agent NAME`, which prints the
-session, pane and connection for the agent's context — for Devin as the
-JSON `hookSpecificOutput.additionalContext` it expects — and labels the
-pane when `--pane-naming` is on. Devin runs hooks through a POSIX shell
-on every platform, so on Windows its command is `sh -c "gorex.cmd …"`
-rather than `cmd /c`, and the injected context names `gorex.cmd` for the
-same reason. Only GoRex's own hook is added or removed: every other
-setting and hook is left as it was, and a settings file that
-is not valid JSON is reported as a conflict instead of rewritten.
+| Agent | Detection directory | Skill path (account) | Session-start hook file (account) | Project-scope (`--project`) |
+| --- | --- | --- | --- | --- |
+| Claude Code (`claude`) | `~/.claude` | `~/.claude/skills/gorex` | `~/.claude/settings.json` | `.claude/skills/gorex`, `.claude/settings.local.json` |
+| Codex (`codex`) | `~/.codex` | `~/.agents/skills/gorex` | `~/.codex/hooks.json` | `.agents/skills/gorex` (hooks skipped: per-project trust prompt) |
+| Antigravity CLI (`agy`) | `~/.gemini/antigravity-cli` or `~/.gemini/config` | `~/.gemini/config/skills/gorex` | `~/.gemini/config/hooks.json` | `.agents/skills/gorex`, `.agents/hooks.json` |
+| Devin (`devin`) | `~/.config/devin` or `$XDG_CONFIG_HOME/devin` | `~/.agents/skills/gorex` | `~/.config/devin/config.json` | `.agents/skills/gorex`, `.devin/config.json` |
+| OpenCode (`opencode`) | `~/.config/opencode` or `$XDG_CONFIG_HOME/opencode` | `~/.agents/skills/gorex` | None | `.agents/skills/gorex` |
+| Pi (`pi`) | `~/.pi/agent` or `$PI_CODING_AGENT_DIR` | `~/.agents/skills/gorex` | None | `.agents/skills/gorex` |
 
-- `gorex skill status` reports each agent and whether its skill and hook
-  are missing, current, outdated or in conflict. `--json` has the same
-  information for scripts.
-- `gorex skill remove` removes GoRex's skill and hook from every known
-  agent, including agents no longer installed, and cleans up the skill
-  and Pi/omp extension older builds wrote. It never removes a file GoRex
-  did not write.
-- `gorex skill setup --dry-run` reports without changing anything;
-  `--force` replaces a `gorex` skill the user wrote.
-- `--project` writes into the current repository instead: the shared
-  `.agents/skills/gorex`, with `--agent claude` `.claude/skills/gorex`
-  and a hook in `.claude/settings.local.json`, with `--agent agy` a
-  hook in `.agents/hooks.json`, and with `--agent devin` a hook in
-  `.devin/config.json`. Codex project hooks are
-  skipped because Codex asks the user to trust the project and each hook;
-  set those up for the account instead.
-- `gorex skill show` prints the same guide the skill tells agents to read.
-  `gorex __internal skill` and `gorex __internal session-start` are the
-  commands the installed files run and are not part of the documented
-  command line.
-
-Host add/remove are not part of this slice.
+- With no agent detected, `setup` writes only `~/.agents/skills/gorex`. Passing `--agent NAME` sets up that agent even if its directory is absent; unknown agent names error.
+- Session-start hooks run `gorex __internal session-start --agent NAME`, injecting session/pane/connection context (as `hookSpecificOutput.additionalContext` JSON for Devin, with POSIX `sh -c "gorex.cmd ..."` on Windows) and labeling the pane when `--pane-naming` is on. Only GoRex's own hook entry is touched; invalid JSON files are reported as conflicts instead of overwritten.
+- `skill status [--json]` reports `missing`, `current`, `outdated`, or `conflict` per agent. `skill setup --dry-run` previews without writing; `--force` overwrites a user-authored `gorex` skill.
+- `skill remove` removes GoRex's skill and hook from all known agents (including uninstalled ones) plus legacy Pi/omp extensions, never deleting files GoRex did not write. `gorex __internal skill` and `gorex __internal session-start` are internal entry points. Host add/remove commands are out of scope for this CLI slice.
