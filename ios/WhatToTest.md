@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Composer Mode on iPad now supports swiping left on the compose bar (or choosing More Keys in +) to open the quick-keys strip, and customizing its layout in Settings > Terminal > Layout.
 - Fixed tapping long file paths wrapped right before a slash across multiple lines in a terminal so the full path opens instead of dropping its leading folder.
 - Synced tailcat hosts now connect automatically on a new iPhone or iPad when both devices are signed in to the same Tailscale tailnet, with no approval tap required.
 - Synced tailcat hosts that are not yet approved on a new iPhone or iPad now show an Approve on Computer button to pair in one tap without scanning a QR code again.
@@ -220,6 +221,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复 iPad 在 Composer 模式下无法左滑消息栏调出快捷按键条的问题，现已支持左滑/右滑切换、通过「+」菜单打开「更多按键」，以及在「设置 › 终端 › 布局」自定义按键。
 - 修复终端里长文件路径恰好在斜杠前换行时，点击打开会丢失前半段目录导致「无法打开文件」的问题。
 - 当新 iPhone/iPad 与电脑登录同一个 Tailscale tailnet 时，从 iCloud 同步的 tailcat 主机现会自动完成放行并直连，连「在电脑上批准」也无需点击。
 - 从 iCloud 同步到新 iPhone/iPad 的 tailcat 主机在尚未放行时，现在会直接提供「在电脑上批准」按钮，轻点即可发起配对，无需重新扫描二维码。

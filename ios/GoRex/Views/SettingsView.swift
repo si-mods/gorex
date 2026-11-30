@@ -471,28 +471,26 @@ private struct TerminalSettings: View {
             Section {
                 Toggle("Composer Mode", isOn: $composerMode)
                     .listRowBackground(Color.card)
-                if UIDevice.current.userInterfaceIdiom != .pad {
-                    let keys = ComposerQuickKey.decode(quickKeysRaw)
-                    NavigationLink {
-                        ComposerQuickKeysSettings()
-                    } label: {
-                        LabeledContent("Layout") {
-                            HStack(spacing: 8) {
-                                ForEach(keys.prefix(5)) { k in
-                                    QuickKeyGlyph(key: k, size: 13)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if keys.count > 5 {
-                                    Text(verbatim: "+\(keys.count - 5)")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
+                let keys = ComposerQuickKey.decode(quickKeysRaw)
+                NavigationLink {
+                    ComposerQuickKeysSettings()
+                } label: {
+                    LabeledContent("Layout") {
+                        HStack(spacing: 8) {
+                            ForEach(keys.prefix(5)) { k in
+                                QuickKeyGlyph(key: k, size: 13)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if keys.count > 5 {
+                                Text(verbatim: "+\(keys.count - 5)")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
-                    .accessibilityIdentifier("settings.composer.quickKeys")
-                    .listRowBackground(Color.card)
                 }
+                .accessibilityIdentifier("settings.composer.quickKeys")
+                .listRowBackground(Color.card)
             } footer: {
                 Text("Pins the compose bar above the key bar and moves the mic into it, so typing and dictation land in the message field for you to read before Send. It takes effect on a terminal opened after the change.")
             }

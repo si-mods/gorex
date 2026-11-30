@@ -77,7 +77,8 @@ final class ComposerUITests: XCTestCase {
     private func terminal() throws {
         let shown = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == 'Esc' OR label == 'Esc' OR identifier == 'composer.message'")).firstMatch
-        if shown.waitForExistence(timeout: 3) { return }
+        let termView = app.textViews["terminal"].firstMatch
+        if shown.waitForExistence(timeout: 3) || termView.exists { return }
         if !app.buttons["Shell"].exists {
             let demo = app.buttons["Try Demo Mode"]
             guard demo.waitForExistence(timeout: 30) else {
@@ -89,7 +90,7 @@ final class ComposerUITests: XCTestCase {
         let row = app.buttons["Shell"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
-        XCTAssertTrue(shown.waitForExistence(timeout: 15))
+        XCTAssertTrue(shown.waitForExistence(timeout: 15) || termView.waitForExistence(timeout: 5))
     }
 
     /// Turns Composer Mode off where an earlier run left it on: the
