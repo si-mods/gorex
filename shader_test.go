@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -51,5 +52,71 @@ func TestDimmed(t *testing.T) {
 	}
 	if lit, dim := px(false), px(true); dim == lit {
 		t.Errorf("a dimmed red reads %v, want it fainter than %v", dim, lit)
+	}
+}
+
+// TestAgentBorderGlowShader verifies the two-layer counter-scrolling agent
+// border glow shader interpreted on the CPU at a small size: vivid blue glow
+// at the perimeter, untouched interior, shifting vertical ramp over time, and
+// no-op output at fade=0.
+func TestAgentBorderGlowShader(t *testing.T) {
+	const w, h = 120, 80
+	t0 := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	black := ui.RGBA(0, 0, 0, 1)
+	render := func(now time.Time, fade float32, animates bool) *ui.Tester {
+		return ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Background(black).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paintAgentBorderGlowShader(p, r, darkColors.agent, 8, fade, now, animates)
+			})
+		}, w, h)
+	}
+
+	img0 := render(t0, 1, true).Image()
+	center := img0.RGBAAt(w/2, h/2)
+	if center.R != 0 || center.G != 0 || center.B != 0 {
+		t.Fatalf("center pixel = %v, want untouched black interior", center)
+	}
+
+	edgeBlue := 0
+	for y := 8; y < h-8; y++ {
+		c := img0.RGBAAt(1, y)
+		if c.B > 30 && int(c.B) > int(c.G) && int(c.G) > int(c.R) {
+			edgeBlue++
+		}
+	}
+	if edgeBlue == 0 {
+		t.Fatal("left edge has no blue glow pixels")
+	}
+
+	// Advancing time shifts the counter-scrolling vertical ramps along the edge.
+	img1 := render(t0.Add(150*time.Millisecond), 1, true).Image()
+	changed := 0
+	for y := 8; y < h-8; y++ {
+		if img0.RGBAAt(1, y) != img1.RGBAAt(1, y) {
+			changed++
+		}
+	}
+	if changed == 0 {
+		t.Fatal("advancing time did not shift the border glow vertical ramp")
+	}
+
+	// Static mode (Reduce Motion) still renders visible edge glow.
+	imgStatic := render(t0, 1, false).Image()
+	staticEdge := 0
+	for y := 8; y < h-8; y++ {
+		if imgStatic.RGBAAt(1, y).B > 30 {
+			staticEdge++
+		}
+	}
+	if staticEdge == 0 {
+		t.Fatal("static border glow has no visible edge pixels")
+	}
+
+	// Fade=0 leaves the pane untouched.
+	imgZero := render(t0, 0, true).Image()
+	for y := 0; y < h; y += 4 {
+		if c := imgZero.RGBAAt(1, y); c.R != 0 || c.G != 0 || c.B != 0 {
+			t.Fatalf("fade=0 left non-black pixel %v at (1,%d)", c, y)
+		}
 	}
 }

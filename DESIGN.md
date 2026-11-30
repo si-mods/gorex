@@ -50,6 +50,7 @@ thing.
 | Frosted glass: the window behind, blurred and tinted | `frost.go`, `paintFrost(p, r, blur, radius, tint, flat)` | A panel with the Glass setting off, as the palette's (blur 24, radius 16, `k.panelGlass`). A backdrop dims with a `Background` instead, as the palette's does (`k.backdrop`); a new dialog, popover or floating panel uses `glassPanel` ([Glass](#glass)). |
 | Window background: the gradients, dithered | `style.go`, `paintBackground` | Every full-window page (the main view, Settings). A new page paints it the same way, and does not paint gradients of its own. |
 | Inactive: grey and faded | `dim.go`, `dimmed(e, opacity)` | Disabled or in-flight controls (a dragged tab, a disabled nav button). Use it in place of `e.Opacity(x)` for "not available now". |
+| Agent border glow: two counter-scrolling rounded-rect glow layers | `agenthighlight.go`, `drawAgentPaneBorder` | Active agent-driven panes (`docs/DSK-016-agent-pane-highlight.md`). Falls back to flat strokes where `p.Accelerated()` is false. |
 
 ### Rules
 

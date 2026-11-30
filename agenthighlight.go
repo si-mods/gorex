@@ -4,20 +4,140 @@ import (
 	"cmp"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 
 	"gorex/internal/layout"
 	"gorex/internal/rex"
 	"gorex/locales"
 )
 
-// Timings for the agent-driven pane highlight (docs/DSK-016-agent-pane-highlight.md).
+// Timings and shader parameters for the agent-driven pane highlight
+// (docs/DSK-016-agent-pane-highlight.md).
 const (
 	agentHighlightWindow = 60 * time.Second
 	agentPulsePeriod     = 2400 * time.Millisecond
 	agentFadeDuration    = 3 * time.Second
+
+	agentGlowFPS     = 30
+	agentGlowSpeed1  = 300.0
+	agentGlowSpeed2  = -400.0
+	agentGlowStroke1 = float32(265)
+	agentGlowRadius1 = float32(198)
+	agentGlowStroke2 = float32(80)
+	agentGlowBlur2   = float32(20)
+)
+
+var agentGlowEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// agentBorderGlow composites two counter-scrolling rounded-rectangle inner-glow
+// layers in a single GPU pass: a wide ambient glow (Layer 1) and a tighter
+// 15-tap rotated Poisson-disk blurred edge glow (Layer 2), each modulated by a
+// looping vertical alpha ramp (0.8 -> 0.0 -> 0.8). Accent arrives not
+// premultiplied and Fragment returns premultiplied RGBA for source-over
+// compositing.
+var agentBorderGlow = shader.MustCompile(`package main
+
+var Accent vec4
+var Stroke1, Radius1, Scroll1 float
+var Stroke2, Blur2, Radius2, Scroll2 float
+var Fade float
+
+func hash21(p vec2) float {
+	q := fract(p*vec2(0.3183099, 0.3678794)) + 0.1
+	q = q + dot(q, q+19.19)
+	return fract(q.x * q.y)
+}
+
+func ringDist(p, size vec2, radius float) float {
+	r := max(radius, 0.0)
+	halfRes := size * 0.5
+	q := abs(p-halfRes) - (halfRes - vec2(r))
+	outside := length(max(q, vec2(0.0)))
+	inside := min(max(q.x, q.y), 0.0)
+	return -(outside + inside - r)
+}
+
+func hardStroke(p, size vec2, radius, stroke float) float {
+	d := ringDist(p, size, radius)
+	halfS := max(stroke*0.5, 1.0)
+	return smoothstep(halfS, 0.0, abs(d))
+}
+
+func sampleStroke(p, size vec2, radius, stroke, blur, cs, sn float, off vec2) float {
+	rot := vec2(off.x*cs-off.y*sn, off.x*sn+off.y*cs)
+	return hardStroke(p+rot*blur, size, radius, stroke)
+}
+
+func rampAlpha(y, tile, scroll float) float {
+	s := mod(scroll, tile)
+	if s < 0.0 {
+		s += tile
+	}
+	t := fract((y + s) / tile)
+	if t < 0.5 {
+		return mix(0.8, 0.0, smoothstep(0.0, 0.5, t))
+	}
+	return mix(0.0, 0.8, smoothstep(0.5, 1.0, t))
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	size := rectSize()
+	fade := clamp(Fade, 0.0, 1.0)
+	if fade <= 0.0 {
+		return vec4(0.0)
+	}
+
+	tile := max(size.y, 1.0)
+	y := size.y - pos.y
+
+	// Layer 1: wide ambient rounded-rect glow.
+	s1 := hardStroke(pos, size, Radius1, Stroke1)
+	a1 := s1 * fade * rampAlpha(y, tile, Scroll1)
+
+	// Layer 2: tighter edge glow with 15-tap stochastic Poisson-disk blur.
+	blur := max(Blur2, 0.5)
+	theta := hash21(pos) * 6.2831853
+	cs := cos(theta)
+	sn := sin(theta)
+
+	sum := hardStroke(pos, size, Radius2, Stroke2) * 1.00000000
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5253, -0.1547)) * 0.54895195
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4254, -0.3611)) * 0.53648497
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.0840, 0.6276)) * 0.44848703
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.6783, 0.2515)) * 0.35109927
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.2049, -0.8231)) * 0.23717542
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.7975, 0.4521)) * 0.18622469
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.8654, -0.1832)) * 0.20909663
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.1521, -0.5736)) * 0.49445322
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5612, 0.2138)) * 0.48611417
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.1834, 0.3015)) * 0.77952102
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4421, 0.7531)) * 0.21757231
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.8123, -0.4986)) * 0.16253425
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.7211, -0.6173)) * 0.16495394
+	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.2412, -0.9012)) * 0.17540148
+	a2 := (sum / 6.22071317) * fade * rampAlpha(y, tile, Scroll2)
+
+	// Plain source-over compositing of Layer 2 over Layer 1 (same Accent RGB).
+	alpha := clamp(a2+a1*(1.0-a2), 0.0, 1.0)
+	return vec4(Accent.rgb*alpha, alpha)
+}
+`)
+
+var (
+	agentGlowAccentU  = agentBorderGlow.Uniform("Accent")
+	agentGlowStroke1U = agentBorderGlow.Uniform("Stroke1")
+	agentGlowRadius1U = agentBorderGlow.Uniform("Radius1")
+	agentGlowScroll1U = agentBorderGlow.Uniform("Scroll1")
+	agentGlowStroke2U = agentBorderGlow.Uniform("Stroke2")
+	agentGlowBlur2U   = agentBorderGlow.Uniform("Blur2")
+	agentGlowRadius2U = agentBorderGlow.Uniform("Radius2")
+	agentGlowScroll2U = agentBorderGlow.Uniform("Scroll2")
+	agentGlowFadeU    = agentBorderGlow.Uniform("Fade")
+	agentGlowPool     = sync.Pool{New: func() any { return agentBorderGlow.NewValues() }}
 )
 
 // agentHighlightOn reports whether settings.json leaves agent pane highlighting
@@ -185,8 +305,54 @@ func agentPulseWave(now time.Time) float32 {
 	return float32(0.5 - 0.5*math.Cos(2*math.Pi*phase))
 }
 
-// drawAgentPaneBorder overlays a calm blue pulsing border on card while p is
-// agent-owned or within the 60 s CLI input window.
+// agentGlowScroll returns a wrapped scroll offset in [0, tile) for a layer
+// moving at speed DIP/s. When animates is false it returns staticOffset.
+func agentGlowScroll(now time.Time, tile, speed, staticOffset float64, animates bool) float32 {
+	if tile <= 1 {
+		tile = 1
+	}
+	if !animates {
+		return float32(staticOffset)
+	}
+	s := math.Mod(now.Sub(agentGlowEpoch).Seconds()*speed, tile)
+	if s < 0 {
+		s += tile
+	}
+	return float32(s)
+}
+
+// paintAgentBorderGlowShader draws the two-layer counter-scrolling border glow
+// shader on r. Callers use it on GPU painters; CPU tests may call it directly
+// on a small rect to verify shader pixels.
+func paintAgentBorderGlowShader(pt *ui.Painter, r ui.Rect, col ui.Color, cardR, fade float32, now time.Time, animates bool) {
+	minDim := min(r.W, r.H)
+	stroke1 := min(agentGlowStroke1, minDim*0.35)
+	radius1 := max(cardR, min(agentGlowRadius1, minDim*0.25))
+	stroke2 := min(agentGlowStroke2, minDim*0.18)
+	blur2 := max(float32(0.5), min(agentGlowBlur2, minDim*0.06))
+	tile := max(float64(r.H), 1.0)
+	scroll1 := agentGlowScroll(now, tile, agentGlowSpeed1, 0, animates)
+	scroll2 := agentGlowScroll(now, tile, agentGlowSpeed2, tile*0.5, animates)
+
+	vals := agentGlowPool.Get().(*shader.Values)
+	vals.Color(agentGlowAccentU, col).
+		Float(agentGlowStroke1U, stroke1).
+		Float(agentGlowRadius1U, radius1).
+		Float(agentGlowScroll1U, scroll1).
+		Float(agentGlowStroke2U, stroke2).
+		Float(agentGlowBlur2U, blur2).
+		Float(agentGlowRadius2U, cardR).
+		Float(agentGlowScroll2U, scroll2).
+		Float(agentGlowFadeU, fade)
+	agentBorderGlow.Draw(pt, r, shader.Options{
+		Values: vals,
+		Radius: cardR,
+	})
+	agentGlowPool.Put(vals)
+}
+
+// drawAgentPaneBorder overlays the electric-blue animated inner-glow border on
+// card while p is agent-owned or within the 60 s CLI input window.
 func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, cardR float32) {
 	_, _, rem, ok := p.agentStateAt(c.Now())
 	if !ok {
@@ -205,11 +371,15 @@ func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, car
 			return
 		}
 		if animates {
-			pt.AnimationFrameRate(24)
+			pt.AnimationFrameRate(agentGlowFPS)
 		}
 		now := pt.Now()
 		_, curFade, _, still := p.agentStateAt(now)
 		if !still {
+			return
+		}
+		if pt.Accelerated() {
+			paintAgentBorderGlowShader(pt, r, col, cardR, curFade, now, animates)
 			return
 		}
 		wave := float32(0.55)
