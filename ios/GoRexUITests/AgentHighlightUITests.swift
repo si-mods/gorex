@@ -3,8 +3,8 @@ import UIKit
 import XCTest
 
 /// End-to-end simulator UI tests for agent-driven session/pane highlight (#1284):
-/// row badge in list, pane outline on multi-pane/iPad, Reduce Motion static
-/// outline, VoiceOver accessibility labels, and immediate clear on user input.
+/// row badge in list, no pulsing blue border around the terminal view,
+/// VoiceOver accessibility labels, and immediate clear on user input.
 final class AgentHighlightUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -143,7 +143,7 @@ final class AgentHighlightUITests: XCTestCase {
         saveShot("\(prefix)-dark-pane-cleared")
     }
 
-    func testReduceMotionDrawsStaticOutlineAndLightMode() throws {
+    func testNoTerminalPaneBlueBorderAndLightMode() throws {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad {
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -152,8 +152,8 @@ final class AgentHighlightUITests: XCTestCase {
         }
         let prefix = isPad ? "ipad" : "iphone"
 
-        // 1. Reduce Motion ON -> static blue outline (identical border pixels across two captures).
-        let app = try launchDemo(scheme: "dark", theme: "Gruvbox Dark", reduceMotion: true, agentHighlight: true)
+        // 1. Dark mode -> agent terminal view must not draw a blue border along its edge.
+        let app = try launchDemo(scheme: "dark", theme: "Gruvbox Dark", reduceMotion: false, agentHighlight: true)
         expandGoRexProject(app)
 
         let claudeRow = app.scrollViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Claude Code'")).firstMatch
@@ -162,33 +162,32 @@ final class AgentHighlightUITests: XCTestCase {
 
         let term = app.textViews.matching(identifier: "terminal").firstMatch
         XCTAssertTrue(term.waitForExistence(timeout: 15))
-        let reduceTermShown = app.textViews.matching(NSPredicate(format: "label CONTAINS 'operated by an agent' OR label CONTAINS '由 agent 操作'")).firstMatch.waitForExistence(timeout: 5)
-        XCTAssertTrue(reduceTermShown)
+        let agentTermShown = app.textViews.matching(NSPredicate(format: "label CONTAINS 'operated by an agent' OR label CONTAINS '由 agent 操作'")).firstMatch.waitForExistence(timeout: 5)
+        XCTAssertTrue(agentTermShown)
 
-        let shot1 = XCUIScreen.main.screenshot()
-        saveScreenshot(shot1, name: "\(prefix)-reduce-motion-static-1")
-        _ = app.navigationBars.firstMatch.exists
-        _ = term.frame
-        let shot2 = XCUIScreen.main.screenshot()
-        saveScreenshot(shot2, name: "\(prefix)-reduce-motion-static-2")
-
-        // Verify the blue outline is rendered near the right edge of the terminal
-        // (accounting for side status-bar safe-area insets on foldable devices like
-        // iPhone Duo) and stays pixel-identical under Reduce Motion.
-        let hit1 = try XCTUnwrap(findRightOutlinePixel(in: shot1.image, termFrame: term.frame),
-                                 "expected blue agent outline near right edge of \(term.frame)")
-        let p2 = try XCTUnwrap(samplePixel(in: shot2.image, px: hit1.px, py: hit1.py))
-        XCTAssertEqual(hit1.rgba, p2, "Reduce Motion outline must stay static without pulsing")
+        let darkShot = XCUIScreen.main.screenshot()
+        saveScreenshot(darkShot, name: "\(prefix)-dark-no-border")
+        XCTAssertNil(
+            findRightOutlinePixel(in: darkShot.image, termFrame: term.frame),
+            "terminal view must not render a blue agent border near right edge of \(term.frame)"
+        )
 
         // 2. Light mode list + pane verification.
         app.terminate()
-        let lightApp = try launchDemo(scheme: "light", theme: "Gruvbox Light", reduceMotion: true, agentHighlight: true)
+        let lightApp = try launchDemo(scheme: "light", theme: "Gruvbox Light", reduceMotion: false, agentHighlight: true)
         expandGoRexProject(lightApp)
         saveShot("\(prefix)-light-list-after")
         lightApp.scrollViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Claude Code'")).firstMatch.tap()
-        let lightTermShown = lightApp.textViews.matching(NSPredicate(format: "label CONTAINS 'operated by an agent' OR label CONTAINS '由 agent 操作'")).firstMatch.waitForExistence(timeout: 15)
+        let lightTerm = lightApp.textViews.matching(identifier: "terminal").firstMatch
+        XCTAssertTrue(lightTerm.waitForExistence(timeout: 15))
+        let lightTermShown = lightApp.textViews.matching(NSPredicate(format: "label CONTAINS 'operated by an agent' OR label CONTAINS '由 agent 操作'")).firstMatch.waitForExistence(timeout: 5)
         XCTAssertTrue(lightTermShown)
-        saveShot("\(prefix)-light-pane-after")
+        let lightShot = XCUIScreen.main.screenshot()
+        saveScreenshot(lightShot, name: "\(prefix)-light-pane-after")
+        XCTAssertNil(
+            findRightOutlinePixel(in: lightShot.image, termFrame: lightTerm.frame),
+            "light mode terminal view must not render a blue agent border near right edge of \(lightTerm.frame)"
+        )
     }
 
     private func normalizedImage(_ image: UIImage) -> UIImage {
@@ -216,12 +215,6 @@ final class AgentHighlightUITests: XCTestCase {
             }
         }
         return nil
-    }
-
-    private func samplePixel(in rawImage: UIImage, px: Int, py: Int) -> [UInt8]? {
-        let image = normalizedImage(rawImage)
-        guard let cg = image.cgImage else { return nil }
-        return samplePixel(cg: cg, px: px, py: py)
     }
 
     private func samplePixel(cg: CGImage, px: Int, py: Int) -> [UInt8]? {

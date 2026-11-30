@@ -148,14 +148,12 @@ nonisolated struct AgentActor: Equatable, Sendable, Decodable {
 }
 
 /// Pure rules for the agent-driven session/pane highlight on iOS: 60 s window,
-/// 3 s fade-out, 2.4 s cosine pulse, Reduce Motion & scenePhase gating, OKLCH
-/// same-hue color derivation, human-input byte filtering, and VoiceOver labels
+/// 3 s fade-out, Reduce Motion & scenePhase gating, OKLCH same-hue color
+/// derivation, human-input byte filtering, and VoiceOver labels
 /// (docs/IOS-035-agent-highlight.md).
 enum AgentHighlight {
     /// Idle CLI window after which the highlight fades out completely.
     nonisolated static let windowDuration: TimeInterval = 60
-    /// Calm breathing cycle (>= 2 s; 0.42 Hz stays far below 1 flash/s and WCAG 2.3.1's 3/s).
-    nonisolated static let pulsePeriod: TimeInterval = 2.4
     /// Smooth fade-out duration at the tail of `windowDuration` (`57s..60s`).
     nonisolated static let fadeDuration: TimeInterval = 3
     /// Minimum interval between VoiceOver takeover announcements for the same pane.
@@ -242,45 +240,16 @@ enum AgentHighlight {
         )
     }
 
-    /// Whether the continuous breathing animation may run: reuses `ListMotion.runs`
-    /// so Reduce Motion, `scenePhase`, and off-screen rules stay identical.
+    /// Whether tail fade animation may run: reuses `ListMotion.runs` so Reduce
+    /// Motion, `scenePhase`, and off-screen rules stay identical.
     static func animates(reduceMotion: Bool, phase: ScenePhase, visible: Bool) -> Bool {
         ListMotion.runs(reduceMotion: reduceMotion, phase: phase, onScreen: visible)
-    }
-
-    /// Smooth `0...1...0` cosine wave with period `pulsePeriod` (2.4 s).
-    nonisolated static func pulseWave(at t: TimeInterval) -> Double {
-        0.5 - 0.5 * cos(2 * .pi * (t / pulsePeriod))
-    }
-
-    /// Stroke and outer-glow opacities for `AgentPaneOutline`. Under Reduce Motion
-    /// the stroke stays steady (`glow == 0`) with no pulse oscillation.
-    nonisolated static func strokeOpacity(at t: TimeInterval, reduceMotion: Bool, fade: Double) -> (line: Double, glow: Double) {
-        if reduceMotion {
-            return (line: 0.90, glow: 0)
-        }
-        let wave = pulseWave(at: t)
-        return (
-            line: (0.76 + 0.22 * wave) * fade,
-            glow: (0.12 + 0.16 * wave) * fade
-        )
     }
 
     /// Palette color for `scheme`: `#6cb2ff` in dark mode, same-hue desaturated
     /// `#2f6094` in light mode.
     static func color(for scheme: ColorScheme) -> Color {
         Color(rgb: scheme == .dark ? darkRGB : lightRGB)
-    }
-
-    /// Blends `fg` over `bg` at `alpha` (`0...1`) in sRGB for contrast checks.
-    nonisolated static func blendRGB(_ fg: UInt32, over bg: UInt32, alpha: Double) -> UInt32 {
-        let a = min(max(alpha, 0), 1)
-        func ch(_ shift: UInt32) -> UInt32 {
-            let f = Double((fg >> shift) & 0xFF)
-            let b = Double((bg >> shift) & 0xFF)
-            return UInt32((f * a + b * (1 - a)).rounded())
-        }
-        return (ch(16) << 16) | (ch(8) << 8) | ch(0)
     }
 
     /// WCAG 2.1 relative luminance contrast ratio (`1...21`) between two `0xRRGGBB` colors.

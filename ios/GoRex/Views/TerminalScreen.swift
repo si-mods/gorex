@@ -153,18 +153,6 @@ struct TerminalScreen: View {
                     .ignoresSafeArea(.container, edges: .top)
                     .allowsHitTesting(false)
             }
-            .overlay {
-                if width == .regular || paneCount > 1 {
-                    OwnBody {
-                        AgentPaneOutline(
-                            host: host,
-                            block: currentTarget.block,
-                            topInset: 0,
-                            bottomInset: max(0, (hasBar ? KeyBar.height : 0) + composerInset)
-                        )
-                    }
-                }
-            }
             .modifier(TerminalAgentAccessibility(host: host, target: currentTarget, session: session, paneBlocks: window?.panes ?? []))
             // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
             .overlay(alignment: .bottom) { if !hasBar, let said { Heard(said: said) { terminal?.stopDictating() } } }
