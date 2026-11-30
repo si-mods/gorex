@@ -299,5 +299,57 @@ nonisolated final class FileLinkTests: XCTestCase {
         ]
         XCTAssertEqual(FileLink.wrappedLink(rows: wrappedURL, row: 1, column: 3, columns: 54),
                        .web(URL(string: "https://github.com/si-mods/gorex/pull/1221")!))
+
+        // Path wrapped right before a `/` boundary (e.g. prose + `/Users/alice`
+        // followed by `/Projects/...` on the next row) must reconstruct the full
+        // path regardless of which row is tapped.
+        let slashWrapped = [
+            "● The Chinese version is ready: /Users/alice",
+            "  /Projects/example/handoff/report-2026-han",
+            "  doff-to-bob-2026-11-30.zh-CN.md",
+        ]
+        let slashFull = "/Users/alice/Projects/example/handoff/report-2026-handoff-to-bob-2026-11-30.zh-CN.md"
+        XCTAssertEqual(FileLink.wrappedPath(rows: slashWrapped, row: 0, fragment: "/Users/alice", columns: 48), slashFull)
+        XCTAssertEqual(FileLink.wrappedPath(rows: slashWrapped, row: 1, fragment: "/Projects/example/handoff/report-2026-han", columns: 48), slashFull)
+        XCTAssertEqual(FileLink.wrappedLink(rows: slashWrapped, row: 2, column: 6, columns: 48), .file(slashFull, hidden: false))
+
+        // Standalone path and dotdir path wrapped right before `/`.
+        let standaloneSlash = [
+            "  /Users/alice/Projects/long-workspace-name",
+            "  /handoff/summary.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedPath(rows: standaloneSlash, row: 1, fragment: "/handoff/summary.md", columns: 48),
+                       "/Users/alice/Projects/long-workspace-name/handoff/summary.md")
+
+        let dotdirSlash = [
+            "  Saved under ~/.claude",
+            "  /worktrees/demo/README.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedPath(rows: dotdirSlash, row: 1, fragment: "/worktrees/demo/README.md", columns: 30),
+                       "~/.claude/worktrees/demo/README.md")
+
+        // URL wrapped right before `/`.
+        let slashURL = [
+            "  See https://github.com/si-mods/gorex/pull",
+            "  /1221",
+        ]
+        XCTAssertEqual(FileLink.wrappedLink(rows: slashURL, row: 1, column: 4, columns: 46),
+                       .web(URL(string: "https://github.com/si-mods/gorex/pull/1221")!))
+
+        // Two stacked absolute file paths or sibling paths under the same root
+        // must NOT join even when the first row reaches the right margin.
+        let twoAbsFiles = [
+            "  /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go",
+            "  /var/bbbb.html",
+        ]
+        XCTAssertNil(FileLink.wrappedPath(rows: twoAbsFiles, row: 0, fragment: "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go", columns: 54))
+        XCTAssertNil(FileLink.wrappedPath(rows: twoAbsFiles, row: 1, fragment: "/var/bbbb.html", columns: 54))
+
+        let twoSameRootDirs = [
+            "  /Users/alice/Projects/very-long-first-directory",
+            "  /Users/alice/Projects/second-directory",
+        ]
+        XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 0, fragment: "/Users/alice/Projects/very-long-first-directory", columns: 54))
+        XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 1, fragment: "/Users/alice/Projects/second-directory", columns: 54))
     }
 }
