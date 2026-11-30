@@ -3,102 +3,88 @@ name: MOD-010
 description: "Each GoRex host detects installed agent CLIs and clients offer them as quick launchers on the New Tab row under each project. Use when changing agent CLI detection, gorex.agents.list, or project launcher rows."
 metadata:
   created: "2026-11-22"
-  updated: "2026-11-29"
+  updated: "2026-11-30"
 ---
 
 # MOD-010: Agent CLI launchers under each project
 
 Status: accepted.
 
-This doc adds per-host detection of installed agent CLIs and extends the `New Tab` row under each project with quick launchers for them across iOS, desktop, and web. It extends [`MOD-002`](MOD-002-projects.md).
+This doc adds per-host detection of installed agent CLIs and extends the `New Tab` row under each project with quick launchers across iOS, desktop, and web. It extends [`MOD-002`](MOD-002-projects.md).
 
 ## Problem
 
-Opening an agent CLI in a project takes two steps. First, the user taps `New Tab` under the project to start a shell in the project folder. Second, the user types the agent command such as `claude` or `codex`. On iOS, Rex Go minimizes soft-keyboard use, so typing a launch command on every new tab adds friction. The project list (`ios/GoRex/Views/HostSection.swift`, `projects_sidebar.go`, `web/src/projectsidebar.ts`) already knows each project folder and already carries brand icons for the supported agent CLIs (`programs.go`, `ios/Shared/Program.swift`, `web/src/programs.ts`).
+Starting an agent CLI in a project takes two steps: tap `New Tab` to open a shell in the project folder, then type `claude` or `codex`. On iOS, Rex Go minimizes soft-keyboard use, so typing a launch command every time adds friction. Project lists (`ios/GoRex/Views/HostSection.swift`, `projects_sidebar.go`, `web/src/projectsidebar.ts`) already know each project folder and carry brand icons for supported agent CLIs (`programs.go`, `ios/Shared/Program.swift`, `web/src/programs.ts`).
 
 ## Goal
 
-- Each GoRex server detects which known agent CLIs exist on its host: `claude`, `codex`, `agy`, `omp`, `devin`, and `hermes`.
-- Clients fetch the installed agent CLIs per host and extend the `New Tab` row under each open project: the row keeps its plain-shell affordance on the left, and gains a right-side cluster of the project's pinned agent glyphs plus a `▾` button that opens a menu of every installed agent CLI.
-- Tapping a pinned agent glyph or an agent's menu item opens a new tab in the project folder running that agent CLI directly. Exiting the agent CLI ends the session and closes the tab.
-- Pinned agent glyphs are monochrome brand marks at the same visual weight as the row's `+` and `▾`; full brand tiles stay reserved for running tabs so launchers never outshine live sessions.
-- Each project can configure which installed agent CLIs are pinned in its quick-launcher row (`Workspace.Launchers`), synced through the host server across desktop, iOS, and web.
+- Detect six known agent CLIs on each host server: `claude`, `codex`, `agy`, `omp`, `devin`, and `hermes`.
+- Extend each open project's `New Tab` row with up to three pinned monochrome brand glyphs plus a `▾` menu of installed agents, synced per project via `Workspace.Launchers`.
+- Launch the chosen agent CLI directly in the project folder and close the tab when the agent process exits.
 
 ## Non-goals
 
 - Custom arbitrary shell commands or custom CLI arguments per launcher.
 - Keeping a shell open after the agent CLI exits.
-- Adding new brand SVGs beyond the agent CLIs already in `programs.go`, `ios/Shared/Program.swift`, and `web/src/programs.ts`.
+- Adding brand SVGs beyond the CLIs already in `programs.go`, `ios/Shared/Program.swift`, and `web/src/programs.ts`.
 
 ## Design
 
-### Behavior
+```text
+Host server (PATH probe, 2s timeout / 60s cache) ──► gorex.agents.list ──► Client project row (New Tab | [3 pinned glyphs] [▾]) ──► tab.create / new_window(cwd, command)
+```
 
-1. When a client connects to a host that advertises agent detection, the client fetches the host's installed agent CLIs once per connection.
-2. Under each expanded project (a workspace with a folder), if the host has one or more installed agent CLIs, the `New Tab` row gains a right-side cluster:
-   - Up to the first three of the project's pinned agent CLIs, each a monochrome brand glyph button that opens a tab running that agent CLI.
-   - A `▾` (chevron) button that opens a menu: on desktop and web it lists every installed agent CLI with its brand tile, name, and a check on the pinned ones plus the pin controls; on iOS, where menu items carry no pin checks and `Configure Pinned…` opens a sheet, it lists only the installed agent CLIs not already shown as glyphs on the row (omitting the divider when none remain) plus `Configure Pinned…`.
-   - With no pinned agents the cluster is just the `▾`; with no installed agents at all the row is plain `New Tab`.
-   - On the desktop the row exists only under the shown project's tabs — the desktop sidebar has no `New Tab` row of its own, so it appears only where `New Tab` has no other home; the other projects keep their header `+`.
-3. Tapping a pinned glyph or a menu item verifies the project folder (as `New Tab` does) and opens a new tab in that folder running the agent CLI.
-4. When the agent CLI exits, its PTY process ends and GoRex closes the tab (`internal/rex/layout_life.go`, `watchExit`).
-5. Under `No Project`, on offline hosts, on hosts with zero detected agent CLIs, or on older servers without the capability, the row stays `New Tab`.
+### Extend the New Tab row with monochrome pinned glyphs and a menu
 
-### Model
+- Once per connection to a host advertising `gorex.agents`, the client fetches `gorex.agents.list` and caches `[]AgentInfo`.
+- Under each expanded project (with a folder) on a host with at least one detected agent, the `New Tab` row keeps plain shell launch on the left and adds a right-side cluster of up to three pinned monochrome glyphs (matching `+`/`▾` visual weight so running tab tiles stay dominant) plus `▾`.
+- On desktop and web, `▾` lists all installed agents with brand tiles, names, and pin checks/controls; on iOS, `▾` lists only unpinned installed agents (omitting the divider if none remain) plus `Configure Pinned…` (opening a sheet).
+- On desktop, the row appears only under the shown project's tabs (other projects keep their header `+`); under `No Project`, offline hosts, zero detected agents, or older servers, the row stays plain `New Tab`.
+- Tapping a glyph or menu item validates the project folder (as `New Tab` does), opens a tab running `command` in that folder, and closes the tab automatically when the PTY exits (`internal/rex/layout_life.go`, `watchExit`).
 
-Each detected agent is an `AgentInfo` record:
+### Detect installed agents on each host with login-environment commands
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | Canonical program key matching `programs.go` (`claude`, `codex`, `agy`, `omp`, `devin`, `hermes`) |
-| `name` | string | Human-readable display name (`Claude Code`, `Codex`, `Antigravity`, `omp`, `Devin`, `Hermes`) |
-| `command` | `[]string` | Exact argv to pass to `tab.create` or `session.new_window` |
+| `id` | `string` | Canonical key matching `programs.go` (`claude`, `codex`, `agy`, `omp`, `devin`, `hermes`) |
+| `name` | `string` | Display name (`Claude Code`, `Codex`, `Antigravity`, `omp`, `Devin`, `Hermes`) |
+| `command` | `[]string` | Exact argv passed to `tab.create` or `session.new_window` |
 
-Detection runs on the host server:
-
-- **Unix (macOS and Linux)**: GoRex builds the search `PATH` by combining the session user's login interactive shell `PATH` (probed with a 2-second timeout and cached for 60 seconds), the server process `PATH`, and common user binary directories (`~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `~/.hermes/bin`, `$BUN_INSTALL/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.local/share/pnpm`, mise and asdf shims, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). For each known agent `id`, GoRex checks for a regular executable file in that `PATH`. When the user's shell is a known POSIX or fish shell (`zsh`, `bash`, `sh`, `fish`, `ksh`, `dash`), `command` is `[shell, "-lic", "exec '<resolvedPath>'"]` so the agent inherits the user's login environment and replaces the shell process. For other shells, `command` is `[resolvedPath]`.
-- **Windows**: GoRex resolves each known agent `id` with `exec.LookPath`, then falls back to the Windows registry `PATH` and common user tool directories (`%APPDATA%\npm`, `~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `~/.hermes/bin`, `$BUN_INSTALL\bin`, `~/.bun/bin`, `%LOCALAPPDATA%\Volta\bin`, `%LOCALAPPDATA%\pnpm`, mise shims), accepting only `.exe` and `.cmd` files. When a PowerShell is on `PATH` (the session user's own shell when it is one, else `pwsh.exe`, else `powershell.exe`), `command` is `[shell, "-Command", "& '<resolvedPath>'; exit $LASTEXITCODE"]`, so the agent runs after the profile and inherits the environment it sets, as `-lic` gives on Unix. Without a PowerShell, `command` is `[resolvedPath]` for an `.exe`, and `[comspec, "/c", resolvedPath]` for a `.cmd`, since CreateProcess cannot run a batch file (npm installs CLIs as `.cmd` shims on Windows).
+- **Unix (macOS, Linux)**: combine the session user's login interactive shell `PATH` (2 s probe timeout, 60 s cache), server `PATH`, and common user bin dirs (`~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `~/.hermes/bin`, `$BUN_INSTALL/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.local/share/pnpm`, mise/asdf shims, `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin`); check for a regular executable file, and wrap POSIX/fish shells (`zsh`, `bash`, `sh`, `fish`, `ksh`, `dash`) as `[shell, "-lic", "exec '<resolvedPath>'"]` (else `[resolvedPath]`).
+- **Windows**: resolve via `exec.LookPath`, registry `PATH`, and common user dirs (`%APPDATA%\npm`, `~/.local/bin`, `~/.hermes/hermes-agent/.hermes/bin`, `~/.hermes/bin`, `$BUN_INSTALL\bin`, `~/.bun/bin`, `%LOCALAPPDATA%\Volta\bin`, `%LOCALAPPDATA%\pnpm`, mise shims), accepting only `.exe` and `.cmd`; wrap with PowerShell (user shell if PowerShell, else `pwsh.exe`, else `powershell.exe`) as `[shell, "-Command", "& '<resolvedPath>'; exit $LASTEXITCODE"]`, or fall back to `[resolvedPath]` (`.exe`) and `[comspec, "/c", resolvedPath]` (`.cmd`).
 
 ### Code
 
-- **Session server (`internal/rex`)**:
-  - `internal/rex/proto.go`: add `CapabilityAgents = "agents.list"`, `AgentInfo`, and `Response.Agents`.
-  - `internal/rex/agents.go`, `internal/rex/agents_unix.go`, `internal/rex/agents_windows.go`: detect installed known agent CLIs with short caching and login-shell `PATH` probing on Unix.
-  - `internal/rex/server_ops.go`, `internal/rex/client.go`, `internal/rex/remote.go`: handle `"agents.list"` locally and for authorized remote clients alongside `"dir.list"`.
-- **Rex API (`internal/rexapi`)**:
-  - `internal/rexapi/agents.go`: add `featureAgents = "gorex.agents"`, `methodGorexAgentsList` (`gorex.agents.list`), `agentsListEntry` for help, and `llmsAgents` for `/llms.txt`.
-  - `internal/rexapi/upload.go`, `internal/rexapi/methods.go`, `internal/rexapi/help.go`: advertise `gorex.agents` when `rex.CapabilityAgents` is present, register `gorex.agents.list`, and expose its docs.
-- **iOS (`ios/GoRex`)**:
-  - `ios/GoRex/Rex/Host.swift`: add `Host.Agent`, `Host.agentsFeature = "gorex.agents"`, fetch `gorex.agents.list` on connect, and extend `newWindow(in:cwd:command:)` and `shell(cwd:command:)`.
-  - `ios/GoRex/Rex/Demo.swift`: return demo agents (`claude`, `codex`, `agy`) in Demo Mode.
-  - `ios/GoRex/Views/HostSection.swift`: render the `New Tab` row's pinned-glyph cluster and `▾` menu for projects when `!host.agents.isEmpty`, and pass `command` through `newProjectTab(_:command:)`.
-- **Desktop (root package)**:
-  - `hostconn.go`, `app.go`: fetch and cache `[]rex.AgentInfo` for the local server and each remote `hostConn`.
-  - `state.go`, `projects_sidebar.go`: add `newTabInWithCommand` / `newTabOnWithCommand` and render the `New Tab` row's pinned-glyph cluster and `▾` menu under open projects when agents are available.
-- **Web (`web/src`)**:
-  - `web/src/hostconn.ts`: add `agentsFeature = "gorex.agents"`, `Agent` interface, fetch `gorex.agents.list` on connect, and accept optional `command` in `newWindow`.
-  - `web/src/projectops.ts`, `web/src/projectsidebar.ts`, `web/index.html`: pass optional `command` in `newTab`, render the `New Tab` row's pinned-glyph cluster and `▾` menu for projects when `c.agents.length > 0`, and style the cluster.
+- `internal/rex/`: `proto.go` (`CapabilityAgents = "agents.list"`, `AgentInfo`, `Response.Agents`), `agents.go`, `agents_unix.go`, `agents_windows.go`, and `agents.list` handling in `server_ops.go`, `client.go`, `remote.go`.
+- `internal/rexapi/`: `agents.go` (`featureAgents = "gorex.agents"`, `methodGorexAgentsList` = `gorex.agents.list`, `agentsListEntry`, `llmsAgents`) wired into `upload.go`, `methods.go`, `help.go`.
+- `ios/GoRex/`: `Rex/Host.swift` (`Host.Agent`, `Host.agentsFeature`, `newWindow(in:cwd:command:)`, `shell(cwd:command:)`), `Rex/Demo.swift` (`claude`, `codex`, `agy`), `Views/HostSection.swift` (`newProjectTab(_:command:)`).
+- Desktop (`hostconn.go`, `app.go`, `state.go`, `projects_sidebar.go`): cache `[]rex.AgentInfo`, `newTabInWithCommand`, `newTabOnWithCommand`, and launcher row rendering.
+- Web (`web/src/hostconn.ts`, `projectops.ts`, `projectsidebar.ts`, `web/index.html`): `agentsFeature`, `Agent`, `newWindow`/`newTab` command param, and launcher cluster styling.
+
+## Failure modes
+
+- **Slow or broken login shell `PATH` probe (Unix)**: the 2 s timeout aborts the shell probe and detection falls back to server `PATH` plus common user binary directories.
+- **Older server without `gorex.agents`**: clients leave `agents` empty and render plain `New Tab`; calling `gorex.agents.list` directly returns `not_supported`.
+- **Missing project folder or offline host**: launching an agent triggers the same folder/offline error handling as plain `New Tab`.
 
 ## Alternatives
 
-- **Stay in a shell after exit (`claude; exec zsh -l`)**: rejected by user decision. Exiting the agent CLI should close the tab directly.
-- **Icon with text label per agent**: rejected by user decision. Pure icon buttons keep the launcher row compact and fit on narrow phone screens without wrapping.
-- **A horizontal bar of full brand tiles instead of `New Tab`** (implemented first, then revised): rejected by user decision. Saturated tiles made the launcher row outshine the running tabs above it, which the tiles exist to represent, and the bar wrapped or crowded once a host had many agent CLIs. The `New Tab` row with monochrome pinned glyphs plus a `▾` menu keeps one-tap access without the noise.
-- **Agents only inside the `▾` menu, no pinned glyphs**: rejected by user decision. Pinned glyphs keep the one or two everyday agents at one tap.
-- **Client-side hardcoded agent list without server detection**: rejected because clients would show icons for CLIs that are not installed on a given host.
+- **Monochrome pinned glyphs + `▾` on `New Tab` row**: chosen by user decision, because it keeps 1–2 everyday agents one tap away without outshining running tab tiles or wrapping on narrow phones.
+- **Horizontal bar of full brand tiles (implemented first, then revised)**: rejected by user decision, because saturated tiles outshone live tabs and crowded on hosts with many CLIs.
+- **Agents only inside `▾` menu (no pinned glyphs)**: rejected by user decision, because frequent agents should take one tap.
+- **Stay in shell after exit (`claude; exec zsh -l`)**: rejected by user decision; exiting the agent should close the tab directly.
+- **Icon + text label per agent / client-side hardcoded list**: rejected, because labels wrap on phones and hardcoded lists show uninstalled CLIs.
 
 ## Security
 
-`gorex.agents.list` reveals only which of six fixed known agent CLI binaries exist in the session user's `PATH`. It accepts no arbitrary paths or commands and is restricted to the same authorized callers as `gorex.dir.list` and `session.create`.
+- `gorex.agents.list` reveals only which of six fixed known agent binaries exist on the session user's `PATH`, accepts no arbitrary paths or commands, and uses the same authorization as `gorex.dir.list` and `session.create`.
 
 ## Migration
 
-The feature is additive. Older servers do not advertise `agents.list` or `gorex.agents`, so newer clients leave `agents` empty and render the existing `New Tab` row. Older clients ignore the new capability and never call `gorex.agents.list`.
+- Fully additive: older servers omit `agents.list`/`gorex.agents` (clients show plain `New Tab`), and older clients ignore the capability.
 
 ## Tests
 
-- `internal/rex/agents_test.go`: unit tests for detection on fake `PATH` directories, non-executable files, missing binaries, and generated launch commands.
-- `internal/rexapi/agents_test.go`: unit tests for `gorex.agents.list`, welcome feature gating, help schema, `/llms.txt`, and `not_supported` on servers without the capability.
-- Desktop `projectui_test.go`: `ui.NewTester` test verifying the launcher row renders and opens a tab with the agent command, plus real-window screenshot.
-- iOS `ios/GoRexTests/`: unit tests for `Host.Agent` parsing and `newWindow` command payload, plus iOS Simulator screenshot of the session list with agent launcher icons.
-- Web `web/src/`: `npm test` and typecheck (`npm run check`).
+- **Go (`internal/rex/agents_test.go`, `internal/rexapi/agents_test.go`)**: fake `PATH` detection, non-executable/missing binaries, generated Unix/Windows commands, `gorex.agents.list`, welcome gating, help schema, `/llms.txt`, and `not_supported`.
+- **Desktop (`projectui_test.go`)**: `ui.NewTester` verifying launcher row render and agent-command tab launch, plus real-window screenshot.
+- **iOS (`ios/GoRexTests/`) & Web (`web/src/`)**: `Host.Agent` parsing, `newWindow` command payload, iOS Simulator screenshot, and web `npm test` + `npm run check`.
