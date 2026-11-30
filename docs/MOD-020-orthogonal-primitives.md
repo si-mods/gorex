@@ -8,7 +8,7 @@ metadata:
 
 # MOD-020: Unified agent delegation over orthogonal primitives
 
-Status: proposal.
+Status: accepted. Not implemented.
 
 This doc unifies delegating work to another coding agent on top of four small, orthogonal session and layout primitives plus a thin `AgentAdapter` interface. It replaces the reverted unified lifecycle stack (`#1317`) and extends [`MOD-001`](MOD-001-osc-7501.md), [`MOD-002`](MOD-002-projects.md), [`MOD-010`](MOD-010-agent-launchers.md), [`MOD-016`](MOD-016-peer-delegation.md), and [`DSK-016`](DSK-016-agent-pane-highlight.md).
 
@@ -151,9 +151,9 @@ Each phase is independent and ships in its own small PR:
 4. **Session labels (`internal/rex`, `internal/cli`)**: add `Labels`, `--label` / `gorex label`, and `handoff`/`journal` persistence.
 5. **Thin `AgentAdapter` & human-pane unification (`internal/rex/delegate.go`, `internal/rex/agent_adapter.go`)**: extract the 4-method `AgentAdapter`, allow `delegate --session` on human-opened agent panes, and yield with `status: "taken_over"` on human takeover.
 
-## Open questions
+## Decisions
 
-1. **Idempotency key window**: Is a 5-minute in-memory LRU (256 entries per host, recommended) sufficient, or should it persist across `gorex server upgrade`? *Decider: user.*
-2. **Human-takeover guard on `gorex close`**: Should `gorex close` stay unconditional and let callers filter `tookOverAt == null` via `gorex ls --json` (recommended), or add `--skip-taken-over`? *Decider: user.*
-3. **Rex API exposure for labels**: Should Phase 4 keep `Labels` on the GoRex session server and CLI first (recommended), or also expose `labels` on Rex API `session.new_window` and `session.view` in the same PR? *Decider: user.*
-4. **Targeting human-opened panes in Phase 5**: Should `delegate --session <SID>` detect the running agent automatically from `session.agent` / OSC 7501 (recommended), or require an explicit `--agent` flag? *Decider: user.*
+1. **Idempotency key window**: 5-minute in-memory LRU (256 entries per host); no persistence across `gorex server upgrade`.
+2. **Human-takeover guard on `gorex close`**: keep `gorex close` unconditional; callers filter `tookOverAt == null` via `gorex ls --json`.
+3. **Rex API exposure for labels**: keep `Labels` on the GoRex session server and CLI in Phase 4; defer Rex API exposure to a follow-up if needed.
+4. **Targeting human-opened panes in Phase 5**: detect the running agent automatically from `session.agent` / OSC 7501 when `--agent` is omitted.
