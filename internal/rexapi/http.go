@@ -89,6 +89,7 @@ var llmsDocs = [][]byte{
 	llmsDirList,
 	llmsDirMkdir,
 	llmsAgents,
+	llmsRestore,
 	llmsPush,
 }
 

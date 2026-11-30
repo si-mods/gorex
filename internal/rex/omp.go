@@ -211,16 +211,21 @@ func (s *Server) ompDataDir() (string, error) {
 	return data, nil
 }
 
-// ompResume is the command that resumes omp's conversation id, as the
+// OmpResume is the command that resumes omp's conversation id, as the
 // shell at path reads it.
-func ompResume(shell, id string) (string, bool) {
+func OmpResume(shell, id string) (string, bool) {
 	q := QuoterOf(shell)
 	if q == nil {
 		return "", false
 	}
 	w, ok := q(id)
-	return "omp --resume " + w, ok
+	if !ok {
+		return "", false
+	}
+	return "omp --resume " + w, true
 }
+
+func ompResume(shell, id string) (string, bool) { return OmpResume(shell, id) }
 
 // blobName tells whether name is one of omp's blobs: a SHA-256 in hex,
 // and an extension.

@@ -120,6 +120,9 @@ func (g *Gateway) features() []string {
 	if g.hello.Can(rex.CapabilityAgents) {
 		features = append(features, featureAgents)
 	}
+	if g.hello.Can(rex.CapabilityRestore) {
+		features = append(features, featureRestore)
+	}
 	if g.hello.Can(rex.CapabilityProjects) {
 		features = append(features, featureProjects)
 	}

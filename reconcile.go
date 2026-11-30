@@ -232,6 +232,9 @@ func (a *App) reconcile(l savedLayout) bool {
 					// its prompt, the pane offers the program again.
 					if in.Idle {
 						p.resume = resumeHintFor(in.Shell, s)
+						if p.resume != nil {
+							a.autoResume(p)
+						}
 					}
 				default:
 					// A session the server does not run, as one that just

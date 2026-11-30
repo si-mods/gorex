@@ -173,7 +173,11 @@ const CapabilitySessionLabels = "session.labels"
 
 // capabilities are what a version 3 server does beyond version 2. A
 // client reads them from Hello and falls back when one is absent.
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels}
+// CapabilityRestore is what a server that runs restore.run says it does
+// (docs/MOD-021-restore-agent-panes.md).
+const CapabilityRestore = "restore.run"
+
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
@@ -323,6 +327,33 @@ type Request struct {
 	// Labels is the key-value patch of "session.label" (empty value deletes
 	// the key; docs/MOD-020-orthogonal-primitives.md).
 	Labels map[string]string `json:"labels,omitempty"`
+	// Restore is what "restore.run" runs (CapabilityRestore,
+	// docs/MOD-021-restore-agent-panes.md).
+	Restore *RestoreRequest `json:"restore,omitempty"`
+}
+
+// RestoreRequest are the parameters of the "restore.run" op
+// (docs/MOD-021-restore-agent-panes.md).
+type RestoreRequest struct {
+	Pane   string `json:"pane,omitempty"`
+	DryRun bool   `json:"dryRun,omitempty"`
+	Wait   bool   `json:"wait,omitempty"`
+}
+
+// RestoreResult is the answer to "restore.run".
+type RestoreResult struct {
+	Panes []RestorePaneResult `json:"panes"`
+}
+
+// RestorePaneResult reports the restore outcome of a single pane.
+type RestorePaneResult struct {
+	Pane         string `json:"pane"`
+	SID          string `json:"sid"`
+	Agent        string `json:"agent,omitempty"`
+	Conversation string `json:"conversation,omitempty"`
+	Command      string `json:"command,omitempty"`
+	Status       string `json:"status"`
+	Detail       string `json:"detail,omitempty"`
 }
 
 // DelegateOptions are the parameters of the "delegate" op

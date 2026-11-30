@@ -122,6 +122,10 @@ type settings struct {
 	// agent-created or CLI-driven panes (docs/DSK-016-agent-pane-highlight.md);
 	// absent or true is on, false turns it off.
 	AgentHighlight *bool `json:"agentHighlight,omitempty"`
+	// RestoreAgents automatically resumes coding-agent panes once after a
+	// server restart (docs/MOD-021-restore-agent-panes.md); absent or true is
+	// on, false keeps the manual resume bar only.
+	RestoreAgents *bool `json:"restoreAgents,omitempty"`
 
 	// SSHAgentForward is the global switch for forwarding this machine's SSH
 	// agent into remote panes (docs/NET-005-desktop-ssh-and-agent.md). Off
