@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.70.4
+
+### Features
+
+* **hosts:** scan `~/.ssh/config` (and `Include`d files) for concrete `Host` aliases and offer one-click connect in Add Remote Host › SSH ([#1354](https://github.com/si-mods/gorex/pull/1354))
+* **rex,rexapi,cli:** add atomic multi-pane `tab.create` with 5-minute idempotency LRU, rollback newly created delegate tabs on startup prompt failure, and drive `gorex wait` from server events with subscribe-before-list (MOD-020 Phases 1–3) ([#1350](https://github.com/si-mods/gorex/pull/1350), [#1351](https://github.com/si-mods/gorex/pull/1351), [#1353](https://github.com/si-mods/gorex/pull/1353))
+
+### Bug Fixes
+
+* **ssh:** combine Windows OpenSSH agent and `IdentityFile` signers into a single `publickey` auth method so empty `openssh-ssh-agent` no longer skips configured key files ([#1352](https://github.com/si-mods/gorex/pull/1352))
+
 ## 0.70.3
 
 ### Features
