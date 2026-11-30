@@ -27,7 +27,7 @@ extension TerminalView {
                 let r = try await host.download(chosen, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
                 let saved = try await OpenedFiles.save(r, path: chosen)
                 return (saved, chosen)
-            } catch let error as RexError where resolved != nil && error.code == "no_file" {
+            } catch let error as RexError where resolved != nil && (error.code == "no_file" || error.code == "not_found") {
                 let r = try await host.download(path, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
                 let saved = try await OpenedFiles.save(r, path: path)
                 return (saved, path)
