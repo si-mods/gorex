@@ -158,3 +158,38 @@ while :; do dd bs=256 count=1 >/dev/null 2>&1; done
 		_, _, _, _ = runMain(t, "close", "-s", got5.Session)
 	}
 }
+
+func TestEmitDelegateResultTakenOver(t *testing.T) {
+	res := rex.DelegateResult{
+		Session:    "s-1",
+		Agent:      "claude",
+		Status:     "taken_over",
+		RawCapture: "partial output before human typed",
+	}
+
+	var out, errOut strings.Builder
+	code := emitDelegateResult(&out, &errOut, "local", res, true)
+	if code != ExitOK {
+		t.Fatalf("emitDelegateResult(json, taken_over) code = %d, want %d", code, ExitOK)
+	}
+	var got delegateOutput
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatalf("unmarshal %q: %v", out.String(), err)
+	}
+	if got.Status != "taken_over" || got.RawCapture != "partial output before human typed" {
+		t.Fatalf("json output = %+v", got)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = emitDelegateResult(&out, &errOut, "local", res, false)
+	if code != ExitOK {
+		t.Fatalf("emitDelegateResult(human, taken_over) code = %d, want %d", code, ExitOK)
+	}
+	if !strings.Contains(out.String(), "partial output before human typed") {
+		t.Fatalf("human stdout = %q", out.String())
+	}
+	if !strings.Contains(errOut.String(), "taken over by user") {
+		t.Fatalf("human stderr = %q, want taken over notice", errOut.String())
+	}
+}

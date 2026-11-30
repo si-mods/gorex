@@ -91,9 +91,14 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	var started rex.DelegateResult
 	closeOnComplete := false
 	if *sessionID != "" {
+		sendAgent := *agent
+		if sendAgent == "auto" {
+			sendAgent = ""
+		}
 		started, err = c.DelegateSend(rex.DelegateSendOptions{
 			SID:    *sessionID,
 			Prompt: prompt,
+			Agent:  sendAgent,
 			Async:  true,
 		})
 	} else {
@@ -200,7 +205,7 @@ func waitDelegateSubscribed(
 			r.Status = "running"
 			r.Error = "timed out waiting for delegated turn (session still running)"
 			return r, ExitOK
-		case _, ok := <-events:
+		case ev, ok := <-events:
 			if !ok {
 				// Connection dropped: return the session handle so the caller
 				// can reconnect with wait / delegate --result instead of
@@ -210,7 +215,15 @@ func waitDelegateSubscribed(
 				r.Error = fmt.Sprintf("connection to %s lost while waiting (session still running)", hostLabel)
 				return r, ExitServer
 			}
-			if r, done, err := check(); err == nil && done {
+			r, done, err := check()
+			if err == nil && done {
+				return r, ExitOK
+			}
+			if ev.Kind == "takeover" && ev.Takeover != nil && ev.Takeover.SID == sid {
+				if err != nil {
+					r = started
+				}
+				r.Status = "taken_over"
 				return r, ExitOK
 			}
 		case <-tick.C:
@@ -265,12 +278,15 @@ func emitDelegateResult(out, errOut io.Writer, host string, r rex.DelegateResult
 		} else {
 			fmt.Fprintf(out, "%s (%s): %s\n", r.Session, r.Agent, r.Status)
 		}
+		if r.Status == "taken_over" && r.Error == "" {
+			fmt.Fprintf(errOut, "%s (%s): taken over by user\n", r.Session, r.Agent)
+		}
 		if r.Error != "" {
 			fmt.Fprintln(errOut, r.Error)
 		}
 	}
 	switch r.Status {
-	case "completed", "running":
+	case "completed", "running", "taken_over":
 		return ExitOK
 	default:
 		return ExitFailed
