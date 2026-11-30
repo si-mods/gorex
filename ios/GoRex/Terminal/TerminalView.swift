@@ -425,6 +425,15 @@ final class TerminalView: UIView, TerminalOutput {
         slide(duration: 0)
     }
 
+    /// Overlap between a docked bottom keyboard and the terminal host.
+    /// Floating or undocked iPad keyboards (narrower than the screen or raised
+    /// above its bottom edge) return 0 so the terminal stays full-screen
+    /// instead of sliding off the top, matching `keyboardLayoutGuide`.
+    static func dockedKeyboardCover(end: CGRect, screen: CGRect, convertedMinY: CGFloat, hostMaxY: CGFloat) -> CGFloat {
+        guard end.width >= screen.width - 1, end.maxY >= screen.maxY - 1 else { return 0 }
+        return max(0, hostMaxY - convertedMinY)
+    }
+
     /// The keyboard never resizes the grid: a resize makes a program that
     /// draws in the scrollback, as an agent does, draw again, and what the
     /// terminal reflowed meanwhile leaves gaps. The terminal slides instead.
@@ -432,8 +441,10 @@ final class TerminalView: UIView, TerminalOutput {
         guard let window, let superview = superview as? TerminalHost, let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let duration = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
         let curve = n.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
-        // Measured on the host, which does not slide.
-        keys = max(0, superview.bounds.maxY - window.screen.coordinateSpace.convert(end, to: superview).minY)
+        // Measured on the host, which does not slide. Ignore floating/undocked
+        // iPad keyboards so the terminal does not slide off the top of the screen.
+        let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
+        keys = Self.dockedKeyboardCover(end: end, screen: window.screen.bounds, convertedMinY: endInHost.minY, hostMaxY: superview.bounds.maxY)
         bar.keyboard.setNeedsUpdateConfiguration()
         slide(duration: duration, options: UIView.AnimationOptions(rawValue: curve << 16))
     }
