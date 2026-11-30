@@ -205,7 +205,23 @@ var (
 // extPageURL is the file: URL of the pack's page, which a file origin
 // lets call the bound bridge (docs/EXT-001, The pane's page).
 func extPageURL(pk *ext.Pack) string {
-	return (&url.URL{Scheme: "file", Path: filepath.Join(pk.Dir, "index.html")}).String()
+	return filePathURL(filepath.Join(pk.Dir, "index.html"))
+}
+
+// filePathURL turns an OS file path into a file: URL. On Windows,
+// filepath.ToSlash turns backslashes into slashes and a drive path needs a
+// leading slash (file:///C:/...); UNC paths (//host/share/...) put the
+// server in Host.
+func filePathURL(p string) string {
+	p = filepath.ToSlash(p)
+	if rest, ok := strings.CutPrefix(p, "//"); ok {
+		host, path, _ := strings.Cut(rest, "/")
+		return (&url.URL{Scheme: "file", Host: host, Path: "/" + path}).String()
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 // extStateFingerprint is the declared fields of s as JSON, which says
