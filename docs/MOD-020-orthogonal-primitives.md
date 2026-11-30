@@ -8,7 +8,7 @@ metadata:
 
 # MOD-020: Unified agent delegation over orthogonal primitives
 
-Status: accepted. Not implemented.
+Status: built (#1350, #1351, #1353, #1355, #1356).
 
 This doc unifies delegating work to another coding agent on top of four small, orthogonal session and layout primitives plus a thin `AgentAdapter` interface. It replaces the reverted unified lifecycle stack (`#1317`) and extends [`MOD-001`](MOD-001-osc-7501.md), [`MOD-002`](MOD-002-projects.md), [`MOD-010`](MOD-010-agent-launchers.md), [`MOD-016`](MOD-016-peer-delegation.md), and [`DSK-016`](DSK-016-agent-pane-highlight.md).
 
@@ -145,11 +145,11 @@ gorex ls --label owner=ci --json \
 
 Each phase is independent and ships in its own small PR:
 
-1. **Delegate startup rollback (`internal/rex/delegate.go`)**: close newly created tab on failed initial prompt delivery.
-2. **Event-driven `gorex wait` (`internal/cli/run_cmd.go`)**: replace `100 ms` polling with subscribe-before-list for `--exit`, `--idle`, and `--status`.
-3. **Atomic multi-pane `tab.create` & idempotency (`internal/rex/layout_apply.go`, `internal/rexapi/layout_spec.go`)**: commit `Tree` in one revision with 5-minute `(peer, key)` LRU.
-4. **Session labels (`internal/rex`, `internal/cli`)**: add `Labels`, `--label` / `gorex label`, and `handoff`/`journal` persistence.
-5. **Thin `AgentAdapter` & human-pane unification (`internal/rex/delegate.go`, `internal/rex/agent_adapter.go`)**: extract the 4-method `AgentAdapter`, allow `delegate --session` on human-opened agent panes, and yield with `status: "taken_over"` on human takeover.
+1. **Delegate startup rollback (`internal/rex/delegate.go`)**: close newly created tab on failed initial prompt delivery (#1350).
+2. **Event-driven `gorex wait` (`internal/cli/run_cmd.go`)**: replace `100 ms` polling with subscribe-before-list for `--exit`, `--idle`, and `--status` (#1351).
+3. **Atomic multi-pane `tab.create` & idempotency (`internal/rex/layout_apply.go`, `internal/rexapi/layout_spec.go`)**: commit `Tree` in one revision with 5-minute `(peer, key)` LRU (#1353).
+4. **Session labels (`internal/rex`, `internal/cli`)**: add `Labels`, `--label` / `gorex label`, and `handoff`/`journal` persistence (#1355).
+5. **Thin `AgentAdapter` & human-pane unification (`internal/rex/delegate.go`, `internal/rex/agent_adapter.go`)**: extract the 4-method `AgentAdapter`, allow `delegate --session` on human-opened agent panes, and yield with `status: "taken_over"` on human takeover (#1356).
 
 ## Decisions
 
