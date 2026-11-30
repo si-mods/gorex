@@ -14,6 +14,7 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -264,6 +265,11 @@ var forbiddenImports = map[string][]string{
 		"web/",
 		"locales",
 	},
+	".": {
+		"ios/",
+		"web/",
+		"tools/",
+	},
 }
 
 // archScannedDirs are the top-level trees whose Go packages archBoundariesCheck inspects.
@@ -275,6 +281,44 @@ func archBoundariesCheck(root string, log io.Writer) error {
 	var violations []string
 	unclassified := map[string]bool{}
 	fset := token.NewFileSet()
+
+	checkFile := func(path, rel, pkg string) error {
+		if _, ok := forbiddenImports[pkg]; !ok && !leafPackages[pkg] && !unclassified[pkg] {
+			unclassified[pkg] = true
+			violations = append(violations, fmt.Sprintf("%s: package %s must be classified in leafPackages or forbiddenImports in tools/verify/arch.go", rel, pkg))
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", rel, err)
+		}
+		for _, spec := range f.Imports {
+			imp, err := strconv.Unquote(spec.Path.Value)
+			if err != nil || !strings.HasPrefix(imp, modulePrefix) {
+				continue
+			}
+			target := strings.TrimPrefix(imp, modulePrefix)
+			if target == pkg {
+				// go:generate scripts (//go:build ignore) inside a package may import their own package.
+				continue
+			}
+			if reason := checkImportRule(pkg, target); reason != "" {
+				violations = append(violations, fmt.Sprintf("%s: %s imports %s (%s)", rel, pkg, target, reason))
+			}
+		}
+		return nil
+	}
+
+	if entries, err := os.ReadDir(root); err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			if err := checkFile(filepath.Join(root, name), name, "."); err != nil {
+				return err
+			}
+		}
+	}
 
 	for _, top := range archScannedDirs {
 		base := filepath.Join(root, top)
@@ -301,30 +345,7 @@ func archBoundariesCheck(root string, log io.Writer) error {
 			}
 			rel = filepath.ToSlash(rel)
 			pkg := filepath.ToSlash(filepath.Dir(rel))
-			if _, ok := forbiddenImports[pkg]; !ok && !leafPackages[pkg] && !unclassified[pkg] {
-				unclassified[pkg] = true
-				violations = append(violations, fmt.Sprintf("%s: package %s must be classified in leafPackages or forbiddenImports in tools/verify/arch.go", rel, pkg))
-			}
-
-			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
-			if err != nil {
-				return fmt.Errorf("parse %s: %w", rel, err)
-			}
-			for _, spec := range f.Imports {
-				imp, err := strconv.Unquote(spec.Path.Value)
-				if err != nil || !strings.HasPrefix(imp, modulePrefix) {
-					continue
-				}
-				target := strings.TrimPrefix(imp, modulePrefix)
-				if target == pkg {
-					// go:generate scripts (//go:build ignore) inside a package may import their own package.
-					continue
-				}
-				if reason := checkImportRule(pkg, target); reason != "" {
-					violations = append(violations, fmt.Sprintf("%s: %s imports %s (%s)", rel, pkg, target, reason))
-				}
-			}
-			return nil
+			return checkFile(path, rel, pkg)
 		})
 		if err != nil {
 			return err

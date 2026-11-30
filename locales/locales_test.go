@@ -12,6 +12,40 @@ import (
 	"testing"
 )
 
+// icuPlaceholders extracts top-level (depth-1) ICU argument names such as
+// {name} or {count, plural, ...}, ignoring nested plural/select branch text.
+func icuPlaceholders(msg string) []string {
+	seen := map[string]bool{}
+	var out []string
+	depth := 0
+	for i := 0; i < len(msg); i++ {
+		switch msg[i] {
+		case '{':
+			depth++
+			if depth == 1 {
+				start := i + 1
+				end := start
+				for end < len(msg) && ((msg[end] >= 'a' && msg[end] <= 'z') || (msg[end] >= 'A' && msg[end] <= 'Z') || (msg[end] >= '0' && msg[end] <= '9') || msg[end] == '_') {
+					end++
+				}
+				if end > start && end < len(msg) && (msg[end] == '}' || msg[end] == ',') {
+					name := msg[start:end]
+					if !seen[name] {
+						seen[name] = true
+						out = append(out, name)
+					}
+				}
+			}
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func parseCatalogBytes(name string, b []byte) (map[string]json.RawMessage, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(b, &m); err != nil {
@@ -41,6 +75,14 @@ func checkCatalogParity(enRaw, zhRaw map[string]json.RawMessage) []string {
 	for _, k := range en {
 		if !slices.Contains(zh, k) {
 			errs = append(errs, fmt.Sprintf("zh-Hans.json lacks %s", k))
+			continue
+		}
+		var enStr, zhStr string
+		if json.Unmarshal(enRaw[k], &enStr) == nil && json.Unmarshal(zhRaw[k], &zhStr) == nil {
+			enP, zhP := icuPlaceholders(enStr), icuPlaceholders(zhStr)
+			if !slices.Equal(enP, zhP) {
+				errs = append(errs, fmt.Sprintf("placeholder mismatch for %s: en=%v zh-Hans=%v", k, enP, zhP))
+			}
 		}
 	}
 	for _, k := range zh {
@@ -156,6 +198,7 @@ func TestCheckCatalogParityViolations(t *testing.T) {
 	enRaw, err := parseCatalogBytes("en.json", []byte(`{
 		"@@locale": "en",
 		"hello": "Hello...",
+		"greet": "Hello {name}",
 		"onlyEn": "Only English",
 		"@orphanEn": {"description": "dangling"}
 	}`))
@@ -165,6 +208,7 @@ func TestCheckCatalogParityViolations(t *testing.T) {
 	zhRaw, err := parseCatalogBytes("zh-Hans.json", []byte(`{
 		"@@locale": "zh-Hans",
 		"hello": "你好",
+		"greet": "你好 {user}",
 		"onlyZh": "仅中文...",
 		"@orphanZh": {"description": "悬空"}
 	}`))
@@ -175,6 +219,7 @@ func TestCheckCatalogParityViolations(t *testing.T) {
 	for _, want := range []string{
 		"zh-Hans.json lacks onlyEn",
 		"zh-Hans.json has onlyZh, which en.json lacks",
+		"placeholder mismatch for greet: en=[name] zh-Hans=[user]",
 		"en.json has orphaned metadata @orphanEn without message orphanEn",
 		"zh-Hans.json has orphaned metadata @orphanZh without message orphanZh",
 		"en.json: hello contains ASCII '...'",

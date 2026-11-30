@@ -169,8 +169,8 @@ func plan(files []string, g graph) result {
 			// repo, so any Go change runs them.
 			addAll(module + "/tools/ciplan")
 			// tools/verify's TestArchBoundariesRepo reads every non-test .go
-			// file under internal/, ios/, web/, locales/ and tools/.
-			if (strings.HasPrefix(f, "internal/") || strings.HasPrefix(f, "ios/") || strings.HasPrefix(f, "web/") || strings.HasPrefix(f, "locales/") || strings.HasPrefix(f, "tools/")) && !strings.HasSuffix(f, "_test.go") {
+			// file at the repo root and under internal/, ios/, web/, locales/ and tools/.
+			if !strings.HasSuffix(f, "_test.go") {
 				addAll(module + "/tools/verify")
 			}
 		} else if !strings.HasSuffix(f, ".md") {
