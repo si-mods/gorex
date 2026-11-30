@@ -31,6 +31,7 @@ var hostsUI struct {
 	// Structured SSH fields when mode == addModeSSH.
 	sshHost, sshPort, sshUser, sshSocket string
 	sshSubmitted                         bool          // Add was clicked in SSH mode
+	refocus                              bool          // move keyboard focus back to the primary field
 	formErr                              func() string // what is wrong, said when drawn
 	note                                 func() string // why the host is not reached while it is asked to approve
 	stage                                addStage
@@ -119,6 +120,7 @@ func (a *App) openAddHost() {
 	page.adding, page.mode = true, addModeAddress
 	page.address, page.name, page.pairAs = "", "", a.localName()
 	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted = "", "", "", "", false
+	page.refocus = false
 	page.formErr, page.fingerprint = nil, ""
 	a.refreshTailnetFound()
 }
@@ -156,7 +158,7 @@ func closeAddHost() {
 	cancelAddHost()
 	page := &hostsUI
 	page.adding, page.mode, page.address, page.name, page.formErr = false, addModeAddress, "", "", nil
-	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted = "", "", "", "", false
+	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted, page.refocus = "", "", "", "", false, false
 }
 
 // addHostDefaultName returns the suggested host name derived from the entered
@@ -314,6 +316,7 @@ func (a *App) submitHost() {
 		addr, err := rex.BuildSSHAddress(page.sshUser, page.sshHost, page.sshPort, page.sshSocket)
 		if err != nil {
 			page.formErr = nil
+			page.refocus = true
 			return
 		}
 		address = addr.Canonical()
@@ -334,6 +337,7 @@ func (a *App) submitHost() {
 	}
 	if validateHost(address, name, pairAs, hosts) != "" {
 		page.formErr = func() string { return validateHost(address, name, pairAs, hosts) }
+		page.refocus = true
 		return
 	}
 	s := savedHost{ID: newHostID(), Name: name, Address: address}
@@ -908,6 +912,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					Label(locales.HostsAddMode()).Changed() {
 					page.formErr = nil
 					page.sshSubmitted = false
+					page.refocus = true
 				}
 			}
 		})
@@ -974,8 +979,13 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, locales.HostsSSHHost()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
-						if ui.TextInput(c.Key("ssh-host"), &page.sshHost).Font(monoFamily()).
-							Placeholder(locales.HostsSSHHostPlaceholder()).Label(locales.HostsSSHHost()).AutoFocus().Changed() {
+						in := ui.TextInput(c.Key("ssh-host"), &page.sshHost).Font(monoFamily()).
+							Placeholder(locales.HostsSSHHostPlaceholder()).Label(locales.HostsSSHHost()).AutoFocus()
+						if page.refocus {
+							in.Focus()
+							page.refocus = false
+						}
+						if in.Changed() {
 							splitPastedSSHURL()
 							page.formErr = nil
 						}
@@ -1022,6 +1032,10 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 						Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
 					if !isSSHAddr {
 						in = in.Password()
+					}
+					if page.refocus {
+						in.Focus()
+						page.refocus = false
 					}
 					return in
 				})
