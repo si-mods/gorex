@@ -207,12 +207,17 @@ jobs:
         run: |
           run_sharded() {
             local bin="$1" dir="$2" shards="$3" tag="$4"
-            local tests total pids=() logs=() i pat rc=0 start
+            local raw tests total pids=() logs=() i pat rc=0 start
             start=$SECONDS
-            mapfile -t tests < <("$bin" -test.list '^(Test|Example|Fuzz)' | grep -E '^(Test|Example|Fuzz)' || true)
+            if ! raw=$("$bin" -test.list '^(Test|Example|Fuzz)'); then
+              echo "::error::${tag}: -test.list failed"
+              return 1
+            fi
+            mapfile -t tests < <(printf '%s\n' "$raw" | grep -E '^(Test|Example|Fuzz)' || true)
             total=${#tests[@]}
             if [ "$total" -eq 0 ]; then
-              return 0
+              echo "::error::${tag}: -test.list returned 0 tests"
+              return 1
             fi
             if [ "$total" -lt "$shards" ]; then
               shards="$total"
@@ -279,19 +284,23 @@ jobs:
               go test -race -c -o "$RUNNER_TEMP/rex.test" ./internal/rex || { others=1; has_rex=false; }
             fi
             bg_pids=()
+            bg_logs=()
             if [ "$has_rexapi" = true ]; then
-              run_sharded "$RUNNER_TEMP/rexapi.test" internal/rexapi 3 rexapi &
+              run_sharded "$RUNNER_TEMP/rexapi.test" internal/rexapi 3 rexapi >"$RUNNER_TEMP/suite-rexapi.log" 2>&1 &
               bg_pids+=($!)
+              bg_logs+=("$RUNNER_TEMP/suite-rexapi.log")
             fi
             if [ "$has_rex" = true ]; then
-              run_sharded "$RUNNER_TEMP/rex.test" internal/rex 2 rex &
+              run_sharded "$RUNNER_TEMP/rex.test" internal/rex 2 rex >"$RUNNER_TEMP/suite-rex.log" 2>&1 &
               bg_pids+=($!)
+              bg_logs+=("$RUNNER_TEMP/suite-rex.log")
             fi
             if [ "${#rest[@]}" -gt 0 ]; then
-              go test -race -p 2 "${rest[@]}" -count=1 -timeout 15m || others=1
+              go test -race -p 1 "${rest[@]}" -count=1 -timeout 15m || others=1
             fi
-            for pid in "${bg_pids[@]}"; do
-              wait "$pid" || others=1
+            for ((i = 0; i < ${#bg_pids[@]}; i++)); do
+              wait "${bg_pids[i]}" || others=1
+              cat "${bg_logs[i]}"
             done
           fi
           [ "$rootrc" -eq 0 ] || echo "::error::root package tests failed"
