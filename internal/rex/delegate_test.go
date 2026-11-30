@@ -1444,3 +1444,421 @@ while :; do dd bs=256 count=1 >/dev/null 2>&1; done
 		}
 	})
 }
+
+func TestAgentAdapterLookupAndCaptureFallback(t *testing.T) {
+	// Lookup supports canonical IDs, display names, paths, and Windows suffixes.
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"claude", "claude"},
+		{"Claude Code", "claude"},
+		{"/usr/local/bin/claude", "claude"},
+		{"codex.exe", "codex"},
+		{"Antigravity", "agy"},
+		{"agy", "agy"},
+		{"omp", "omp"},
+		{"devin", "devin"},
+	} {
+		a := lookupAgentAdapter(tc.in)
+		if a == nil {
+			t.Fatalf("lookupAgentAdapter(%q) = nil, want %q", tc.in, tc.want)
+		}
+		cmd, _, err := a.Launch("", "full", "")
+		if err != nil {
+			t.Fatalf("Launch(%q): %v", tc.in, err)
+		}
+		if len(cmd) == 0 || cmd[0] != tc.want {
+			t.Fatalf("Launch(%q) cmd = %v, want cmd[0]=%q", tc.in, cmd, tc.want)
+		}
+	}
+	for _, unknown := range []string{"", "bash", "zsh", "vim"} {
+		if a := lookupAgentAdapter(unknown); a != nil {
+			t.Fatalf("lookupAgentAdapter(%q) = %#v, want nil", unknown, a)
+		}
+	}
+
+	// Claude Launch generates a UUID --session-id when resumeID is empty and strips nested markers.
+	cl := lookupAgentAdapter("claude")
+	cmd, env, err := cl.Launch("", "read-only", "")
+	if err != nil {
+		t.Fatalf("claude Launch: %v", err)
+	}
+	if len(cmd) < 5 || cmd[0] != "claude" || cmd[1] != "--session-id" || !IsUUID(cmd[2]) || cmd[3] != "--permission-mode" || cmd[4] != "plan" {
+		t.Fatalf("claude Launch cmd = %v", cmd)
+	}
+	if !slices.Contains(env, "CLAUDECODE=") {
+		t.Fatalf("claude Launch env = %v", env)
+	}
+
+	// ReadResult falls back cleanly to plain capture text when no off-band transcript result exists.
+	exitedSession := &session{
+		id:     "s-cap",
+		p:      &pty{},
+		exited: true,
+		code:   0,
+		text:   "fallback capture output\n",
+	}
+	run := &delegatedRun{
+		sid:           "s-cap",
+		agent:         "agy",
+		agentAdapter:  lookupAgentAdapter("agy"),
+		status:        "running",
+		turnStartedAt: time.Now().Add(-time.Second),
+	}
+	if got := run.getAgentAdapter().Status(run, exitedSession); got != "completed" {
+		t.Fatalf("Status(exited 0) = %q, want completed", got)
+	}
+	res, _, raw := run.getAgentAdapter().ReadResult(run, exitedSession)
+	if res != "" || raw != "fallback capture output" {
+		t.Fatalf("ReadResult fallback = (result=%q, raw=%q), want empty result and capture text", res, raw)
+	}
+
+	// When an off-band transcript result is present on a completed turn, ReadResult returns it.
+	run.result = "clean transcript reply"
+	run.agentSession = "conv-123"
+	run.status = "completed"
+	res, sid, raw := run.getAgentAdapter().ReadResult(run, exitedSession)
+	if res != "clean transcript reply" || sid != "conv-123" || raw != "" {
+		t.Fatalf("ReadResult transcript = (result=%q, sid=%q, raw=%q)", res, sid, raw)
+	}
+
+	// Status reports taken_over when TookOverAt >= turnStartedAt, and ReadResult includes rawCapture.
+	tookOverSession := &session{
+		id:         "s-takeover",
+		p:          &pty{},
+		exited:     true,
+		text:       "user took over here\n",
+		tookOverAt: time.Now(),
+	}
+	activeRun := &delegatedRun{
+		sid:           "s-takeover",
+		agent:         "claude",
+		agentAdapter:  cl,
+		status:        "running",
+		turnStartedAt: time.Now().Add(-time.Second),
+	}
+	if got := cl.Status(activeRun, tookOverSession); got != "taken_over" {
+		t.Fatalf("Status(taken_over) = %q, want taken_over", got)
+	}
+	_, _, raw = cl.ReadResult(activeRun, tookOverSession)
+	if raw != "user took over here" {
+		t.Fatalf("ReadResult(taken_over) rawCapture = %q, want %q", raw, "user took over here")
+	}
+}
+
+func TestDelegateSendHumanOpenedAgentPane(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake POSIX TUI script")
+	}
+	saved := []struct {
+		p *time.Duration
+		v time.Duration
+	}{
+		{&delegateReadyWait, 3 * time.Second},
+		{&delegateReadyPoll, 10 * time.Millisecond},
+		{&delegateReadyQuiet, 30 * time.Millisecond},
+		{&delegateReadyFallbackQuiet, 80 * time.Millisecond},
+		{&delegatePasteDelay, 20 * time.Millisecond},
+		{&delegateEchoWait, 80 * time.Millisecond},
+		{&delegateRetryBackoff, 20 * time.Millisecond},
+		{&delegateEnterWait, 150 * time.Millisecond},
+		{&delegatePollInterval, 25 * time.Millisecond},
+	}
+	for _, s := range saved {
+		old := *s.p
+		*s.p = s.v
+		t.Cleanup(func() { *s.p = old })
+	}
+
+	t.Setenv("GOREX_DIR", t.TempDir())
+	projDir := filepath.Join(t.TempDir(), "app")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	// Fake human-opened agent that emits OSC 7501 (app=antigravity) and has no
+	// off-band JSONL transcript file on disk.
+	fakeAgent := filepath.Join(binDir, "my-agent")
+	script := `#!/bin/sh
+printf '\033]7501;state=idle:app=antigravity\007> '
+while IFS= read -r line; do
+  clean=$(printf '%s' "$line" | tr -d '\r' | sed 's/\x1b\[200~//g; s/\x1b\[201~//g')
+  [ -z "$clean" ] && continue
+  printf '\033]7501;state=working:app=antigravity\007'
+  printf 'HUMAN_PANE_REPLY:%s\r\n' "$clean"
+  printf '\033]7501;state=done:app=antigravity\007> '
+done
+`
+	if err := os.WriteFile(fakeAgent, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+
+	go func() { _ = Serve() }()
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(SocketPath()); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Shutdown() })
+
+	// 1. Open a pane as a human (not via Delegate).
+	humanSess, err := c.Create(CreateOptions{
+		Command: []string{fakeAgent},
+		Dir:     projDir,
+	})
+	if err != nil {
+		t.Fatalf("Create human agent pane: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Kill(humanSess.ID) })
+
+	// Wait for the pane's OSC 7501 status to report app=antigravity.
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		list, err := c.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready := false
+		for _, in := range list {
+			if in.ID == humanSess.ID && in.Status != nil && in.Status.App == "antigravity" {
+				ready = true
+			}
+		}
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("human pane did not emit OSC 7501 app=antigravity in time")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// 2. DelegateSend targets the human-opened pane without specifying Agent.
+	res, err := c.DelegateSend(DelegateSendOptions{
+		SID:       humanSess.ID,
+		Prompt:    "hello human pane",
+		TimeoutMs: 5000,
+	})
+	if err != nil {
+		t.Fatalf("DelegateSend to human pane: %v", err)
+	}
+	if res.Status != "completed" || res.Agent != "agy" || res.Session != humanSess.ID {
+		t.Fatalf("DelegateSend result = %+v, want status=completed agent=agy", res)
+	}
+	if !strings.Contains(res.RawCapture, "HUMAN_PANE_REPLY:hello human pane") {
+		t.Fatalf("RawCapture = %q, want fallback capture containing HUMAN_PANE_REPLY:hello human pane", res.RawCapture)
+	}
+
+	// 3. Human-opened pane must remain open after the turn completes.
+	list, err := c.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	alive := false
+	for _, in := range list {
+		if in.ID == humanSess.ID && !in.Exited {
+			alive = true
+		}
+	}
+	if !alive {
+		t.Fatalf("human-opened pane %q was closed after DelegateSend", humanSess.ID)
+	}
+
+	// 4. Targeting a plain shell pane with no detected agent returns a clear error.
+	shellSess, err := c.Create(CreateOptions{
+		Command: []string{"/bin/sh", "-c", "sleep 30"},
+		Dir:     projDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Kill(shellSess.ID) })
+	if _, err := c.DelegateSend(DelegateSendOptions{SID: shellSess.ID, Prompt: "hi"}); err == nil || !strings.Contains(err.Error(), "no detected coding agent") {
+		t.Fatalf("DelegateSend to plain shell err = %v, want no detected coding agent error", err)
+	}
+}
+
+func TestDelegateYieldsOnHumanTakeover(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake POSIX TUI script")
+	}
+	saved := []struct {
+		p *time.Duration
+		v time.Duration
+	}{
+		{&delegateReadyWait, 3 * time.Second},
+		{&delegateReadyPoll, 10 * time.Millisecond},
+		{&delegateReadyQuiet, 30 * time.Millisecond},
+		{&delegateReadyFallbackQuiet, 80 * time.Millisecond},
+		{&delegatePasteDelay, 20 * time.Millisecond},
+		{&delegateEchoWait, 80 * time.Millisecond},
+		{&delegateRetryBackoff, 20 * time.Millisecond},
+		{&delegateEnterWait, 150 * time.Millisecond},
+		{&delegatePollInterval, 25 * time.Millisecond},
+	}
+	for _, s := range saved {
+		old := *s.p
+		*s.p = s.v
+		t.Cleanup(func() { *s.p = old })
+	}
+
+	t.Setenv("GOREX_DIR", t.TempDir())
+	claudeCfg := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", claudeCfg)
+	projDir := filepath.Join(t.TempDir(), "app")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	slug := claudeSlug(projDir)
+
+	// Fake claude accepts the prompt and prints progress, then stays running
+	// (never emits turn_duration) so waitDelegateTurn blocks until takeover.
+	script := fmt.Sprintf(`#!/bin/sh
+sid=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session-id|--resume) sid="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+mkdir -p "%[1]s/projects/%[2]s"
+out="%[1]s/projects/%[2]s/${sid}.jsonl"
+printf '> '
+if IFS= read -r line; then
+  clean=$(printf '%%s' "$line" | tr -d '\r' | sed 's/\x1b\[200~//g; s/\x1b\[201~//g')
+  printf '{"type":"user","sessionId":"%%s","message":{"role":"user","content":"%%s"}}\n' "$sid" "$clean" >> "$out"
+  printf 'WORKING_BEFORE_TAKEOVER:%%s\r\n' "$clean"
+fi
+sleep 30
+`, claudeCfg, slug)
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ENV", "")
+	t.Setenv("BASH_ENV", "")
+	t.Setenv("ZDOTDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ResetAgentsCacheForTest()
+	t.Cleanup(ResetAgentsCacheForTest)
+
+	go func() { _ = Serve() }()
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(SocketPath()); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Shutdown() })
+
+	c2, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c2.Close() })
+
+	type delegateOutcome struct {
+		res DelegateResult
+		err error
+	}
+	doneCh := make(chan delegateOutcome, 1)
+	go func() {
+		res, err := c.Delegate(DelegateOptions{
+			Agent:     "claude",
+			Dir:       projDir,
+			Prompt:    "long running task",
+			Keep:      false,
+			TimeoutMs: 10000,
+		})
+		doneCh <- delegateOutcome{res: res, err: err}
+	}()
+
+	// Wait until the delegated session has accepted the prompt and printed progress.
+	var sid string
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		list, err := c2.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, in := range list {
+			if in.DelegatedAgent == "claude" && in.AgentActor.Active {
+				capRes, _ := c2.Capture(in.ID, 0)
+				if strings.Contains(string(capRes.Screen), "WORKING_BEFORE_TAKEOVER:long running task") {
+					sid = in.ID
+					break
+				}
+			}
+		}
+		if sid != "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("delegated session did not reach running state in time")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Cleanup(func() { _ = c2.Kill(sid) })
+
+	// Simulate a human taking over the pane by typing a key.
+	takeoverStart := time.Now()
+	if err := c2.SendKey(sid, KeyInput{Key: "key_x", Text: "x"}); err != nil {
+		t.Fatalf("SendKey human takeover: %v", err)
+	}
+
+	select {
+	case out := <-doneCh:
+		if out.err != nil {
+			t.Fatalf("Delegate error on takeover: %v", out.err)
+		}
+		if elapsed := time.Since(takeoverStart); elapsed > 2*time.Second {
+			t.Fatalf("Delegate took %v to yield after takeover, want prompt yield (< 2s)", elapsed)
+		}
+		if out.res.Status != "taken_over" {
+			t.Fatalf("Delegate status = %q, want taken_over (res=%+v)", out.res.Status, out.res)
+		}
+		if !strings.Contains(out.res.RawCapture, "WORKING_BEFORE_TAKEOVER") {
+			t.Fatalf("Delegate RawCapture = %q, want WORKING_BEFORE_TAKEOVER", out.res.RawCapture)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Delegate did not yield promptly on human takeover")
+	}
+
+	// Tab/session must remain open even though Keep was false.
+	list, err := c2.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillOpen := false
+	for _, in := range list {
+		if in.ID == sid && !in.Exited && !in.AgentActor.TookOverAt.IsZero() {
+			stillOpen = true
+		}
+	}
+	if !stillOpen {
+		t.Fatalf("delegated session %q was closed or missing TookOverAt after takeover; list=%+v", sid, list)
+	}
+
+	// DelegateResult also reports taken_over with RawCapture.
+	resAfter, err := c2.DelegateResult(sid)
+	if err != nil {
+		t.Fatalf("DelegateResult after takeover: %v", err)
+	}
+	if resAfter.Status != "taken_over" || !strings.Contains(resAfter.RawCapture, "WORKING_BEFORE_TAKEOVER") {
+		t.Fatalf("DelegateResult after takeover = %+v", resAfter)
+	}
+}

@@ -39,27 +39,33 @@ var (
 	delegatePromptTries  = 3
 )
 
+// errDelegateTakenOver is returned by Deliver when a human takes over the
+// pane while automation is delivering a prompt.
+var errDelegateTakenOver = errors.New("rex: delegated session taken over by user")
+
 // delegatedRun tracks one delegated session's live turn state and
 // transcript tailing on the server (docs/MOD-016-peer-delegation.md).
 type delegatedRun struct {
-	mu           sync.Mutex
-	sid          string
-	agent        string
-	mode         string
-	dir          string
-	home         string
-	agentSession string
-	resumed      bool
-	startedAt    time.Time
-	adapter      agentTranscript
-	excludeFiles map[string]struct{}
-	filePath     string
-	fileOffset   int64
+	mu            sync.Mutex
+	sid           string
+	agent         string
+	mode          string
+	dir           string
+	home          string
+	agentSession  string
+	resumed       bool
+	startedAt     time.Time
+	turnStartedAt time.Time
+	agentAdapter  AgentAdapter
+	adapter       agentTranscript
+	excludeFiles  map[string]struct{}
+	filePath      string
+	fileOffset    int64
 
 	turnSeq     int
 	promptCount int
 	promptAckCh chan struct{}
-	status      string // "running", "completed", "blocked", "failed", "timeout"
+	status      string // "running", "completed", "blocked", "failed", "timeout", "taken_over"
 	result      string
 	errText     string
 	turnDone    chan struct{}
@@ -71,10 +77,21 @@ func (d *delegatedRun) stop() {
 	d.stopOnce.Do(func() { close(d.stopCh) })
 }
 
+func (d *delegatedRun) getAgentAdapter() AgentAdapter {
+	if d.agentAdapter != nil {
+		return d.agentAdapter
+	}
+	if a := lookupAgentAdapter(d.agent); a != nil {
+		return a
+	}
+	return &cliAgentAdapter{id: d.agent, transcript: d.adapter}
+}
+
 func (d *delegatedRun) beginTurn() chan struct{} {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.turnSeq++
+	d.turnStartedAt = time.Now()
 	d.status = "running"
 	d.result = ""
 	d.errText = ""
@@ -86,15 +103,15 @@ func (d *delegatedRun) beginTurn() chan struct{} {
 func (d *delegatedRun) finishTurn(status, result, errText string) bool {
 	d.mu.Lock()
 	changed := false
-	// Allow a blocked turn to transition to completed/failed once approved
-	// by the parent agent or user.
-	if d.status == "running" || (d.status == "blocked" && (status == "completed" || status == "failed")) {
+	// Allow a blocked turn to transition to completed/failed/taken_over once
+	// approved or taken over by the parent agent or user.
+	if d.status == "running" || (d.status == "blocked" && (status == "completed" || status == "failed" || status == "taken_over")) {
 		d.status = status
 		changed = true
 		if result != "" {
 			d.result = result
 		}
-		if status == "completed" {
+		if status == "completed" || status == "taken_over" {
 			d.errText = ""
 		} else if errText != "" {
 			d.errText = errText
@@ -109,31 +126,25 @@ func (d *delegatedRun) finishTurn(status, result, errText string) bool {
 }
 
 func (d *delegatedRun) snapshot(ss *session) DelegateResult {
+	adapter := d.getAgentAdapter()
+	status := adapter.Status(d, ss)
+	result, agentSession, rawCapture := adapter.ReadResult(d, ss)
+
 	d.mu.Lock()
 	res := DelegateResult{
 		Session:      d.sid,
 		Agent:        d.agent,
 		Mode:         d.mode,
-		Status:       d.status,
-		AgentSession: d.agentSession,
-		Result:       d.result,
+		Status:       status,
+		AgentSession: agentSession,
+		Result:       result,
+		RawCapture:   rawCapture,
 		Error:        d.errText,
 	}
 	d.mu.Unlock()
 	if ss != nil {
-		in := ss.info()
-		if in.Exited {
+		if in := ss.info(); in.Exited {
 			res.ExitCode = in.ExitCode
-			if res.Status == "running" {
-				if in.ExitCode == 0 {
-					res.Status = "completed"
-				} else {
-					res.Status = "failed"
-				}
-			}
-		}
-		if res.Result == "" || res.Status == "blocked" || res.Status == "failed" {
-			res.RawCapture = sessionPlainText(ss)
 		}
 	}
 	return res
@@ -170,15 +181,22 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	if err != nil {
 		return nil, err
 	}
-
-	agentSession := opt.Resume
-	if agentID == "claude" && agentSession == "" {
-		agentSession = newDelegateUUID()
+	agentAdapter := lookupAgentAdapter(agentID)
+	if agentAdapter == nil {
+		return nil, fmt.Errorf("rex: unsupported delegate agent %q", agentID)
 	}
 
-	extraArgs, extraEnv, err := buildDelegateLaunch(agentID, mode, opt.Resume, agentSession)
+	launchCmd, extraEnv, err := agentAdapter.Launch(dir, mode, opt.Resume)
 	if err != nil {
 		return nil, err
+	}
+	extraArgs := launchCmd
+	if len(extraArgs) > 0 && extraArgs[0] == agentID {
+		extraArgs = extraArgs[1:]
+	}
+	agentSession := opt.Resume
+	if agentSession == "" {
+		agentSession = launchSessionID(extraArgs)
 	}
 	cmd := agentCommandWithArgs(shell, agentID, resolvedPath, extraArgs)
 
@@ -205,6 +223,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 		agentSession: agentSession,
 		resumed:      opt.Resume != "",
 		startedAt:    startedAt,
+		agentAdapter: agentAdapter,
 		adapter:      adapter,
 		excludeFiles: excludeFiles,
 		status:       "running",
@@ -231,7 +250,11 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	}
 
 	go s.tailDelegate(run, ss)
-	if err := deliverTurnPrompt(run, ss, opt.Prompt); err != nil {
+	if err := agentAdapter.Deliver(run, ss, opt.Prompt); err != nil {
+		if errors.Is(err, errDelegateTakenOver) {
+			run.finishTurn("taken_over", "", "")
+			return run.snapshot(ss), nil
+		}
 		run.finishTurn("failed", "", err.Error())
 		res := run.snapshot(ss)
 		s.closeDelegatedTab(ss.id)
@@ -254,7 +277,8 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 }
 
 // doDelegateSend handles "delegate.send": sends a warm follow-up prompt
-// into an already-running delegated interactive TUI session.
+// into an already-running delegated or human-opened interactive agent TUI
+// session (docs/MOD-020-orthogonal-primitives.md).
 func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error) {
 	if req.DelegateSend == nil {
 		return nil, errors.New("rex: delegate.send requires options")
@@ -272,10 +296,18 @@ func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error)
 	}
 	run := s.getDelegate(opt.SID)
 	if run == nil {
-		return nil, fmt.Errorf("rex: session %q is not a delegated session", opt.SID)
+		agentID := detectSessionAgent(ss, opt.Agent)
+		if agentID == "" {
+			return nil, fmt.Errorf("rex: session %q has no detected coding agent (pass --agent to specify one)", opt.SID)
+		}
+		run = s.attachDelegate(ss, agentID)
 	}
 	turnDone := run.beginTurn()
-	if err := deliverTurnPrompt(run, ss, opt.Prompt); err != nil {
+	if err := run.getAgentAdapter().Deliver(run, ss, opt.Prompt); err != nil {
+		if errors.Is(err, errDelegateTakenOver) {
+			run.finishTurn("taken_over", "", "")
+			return run.snapshot(ss), nil
+		}
 		run.finishTurn("failed", "", err.Error())
 		return run.snapshot(ss), nil
 	}
@@ -287,6 +319,69 @@ func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error)
 		timeout = time.Duration(opt.TimeoutMs) * time.Millisecond
 	}
 	return s.waitDelegateTurn(run, ss, turnDone, timeout, false), nil
+}
+
+// attachDelegate attaches a lightweight delegatedRun on demand for an existing
+// live agent session (e.g. a pane opened by a human via + Claude or tab new).
+func (s *Server) attachDelegate(ss *session, agentID string) *delegatedRun {
+	in := ss.info()
+	home, _ := s.homeDir()
+	dir := in.Dir
+	if dir == "" {
+		dir = ss.dir
+	}
+	agentAdapter := lookupAgentAdapter(agentID)
+	transcript := transcriptAdapterFor(agentID)
+	var excludeFiles map[string]struct{}
+	if in.AgentSession == "" && transcript != nil {
+		excludeFiles = transcript.ExistingFiles(dir, home, in.AgentConfigDir)
+	}
+
+	candidate := &delegatedRun{
+		sid:          ss.id,
+		agent:        agentID,
+		dir:          dir,
+		home:         home,
+		agentSession: in.AgentSession,
+		resumed:      in.AgentSession != "",
+		startedAt:    time.Now(),
+		agentAdapter: agentAdapter,
+		adapter:      transcript,
+		excludeFiles: excludeFiles,
+		status:       "running",
+		stopCh:       make(chan struct{}),
+	}
+	if candidate.resumed && candidate.adapter != nil {
+		candidate.seekResumedTranscript(ss)
+	}
+
+	s.mu.Lock()
+	if s.delegates == nil {
+		s.delegates = make(map[string]*delegatedRun)
+	}
+	if existing := s.delegates[ss.id]; existing != nil {
+		s.mu.Unlock()
+		return existing
+	}
+	s.delegates[ss.id] = candidate
+	s.mu.Unlock()
+
+	go s.tailDelegate(candidate, ss)
+	return candidate
+}
+
+// delegateTookOver marks an active delegated turn as taken over by a human
+// and wakes any waiters immediately.
+func (s *Server) delegateTookOver(sid string) {
+	d := s.getDelegate(sid)
+	if d == nil {
+		return
+	}
+	if d.finishTurn("taken_over", "", "") {
+		if ss, err := s.session(sid); err == nil {
+			ss.notify()
+		}
+	}
 }
 
 // doDelegateResult handles "delegate.result": returns the latest extracted
@@ -302,20 +397,24 @@ func (s *Server) doDelegateResult(req Request, _ string, _ *keptConn) (any, erro
 			return nil, fmt.Errorf("no session %q", req.SID)
 		}
 		in := ss.info()
-		status := "running"
-		if in.Exited {
-			if in.ExitCode == 0 {
-				status = "completed"
-			} else {
-				status = "failed"
-			}
+		agentID := detectSessionAgent(ss, "")
+		if agentID == "" {
+			agentID = in.DelegatedAgent
 		}
+		adapter := lookupAgentAdapter(agentID)
+		if adapter == nil {
+			adapter = &cliAgentAdapter{id: agentID}
+		}
+		status := adapter.Status(nil, ss)
+		result, agentSession, rawCapture := adapter.ReadResult(nil, ss)
 		return DelegateResult{
-			Session:    ss.id,
-			Agent:      in.DelegatedAgent,
-			Status:     status,
-			ExitCode:   in.ExitCode,
-			RawCapture: sessionPlainText(ss),
+			Session:      ss.id,
+			Agent:        agentID,
+			Status:       status,
+			ExitCode:     in.ExitCode,
+			AgentSession: agentSession,
+			Result:       result,
+			RawCapture:   rawCapture,
 		}, nil
 	}
 	return run.snapshot(ss), nil
@@ -376,64 +475,29 @@ func resolveDelegateAgent(requested, mode, home, shell string) (id, binPath stri
 }
 
 func agentSupportsReadOnly(agentID string) bool {
-	switch agentID {
-	case "claude", "codex":
-		return true
-	}
-	return false
+	a := defaultAgentAdapters[canonicalAgentID(agentID)]
+	return a != nil && a.supportsReadOnly
 }
 
 func agentSupportsYolo(agentID string) bool {
-	switch agentID {
-	case "claude", "codex":
-		return true
-	}
-	return false
+	a := defaultAgentAdapters[canonicalAgentID(agentID)]
+	return a != nil && a.supportsYolo
 }
 
 // buildDelegateLaunch returns the extra CLI arguments and environment
 // overrides for launching agentID in interactive TUI mode.
 func buildDelegateLaunch(agentID, mode, resume, agentSession string) (args []string, env []string, err error) {
-	if mode == "read-only" && !agentSupportsReadOnly(agentID) {
-		return nil, nil, fmt.Errorf("rex: agent %q has no read-only flag; refusing --mode read-only", agentID)
+	a := defaultAgentAdapters[canonicalAgentID(agentID)]
+	if a == nil {
+		if mode == "read-only" {
+			return nil, nil, fmt.Errorf("rex: agent %q has no read-only flag; refusing --mode read-only", agentID)
+		}
+		if mode == "yolo" {
+			return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", agentID)
+		}
+		return nil, nil, nil
 	}
-	if mode == "yolo" && !agentSupportsYolo(agentID) {
-		return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", agentID)
-	}
-	switch agentID {
-	case "claude":
-		if resume != "" {
-			args = append(args, "--resume", resume)
-		} else if agentSession != "" {
-			args = append(args, "--session-id", agentSession)
-		}
-		switch mode {
-		case "read-only":
-			args = append(args, "--permission-mode", "plan")
-		case "yolo":
-			args = append(args, "--permission-mode", "bypassPermissions")
-		}
-		// Strip nested-session markers (as in yetone/magpie's cleanClaudeEnv)
-		// without overriding entrypoint.
-		env = []string{"CLAUDECODE=", "CLAUDE_CODE_ENTRYPOINT=", "CLAUDE_CODE_SSE_PORT="}
-	case "omp":
-		if resume != "" {
-			args = append(args, "--resume", resume)
-		}
-	case "codex":
-		if resume != "" {
-			args = append(args, "resume", resume)
-		}
-		switch mode {
-		case "read-only":
-			args = append(args, "--sandbox", "read-only")
-		case "yolo":
-			args = append(args, "--full-auto")
-		}
-	case "devin":
-		env = []string{"DEVIN_SESSION_STORE=files"}
-	}
-	return args, env, nil
+	return a.launchWithSession(mode, resume, agentSession)
 }
 
 func delegateTabName(agentID, from, explicitName, prompt string) string {
@@ -836,6 +900,7 @@ type promptDriver struct {
 	paste      func(string) error
 	sendReturn func()
 	accepted   func() bool
+	takenOver  func() bool
 	waitAck    func(maxWait time.Duration, pre snapshotStatus) bool
 }
 
@@ -948,7 +1013,13 @@ func deliverPromptWith(drv promptDriver, prompt string) error {
 	tries := max(delegatePromptTries, 1)
 	for attempt := 0; attempt < tries; attempt++ {
 		if attempt > 0 {
+			if drv.takenOver != nil && drv.takenOver() {
+				return errDelegateTakenOver
+			}
 			drv.sleep(delegateRetryBackoff * time.Duration(attempt))
+			if drv.takenOver != nil && drv.takenOver() {
+				return errDelegateTakenOver
+			}
 			if drv.accepted() {
 				return nil
 			}
@@ -974,6 +1045,9 @@ func deliverPromptWith(drv promptDriver, prompt string) error {
 			echoed = waitPromptEchoWith(drv, pre, prompt, delegateEchoWait)
 		}
 
+		if drv.takenOver != nil && drv.takenOver() {
+			return errDelegateTakenOver
+		}
 		if drv.accepted() {
 			return nil
 		}
@@ -1066,6 +1140,7 @@ func deliverTurnPrompt(d *delegatedRun, ss *session, prompt string) error {
 		paste:      func(text string) error { return ss.pasteFromActor(text, ActorDelegate, d.agent, "") },
 		sendReturn: func() { ss.write([]byte("\r")) },
 		accepted:   func() bool { return d.promptAccepted(before) },
+		takenOver:  func() bool { return d.getAgentAdapter().Status(d, ss) == "taken_over" },
 		waitAck: func(maxWait time.Duration, preSt snapshotStatus) bool {
 			return waitPromptAck(d, ss, ackCh, before, maxWait, preSt)
 		},
@@ -1129,6 +1204,7 @@ func (s *Server) tailDelegate(d *delegatedRun, ss *session) {
 	ticker := time.NewTicker(delegatePollInterval)
 	defer ticker.Stop()
 
+	adapter := d.getAgentAdapter()
 	var partial strings.Builder
 	for {
 		select {
@@ -1148,8 +1224,29 @@ func (s *Server) tailDelegate(d *delegatedRun, ss *session) {
 			return
 		case <-ticker.C:
 			s.pollTranscriptOnce(d, ss, &partial)
-			if st := ss.info().Status; st != nil && st.State == "blocked" {
-				if d.finishTurn("blocked", partial.String(), st.Message()) && ss != nil {
+			switch adapter.Status(d, ss) {
+			case "taken_over":
+				if d.finishTurn("taken_over", "", "") && ss != nil {
+					ss.notify()
+				}
+			case "blocked":
+				msg := ""
+				if st := ss.info().Status; st != nil {
+					msg = st.Message()
+				}
+				if d.finishTurn("blocked", partial.String(), msg) && ss != nil {
+					ss.notify()
+				}
+			case "completed":
+				if d.finishTurn("completed", partial.String(), "") && ss != nil {
+					ss.notify()
+				}
+			case "failed":
+				msg := ""
+				if st := ss.info().Status; st != nil {
+					msg = st.Message()
+				}
+				if d.finishTurn("failed", partial.String(), msg) && ss != nil {
 					ss.notify()
 				}
 			}
@@ -1196,10 +1293,10 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 	dir, home, agentSid, startedAt := d.dir, d.home, d.agentSession, d.startedAt
 	exclude := d.excludeFiles
 	resumed := d.resumed
-	agent := d.agent
 	d.mu.Unlock()
 
 	if filePath == "" {
+		cliAdapter, _ := d.getAgentAdapter().(*cliAgentAdapter)
 		tty, cfgDir := "", ""
 		if ss != nil {
 			if ss.p != nil {
@@ -1207,11 +1304,12 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 			}
 			in := ss.info()
 			cfgDir = in.AgentConfigDir
-			// Only trust ss.info().AgentSession for claude (which inspects the
-			// exact foreground PID). Other agents like omp fall back to the
-			// newest file in the directory on Windows and would poison agentSid
-			// with an old session ID before the new session writes its file.
-			if agent == "claude" && agentSid == "" && in.AgentSession != "" {
+			// Only trust ss.info().AgentSession for adapters that inspect the
+			// exact foreground PID (e.g. claude). Other agents like omp fall
+			// back to the newest file in the directory on Windows and would
+			// poison agentSid with an old session ID before the new session
+			// writes its file.
+			if cliAdapter != nil && cliAdapter.trustSessionInfo && agentSid == "" && in.AgentSession != "" {
 				agentSid = in.AgentSession
 				d.mu.Lock()
 				d.agentSession = agentSid
@@ -1228,8 +1326,8 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 		}
 		d.mu.Lock()
 		d.filePath = filePath
-		if agent == "omp" && d.agentSession == "" {
-			if id := ompID(filepath.Base(filePath)); id != "" {
+		if cliAdapter != nil && cliAdapter.sessionFromFile != nil && d.agentSession == "" {
+			if id := cliAdapter.sessionFromFile(filePath); id != "" {
 				d.agentSession = id
 			}
 		}
@@ -1302,6 +1400,10 @@ func (s *Server) pollTranscriptOnce(d *delegatedRun, ss *session, partial *strin
 }
 
 func (s *Server) waitDelegateTurn(d *delegatedRun, ss *session, turnDone <-chan struct{}, timeout time.Duration, cancelOnTimeout bool) DelegateResult {
+	if d.getAgentAdapter().Status(d, ss) == "taken_over" {
+		d.finishTurn("taken_over", "", "")
+		return d.snapshot(ss)
+	}
 	var timer <-chan time.Time
 	if timeout > 0 {
 		t := time.NewTimer(timeout)

@@ -337,6 +337,7 @@ type DelegateOptions struct {
 type DelegateSendOptions struct {
 	SID       string `json:"sid"`
 	Prompt    string `json:"prompt"`
+	Agent     string `json:"agent,omitempty"`
 	Async     bool   `json:"async,omitempty"`
 	TimeoutMs int    `json:"timeoutMs,omitempty"`
 }
