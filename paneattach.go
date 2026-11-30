@@ -257,6 +257,9 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	}
 	opts.OpenLink = func(link string) bool { return a.openLink(p, link) }
 	opts.LinkPath = func(link string) bool { return a.isLink(p, link, update) }
+	opts.OnContextMenu = func(m *ui.Menu, info terminal.ContextMenuInfo) {
+		a.termContextMenu(p, m, info)
+	}
 	opts.OnExit = func(int) {
 		update(func() {
 			if p.closed || a.quitting {

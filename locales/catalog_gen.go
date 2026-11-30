@@ -92,6 +92,38 @@ func (msgs Messages) BrowserOnlyWeb() string {
 	return Catalog.Format(msgs.locale, "browserOnlyWeb", nil)
 }
 
+// MenuOpenLinkBrowserSplit says "Open Link in Browser Split"
+// in the language the app shows.
+//
+// Terminal context menu item: open the right-clicked web link in a split
+// Browser extension pane.
+func MenuOpenLinkBrowserSplit() string { return In(i18n.Locale()).MenuOpenLinkBrowserSplit() }
+
+// MenuOpenLinkBrowserSplit says "Open Link in Browser Split"
+// in the language of msgs.
+//
+// Terminal context menu item: open the right-clicked web link in a split
+// Browser extension pane.
+func (msgs Messages) MenuOpenLinkBrowserSplit() string {
+	return Catalog.Format(msgs.locale, "menuOpenLinkBrowserSplit", nil)
+}
+
+// MenuOpenLinkBrowserTab says "Open Link in Browser Tab"
+// in the language the app shows.
+//
+// Terminal context menu item: open the right-clicked web link in a new
+// Browser extension tab.
+func MenuOpenLinkBrowserTab() string { return In(i18n.Locale()).MenuOpenLinkBrowserTab() }
+
+// MenuOpenLinkBrowserTab says "Open Link in Browser Tab"
+// in the language of msgs.
+//
+// Terminal context menu item: open the right-clicked web link in a new
+// Browser extension tab.
+func (msgs Messages) MenuOpenLinkBrowserTab() string {
+	return Catalog.Format(msgs.locale, "menuOpenLinkBrowserTab", nil)
+}
+
 // CmdClosePane says "Close Pane"
 // in the language the app shows.
 //
