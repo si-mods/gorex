@@ -15,6 +15,14 @@
 	"@browserOnlyWeb": {
 		"description": "The error banner's text when a browser pane is given a URL it cannot open, such as file: or javascript:."
 	},
+	"menuOpenLinkBrowserSplit": "Open Link in Browser Split",
+	"@menuOpenLinkBrowserSplit": {
+		"description": "Terminal context menu item: open the right-clicked web link in a split Browser extension pane."
+	},
+	"menuOpenLinkBrowserTab": "Open Link in Browser Tab",
+	"@menuOpenLinkBrowserTab": {
+		"description": "Terminal context menu item: open the right-clicked web link in a new Browser extension tab."
+	},
 	"cmdClosePane": "Close Pane",
 	"@cmdClosePane": {
 		"description": "Command: close the focused pane."

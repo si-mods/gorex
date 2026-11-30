@@ -1,9 +1,11 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"gorex/internal/layout"
+	"gorex/locales"
 )
 
 // extPaneOf is the pane's extension-pack pane, nil for one that is not
@@ -180,5 +182,76 @@ func TestBrowserLayout(t *testing.T) {
 	}
 	if got.SID != "" || got.term != nil {
 		t.Errorf("a browser pane restored with a session %q", got.SID)
+	}
+}
+
+func TestTerminalContextMenuOpenInBrowser(t *testing.T) {
+	browserPack(t)
+	a, tt := newTestApp(t)
+	tab := a.tab()
+	p := tab.Focus
+	p.term.Feed([]byte("\x1b[2J\x1b[Hhttps://example.com/docs\r\nplain text\r\n"))
+	tt.Frame()
+
+	cell := func(col, row int) (float32, float32) {
+		r, ok := tt.Find("Terminal")
+		if !ok {
+			t.Fatal("no terminal")
+		}
+		cols, rows := p.term.Size()
+		return r.X + (float32(col)+0.5)*r.W/float32(cols), r.Y + (float32(row)+0.5)*r.H/float32(rows)
+	}
+
+	splitItem := locales.MenuOpenLinkBrowserSplit()
+	tabItem := locales.MenuOpenLinkBrowserTab()
+
+	// Plain text row: no browser link items.
+	tt.RightClickAt(cell(2, 1))
+	if menu := tt.Menu(); slices.Contains(menu, splitItem) || slices.Contains(menu, tabItem) {
+		t.Fatalf("plain text menu = %q, must not have browser link items", menu)
+	}
+	tt.CloseMenu()
+
+	// URL row: choose Split -> splits with a Browser pane at the link URL.
+	tt.RightClickAt(cell(10, 0))
+	if menu := tt.Menu(); !slices.Contains(menu, splitItem) || !slices.Contains(menu, tabItem) {
+		t.Fatalf("URL menu = %q, want %q and %q", menu, splitItem, tabItem)
+	}
+	if err := tt.ChooseMenuItem(splitItem); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ps := tab.panes()
+	if len(ps) != 2 {
+		t.Fatalf("panes after split = %d, want 2", len(ps))
+	}
+	if e := extPaneOf(ps[1]); e == nil || e.def.Kind != "browser" || e.keep.URL != "https://example.com/docs" {
+		t.Fatalf("split browser pane = %+v", e)
+	}
+
+	// URL row: choose Tab -> opens a new Browser tab at the link URL.
+	tab.setFocus(p)
+	tt.Frame()
+	tt.RightClickAt(cell(10, 0))
+	if err := tt.ChooseMenuItem(tabItem); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.tabs) != 2 {
+		t.Fatalf("tabs after open in tab = %d, want 2", len(a.tabs))
+	}
+	if e := extPaneOf(a.tab().Focus); e == nil || e.def.Kind != "browser" || e.keep.URL != "https://example.com/docs" {
+		t.Fatalf("tab browser pane = %+v", e)
+	}
+
+	// Disabled Browser pack: URL row shows no browser link items.
+	prefs.DisabledExts = []string{"gorex-browser"}
+	loadExtPacks()
+	a.selectTab(0)
+	tab.setFocus(p)
+	tt.Frame()
+	tt.RightClickAt(cell(10, 0))
+	if menu := tt.Menu(); slices.Contains(menu, splitItem) || slices.Contains(menu, tabItem) {
+		t.Fatalf("disabled-pack menu = %q, must not have browser link items", menu)
 	}
 }

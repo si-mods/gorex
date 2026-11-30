@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/config"
@@ -324,6 +325,11 @@ func (a *App) newExtPaneFor(pk *ext.Pack, pd *ext.PaneDef, startURL string) *Pan
 	}
 	if slices.Contains(pd.Fields, "note") {
 		e.keep.Note = newFileID()
+	}
+	if pk.Manifest.HasSlot(ext.SlotWeb) {
+		if u := browserURL(startURL); u != "" {
+			e.keep.URL = browserCleanURL(u)
+		}
 	}
 	p := &Pane{ID: a.id(), ext: e}
 	if a.win == nil {
@@ -741,4 +747,54 @@ func (e *extPane) webView() *mygo.WebView {
 		return e.slot
 	}
 	return e.web
+}
+
+// webSlotPack returns an enabled extension pack and pane def that hosts an
+// untrusted web slot, preferring the "browser" kind.
+func webSlotPack() (*ext.Pack, *ext.PaneDef) {
+	var fallbackPack *ext.Pack
+	var fallbackDef *ext.PaneDef
+	for _, pk := range extPacks.packs {
+		if !pk.Manifest.HasSlot(ext.SlotWeb) {
+			continue
+		}
+		for i := range pk.Manifest.Panes {
+			pd := &pk.Manifest.Panes[i]
+			if pd.Kind == "browser" {
+				return pk, pd
+			}
+			if fallbackPack == nil {
+				fallbackPack, fallbackDef = pk, pd
+			}
+		}
+	}
+	return fallbackPack, fallbackDef
+}
+
+// termContextMenu prepends Browser extension link actions when right-clicking
+// a web URL in a terminal and a web-slot extension pack is enabled.
+func (a *App) termContextMenu(p *Pane, m *ui.Menu, info terminal.ContextMenuInfo) {
+	if info.LinkPath || info.Link == "" {
+		return
+	}
+	u := browserURL(info.Link)
+	if u == "" || u == browserStart {
+		return
+	}
+	pk, pd := webSlotPack()
+	if pk == nil {
+		return
+	}
+	if p.host == nil {
+		if m.Item(locales.MenuOpenLinkBrowserSplit()).Chosen() {
+			if t := a.tab(); t != nil && t.Focus != p {
+				t.setFocus(p)
+			}
+			a.splitLocal(false, func() *Pane { return a.newExtPaneFor(pk, pd, u) })
+		}
+	}
+	if m.Item(locales.MenuOpenLinkBrowserTab()).Chosen() {
+		a.newPaneTab(a.newExtPaneFor(pk, pd, u))
+	}
+	m.Separator()
 }
