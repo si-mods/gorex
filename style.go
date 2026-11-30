@@ -180,9 +180,9 @@ func ink(c ui.Color, a float32) ui.Color {
 // derive makes the palette of s: the seeds as they are, and the ink at
 // the steps of the lightness of s.panel.
 func derive(s seeds) colors {
-	st, contrast, agent := lightInk, ui.RGBA(0, 0, 0, 1), ui.Hex("#2e6fd0")
+	st, contrast, agent := lightInk, ui.RGBA(0, 0, 0, 1), ui.Hex("#0880f7")
 	if isDark(s.panel) {
-		st, contrast, agent = darkInk, ui.RGBA(255, 255, 255, 1), ui.Hex("#6cb2ff")
+		st, contrast, agent = darkInk, ui.RGBA(255, 255, 255, 1), ui.Hex("#0880f7")
 	}
 	white, black := ui.RGBA(255, 255, 255, 1), ui.RGBA(0, 0, 0, 1)
 	return colors{
