@@ -219,7 +219,9 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	waitTUIReady(ss, agentID, delegateReadyWait)
 	if in := ss.info(); in.Exited {
 		run.finishTurn("failed", "", "delegated agent exited before accepting prompt")
-		return run.snapshot(ss), nil
+		res := run.snapshot(ss)
+		s.closeDelegatedTab(ss.id)
+		return res, nil
 	}
 
 	// For --resume, start tailing at the current end of the resumed transcript
@@ -231,7 +233,9 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	go s.tailDelegate(run, ss)
 	if err := deliverTurnPrompt(run, ss, opt.Prompt); err != nil {
 		run.finishTurn("failed", "", err.Error())
-		return run.snapshot(ss), nil
+		res := run.snapshot(ss)
+		s.closeDelegatedTab(ss.id)
+		return res, nil
 	}
 
 	if opt.Async {
@@ -561,6 +565,9 @@ func (s *Server) closeDelegatedTab(sid string) {
 		d.stop()
 	}
 	_ = s.killSession(sid)
+	s.mu.Lock()
+	delete(s.delegates, sid)
+	s.mu.Unlock()
 }
 
 func (s *Server) killSession(sid string) error {

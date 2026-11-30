@@ -1189,3 +1189,258 @@ done
 	}
 	_ = c.Kill(failedRes.Session)
 }
+
+// TestDelegateStartupRollback verifies MOD-020 Phase 1:
+//  1. When initial prompt delivery fails on a newly created delegated tab
+//     (undismissable startup overlay, swallowed paste, or early exit),
+//     screen tail is captured in RawCapture before closing the tab, and zero
+//     orphan panes or sessions remain in layout.Store / s.sessions / s.delegates.
+//  2. When targeting an existing session via DelegateSend and prompt delivery
+//     fails, the existing tab is NOT closed.
+func TestDelegateStartupRollback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake POSIX TUI script")
+	}
+	saved := []struct {
+		p *time.Duration
+		v time.Duration
+	}{
+		{&delegateReadyWait, 3 * time.Second},
+		{&delegateReadyPoll, 10 * time.Millisecond},
+		{&delegateReadyQuiet, 30 * time.Millisecond},
+		{&delegateReadyFallbackQuiet, 80 * time.Millisecond},
+		{&delegatePasteDelay, 20 * time.Millisecond},
+		{&delegateEchoWait, 60 * time.Millisecond},
+		{&delegateRetryBackoff, 20 * time.Millisecond},
+		{&delegateEnterWait, 100 * time.Millisecond},
+		{&delegatePollInterval, 25 * time.Millisecond},
+	}
+	for _, s := range saved {
+		old := *s.p
+		*s.p = s.v
+		t.Cleanup(func() { *s.p = old })
+	}
+
+	t.Setenv("GOREX_DIR", t.TempDir())
+	claudeCfg := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", claudeCfg)
+	projDir := filepath.Join(t.TempDir(), "app")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	modeFile := filepath.Join(binDir, "mode")
+	slug := claudeSlug(projDir)
+
+	script := fmt.Sprintf(`#!/bin/sh
+sid=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session-id|--resume) sid="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+mkdir -p "%[1]s/projects/%[2]s"
+out="%[1]s/projects/%[2]s/${sid}.jsonl"
+mode=$(cat "%[3]s")
+if [ "$mode" = earlyexit ]; then
+  printf 'FATAL_STARTUP_ERR\r\n'
+  exit 1
+fi
+stty raw -echo
+if [ "$mode" = stuckoverlay ]; then
+  printf '\033[?2004hIntroducing Model Y — esc to dismiss\r\n> '
+  while :; do dd bs=256 count=1 >/dev/null 2>&1; done
+elif [ "$mode" = dropall ]; then
+  printf '\033[?2004hREADY_DIAG_MARKER\r\n> '
+  while :; do dd bs=256 count=1 >/dev/null 2>&1; done
+fi
+stty sane -echo
+printf '> '
+if IFS= read -r line; then
+  clean=$(printf '%%s' "$line" | tr -d '\r' | sed 's/\x1b\[200~//g; s/\x1b\[201~//g')
+  printf '{"type":"user","sessionId":"%%s","message":{"role":"user","content":"%%s"}}\n' "$sid" "$clean" >> "$out"
+  printf '{"type":"assistant","sessionId":"%%s","message":{"model":"claude-sonnet","content":[{"type":"text","text":"reply:%%s"}]}}\n' "$sid" "$clean" >> "$out"
+  printf '{"type":"system","subtype":"turn_duration"}\n' >> "$out"
+  printf 'reply:%%s\r\n\033[?2004hSECOND_TURN_STUCK\r\n> ' "$clean"
+fi
+stty raw -echo
+while :; do dd bs=256 count=1 >/dev/null 2>&1; done
+`, claudeCfg, slug, modeFile)
+
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ENV", "")
+	t.Setenv("BASH_ENV", "")
+	t.Setenv("ZDOTDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ResetAgentsCacheForTest()
+	t.Cleanup(ResetAgentsCacheForTest)
+
+	go func() { _ = Serve() }()
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(SocketPath()); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Shutdown() })
+
+	seed := layout.Store{
+		Version:  layout.Version,
+		Sessions: []layout.Workspace{{ID: "proj-app", Name: "app", Dir: projDir}},
+	}
+	rawSeed, _ := json.Marshal(seed)
+	if err := c.SetLayout(rawSeed); err != nil {
+		t.Fatal(err)
+	}
+
+	assertNoOrphans := func(t *testing.T, sid string) {
+		t.Helper()
+		list, err := c.List()
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if len(list) != 0 {
+			t.Fatalf("sessions remaining after rollback = %+v, want 0", list)
+		}
+		rawLayout, err := c.Layout()
+		if err != nil {
+			t.Fatalf("Layout: %v", err)
+		}
+		st := layout.Parse(rawLayout)
+		for _, w := range st.Sessions {
+			if len(w.Tabs) != 0 {
+				t.Fatalf("workspace %q still has %d tabs after rollback: %+v", w.ID, len(w.Tabs), w.Tabs)
+			}
+		}
+		if _, err := c.DelegateResult(sid); err == nil {
+			t.Fatalf("DelegateResult(%q) succeeded after rollback; expected delegate entry to be cleaned up", sid)
+		}
+	}
+
+	cases := []struct {
+		name        string
+		mode        string
+		wantErr     string
+		wantCapture string
+	}{
+		{
+			name:        "undismissable_overlay",
+			mode:        "stuckoverlay",
+			wantErr:     "undismissed startup notice",
+			wantCapture: "Introducing Model Y",
+		},
+		{
+			name:        "failed_prompt_echo",
+			mode:        "dropall",
+			wantErr:     "after 3 attempts",
+			wantCapture: "READY_DIAG_MARKER",
+		},
+		{
+			name:        "early_exit",
+			mode:        "earlyexit",
+			wantErr:     "exited before accepting prompt",
+			wantCapture: "FATAL_STARTUP_ERR",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(modeFile, []byte(tc.mode), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Keep: true and Async: true mirror the CLI's call shape; startup
+			// rollback must still close the newly created tab.
+			res, err := c.Delegate(DelegateOptions{
+				Agent:  "claude",
+				Dir:    projDir,
+				Prompt: "startup failure " + tc.name,
+				Keep:   true,
+				Async:  true,
+			})
+			if err != nil {
+				t.Fatalf("Delegate RPC error: %v", err)
+			}
+			if res.Status != "failed" {
+				t.Fatalf("Status = %q, want failed (res=%+v)", res.Status, res)
+			}
+			if !strings.Contains(res.Error, tc.wantErr) {
+				t.Fatalf("Error = %q, want substring %q", res.Error, tc.wantErr)
+			}
+			if !strings.Contains(res.RawCapture, tc.wantCapture) {
+				t.Fatalf("RawCapture = %q, want diagnostic screen tail containing %q", res.RawCapture, tc.wantCapture)
+			}
+			assertNoOrphans(t, res.Session)
+		})
+	}
+
+	// Targeting an existing session (DelegateSend) must NOT close the tab when
+	// prompt delivery fails.
+	t.Run("existing_session_not_closed_on_delivery_failure", func(t *testing.T) {
+		if err := os.WriteFile(modeFile, []byte("ok_then_drop"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res1, err := c.Delegate(DelegateOptions{
+			Agent:     "claude",
+			Dir:       projDir,
+			Prompt:    "turn 1 ok",
+			Keep:      true,
+			TimeoutMs: 5000,
+		})
+		if err != nil {
+			t.Fatalf("turn 1 Delegate: %v", err)
+		}
+		if res1.Status != "completed" || res1.Result != "reply:turn 1 ok" {
+			t.Fatalf("turn 1 result = %+v, want completed", res1)
+		}
+		t.Cleanup(func() { _ = c.Kill(res1.Session) })
+
+		res2, err := c.DelegateSend(DelegateSendOptions{
+			SID:    res1.Session,
+			Prompt: "turn 2 dropped",
+			Async:  true,
+		})
+		if err != nil {
+			t.Fatalf("turn 2 DelegateSend RPC error: %v", err)
+		}
+		if res2.Status != "failed" || !strings.Contains(res2.Error, "after 3 attempts") {
+			t.Fatalf("turn 2 result = %+v, want failed after 3 attempts", res2)
+		}
+		if !strings.Contains(res2.RawCapture, "SECOND_TURN_STUCK") {
+			t.Fatalf("turn 2 RawCapture = %q, want SECOND_TURN_STUCK", res2.RawCapture)
+		}
+
+		// Existing session and tab must remain open.
+		list, err := c.List()
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		found := false
+		for _, in := range list {
+			if in.ID == res1.Session && !in.Exited {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("existing session %q was closed on DelegateSend failure; list=%+v", res1.Session, list)
+		}
+		rawLayout, err := c.Layout()
+		if err != nil {
+			t.Fatalf("Layout: %v", err)
+		}
+		st := layout.Parse(rawLayout)
+		p := st.Project(projDir)
+		if p == nil || len(p.Tabs) != 1 || p.Tabs[0].Root.SID != res1.Session {
+			t.Fatalf("existing tab was closed on DelegateSend failure; project=%+v", p)
+		}
+	})
+}
