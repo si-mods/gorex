@@ -9443,3 +9443,19 @@ func HostsSSHAuthValue() string { return In(i18n.Locale()).HostsSSHAuthValue() }
 func (msgs Messages) HostsSSHAuthValue() string {
 	return Catalog.Format(msgs.locale, "hostsSSHAuthValue", nil)
 }
+
+// HostsSSHConfigFound says "From ~/.ssh/config"
+// in the language the app shows.
+//
+// Section header in the Add Remote Host SSH form listing aliases discovered
+// in ~/.ssh/config.
+func HostsSSHConfigFound() string { return In(i18n.Locale()).HostsSSHConfigFound() }
+
+// HostsSSHConfigFound says "From ~/.ssh/config"
+// in the language of msgs.
+//
+// Section header in the Add Remote Host SSH form listing aliases discovered
+// in ~/.ssh/config.
+func (msgs Messages) HostsSSHConfigFound() string {
+	return Catalog.Format(msgs.locale, "hostsSSHConfigFound", nil)
+}
