@@ -53,8 +53,8 @@ func hash21(p vec2) float {
 }
 
 func ringDist(p, size vec2, radius float) float {
-	r := max(radius, 0.0)
 	halfRes := size * 0.5
+	r := clamp(radius, 0.0, min(halfRes.x, halfRes.y))
 	q := abs(p-halfRes) - (halfRes - vec2(r))
 	outside := length(max(q, vec2(0.0)))
 	inside := min(max(q.x, q.y), 0.0)
@@ -99,27 +99,35 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	a1 := s1 * fade * rampAlpha(y, tile, Scroll1)
 
 	// Layer 2: tighter edge glow with 15-tap stochastic Poisson-disk blur.
+	// Skip the blur across the interior: ringDist is 1-Lipschitz and every tap
+	// offset has length < 1.0, so pixels beyond halfS2+blur evaluate to 0.
 	blur := max(Blur2, 0.5)
-	theta := hash21(pos) * 6.2831853
-	cs := cos(theta)
-	sn := sin(theta)
+	halfS2 := max(Stroke2*0.5, 1.0)
+	d2 := ringDist(pos, size, Radius2)
+	a2 := 0.0
+	if abs(d2) < halfS2+blur {
+		theta := hash21(pos) * 6.2831853
+		cs := cos(theta)
+		sn := sin(theta)
 
-	sum := hardStroke(pos, size, Radius2, Stroke2) * 1.00000000
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5253, -0.1547)) * 0.54895195
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4254, -0.3611)) * 0.53648497
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.0840, 0.6276)) * 0.44848703
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.6783, 0.2515)) * 0.35109927
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.2049, -0.8231)) * 0.23717542
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.7975, 0.4521)) * 0.18622469
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.8654, -0.1832)) * 0.20909663
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.1521, -0.5736)) * 0.49445322
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5612, 0.2138)) * 0.48611417
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.1834, 0.3015)) * 0.77952102
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4421, 0.7531)) * 0.21757231
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.8123, -0.4986)) * 0.16253425
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.7211, -0.6173)) * 0.16495394
-	sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.2412, -0.9012)) * 0.17540148
-	a2 := (sum / 6.22071317) * fade * rampAlpha(y, tile, Scroll2)
+		sum := smoothstep(halfS2, 0.0, abs(d2)) * 1.00000000
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5253, -0.1547)) * 0.54895195
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4254, -0.3611)) * 0.53648497
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.0840, 0.6276)) * 0.44848703
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.6783, 0.2515)) * 0.35109927
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.2049, -0.8231)) * 0.23717542
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.7975, 0.4521)) * 0.18622469
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.8654, -0.1832)) * 0.20909663
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.1521, -0.5736)) * 0.49445322
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.5612, 0.2138)) * 0.48611417
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.1834, 0.3015)) * 0.77952102
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.4421, 0.7531)) * 0.21757231
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.8123, -0.4986)) * 0.16253425
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(-0.7211, -0.6173)) * 0.16495394
+		sum += sampleStroke(pos, size, Radius2, Stroke2, blur, cs, sn, vec2(0.2412, -0.9012)) * 0.17540148
+		// 6.22071317 matches the reference shader's exact blur normalization.
+		a2 = (sum / 6.22071317) * fade * rampAlpha(y, tile, Scroll2)
+	}
 
 	// Plain source-over compositing of Layer 2 over Layer 1 (same Accent RGB).
 	alpha := clamp(a2+a1*(1.0-a2), 0.0, 1.0)
