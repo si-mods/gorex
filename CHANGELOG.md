@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.70.3
+
+### Features
+
+* **ssh:** add native Windows `ssh://` host transport using `golang.org/x/crypto/ssh` `direct-streamlocal@openssh.com`, Windows OpenSSH agent pipe, `~/.ssh/known_hosts`, and `~/.ssh/config` via `ssh -G` ([#1348](https://github.com/si-mods/gorex/pull/1348))
+
+### Bug Fixes
+
+* **hosts:** use the UI font instead of terminal monospace on Remote Hosts form inputs to fix wide CJK placeholder spacing ([#1347](https://github.com/si-mods/gorex/pull/1347))
+
 ## 0.70.2
 
 ### Features
