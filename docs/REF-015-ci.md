@@ -3,7 +3,7 @@ name: REF-015
 description: "How CI picks its jobs and checks to stay inside the InstaBox sandbox allowance, and how the weekly CI health report tracks it. Use when you change a workflow in .github/workflows, tools/ciplan or tools/cistats, or when the CI health issue shows a flag."
 metadata:
   created: "2026-11-28"
-  updated: "2026-11-28"
+  updated: "2026-11-30"
 ---
 
 # REF-015: Continuous integration
@@ -102,13 +102,14 @@ These cases run all the checks:
 | Docs only (#1233) | Nothing. The paths filter starts no run. |
 | `internal/rex` (#1212) | vet and lint on the package and its importers, the cross-build, the root package, and 10 other packages. |
 | `web/src` (#1058) | The web typecheck and tests, and `TestNoExcuseComments`. On a push to main, `web-r2` also builds and deploys the web client. |
+| Release (`mygo.json` + `CHANGELOG.md`) | `what-to-test` on pull requests only. No Go cache restore and no root tests. |
 | Docs, `tools/cistats` and `maintenance.yml` (#1267) | vet and lint on `./tools/cistats`, tests of `./tools/ciplan` and `./tools/cistats`, and `TestNoExcuseComments` and `TestWorkflowsTargetFork` in the root package. No web. `linux` took 4 minutes (237 s) and `test-windows` 32 s. A full run takes 15 to 27 minutes. |
 
 ## Rules for authors
 
 - Add steps to `linux`. Do not add jobs. Do not widen a trigger of an instabox workflow without a reason in the PR.
 - If a test or generator reads a repo path outside its package, add the path to `readsElsewhere` in `tools/ciplan/plan.go`. If a root test reads files across the repo, add it to `ruleTests`.
-- Run the Go tests one after the other. A run of the root package at the same time as the `-race` run of the other packages made timing tests fail (`TestDataSlowReader`).
+- Run the root package tests before the `-race` run of the other packages. Within each phase, `ci.yml` shards large sequential suites (`gorex.test`, `internal/rexapi`, `internal/rex`) across local processes on the same 8-vCPU box, and splits the Go module cache (`go-mod`) from the build cache (`go-build-v2`) to avoid carrying stale cross-`go.sum` artifacts. Running both phases at the same time made timing tests fail (`TestDataSlowReader`).
 - Do not add a retry. A failed test fails the step. Fix the test. See [CI retry](lessons.md#ci-retry).
 - A change to `tools/ciplan` or `ci.yml` runs everything. Check the plan with `BASE=origin/main go run ./tools/ciplan` before the push.
 

@@ -6,6 +6,13 @@ import (
 	"strings"
 )
 
+// rootNonGoIgnored are root-level non-.go, non-.md files that no Go build or
+// test reads. Release PRs that only bump mygo.json and CHANGELOG.md skip Go
+// caches and root tests.
+func rootNonGoIgnored(f string) bool {
+	return f == "mygo.json" || f == ".gitignore"
+}
+
 // forceAll are the files a change to which runs everything: they reach every
 // package (go.mod, go.sum), every lint (.golangci*), or the plan itself.
 func forceAll(f string) bool {
@@ -194,8 +201,8 @@ func plan(files []string, g graph) result {
 				r.build = r.build || x.build
 			}
 		}
-		if !strings.Contains(f, "/") && !strings.HasSuffix(f, ".md") {
-			addAll(module) // mygo.json and the like
+		if !strings.Contains(f, "/") && !strings.HasSuffix(f, ".md") && !rootNonGoIgnored(f) {
+			addAll(module) // unknown root-level config or asset
 		}
 	}
 
