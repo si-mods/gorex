@@ -584,6 +584,20 @@ final class ComposerUITests: XCTestCase {
         }
     }
 
+    /// CLI commands and flags typed into Composer keep literal ASCII hyphens,
+    /// quotes, and lowercase letters (e.g. `omp --resume` does not turn `--`
+    /// into an em-dash `—` or auto-capitalize `omp`).
+    func testComposerPreservesLiteralCLIFlags() throws {
+        app.terminate()
+        app.launchArguments = ["-composerMode", "YES"]
+        app.launch()
+        try terminal()
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        message.tap()
+        message.typeText("omp --resume \"fix\"")
+        XCTAssertEqual(message.value as? String, "omp --resume \"fix\"")
+    }
+
     private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         s.name = name
@@ -998,19 +1012,6 @@ final class ComposerAttachmentUITests: XCTestCase {
                 _ = ipQuery.firstMatch.exists
             }
         }
-    }
-
-    @MainActor
-    func testComposerPreservesLiteralCLIFlags() throws {
-        app.terminate()
-        app.launchArguments = ["-composerMode", "YES"]
-        app.launch()
-        try terminal()
-        let field = app.textViews["composer.message"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText("omp --resume \"fix\"")
-        XCTAssertEqual(field.value as? String, "omp --resume \"fix\"")
     }
 
     @MainActor
