@@ -264,4 +264,25 @@ func TestHostsSettingsSSHAndAgentUI(t *testing.T) {
 			f.Close()
 		}
 	}
+
+	// Render empty SSH form in zh-Hans to verify CJK placeholders use UI font.
+	hostsUI.sshHost, hostsUI.sshPort, hostsUI.sshUser, hostsUI.sshSocket, hostsUI.name = "", "", "", "", ""
+	tt := ui.NewTester(a.settingsView, 780, 680)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if shotDir != "" {
+		if err := os.MkdirAll(shotDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(shotDir, "add-ssh-host-zh-light.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+	}
 }
