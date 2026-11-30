@@ -567,7 +567,7 @@ func (a *App) sshAgentSettings(c *ui.Context, k *colors) {
 		groupRow(c, k, "ssh-agent-socket").Gap(8).Children(func() {
 			ui.Text(c, locales.HostsSSHAgentSocket()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
 			sock := prefs.SSHAgentSocket
-			if ui.TextInput(c.Key("ssh-agent-socket-in"), &sock).Font(monoFamily()).
+			if ui.TextInput(c.Key("ssh-agent-socket-in"), &sock).
 				Placeholder(locales.HostsSSHAgentSocketPlaceholder()).Label(locales.HostsSSHAgentSocket()).Changed() {
 				prefs.SSHAgentSocket = sock
 				saveSettings()
@@ -979,7 +979,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, locales.HostsSSHHost()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
-						in := ui.TextInput(c.Key("ssh-host"), &page.sshHost).Font(monoFamily()).
+						in := ui.TextInput(c.Key("ssh-host"), &page.sshHost).
 							Placeholder(locales.HostsSSHHostPlaceholder()).Label(locales.HostsSSHHost()).AutoFocus()
 						if page.refocus {
 							in.Focus()
@@ -992,7 +992,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					})
 					ui.Column(c).Gap(4).Width(96).Shrink(0).Children(func() {
 						ui.Text(c, locales.HostsSSHPort()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
-						if ui.TextInput(c.Key("ssh-port"), &page.sshPort).Font(monoFamily()).
+						if ui.TextInput(c.Key("ssh-port"), &page.sshPort).
 							Placeholder(locales.HostsSSHPortPlaceholder()).Label(locales.HostsSSHPort()).Changed() {
 							page.formErr = nil
 						}
@@ -1005,14 +1005,14 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
 				}
 				field(locales.HostsSSHUser(), func() ui.Element {
-					return ui.TextInput(c.Key("ssh-user"), &page.sshUser).Font(monoFamily()).
+					return ui.TextInput(c.Key("ssh-user"), &page.sshUser).
 						Placeholder(locales.HostsSSHUserPlaceholder()).Label(locales.HostsSSHUser())
 				})
 				if msg := sshUserError(); msg != "" {
 					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
 				}
 				field(locales.HostsSSHSocket(), func() ui.Element {
-					return ui.TextInput(c.Key("ssh-socket"), &page.sshSocket).Font(monoFamily()).
+					return ui.TextInput(c.Key("ssh-socket"), &page.sshSocket).
 						Placeholder(locales.HostsSSHSocketPlaceholder()).Label(locales.HostsSSHSocket())
 				})
 				if msg := sshSocketError(); msg != "" {
@@ -1028,7 +1028,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 			} else {
 				a.foundHostRows(c, k)
 				field(locales.HostsAddress(), func() ui.Element {
-					in := ui.TextInput(c.Key("address"), &page.address).Font(monoFamily()).
+					in := ui.TextInput(c.Key("address"), &page.address).
 						Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
 					if !isSSHAddr {
 						in = in.Password()
