@@ -93,6 +93,9 @@ type sessionState struct {
 	// AgentActor preserves CLI and delegated actor state across in-place
 	// upgrades (docs/DSK-016-agent-pane-highlight.md).
 	AgentActor *AgentActor `json:"agentActor,omitempty"`
+	// Labels preserves bounded per-session key-value labels across in-place
+	// upgrades (docs/MOD-020-orthogonal-primitives.md).
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // consoleHandles are the handles of a pseudo console besides its input,
@@ -242,6 +245,7 @@ func (s *session) state() sessionState {
 			ParentSession:  s.parentSession,
 			TookOverAt:     s.tookOverAt,
 		},
+		Labels: cloneLabels(s.labels),
 	}
 	st.Screen, st.Title = s.view()
 	st.Screen = bytes.TrimSuffix(st.Screen, s.graphics.replay())
@@ -315,19 +319,21 @@ func Resume(path string) error {
 	// A server of before projects hands over a layout of them.
 	s.migrateLayout()
 	// Those the handoff lost start again, once it listens.
-	go s.restoreLost(journalOwners(readJournal()), s.lostPanes())
+	go s.restoreLost(journalSessions(readJournal()), s.lostPanes())
 	tookOver(h)
 	return s.serve()
 }
 
 // resumeSession makes a session of a handoff's again.
 func resumeSession(st sessionState, changed func()) (*session, error) {
+	labels, _ := applyLabels(nil, st.Labels)
 	s := &session{
 		id: st.ID, shell: st.Shell, command: st.Command, created: st.Created, dir: st.Dir, owner: st.Owner, changed: changed,
 		createdBy: ActorHuman,
 		clients:   map[*attached]struct{}{},
 		output:    st.Output, lastOutput: st.LastOutput, lastInput: st.LastInput,
 		cols: clampSize(st.Cols), rows: clampSize(st.Rows), done: make(chan struct{}),
+		labels: labels,
 	}
 	if st.AgentActor != nil {
 		if s.created.IsZero() && !st.AgentActor.CreatedAt.IsZero() {

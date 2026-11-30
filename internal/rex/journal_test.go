@@ -388,10 +388,10 @@ func TestJournalOwners(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GOREX_DIR", dir)
 	j := openJournal()
-	j.session("a", "pc-one", "zsh", "/tmp")
-	j.session("b", "", "zsh", dir)
-	j.session("a", "pc-two", "zsh", "/tmp")
-	j.session("c", "pc-one", "zsh", dir)
+	j.session("a", "pc-one", "zsh", "/tmp", nil)
+	j.session("b", "", "zsh", dir, nil)
+	j.session("a", "pc-two", "zsh", "/tmp", nil)
+	j.session("c", "pc-one", "zsh", dir, nil)
 	j.close()
 	owners := journalOwners(readJournal())
 	if owners["a"] != "pc-two" || owners["b"] != "" || owners["c"] != "pc-one" || len(owners) != 3 {
@@ -480,7 +480,7 @@ func TestJournalEndsTheRun(t *testing.T) {
 	j.layout(1, testLayout(&layout.Node{SID: "a", Dir: dir}))
 	j.stopped("request", nil)
 	j.layout(2, testLayout(&layout.Node{SID: "b", Dir: dir}))
-	j.session("c", "", "zsh", dir)
+	j.session("c", "", "zsh", dir, nil)
 	j.close()
 	entries := readJournal()
 	if len(entries) != 2 || entries[1].Event != eventStop {
@@ -594,5 +594,50 @@ func TestStopToRestartRecordsRestart(t *testing.T) {
 	infos := waitListed(t, next, one.ID)
 	if len(infos) != 1 || infos[0].ID != one.ID || infos[0].Exited {
 		t.Fatalf("the server after it has %+v", infos)
+	}
+}
+
+// TestCrashRestoresSessionLabels checks that session labels set on creation
+// and updated via SetLabels survive a SIGKILL crash via layout.jsonl
+// (docs/invariants.md #2).
+func TestCrashRestoresSessionLabels(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOREX_DIR", dir)
+	c, h := connectTest(t)
+	one, err := c.Create(CreateOptions{
+		Command: []string{"/bin/sh"}, Dir: "/tmp", Cols: 80, Rows: 24,
+		Labels: map[string]string{"owner": "ci", "drop": "soon"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetLabels(one.ID, map[string]string{"drop": "", "stage": "verify"}); err != nil {
+		t.Fatal(err)
+	}
+	l := testLayout(&layout.Node{SID: one.ID, Dir: "/tmp", Cols: 80, Rows: 24})
+	if err := c.SetLayout(l); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if err := syscall.Kill(h.PID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	waitStopped(t)
+
+	next, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		next.Shutdown()
+		next.Close()
+	}()
+	infos := waitListed(t, next, one.ID)
+	if len(infos) != 1 {
+		t.Fatalf("restored sessions = %+v", infos)
+	}
+	got := infos[0].Labels
+	if got["owner"] != "ci" || got["stage"] != "verify" || len(got) != 2 {
+		t.Fatalf("restored labels = %+v, want owner=ci stage=verify", got)
 	}
 }

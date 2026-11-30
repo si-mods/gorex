@@ -169,6 +169,9 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	if mode != "full" && mode != "read-only" && mode != "yolo" {
 		return nil, fmt.Errorf("rex: invalid delegate mode %q (want full, read-only, or yolo)", mode)
 	}
+	if err := ValidateLabels(opt.Labels); err != nil {
+		return nil, err
+	}
 
 	home, _ := s.homeDir()
 	shell := s.spawner().shell()
@@ -209,7 +212,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 
 	tabName := delegateTabName(agentID, opt.From, opt.Name, opt.Prompt)
 	agentUnset, agentSock := kept.agentEnv(peer != "")
-	ss, err := s.createDelegatedTab(dir, tabName, cmd, extraEnv, peer, opt.From, agentID, agentUnset, agentSock)
+	ss, err := s.createDelegatedTab(dir, tabName, cmd, extraEnv, peer, opt.From, agentID, opt.Labels, agentUnset, agentSock)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +537,7 @@ func summarizeDelegatePrompt(prompt string, maxRunes int) string {
 // createDelegatedTab starts the agent session and attaches it to the
 // matching project in the layout (or ungrouped tabs) so desktop/iOS/web
 // show the live interactive TUI immediately.
-func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, from, agentID string, sshAgentUnset bool, sshAgentSock string) (*session, error) {
+func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, from, agentID string, labels map[string]string, sshAgentUnset bool, sshAgentSock string) (*session, error) {
 	var created *session
 	var createErr error
 
@@ -569,6 +572,7 @@ func (s *Server) createDelegatedTab(dir, name string, cmd, env []string, peer, f
 		Agent:         agentID,
 		ParentSession: from,
 		StampInput:    true,
+		Labels:        labels,
 		sshAgentUnset: sshAgentUnset,
 		sshAgentSock:  sshAgentSock,
 	}, peer)

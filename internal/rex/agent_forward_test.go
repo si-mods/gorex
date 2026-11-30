@@ -332,7 +332,7 @@ func TestSSHAgentDelegatePolicy(t *testing.T) {
 	})
 
 	// 1. Remote delegate with forwarding OFF unsets SSH_AUTH_SOCK.
-	ssOff, err := s.createDelegatedTab(t.TempDir(), "del-off", []string{"/bin/sh", "-c", `printf 'DEL_OFF=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", true, "")
+	ssOff, err := s.createDelegatedTab(t.TempDir(), "del-off", []string{"/bin/sh", "-c", `printf 'DEL_OFF=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", nil, true, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestSSHAgentDelegatePolicy(t *testing.T) {
 
 	// 2. Remote delegate with forwarding ON receives the forwarded socket.
 	wantSock := "/tmp/forwarded-agent.sock"
-	ssOn, err := s.createDelegatedTab(t.TempDir(), "del-on", []string{"/bin/sh", "-c", `printf 'DEL_ON=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", true, wantSock)
+	ssOn, err := s.createDelegatedTab(t.TempDir(), "del-on", []string{"/bin/sh", "-c", `printf 'DEL_ON=[%s]\n' "${SSH_AUTH_SOCK:-UNSET}"`}, nil, "nodekey:test", "", "codex", nil, true, wantSock)
 	if err != nil {
 		t.Fatal(err)
 	}

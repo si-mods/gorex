@@ -227,10 +227,10 @@ func (s *Server) lostPanes() []layout.Node {
 }
 
 // restoreLost starts the sessions of the lost panes, a batch at a time,
-// in the background: the layout is read meanwhile. owners are the
-// journal's. The pane of one that does not start goes. Then the sessions
-// no pane has get tabs (placeOrphans).
-func (s *Server) restoreLost(owners map[string]string, lost []layout.Node) {
+// in the background: the layout is read meanwhile. meta is the journal's.
+// The pane of one that does not start goes. Then the sessions no pane has
+// get tabs (placeOrphans).
+func (s *Server) restoreLost(meta map[string]journalSession, lost []layout.Node) {
 	var failed []string
 	for i := 0; i < len(lost); i += restoreBatch {
 		// One after another, in the order the windows show them: shells
@@ -238,7 +238,7 @@ func (s *Server) restoreLost(owners map[string]string, lost []layout.Node) {
 		// down. An attach to one waits for it alone.
 		s.ops.RLock()
 		for _, n := range lost[i:min(i+restoreBatch, len(lost))] {
-			s.restorePane(&n, owners[n.SID])
+			s.restorePane(&n, meta[n.SID])
 			s.mu.Lock()
 			if s.sessions[n.SID] == nil {
 				failed = append(failed, n.SID)

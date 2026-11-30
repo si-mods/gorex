@@ -22,6 +22,8 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	sessionID := fs.String("session", "", "existing delegated session ID for a warm follow-up turn")
 	resume := fs.String("resume", "", "agent conversation ID for a cold follow-up")
 	resultSID := fs.String("result", "", "fetch the latest result of a delegated session ID")
+	var labelPairs stringList
+	fs.Var(&labelPairs, "label", "attach KEY=VALUE label to the delegated session (repeatable)")
 	async := fs.Bool("async", false, "return immediately after starting the turn")
 	keep := fs.Bool("keep", false, "keep the delegated tab open after clean synchronous exit")
 	timeout := fs.Duration("timeout", 10*time.Minute, "synchronous wait timeout (0 waits indefinitely)")
@@ -37,6 +39,11 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	if *mode != "full" && *mode != "read-only" && *mode != "yolo" {
 		fmt.Fprintf(errOut, "gorex delegate: invalid --mode %q (want full, read-only, or yolo)\n", *mode)
+		return ExitUsage, true
+	}
+	labels, err := parseLabelMap(labelPairs)
+	if err != nil {
+		fmt.Fprintln(errOut, "gorex delegate:", err)
 		return ExitUsage, true
 	}
 
@@ -111,6 +118,7 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 			Mode:   *mode,
 			Resume: *resume,
 			From:   delegateOrigin(),
+			Labels: labels,
 			Keep:   true, // CLI closes cleanly after observing completion when !*keep
 			Async:  true,
 		})

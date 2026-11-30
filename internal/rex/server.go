@@ -452,7 +452,7 @@ func Serve() error {
 	s.migrateLayout()
 	// The sessions of the layout's panes start again once it listens: an
 	// attach to one waits for its own.
-	go s.restoreLost(journalOwners(entries), s.lostPanes())
+	go s.restoreLost(journalSessions(entries), s.lostPanes())
 	return s.serve()
 }
 
@@ -1032,9 +1032,9 @@ func (s *Server) createHeld(o CreateOptions, peer string) (*session, error) {
 	s.mu.Unlock()
 	ss.setTheme(th)
 	s.watchExit(ss)
-	// The journal names the session's client, so that one started again
-	// after a crash stays that client's.
-	s.journal.session(id, peer, ss.shell, ss.dir)
+	// The journal names the session's client and labels, so that one started
+	// again after a crash stays that client's and keeps its labels.
+	s.journal.session(id, peer, ss.shell, ss.dir, ss.snapshotLabels())
 	s.notify("sessions")
 	return ss, nil
 }

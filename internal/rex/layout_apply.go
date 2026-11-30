@@ -244,16 +244,16 @@ type applying struct {
 
 // start returns a new pane's leaf, starting its session in the first pass.
 func (a *applying) start(dir string, cols, rows int, command []string) (*layout.Node, error) {
-	return a.startInWithActor(dir, false, cols, rows, command, nil, "", "", "", false)
+	return a.startInWithActor(dir, false, cols, rows, command, nil, "", "", "", false, nil)
 }
 
-func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
+func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput bool, labels map[string]string) (*layout.Node, error) {
 	if a.n < len(a.made) {
 		n := *a.made[a.n]
 		a.n++
 		return &n, nil
 	}
-	n, err := a.s.startPaneWithAgent(dir, strict, cols, rows, command, extraEnv, createdBy, agent, parentSession, stampInput, a.sshAgentUnset, a.sshAgentSock)
+	n, err := a.s.startPaneWithAgent(dir, strict, cols, rows, command, extraEnv, createdBy, agent, parentSession, stampInput, labels, a.sshAgentUnset, a.sshAgentSock)
 	if err != nil {
 		return nil, err
 	}
@@ -401,10 +401,10 @@ func indexOf(root, n *layout.Node) int { return slices.Index(layout.Leaves(root)
 
 // startPaneWithActor starts the session of a new pane, as the window does.
 func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
-	return s.startPaneWithAgent(dir, strict, cols, rows, command, nil, createdBy, agent, parentSession, stampInput, false, "")
+	return s.startPaneWithAgent(dir, strict, cols, rows, command, nil, createdBy, agent, parentSession, stampInput, nil, false, "")
 }
 
-func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
+func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput bool, labels map[string]string, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
 	<-s.hostDone
 	var env []string
 	if s.host.Name != "" {
@@ -416,6 +416,7 @@ func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, com
 	ss, err := s.createHeld(CreateOptions{
 		Command: command, Dir: dir, DirStrict: strict, Cols: cols, Rows: rows, Env: env,
 		CreatedBy: createdBy, Agent: agent, ParentSession: parentSession, StampInput: stampInput,
+		Labels:        labels,
 		sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock,
 	}, "")
 	if err != nil {
@@ -1042,7 +1043,7 @@ func (s *Server) buildTree(spec *LayoutSpec, c LayoutCommand, a *applying, defau
 		if len(cmd) == 0 && spec == c.Tree {
 			cmd = c.Command
 		}
-		n, err := a.startInWithActor(dir, strict, pCols, pRows, cmd, spec.Env, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI)
+		n, err := a.startInWithActor(dir, strict, pCols, pRows, cmd, spec.Env, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI, c.Labels)
 		if err != nil {
 			code := "create_failed"
 			if strings.HasPrefix(err.Error(), FolderMissing) {
@@ -1161,7 +1162,7 @@ func (s *Server) createTab(st *layout.Store, c LayoutCommand, a *applying) Layou
 			return res
 		}
 	} else {
-		n, err := a.startInWithActor(dir, strict, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI)
+		n, err := a.startInWithActor(dir, strict, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, c.CreatedBy == ActorCLI, c.Labels)
 		if err != nil {
 			res.Code, res.Error = "create_failed", err.Error()
 			if strings.HasPrefix(err.Error(), FolderMissing) {
@@ -1288,7 +1289,7 @@ func (s *Server) split(p spot, c LayoutCommand, a *applying) LayoutCommand {
 	default:
 		cols = max(cols/2, 10)
 	}
-	n, err := a.startInWithActor(dir, false, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, false)
+	n, err := a.startInWithActor(dir, false, cols, rows, c.Command, nil, c.CreatedBy, c.Agent, c.ParentSession, false, c.Labels)
 	if err != nil {
 		res.Code, res.Error = "create_failed", err.Error()
 		return res
