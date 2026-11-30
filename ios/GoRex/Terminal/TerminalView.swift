@@ -432,8 +432,10 @@ final class TerminalView: UIView, TerminalOutput {
         guard let window, let superview = superview as? TerminalHost, let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let duration = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
         let curve = n.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
-        // Measured on the host, which does not slide.
-        keys = max(0, superview.bounds.maxY - window.screen.coordinateSpace.convert(end, to: superview).minY)
+        // Measured on the host, which does not slide. Ignore floating/undocked
+        // iPad keyboards so the terminal does not slide off the top of the screen.
+        let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
+        keys = KeyboardCover.dockedOverlap(end: end, screen: window.screen.bounds, convertedMinY: endInHost.minY, hostMaxY: superview.bounds.maxY)
         bar.keyboard.setNeedsUpdateConfiguration()
         slide(duration: duration, options: UIView.AnimationOptions(rawValue: curve << 16))
     }
