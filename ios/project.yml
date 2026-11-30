@@ -173,6 +173,7 @@ targets:
       - GoRex/Terminal/ComposerQuickKey.swift
       - GoRex/Terminal/TerminalSession.swift
       - GoRex/Terminal/Coalesce.swift
+      - GoRex/Terminal/KeyboardCover.swift
       - GoRex/Terminal/LastDrawn.swift
       - GoRex/Terminal/FDReader.swift
       - GoRex/Terminal/Maple.swift
