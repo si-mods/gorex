@@ -75,8 +75,12 @@ struct SpacePicker: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
             } else {
                 // A name longer than the room ends in an ellipsis, leaving
-                // the search and the toggle their places.
-                label.frame(maxWidth: 160)
+                // the search and the toggle their places. Fixed horizontal
+                // sizing stops the bar's toolbar item from collapsing the
+                // text to zero width while maxWidth still caps long names.
+                label
+                    .frame(maxWidth: 160)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .buttonStyle(.plain)

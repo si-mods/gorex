@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed the iPad sidebar space picker hiding the current space name and showing only the color square and arrow; the active space name now displays clearly and truncates cleanly when long.
 - Typing commands like omp --resume in the Composer message box now keeps literal dashes, quotes, and lowercase letters instead of turning -- into a long dash.
 - Fixed iPad's floating or undocked keyboard pushing the terminal off the top of the screen; the terminal now stays full-screen behind the floating keyboard.
 - Composer Mode on iPad now supports swiping left on the compose bar (or choosing More Keys in +) to open the quick-keys strip, and customizing its layout in Settings > Terminal > Layout.
@@ -223,6 +224,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复 iPad 侧边栏顶部的空间选择器不显示当前空间名称（只剩色块与箭头）的问题，现已正常显示当前空间名，长名称会自动省略。
 - 修复在 Composer 消息框输入 omp --resume 等命令时，-- 被智能标点替换为长破折号或自动大写导致参数失效的问题。
 - 修复 iPad 使用悬浮或拆分键盘时终端被整体顶到屏幕顶部留下大片空白的问题，现在终端保持全屏显示不再被悬浮键盘顶走。
 - 修复 iPad 在 Composer 模式下无法左滑消息栏调出快捷按键条的问题，现已支持左滑/右滑切换、通过「+」菜单打开「更多按键」，以及在「设置 › 终端 › 布局」自定义按键。
