@@ -66,11 +66,7 @@ func waitCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if *takeover && !*waitExit && !*idle && *status == "" && *contains == "" {
 		return waitTakeoverCmd(c, target, *timeout, *asJSON, out, errOut)
 	}
-	var deadline time.Time
-	if *timeout > 0 {
-		deadline = time.Now().Add(*timeout)
-	}
-	for {
+	check := func() (int, bool) {
 		infos, err := c.List()
 		if err != nil {
 			fmt.Fprintln(errOut, err)
@@ -109,22 +105,74 @@ func waitCmd(args []string, out, errOut io.Writer) (int, bool) {
 		if *takeover && (in.AgentActor.Active || in.AgentActor.TookOverAt.IsZero()) {
 			ready = false
 		}
-		if ready {
-			if *asJSON {
-				WriteJSON(out, map[string]any{"session": target, "exitCode": in.ExitCode})
+		if !ready {
+			return 0, false
+		}
+		if *asJSON {
+			WriteJSON(out, map[string]any{"session": target, "exitCode": in.ExitCode})
+		}
+		if *waitExit {
+			return in.ExitCode, true
+		}
+		return ExitOK, true
+	}
+
+	failTimeout := func() (int, bool) {
+		msg := fmt.Sprintf("%s did not become ready in %v", target, *timeout)
+		if *asJSON {
+			WriteJSON(out, map[string]any{"session": target, "error": msg})
+		}
+		fmt.Fprintln(errOut, "gorex wait:", msg)
+		return ExitFailed, true
+	}
+
+	if *contains == "" && serverTarget == "" {
+		// Subscribe before the initial List so no state transition between list
+		// and subscribe is missed. Remote -S HOST connections suppress "sessions"
+		// events on the server (internal/rex/events.go), so they fall through to
+		// the polling loop below.
+		if err := c.Subscribe(); err != nil {
+			fmt.Fprintln(errOut, err)
+			return ExitServer, true
+		}
+		if code, done := check(); done {
+			return code, true
+		}
+		var timerCh <-chan time.Time
+		if *timeout > 0 {
+			tm := time.NewTimer(*timeout)
+			defer tm.Stop()
+			timerCh = tm.C
+		}
+		for {
+			select {
+			case ev, open := <-c.Events():
+				if !open {
+					fmt.Fprintln(errOut, "gorex wait: server connection closed")
+					return ExitServer, true
+				}
+				if ev.Kind != "sessions" && ev.Kind != "takeover" {
+					continue
+				}
+				if code, done := check(); done {
+					return code, true
+				}
+			case <-timerCh:
+				return failTimeout()
 			}
-			if *waitExit {
-				return in.ExitCode, true
-			}
-			return ExitOK, true
+		}
+	}
+
+	var deadline time.Time
+	if *timeout > 0 {
+		deadline = time.Now().Add(*timeout)
+	}
+	for {
+		if code, done := check(); done {
+			return code, true
 		}
 		if !deadline.IsZero() && time.Now().After(deadline) {
-			msg := fmt.Sprintf("%s did not become ready in %v", target, *timeout)
-			if *asJSON {
-				WriteJSON(out, map[string]any{"session": target, "error": msg})
-			}
-			fmt.Fprintln(errOut, "gorex wait:", msg)
-			return ExitFailed, true
+			return failTimeout()
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
