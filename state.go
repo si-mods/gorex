@@ -111,8 +111,9 @@ type Pane struct {
 	// resume is what the pane ran when the layout was saved, for a pane
 	// whose session the server lost: the strip that runs it again, gone
 	// once the user runs it or dismisses it.
-	resume   *resumeHint
-	startDir string
+	resume      *resumeHint
+	autoResumed bool
+	startDir    string
 	// teleport is the teleport of the pane under way, nil for none, and
 	// teleportErr the banner its last failure showed.
 	teleport    *teleportRun

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,14 @@ import (
 	"gorex/internal/rex"
 	"gorex/locales"
 )
+
+func disableAutoResume(t *testing.T) {
+	t.Helper()
+	prev := prefs.RestoreAgents
+	off := false
+	prefs.RestoreAgents = &off
+	t.Cleanup(func() { prefs.RestoreAgents = prev })
+}
 
 // TestResumeCommand checks the quoting of the command a restored pane runs
 // again, by the shell it types it into.
@@ -102,6 +111,7 @@ func TestSnapshotSavesProgram(t *testing.T) {
 // again, as a shell, offers the command it ran, and that one click types it
 // into the session.
 func TestRestoreOffersRun(t *testing.T) {
+	disableAutoResume(t)
 	a, _ := newTestApp(t)
 	in, err := a.client.Create(rex.CreateOptions{Command: []string{testShell.path}, Dir: os.TempDir()})
 	if err != nil {
@@ -186,6 +196,7 @@ func TestForegroundProgramRecorded(t *testing.T) {
 // again after a reboot: the pane attaches to the new shell, and offers the
 // program the layout saved, since that one ended with the run.
 func TestRestoreOffersRunOfResumedSession(t *testing.T) {
+	disableAutoResume(t)
 	a, tt := newTestApp(t)
 	p0 := a.tab().Focus
 	waitFor(t, tt, "the shell", func() bool {
@@ -258,6 +269,7 @@ func TestHelperWait(t *testing.T) {
 // Code keeps there: the session server finds its conversation, the layout
 // keeps it, and a pane restored from that layout resumes it.
 func TestClaudeSessionRecorded(t *testing.T) {
+	disableAutoResume(t)
 	a, tt := newTestApp(t)
 	p := a.tab().Focus
 	waitFor(t, tt, "the shell", func() bool {
@@ -345,4 +357,166 @@ func TestClaudeSessionRecorded(t *testing.T) {
 	if h == nil || h.cont != want || !strings.Contains(want, id) {
 		t.Errorf("restored with %+v, want continue %q", h, want)
 	}
+}
+
+// TestResumeHintOmpQuoting checks that omp resumes by its recorded UUID and
+// falls back to --continue when the id is missing or not a UUID, for both
+// bash and pwsh quoting.
+func TestResumeHintOmpQuoting(t *testing.T) {
+	const id = "5d454f1b-0c2e-4b8a-9f00-0123456789ab"
+	for _, c := range []struct {
+		shell string
+		node  savedNode
+		want  string
+	}{
+		{"bash", savedNode{Prog: "omp", AgentSession: id}, "omp --resume " + id},
+		{"pwsh", savedNode{Prog: "omp", AgentSession: id}, "omp --resume " + id},
+		{`C:\Program Files\PowerShell\7\pwsh.exe`, savedNode{Prog: "omp.exe", AgentSession: id}, "omp --resume " + id},
+		{"bash", savedNode{Prog: "omp"}, "omp --continue"},
+		{"pwsh", savedNode{Prog: "omp"}, "omp --continue"},
+		{"bash", savedNode{Prog: "omp", AgentSession: "x; touch pwned"}, "omp --continue"},
+		{"pwsh", savedNode{Prog: "omp", AgentSession: "x; Write-Output INJECTED"}, "omp --continue"},
+	} {
+		h := resumeHintFor(c.shell, &c.node)
+		if h == nil || h.cont != c.want {
+			t.Errorf("resumeHintFor(%q, %+v) = %+v, want cont %q", c.shell, c.node, h, c.want)
+		}
+	}
+}
+
+// TestAutoResumeRestoredPane checks P1: a restored coding-agent pane types
+// its resume command automatically without a click when restoreAgents is on
+// (default), non-agent commands stay manual, and with restoreAgents: false
+// nothing is typed.
+func TestAutoResumeRestoredPane(t *testing.T) {
+	prev := prefs.RestoreAgents
+	prefs.RestoreAgents = nil // default true
+	t.Cleanup(func() { prefs.RestoreAgents = prev })
+
+	a, _ := newTestApp(t)
+	agentSess, err := a.client.Create(rex.CreateOptions{Command: []string{testShell.path}, Dir: os.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonAgentSess, err := a.client.Create(rex.CreateOptions{Command: []string{testShell.path}, Dir: os.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabledSess, err := a.client.Create(rex.CreateOptions{Command: []string{testShell.path}, Dir: os.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	st := layout.Store{
+		Version: layout.Version,
+		Windows: []string{"w1"},
+		Sessions: []layout.Workspace{{
+			ID:   "w1",
+			Name: layout.NoProjectName,
+			Layout: layout.Layout{
+				Tabs: []layout.Tab{
+					{ID: "t1", Root: &layout.Node{SID: agentSess.ID, Dir: os.TempDir(), Prog: "claude", Args: []string{"claude"}}},
+					{ID: "t2", Root: &layout.Node{SID: nonAgentSess.ID, Dir: os.TempDir(), Prog: "vim", Args: []string{"vim", "a.go"}}},
+					{ID: "t3", Root: &layout.Node{SID: disabledSess.ID, Dir: os.TempDir(), Prog: "claude", Args: []string{"claude"}}},
+				},
+			},
+		}},
+	}
+	raw, _ := json.Marshal(st)
+	if err := a.client.SetLayout(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default restoreAgents=true: agent pane types without a click; vim stays manual.
+	b := &App{client: a.client}
+	if !b.reconcile(layout.Layout{Tabs: st.Sessions[0].Tabs[:2]}) {
+		t.Fatal("nothing restored")
+	}
+	waitForThat(t, func() bool {
+		for _, in := range infos(t, a.client) {
+			if in.ID == agentSess.ID {
+				return !in.LastInput.IsZero()
+			}
+		}
+		return false
+	}, "the auto-resume command to reach the agent session")
+	if b.tabs[1].panes()[0].resume == nil {
+		t.Error("non-agent pane auto-ran instead of staying manual")
+	}
+
+	// With restoreAgents: false, nothing is typed into the agent session.
+	off := false
+	prefs.RestoreAgents = &off
+	cApp := &App{client: a.client}
+	if !cApp.reconcile(layout.Layout{Tabs: st.Sessions[0].Tabs[2:]}) {
+		t.Fatal("nothing restored with restoreAgents=false")
+	}
+	time.Sleep(400 * time.Millisecond)
+	if cApp.tab().panes()[0].resume == nil {
+		t.Error("strip disappeared with restoreAgents=false")
+	}
+	for _, in := range infos(t, a.client) {
+		if in.ID == disabledSess.ID && !in.LastInput.IsZero() {
+			t.Errorf("command was typed with restoreAgents=false: lastInput=%v", in.LastInput)
+		}
+	}
+}
+
+// TestAutoResumeFailedShowsLastLine checks P3: when an automatically resumed
+// fake agent exits with an error message, the strip stays visible and shows
+// "did not resume: <line>".
+func TestAutoResumeFailedShowsLastLine(t *testing.T) {
+	prev := prefs.RestoreAgents
+	prefs.RestoreAgents = nil // default true
+	t.Cleanup(func() { prefs.RestoreAgents = prev })
+
+	a, _ := newTestApp(t)
+	binDir := t.TempDir()
+	var fakeFail string
+	if runtime.GOOS == "windows" {
+		fakeFail = filepath.Join(binDir, "claude-fail.cmd")
+		if err := os.WriteFile(fakeFail, []byte("@echo off\r\necho auth token expired\r\nexit /b 1\r\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		fakeFail = filepath.Join(binDir, "claude-fail")
+		if err := os.WriteFile(fakeFail, []byte("#!/bin/sh\necho 'auth token expired'\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in, err := a.client.Create(rex.CreateOptions{Command: []string{testShell.path}, Dir: os.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const convID = "5d454f1b-0c2e-4b8a-9f00-0123456789ab"
+	st := layout.Store{
+		Version: layout.Version,
+		Windows: []string{"w1"},
+		Sessions: []layout.Workspace{{
+			ID:   "w1",
+			Name: layout.NoProjectName,
+			Layout: layout.Layout{
+				Tabs: []layout.Tab{{
+					ID: "t1",
+					Root: &layout.Node{
+						SID: in.ID, Dir: os.TempDir(), Prog: "claude",
+						Args: []string{fakeFail}, AgentSession: convID,
+					},
+				}},
+			},
+		}},
+	}
+	raw, _ := json.Marshal(st)
+	if err := a.client.SetLayout(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	b := &App{client: a.client}
+	if !b.reconcile(st.Sessions[0].Layout) {
+		t.Fatal("nothing restored")
+	}
+	tt := ui.NewTester(b.view, 1000, 620)
+	waitFor(t, tt, "did not resume strip with error line", func() bool {
+		return strings.Contains(strings.Join(tt.Texts(), "\n"), "did not resume: auth token expired")
+	})
 }

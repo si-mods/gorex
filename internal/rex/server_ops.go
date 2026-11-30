@@ -72,6 +72,8 @@ func serverOp(op string) serverOpFunc {
 		return (*Server).doDelegateSend
 	case "delegate.result":
 		return (*Server).doDelegateResult
+	case "restore.run":
+		return (*Server).doRestoreRun
 	case "input":
 		return withSession(doInput)
 	case "key":

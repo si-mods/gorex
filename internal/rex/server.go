@@ -22,6 +22,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gorex/internal/atomicfile"
 )
 
 // Server owns the sessions.
@@ -31,6 +33,7 @@ type Server struct {
 	mu         sync.Mutex
 	sessions   map[string]*session
 	delegates  map[string]*delegatedRun
+	restored   map[string]*paneRestoreState
 	order      []string
 	layout     json.RawMessage
 	layoutRev  uint64
@@ -517,11 +520,18 @@ func (s *Server) serve() error {
 					all = append(all, ss)
 				}
 				reason := s.stopReason
+				currentLayout := bytes.Clone(s.layout)
 				s.mu.Unlock()
-				// The stop is recorded before the sessions end: a run that
-				// leaves no stop record is one that did not stop. No layout
-				// comes after it.
+				// Flush the authoritative in-memory layout before recording
+				// stop so a missed write (such as a transient Windows rename
+				// conflict) cannot drop a workspace on restart.
 				s.layoutFile.Lock()
+				if len(currentLayout) > 0 {
+					path := filepath.Join(cmp.Or(s.dir, Dir()), "layout.json")
+					if err := atomicfile.Write(path, currentLayout, 0o600); err != nil {
+						log.Printf("rex: flushing layout on stop: %v", err)
+					}
+				}
 				s.journal.stopped(reason, s.inventory())
 				s.layoutFile.Unlock()
 				s.remoteClose()
@@ -979,9 +989,8 @@ func (s *Server) writeLayout(rev uint64, journal bool) {
 		return
 	}
 	path := filepath.Join(cmp.Or(s.dir, Dir()), "layout.json")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, current, 0o600); err == nil {
-		os.Rename(tmp, path)
+	if err := atomicfile.Write(path, current, 0o600); err != nil {
+		log.Printf("rex: writing layout: %v", err)
 	}
 	// The journal keeps every layout of the run, so that one pruned after
 	// a session ends cannot take the record of another with it.
@@ -1044,6 +1053,7 @@ func (s *Server) end(ss *session) {
 	ss.kill()
 	s.mu.Lock()
 	delete(s.sessions, ss.id)
+	delete(s.restored, ss.id)
 	s.order = slices.DeleteFunc(s.order, func(id string) bool { return id == ss.id })
 	if len(s.sessions) == 0 {
 		s.idleFrom = time.Now()

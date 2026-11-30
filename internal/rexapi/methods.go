@@ -230,6 +230,7 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"gorex.dir.list":                 methodGorexDirList,
 			"gorex.dir.mkdir":                methodGorexDirMkdir,
 			"gorex.agents.list":              methodGorexAgentsList,
+			"restore.run":                    methodRestoreRun,
 			"gorex.push.register":            methodGorexPushRegister,
 			"gorex.push.seen":                methodGorexPushSeen,
 			"gorex.push.unregister":          methodGorexPushUnregister,

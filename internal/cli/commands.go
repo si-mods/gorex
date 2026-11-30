@@ -74,6 +74,10 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return clientsCmd(args, out, errOut)
 	case "layout":
 		return layoutCmd(args, out, errOut)
+	case "snapshot":
+		return snapshotCmd(args, out, errOut)
+	case "restore":
+		return restoreCmd(args, out, errOut)
 	case "projects":
 		return projectsCmd(args, out, errOut)
 	case "project":
@@ -155,6 +159,8 @@ Usage:
   gorex [-S HOST] ls [--label KEY=VALUE]... [--json]
   gorex clients [--json]
   gorex [-S HOST] layout [--json]
+  gorex [-S HOST] snapshot [FILE]
+  gorex [-S HOST] restore [--dry-run] [--pane ID] [--wait] [--snapshot FILE] [--json]
   gorex [-S HOST] projects [--json]
   gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move SESSION PROJECT [--json]
   gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--idempotency-key KEY] [--label KEY=VALUE]... [--json] [-- COMMAND...]

@@ -4,6 +4,7 @@ import (
 	"log"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -19,8 +20,17 @@ type resumeHint struct {
 	cmd string
 	// cont continues the agent's last conversation, "" for a program that
 	// is no agent GoRex knows: the agent finds the conversation itself, or
-	// for Claude Code, resumes the one the layout kept.
+	// for Claude Code and omp, resumes the one the layout kept.
 	cont string
+	// failed is the last output line from a failed automatic resume, shown
+	// as "did not resume: <line>" in resumeBar (docs/MOD-021-restore-agent-panes.md).
+	failed string
+}
+
+// restoreAgentsEnabled reports whether restored coding-agent panes should
+// automatically resume once after a server restart (default true).
+func restoreAgentsEnabled() bool {
+	return prefs.RestoreAgents == nil || *prefs.RestoreAgents
 }
 
 // resumeHintFor is the hint for the program the layout saved of pane s,
@@ -31,38 +41,14 @@ func resumeHintFor(shell string, s *savedNode) *resumeHint {
 	if !ok {
 		return nil
 	}
-	cont := continueCommand(s.Prog)
-	// Claude Code's own conversation, not the last one of the directory,
-	// which another pane there may have had.
-	// The layout is a file: an id that is no UUID is not typed.
-	if cont == agentContinue["claude"] && rex.IsUUID(s.AgentSession) {
-		var exe string
-		if len(s.Args) > 0 {
-			exe = s.Args[0]
-		}
-		if c, ok := rex.ClaudeResumeExe(shell, exe, s.AgentSession, s.AgentConfigDir); ok {
-			cont = c
-		}
-	}
+	cont, _, _, _ := rex.BuildResumeCommand(shell, *s)
 	return &resumeHint{cmd: cmd, cont: cont}
-}
-
-// agentContinue is the command that continues a coding agent's last
-// conversation, by the name of its program: the agent itself resolves which
-// one that was, in the directory the pane starts in, so nothing has to know
-// a conversation id.
-var agentContinue = map[string]string{
-	"claude": "claude --continue",
-	"codex":  "codex resume --last",
-	"omp":    "omp --continue",
-	"pi":     "pi --continue",
-	"agy":    "agy --continue",
 }
 
 // continueCommand is the continue command of the agent named name, "" for a
 // program that is no agent here.
 func continueCommand(name string) string {
-	return agentContinue[rex.ShellName(name)]
+	return rex.AgentContinue(name)
 }
 
 // resumeCommand is argv as the shell at path reads it, "" for a shell the
@@ -95,6 +81,66 @@ func resumeCommand(shell, prog string, args []string) (string, bool) {
 	return strings.Join(words, " "), true
 }
 
+// autoResume invokes the server's restore.run engine once for a restored
+// coding-agent pane when restoreAgents is enabled. Non-agent commands stay
+// manual behind the Run button.
+func (a *App) autoResume(p *Pane) {
+	if p == nil || p.resume == nil || p.resume.cont == "" || p.autoResumed || !restoreAgentsEnabled() {
+		return
+	}
+	if p.host != nil || p.SID == "" {
+		return
+	}
+	c := a.clientOf(p.host)
+	if c == nil {
+		return
+	}
+	p.autoResumed = true
+	hint := *p.resume
+	p.resume = nil
+	a.changed()
+	sid := p.SID
+	applyOnUI := func(fn func()) {
+		if a.win != nil {
+			go mygo.RunOnMain(fn)
+			return
+		}
+		fn()
+	}
+	go func() {
+		res, err := c.RestoreRun(rex.RestoreRequest{Pane: sid, Wait: true})
+		if err != nil {
+			log.Printf("auto-resume %s: %v", sid, err)
+			applyOnUI(func() {
+				if !p.closed && p.SID == sid {
+					h := hint
+					p.resume = &h
+					if a.st != nil {
+						a.st.redraw()
+					}
+				}
+			})
+			return
+		}
+		if len(res.Panes) > 0 && res.Panes[0].Status == "failed" {
+			detail := res.Panes[0].Detail
+			if detail == "" {
+				detail = "exited"
+			}
+			applyOnUI(func() {
+				if !p.closed && p.SID == sid {
+					h := hint
+					h.failed = detail
+					p.resume = &h
+					if a.st != nil {
+						a.st.redraw()
+					}
+				}
+			})
+		}
+	}()
+}
+
 // runResume types the pane's command into its shell, as the user asked by
 // the click: the strip goes, and the command runs where the pane's session
 // started.
@@ -119,10 +165,16 @@ func (a *App) resumeBar(c *ui.Context, k *colors, p *Pane) ui.Element {
 	row := ui.Row(c.Key("resume")).Height(30).Shrink(0).Padding(0, 8).Gap(8).AlignItems(ui.Center).
 		Background(k.hover).Radius(k.radius(radiusS))
 	row.Children(func() {
-		ui.Text(c.Key("what"), locales.ResumeLastRun()).FontSize(fontSubhead).TextColor(k.textMuted).
-			Shrink(0).SingleLine()
-		ui.Text(c.Key("cmd"), h.cmd).Font(monoFamily()).FontSize(fontFootnote).TextColor(k.text.Alpha(0.8)).
-			Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(h.cmd)
+		if h.failed != "" {
+			msg := "did not resume: " + h.failed
+			ui.Text(c.Key("failed"), msg).FontSize(fontFootnote).TextColor(k.danger).
+				Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(msg)
+		} else {
+			ui.Text(c.Key("what"), locales.ResumeLastRun()).FontSize(fontSubhead).TextColor(k.textMuted).
+				Shrink(0).SingleLine()
+			ui.Text(c.Key("cmd"), h.cmd).Font(monoFamily()).FontSize(fontFootnote).TextColor(k.text.Alpha(0.8)).
+				Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(h.cmd)
+		}
 		if h.cont != "" {
 			if ui.Button(c.Key("continue"), locales.ResumeContinue()).Tooltip(locales.ResumeContinueTip()).Clicked() {
 				a.runResume(p, h.cont)

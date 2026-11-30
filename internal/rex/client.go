@@ -986,6 +986,14 @@ func (c *Client) Revision() uint64 {
 	return c.revision
 }
 
+// RestoreRun runs the server's agent-pane restore engine (CapabilityRestore,
+// docs/MOD-021-restore-agent-panes.md).
+func (c *Client) RestoreRun(req RestoreRequest) (RestoreResult, error) {
+	var res RestoreResult
+	err := c.call(Request{Op: "restore.run", Restore: &req}, &res)
+	return res, err
+}
+
 func (c *Client) Shutdown() error { return c.call(Request{Op: "shutdown"}, nil) }
 
 // ShutdownIfIdle is Shutdown for a server that holds no session, and starts
