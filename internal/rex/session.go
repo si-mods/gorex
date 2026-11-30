@@ -145,6 +145,9 @@ type session struct {
 	batchEnd chan struct{}
 	tail     []byte
 	hasTheme atomic.Bool
+	// labels are bounded key-value metadata guarded by mu
+	// (docs/MOD-020-orthogonal-primitives.md).
+	labels map[string]string
 }
 
 // setTheme applies the host's active terminal colors to s.vt.
@@ -522,6 +525,10 @@ func checkFolder(dir string) error {
 }
 
 func newSession(id string, o CreateOptions, owner string, changed func(), sp spawner) (*session, error) {
+	labels, err := applyLabels(nil, o.Labels)
+	if err != nil {
+		return nil, err
+	}
 	if o.DirStrict {
 		if err := checkFolder(o.Dir); err != nil {
 			return nil, err
@@ -573,6 +580,7 @@ func newSession(id string, o CreateOptions, owner string, changed func(), sp spa
 		parentSession:  parentSession,
 		clients:        map[*attached]struct{}{}, changed: changed,
 		cols: cols, rows: rows, done: make(chan struct{}),
+		labels: labels,
 	}
 	s.graphics.home = home
 	if err := s.newVT(); err != nil {
@@ -1247,6 +1255,7 @@ func (s *session) info() SessionInfo {
 		Output: s.output, Bells: int(s.bells.Load()), Exited: s.exited, ExitCode: s.code,
 		Attached: len(s.clients), Cols: s.cols, Rows: s.rows,
 		SizeLock: s.sizeLock,
+		Labels:   cloneLabels(s.labels),
 	}
 	// The authority's id, and none while a device holds the size: no
 	// attached terminal's size is the session's then.
@@ -1359,6 +1368,28 @@ func (s *session) seeStatus(at time.Time) {
 	if changed {
 		s.notify()
 	}
+}
+
+// setLabels validates and applies updates to the session's labels without
+// mutating state on error, returning a snapshot of the resulting labels.
+func (s *session) setLabels(updates map[string]string) (map[string]string, error) {
+	s.mu.Lock()
+	next, err := applyLabels(s.labels, updates)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.labels = next
+	snap := cloneLabels(next)
+	s.mu.Unlock()
+	return snap, nil
+}
+
+// snapshotLabels returns a copy of the session's labels.
+func (s *session) snapshotLabels() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cloneLabels(s.labels)
 }
 
 // notify tells the server's subscribers that the session changed.

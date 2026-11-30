@@ -166,9 +166,14 @@ const CapabilityDelegate = "delegate"
 // (docs/DSK-016-agent-pane-highlight.md).
 const CapabilityAgentTakeover = "agent.takeover"
 
+// CapabilitySessionLabels is what a server that supports per-session key-value
+// labels ("session.label", SessionInfo.Labels) says it does
+// (docs/MOD-020-orthogonal-primitives.md).
+const CapabilitySessionLabels = "session.labels"
+
 // capabilities are what a version 3 server does beyond version 2. A
 // client reads them from Hello and falls back when one is absent.
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover}
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
@@ -315,22 +320,26 @@ type Request struct {
 	Delegate *DelegateOptions `json:"delegate,omitempty"`
 	// DelegateSend is what "delegate.send" sends to a live delegated session.
 	DelegateSend *DelegateSendOptions `json:"delegateSend,omitempty"`
+	// Labels is the key-value patch of "session.label" (empty value deletes
+	// the key; docs/MOD-020-orthogonal-primitives.md).
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // DelegateOptions are the parameters of the "delegate" op
 // (docs/MOD-016-peer-delegation.md).
 type DelegateOptions struct {
-	Agent           string `json:"agent,omitempty"`
-	Dir             string `json:"dir,omitempty"`
-	Name            string `json:"name,omitempty"`
-	Prompt          string `json:"prompt"`
-	Mode            string `json:"mode,omitempty"`
-	Resume          string `json:"resume,omitempty"`
-	From            string `json:"from,omitempty"`
-	Keep            bool   `json:"keep,omitempty"`
-	Async           bool   `json:"async,omitempty"`
-	TimeoutMs       int    `json:"timeoutMs,omitempty"`
-	CancelOnTimeout bool   `json:"cancelOnTimeout,omitempty"`
+	Agent           string            `json:"agent,omitempty"`
+	Dir             string            `json:"dir,omitempty"`
+	Name            string            `json:"name,omitempty"`
+	Prompt          string            `json:"prompt"`
+	Mode            string            `json:"mode,omitempty"`
+	Resume          string            `json:"resume,omitempty"`
+	From            string            `json:"from,omitempty"`
+	Labels          map[string]string `json:"labels,omitempty"`
+	Keep            bool              `json:"keep,omitempty"`
+	Async           bool              `json:"async,omitempty"`
+	TimeoutMs       int               `json:"timeoutMs,omitempty"`
+	CancelOnTimeout bool              `json:"cancelOnTimeout,omitempty"`
 }
 
 // DelegateSendOptions are the parameters of "delegate.send".
@@ -527,6 +536,9 @@ type LayoutCommand struct {
 	CreatedBy     string `json:"createdBy,omitempty"`
 	Agent         string `json:"agent,omitempty"`
 	ParentSession string `json:"parentSession,omitempty"`
+	// Labels attaches bounded key-value labels to a session created by
+	// tab.create or pane.split (docs/MOD-020-orthogonal-primitives.md).
+	Labels map[string]string `json:"labels,omitempty"`
 	// Base is the revision (layout.Tab.Rev) of the tab a change is built
 	// on, of tab.set, tab.close and pane.close: the server refuses it with
 	// conflict once the tab is at another, as another client changed it
@@ -973,10 +985,11 @@ type CreateOptions struct {
 	// CreatedBy ("human", "cli", or "delegate"), Agent, ParentSession, and
 	// StampInput record CLI or delegated actor ownership at creation
 	// (docs/DSK-016-agent-pane-highlight.md).
-	CreatedBy     string `json:"createdBy,omitempty"`
-	Agent         string `json:"agent,omitempty"`
-	ParentSession string `json:"parentSession,omitempty"`
-	StampInput    bool   `json:"stampInput,omitempty"`
+	CreatedBy     string            `json:"createdBy,omitempty"`
+	Agent         string            `json:"agent,omitempty"`
+	ParentSession string            `json:"parentSession,omitempty"`
+	StampInput    bool              `json:"stampInput,omitempty"`
+	Labels        map[string]string `json:"labels,omitempty"`
 	// prelude is text the session's screen shows before the program's
 	// first output: a teleported pane's scrollback; id the session's id,
 	// a new one when "": a teleport's, its hop's.
@@ -1054,6 +1067,9 @@ type SessionInfo struct {
 	// AgentActor records who created the session and when the CLI last
 	// sent input to it (docs/DSK-016-agent-pane-highlight.md).
 	AgentActor AgentActor `json:"agentActor"`
+	// Labels are the session's bounded key-value labels
+	// (docs/MOD-020-orthogonal-primitives.md).
+	Labels map[string]string `json:"labels,omitempty"`
 	// Statuses are what the programs said they do (OSC 7501), by id, and
 	// Status the one that most needs the user (MostUrgent); nil when they
 	// said nothing. StatusSeen is when the latest done or error record a client showed

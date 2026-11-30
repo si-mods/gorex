@@ -59,7 +59,10 @@ func TestUpgrade(t *testing.T) {
 	go app.TakeCommand()
 	time.Sleep(50 * time.Millisecond)
 	app.Hello() // answered after the take, which the server reads first
-	info, err := c.Create(CreateOptions{Command: []string{"/bin/sh"}, Dir: "/tmp", Cols: 80, Rows: 24})
+	info, err := c.Create(CreateOptions{
+		Command: []string{"/bin/sh"}, Dir: "/tmp", Cols: 80, Rows: 24,
+		Labels: map[string]string{"owner": "ci", "batch": "upgrade-1"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +123,9 @@ func TestUpgrade(t *testing.T) {
 	list, err := c.List()
 	if err != nil || len(list) != 2 || list[0].ID != info.ID || list[0].PID != info.PID || list[0].Exited {
 		t.Fatalf("list %+v %v, created %+v", list, err, info)
+	}
+	if list[0].Labels["owner"] != "ci" || list[0].Labels["batch"] != "upgrade-1" || len(list[0].Labels) != 2 {
+		t.Fatalf("labels after upgrade = %+v, want owner=ci batch=upgrade-1", list[0].Labels)
 	}
 	if in := list[1]; in.ID != done.ID || !in.Exited || in.ExitCode != 5 || in.Title != "last-title" {
 		t.Fatalf("exited session %+v", in)

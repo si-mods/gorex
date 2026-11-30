@@ -88,6 +88,8 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return closeCmd(args, out, errOut)
 	case "rename":
 		return renameCmd(args, out, errOut)
+	case "label":
+		return labelCmd(args, out, errOut)
 	case "icon":
 		return iconCmd(args, out, errOut)
 	case "pack":
@@ -150,26 +152,27 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `gorex — the GoRex command line
 
 Usage:
-  gorex [-S HOST] ls [--json]
+  gorex [-S HOST] ls [--label KEY=VALUE]... [--json]
   gorex clients [--json]
   gorex [-S HOST] layout [--json]
   gorex [-S HOST] projects [--json]
   gorex [-S HOST] project ls [--json] | new [NAME] [--dir DIR] [--space SPACE] [--color COLOR] [--json] | rename PROJECT NAME [--json] | move SESSION PROJECT [--json]
-  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--idempotency-key KEY] [--json] [-- COMMAND...]
+  gorex [-S HOST] tab new [--project PROJECT] [--dir DIR] [--name LABEL] [--agent NAME] [--idempotency-key KEY] [--label KEY=VALUE]... [--json] [-- COMMAND...]
   gorex [-S HOST] tab list [--project PROJECT] [--json]
-  gorex split [-s SESSION] [--down] [--dir DIR] [--agent NAME] [--json] [-- COMMAND...]
+  gorex split [-s SESSION] [--down] [--dir DIR] [--agent NAME] [--label KEY=VALUE]... [--json] [-- COMMAND...]
   gorex close [-s SESSION] [--tab] [--json]
   gorex rename [-s SESSION] [--json] NAME
+  gorex label [-s SESSION] [--json] KEY=VALUE...
   gorex icon [--bg HEX] [--fg HEX] [--mode mono|color] [--format svg|png] FILE|clear
   gorex pack ls [--json] | search [QUERY] [--json] | install [--name ID] [--json] ID|DIR|GIT_URL | update [--check] [ID] | rm ID
-  gorex [-S HOST] new [--project PROJECT] [--dir DIR] [--name NAME] [--agent NAME] [--json] [-- COMMAND...]
+  gorex [-S HOST] new [--project PROJECT] [--dir DIR] [--name NAME] [--agent NAME] [--label KEY=VALUE]... [--json] [-- COMMAND...]
   gorex send [-s SESSION] [-w TAB] [-b PANE] [--key KEY]... [--enter] [--agent NAME] [--json] [TEXT...]
   gorex paste [-s SESSION] [-w TAB] [-b PANE] [--agent NAME] [--json] TEXT...
   gorex capture [-s SESSION] [--history BYTES] [--raw] [--json]
   gorex events
   gorex hosts [ls] [--probe] [--timeout D] [--json] | add [--forward-agent] [--json] NAME ADDRESS | rm [--json] NAME|ID
   gorex [-S HOST] agents [--json]
-  gorex [-S HOST] delegate [--agent ID] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] -- PROMPT...
+  gorex [-S HOST] delegate [--agent ID] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] -- PROMPT...
   gorex [-S HOST] pair [--json]
   gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
   gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY
@@ -358,9 +361,16 @@ func versionCmd(args []string, out, errOut io.Writer, version string) (int, bool
 
 func listCmd(args []string, out, errOut io.Writer) (int, bool) {
 	fs := flagSet("ls", errOut)
+	var labelPairs stringList
+	fs.Var(&labelPairs, "label", "filter sessions by KEY=VALUE label (repeatable, AND)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
+	}
+	filters, err := parseLabelFilters(labelPairs)
+	if err != nil {
+		fmt.Fprintln(errOut, "gorex ls:", err)
+		return ExitUsage, true
 	}
 	c, code := connect(errOut)
 	if c == nil {
@@ -371,6 +381,15 @@ func listCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return ExitServer, true
+	}
+	if len(filters) > 0 {
+		filtered := make([]rex.SessionInfo, 0, len(infos))
+		for _, in := range infos {
+			if matchLabels(in.Labels, filters) {
+				filtered = append(filtered, in)
+			}
+		}
+		infos = filtered
 	}
 	raw, _ := c.Layout()
 	places := sessionPlaces(raw)
@@ -513,9 +532,16 @@ func splitCmd(args []string, out, errOut io.Writer) (int, bool) {
 	down := fs.Bool("down", false, "split below, not right")
 	dir := fs.String("dir", "", "directory to start in")
 	agent := fs.String("agent", rex.ActorCLI, "agent label for the tab badge")
+	var labelPairs stringList
+	fs.Var(&labelPairs, "label", "attach KEY=VALUE label to the session (repeatable)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
+	}
+	labels, err := parseLabelMap(labelPairs)
+	if err != nil {
+		fmt.Fprintln(errOut, "gorex split:", err)
+		return ExitUsage, true
 	}
 	if code, stop := guardEphemeral(errOut); stop {
 		return code, true
@@ -534,7 +560,9 @@ func splitCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true
 	}
-	res, err := c.Command(splitRequestWithAgent(target, *down, *dir, *agent, callerParentSession(""), fs.Args()))
+	req := splitRequestWithAgent(target, *down, *dir, *agent, callerParentSession(""), fs.Args())
+	req.Labels = labels
+	res, err := c.Command(req)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true
@@ -614,9 +642,16 @@ func newCmd(args []string, out, errOut io.Writer) (int, bool) {
 	dir := fs.String("dir", "", "directory to start in (defaults to the project's folder)")
 	name := fs.String("name", "", "tab label")
 	agent := fs.String("agent", rex.ActorCLI, "agent label for the tab badge")
+	var labelPairs stringList
+	fs.Var(&labelPairs, "label", "attach KEY=VALUE label to the session (repeatable)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
+	}
+	labels, err := parseLabelMap(labelPairs)
+	if err != nil {
+		fmt.Fprintln(errOut, "gorex new:", err)
+		return ExitUsage, true
 	}
 	if code, stop := guardEphemeral(errOut); stop {
 		return code, true
@@ -654,7 +689,7 @@ func newCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return codeFor(err), true
 	}
 
-	res, err := createProjectTab(c, proj, resolvedDir, *name, *agent, "", fs.Args())
+	res, err := createProjectTab(c, proj, resolvedDir, *name, *agent, "", labels, fs.Args())
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return codeFor(err), true

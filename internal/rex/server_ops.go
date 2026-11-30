@@ -117,6 +117,8 @@ func serverOp(op string) serverOpFunc {
 			ss.seeStatus(req.Seen)
 			return nil, nil
 		})
+	case "session.label":
+		return withSession(doSessionLabel)
 	case "resize", "lockSize", "lockedResize", "unlockSize", "renewSize":
 		return withSession(doSizeOp)
 	default:
@@ -363,6 +365,16 @@ func (s *Server) doShutdown(req Request, _ string, _ *keptConn) (any, error) {
 
 func doInput(_ *Server, ss *session, req Request, _ string, _ *keptConn) (any, error) {
 	return nil, ss.inputFromActor(req.Bytes, req.Actor, req.Agent, req.ParentSession, "paste")
+}
+
+func doSessionLabel(s *Server, ss *session, req Request, _ string, _ *keptConn) (any, error) {
+	labels, err := ss.setLabels(req.Labels)
+	if err != nil {
+		return nil, err
+	}
+	s.journal.session(ss.id, ss.owner, ss.shell, ss.dir, labels)
+	s.notify("sessions")
+	return nil, nil
 }
 
 func doKey(_ *Server, ss *session, req Request, _ string, _ *keptConn) (any, error) {

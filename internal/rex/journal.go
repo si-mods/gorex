@@ -66,6 +66,9 @@ type journalSession struct {
 	// Owner is the key of the remote client that created the session, "" for
 	// this machine's.
 	Owner string `json:"owner,omitempty"`
+	// Labels are the session's bounded key-value labels
+	// (docs/MOD-020-orthogonal-primitives.md).
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // journal appends to layout.jsonl.
@@ -165,10 +168,13 @@ func (j *journal) layout(rev uint64, l json.RawMessage) {
 	j.record(journalEntry{Event: eventLayout, Rev: rev, Layout: l})
 }
 
-// session records a session a run started, with the client that owns it, so
-// that one started again after a crash stays that client's.
-func (j *journal) session(id, owner, shell, dir string) {
-	j.record(journalEntry{Event: eventSession, Session: &journalSession{ID: id, Owner: owner, Shell: shell, Dir: dir}})
+// session records a session a run started or relabeled, with its owner and
+// labels, so that one started again after a crash stays that client's and
+// keeps its labels.
+func (j *journal) session(id, owner, shell, dir string, labels map[string]string) {
+	j.record(journalEntry{Event: eventSession, Session: &journalSession{
+		ID: id, Owner: owner, Shell: shell, Dir: dir, Labels: cloneLabels(labels),
+	}})
 }
 
 // stopped records that a run stopped, why, and the sessions it held.
@@ -282,11 +288,40 @@ func journalOwners(entries []journalEntry) map[string]string {
 	return out
 }
 
+// journalSessions returns the latest recorded session metadata per session ID
+// from session and stop entries, so a session started again after a crash or
+// restart keeps its owner and labels.
+func journalSessions(entries []journalEntry) map[string]journalSession {
+	out := map[string]journalSession{}
+	for _, e := range entries {
+		switch e.Event {
+		case eventSession:
+			if e.Session != nil && e.Session.ID != "" {
+				js := *e.Session
+				js.Labels = cloneLabels(js.Labels)
+				out[js.ID] = js
+			}
+		case eventStop:
+			for _, js := range e.Sessions {
+				if js.ID == "" {
+					continue
+				}
+				if prev, ok := out[js.ID]; ok && js.Owner == "" {
+					js.Owner = prev.Owner
+				}
+				js.Labels = cloneLabels(js.Labels)
+				out[js.ID] = js
+			}
+		}
+	}
+	return out
+}
+
 // restorePane starts the session of node n, when the server does not have
 // it, with the id the layout names, so that the app attaches to the session
-// it had; owner is the journal's: a session started again stays its
-// client's. It reports whether it did.
-func (s *Server) restorePane(n *layout.Node, owner string) bool {
+// it had; meta is the journal's: a session started again stays its client's
+// and keeps its labels. It reports whether it did.
+func (s *Server) restorePane(n *layout.Node, meta journalSession) bool {
 	s.mu.Lock()
 	_, live := s.sessions[n.SID]
 	s.mu.Unlock()
@@ -301,19 +336,20 @@ func (s *Server) restorePane(n *layout.Node, owner string) bool {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir, _ = s.homeDir()
 	}
-	o := CreateOptions{Dir: dir, Cols: n.Cols, Rows: n.Rows}
-	ss, err := newSession(n.SID, o, owner, s.sessionsChanged, s.spawner())
+	labels, _ := applyLabels(nil, meta.Labels)
+	o := CreateOptions{Dir: dir, Cols: n.Cols, Rows: n.Rows, Labels: labels}
+	ss, err := newSession(n.SID, o, meta.Owner, s.sessionsChanged, s.spawner())
 	if err != nil {
 		log.Printf("rex: session %s of the layout is lost: %v", n.SID, err)
 		return false
 	}
-	ss.owner = owner
+	ss.owner = meta.Owner
 	s.mu.Lock()
 	s.sessions[ss.id] = ss
 	s.order = append(s.order, ss.id)
 	s.mu.Unlock()
 	s.watchExit(ss)
-	s.journal.session(ss.id, owner, ss.shell, ss.dir)
+	s.journal.session(ss.id, meta.Owner, ss.shell, ss.dir, labels)
 	s.notify("sessions")
 	return true
 }
@@ -333,7 +369,7 @@ func (s *Server) inventory() []journalSession {
 		if ss == nil {
 			continue
 		}
-		out = append(out, journalSession{ID: ss.id, Shell: ss.shell, Dir: ss.dir})
+		out = append(out, journalSession{ID: ss.id, Shell: ss.shell, Dir: ss.dir, Owner: ss.owner, Labels: ss.snapshotLabels()})
 	}
 	return out
 }

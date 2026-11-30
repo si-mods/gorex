@@ -538,6 +538,11 @@ func (c *Client) Create(o CreateOptions) (s SessionInfo, err error) {
 
 func (c *Client) Kill(sid string) error { return c.call(Request{Op: "kill", SID: sid}, nil) }
 
+// SetLabels updates labels on a live session. An empty value deletes that key.
+func (c *Client) SetLabels(sid string, labels map[string]string) error {
+	return c.call(Request{Op: "session.label", SID: sid, Labels: labels}, nil)
+}
+
 // Ports returns the TCP ports that the session's programs listen on.
 func (c *Client) Ports(sid string) (PortsResult, error) {
 	var res PortsResult
