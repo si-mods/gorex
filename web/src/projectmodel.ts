@@ -374,3 +374,27 @@ export function groupLook(open: boolean, shown: boolean, tabs: number): GroupLoo
   const face = shown && open && tabs > 0;
   return { chevron: tabs === 0 ? "none" : open ? "open" : "closed", face, pill: shown && !face };
 }
+
+/** The most pinned agent CLIs a project's New Tab row shows as glyph buttons (docs/MOD-010-agent-launchers.md). */
+export const launcherGlyphCap = 3;
+
+/** A host's installed agent CLIs filtered by a project's pinned launchers (undefined means all detected; empty means none). */
+export function pinnedAgents<T extends { id: string }>(launchers: readonly string[] | undefined, agents: readonly T[]): T[] {
+  if (launchers === undefined) return [...agents];
+  return agents.filter((a) => launchers.includes(a.id));
+}
+
+/** The pinned agent CLIs shown as glyph buttons on a project's New Tab row, at most `launcherGlyphCap` in display order. */
+export function launcherGlyphs<T extends { id: string }>(launchers: readonly string[] | undefined, agents: readonly T[]): T[] {
+  return pinnedAgents(launchers, agents).slice(0, launcherGlyphCap);
+}
+
+/**
+ * The installed agent CLIs a New Tab row's chevron menu lists: those not
+ * already shown as glyph buttons on the row, in display order
+ * (docs/MOD-010-agent-launchers.md).
+ */
+export function launcherMenuAgents<T extends { id: string }>(launchers: readonly string[] | undefined, agents: readonly T[]): T[] {
+  const shown = new Set(launcherGlyphs(launchers, agents).map((a) => a.id));
+  return agents.filter((a) => !shown.has(a.id));
+}

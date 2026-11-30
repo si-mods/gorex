@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -36,9 +37,10 @@ func TestProjectNoteDropped(t *testing.T) {
 }
 
 // TestProjectAgentLaunchers verifies that on a host reporting installed
-// agent CLIs an open project's New Tab row shows the pinned agents' glyphs
-// and the chevron's menu of every installed one, and either opens a tab
-// that runs the agent in the project (docs/MOD-010-agent-launchers.md).
+// agent CLIs an open project's New Tab row shows up to three pinned agents'
+// glyphs and the chevron's menu lists only the remaining installed agents
+// plus the pin submenu, and either opens a tab that runs the agent in the
+// project (docs/MOD-010-agent-launchers.md).
 func TestProjectAgentLaunchers(t *testing.T) {
 	a, tt := newTestApp(t)
 	old := prefs
@@ -47,20 +49,31 @@ func TestProjectAgentLaunchers(t *testing.T) {
 
 	dir := appTempDir(t, a)
 	setProjectHome(t, a, tt, "", dir)
+	agentCmd := []string{"/bin/sh", "-c", "sleep 5"}
+	if runtime.GOOS == "windows" {
+		agentCmd = []string{"cmd.exe", "/c", "ping -n 6 127.0.0.1 >nul"}
+	}
 	a.st.agents = []rex.AgentInfo{
-		{ID: "claude", Name: "Claude Code", Command: []string{"/bin/sh", "-c", "sleep 5"}},
-		{ID: "codex", Name: "Codex", Command: []string{"/bin/sh", "-c", "sleep 5"}},
+		{ID: "claude", Name: "Claude Code", Command: agentCmd},
+		{ID: "codex", Name: "Codex", Command: agentCmd},
+		{ID: "agy", Name: "Antigravity", Command: agentCmd},
+		{ID: "omp", Name: "omp", Command: agentCmd},
+		{ID: "devin", Name: "Devin", Command: agentCmd},
 	}
 	tt.Frame()
 
 	if _, ok := tt.Find(locales.CmdNewTab()); !ok {
 		t.Fatalf("no New Tab row under the project; texts %q", tt.Texts())
 	}
-	if _, ok := tt.Find("Claude Code"); !ok {
-		t.Fatalf("Claude Code launcher not found in sidebar; texts %q", tt.Texts())
+	for _, name := range []string{"Claude Code", "Codex", "Antigravity"} {
+		if _, ok := tt.Find(name); !ok {
+			t.Fatalf("%s launcher not found in sidebar; texts %q", name, tt.Texts())
+		}
 	}
-	if _, ok := tt.Find("Codex"); !ok {
-		t.Fatalf("Codex launcher not found in sidebar; texts %q", tt.Texts())
+	for _, name := range []string{"omp", "Devin"} {
+		if _, ok := tt.Find(name); ok {
+			t.Fatalf("%s launcher should not appear beyond the 3-glyph cap", name)
+		}
 	}
 
 	before := len(a.tabs)
@@ -70,35 +83,50 @@ func TestProjectAgentLaunchers(t *testing.T) {
 		t.Fatalf("clicking Claude Code launcher opened %d tabs (was %d)", len(a.tabs), before)
 	}
 
-	// The chevron's menu lists every installed agent, checked while pinned,
-	// and the pin toggles; choosing an agent opens a tab that runs it.
+	// The chevron's menu lists only installed agents not already shown as
+	// glyphs on the row, plus the pin submenu; choosing one opens a tab.
 	click(t, tt, "Quick Launchers")
-	if m := tt.Menu(); !slices.Contains(m, "Claude Code") || !slices.Contains(m, "Codex") || !slices.Contains(m, "Quick Launchers") {
+	if m := tt.Menu(); slices.Contains(m, "Claude Code") || slices.Contains(m, "Codex") || slices.Contains(m, "Antigravity") ||
+		!slices.Contains(m, "omp") || !slices.Contains(m, "Devin") || !slices.Contains(m, "Quick Launchers") {
 		t.Fatalf("the agents' menu %q", m)
 	}
 	before = len(a.tabs)
-	if err := tt.ChooseMenuItem("Codex"); err != nil {
+	if err := tt.ChooseMenuItem("omp"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if len(a.tabs) != before+1 {
-		t.Fatalf("choosing Codex in the menu opened %d tabs (was %d)", len(a.tabs), before)
+		t.Fatalf("choosing omp in the menu opened %d tabs (was %d)", len(a.tabs), before)
 	}
 
-	// Pinning only Codex hides Claude Code's glyph and keeps Codex's.
+	// Unpinning Claude Code moves it from the row into the chevron's menu
+	// and promotes omp onto the row.
 	a.toggleProjectLauncher(a.ws, "claude")
 	tt.Frame()
 	if _, ok := tt.Find("Claude Code"); ok {
 		t.Fatalf("Claude Code launcher should be hidden when unpinned")
 	}
-	if _, ok := tt.Find("Codex"); !ok {
-		t.Fatalf("Codex launcher should remain visible when pinned")
+	if _, ok := tt.Find("omp"); !ok {
+		t.Fatalf("omp launcher should be promoted onto the row")
 	}
-	// Resetting to nil restores all installed launchers.
+	click(t, tt, "Quick Launchers")
+	if m := tt.Menu(); !slices.Contains(m, "Claude Code") || slices.Contains(m, "omp") || !slices.Contains(m, "Devin") || !slices.Contains(m, "Quick Launchers") {
+		t.Fatalf("after unpinning claude, the agents' menu %q", m)
+	}
+	tt.CloseMenu()
+	tt.Frame()
+
+	// When all installed agents fit on the row, the chevron's menu keeps
+	// only the pin submenu (no duplicate agent items).
+	a.st.agents = a.st.agents[:2]
 	a.setProjectLaunchers(a.ws, nil)
 	tt.Frame()
 	if _, ok := tt.Find("Claude Code"); !ok {
 		t.Fatalf("Claude Code launcher should reappear after reset")
+	}
+	click(t, tt, "Quick Launchers")
+	if m := tt.Menu(); !slices.Equal(m, []string{"Quick Launchers"}) {
+		t.Fatalf("when all installed agents are shown on the row, menu %q; want [Quick Launchers]", m)
 	}
 }
 

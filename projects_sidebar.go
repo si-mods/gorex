@@ -686,6 +686,11 @@ func (a *App) agentsOf(h *hostConn) []rex.AgentInfo {
 	return nil
 }
 
+// launcherGlyphCap is the most pinned agent CLIs a project's New Tab row
+// shows as glyph buttons; its chevron menu lists the remaining installed ones
+// (docs/MOD-010-agent-launchers.md).
+const launcherGlyphCap = 3
+
 // pinnedAgents returns the host's installed agent CLIs filtered by project
 // w's pinned launchers (nil means all detected; empty means none).
 func (a *App) pinnedAgents(w *Workspace) []rex.AgentInfo {
@@ -696,6 +701,31 @@ func (a *App) pinnedAgents(w *Workspace) []rex.AgentInfo {
 	out := make([]rex.AgentInfo, 0, len(all))
 	for _, ag := range all {
 		if slices.Contains(*w.Launchers, ag.ID) {
+			out = append(out, ag)
+		}
+	}
+	return out
+}
+
+// launcherGlyphs returns the pinned agent CLIs shown as glyph buttons on
+// project w's New Tab row, at most launcherGlyphCap in display order.
+func (a *App) launcherGlyphs(w *Workspace) []rex.AgentInfo {
+	pinned := a.pinnedAgents(w)
+	return pinned[:min(launcherGlyphCap, len(pinned))]
+}
+
+// launcherMenuAgents returns the installed agent CLIs listed in project w's
+// New Tab chevron menu: those not already shown as glyph buttons on the row,
+// in display order (docs/MOD-010-agent-launchers.md).
+func (a *App) launcherMenuAgents(w *Workspace, agents []rex.AgentInfo) []rex.AgentInfo {
+	glyphs := a.launcherGlyphs(w)
+	shown := make(map[string]bool, len(glyphs))
+	for _, ag := range glyphs {
+		shown[ag.ID] = true
+	}
+	out := make([]rex.AgentInfo, 0, len(agents))
+	for _, ag := range agents {
+		if !shown[ag.ID] {
 			out = append(out, ag)
 		}
 	}
@@ -773,18 +803,20 @@ func (a *App) projectLaunchersMenu(m *ui.Menu, w *Workspace, agents []rex.AgentI
 }
 
 // projectAgentMenu is the menu of a New Tab row's chevron (docs/MOD-010):
-// every installed agent CLI with its brand mark, checked while the project
-// pins it — chosen, it opens a tab that runs it — then the project's pin
-// toggles, the project menu's own.
+// the installed agent CLIs not already shown as glyph buttons on the row —
+// chosen, one opens a tab that runs it — then the project's pin toggles,
+// the project menu's own (omitting the separator when no agent remains).
 func (a *App) projectAgentMenu(c *ui.Context, m *ui.Menu, w *Workspace, agents []rex.AgentInfo) {
-	for _, ag := range agents {
+	remaining := a.launcherMenuAgents(w, agents)
+	for _, ag := range remaining {
 		agent := ag
-		pinned := w.Launchers == nil || slices.Contains(*w.Launchers, agent.ID)
-		if m.Item(agent.Name).Icon(menuIcon(programOf(agent.ID).Glyph)).Checked(pinned).Chosen() {
+		if m.Item(agent.Name).Icon(menuIcon(programOf(agent.ID).Glyph)).Chosen() {
 			a.later(c, func() { a.newTabInWithCommand(w, agent.Command) })
 		}
 	}
-	m.Separator()
+	if len(remaining) > 0 {
+		m.Separator()
+	}
 	m.Submenu(locales.ProjectQuickLaunchers(), func(sm *ui.Menu) { a.projectLaunchersMenu(sm, w, agents) })
 }
 
@@ -794,8 +826,8 @@ func (a *App) projectAgentMenu(c *ui.Context, m *ui.Menu, w *Workspace, agents [
 // shell tab in the project's folder. At the row's end a cluster holds the
 // first three of the project's pinned agents as monochrome brand glyphs at
 // the +'s and chevron's weight — the tiles' colors stay the tabs' — each
-// opening a tab that runs it, and the chevron of the menu of every
-// installed one. With none pinned the cluster is the chevron alone.
+// opening a tab that runs it, and the chevron of the menu of the remaining
+// installed ones. With none pinned the cluster is the chevron alone.
 func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []rex.AgentInfo, reserve float32) {
 	row := ui.Row(c.Key("new-tab-"+openKey(w.host, w.ID))).Height(sidebarRowH()).Shrink(0).Padding(0, 4, 0, 0).Gap(sideGap).AlignItems(ui.Center)
 	row.Children(func() {
@@ -831,8 +863,7 @@ func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []
 			a.later(c, func() { a.newTabIn(w) })
 		}
 		ui.Row(c.Key("cluster")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			pinned := a.pinnedAgents(w)
-			for _, ag := range pinned[:min(3, len(pinned))] {
+			for _, ag := range a.launcherGlyphs(w) {
 				agent := ag
 				b := ui.Box(c.Key("agent-"+agent.ID)).Size(20, 20).Radius(k.capsule(20)).Center().Shrink(0).
 					Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(agent.Name).Tooltip(agent.Name)
