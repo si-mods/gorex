@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 /// line, `+`, the message field, the screen's mic, and Send share one 48 pt row;
 /// as soon as the draft wraps or includes a newline, the field reflows in place
 /// across the full width above a dedicated `[ +  …  Mic  Send ]` bottom action
-/// row (Grok-style), growing smoothly up to `fieldMax` before scrolling. On
-/// iPhone, swiping left on the bar (or choosing `More Keys` in `+`) unfurls a
+/// row (Grok-style), growing smoothly up to `fieldMax` before scrolling.
+/// Swiping left on the bar (or choosing `More Keys` in `+`) unfurls a
 /// Notes-style pure-glass quick-keys strip across the bottom row, and swiping
 /// right or tapping `✕` returns to the message field. Attachments stage in a
 /// temporary folder and upload as one batch before pasting the text and sending Return.
@@ -50,7 +50,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     }()
     private let attach = QuickKeyButton()
     private let send = QuickKeyButton()
-    /// Notes-style pure-glass quick-keys bar on iPhone (IOS-030): sits directly
+    /// Notes-style pure-glass quick-keys bar (IOS-030): sits directly
     /// on the outer Liquid Glass capsule (`backgroundColor = .clear`, no nested
     /// inner fill) with unified `17 pt` monochrome icons and a pinned rightmost
     /// `✕` (`collapseBtn`) so every control meets Apple HIG's 44 × 44 pt minimum.
@@ -106,8 +106,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// Downward drag or flick on the bar dismisses the keyboard first if up,
     /// and closes Composer Mode on the next swipe.
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(draggedDown))
-    /// Horizontal swipes on iPhone switch inline between the compose field and
-    /// the 7-key strip without opening the `+` menu.
+    /// Horizontal swipes switch inline between the compose field and
+    /// the quick-keys strip without opening the `+` menu.
     private lazy var swipeLeft: UISwipeGestureRecognizer = {
         let g = UISwipeGestureRecognizer(target: self, action: #selector(swipedLeft))
         g.direction = .left
@@ -209,18 +209,18 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
         items.append(UIDeferredMenuElement.uncached { [weak self] done in
             var tail: [UIMenuElement] = []
+            let keysAction = UIAction(title: String(localized: "More Keys"), image: UIImage(systemName: "command")) { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.setQuickKeysExpanded(true, animated: true)
+            }
+            keysAction.accessibilityIdentifier = "composer.keys.toggle"
+            tail.append(keysAction)
+            if self?.terminal?.keyboardUp == true {
+                tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
+                    _ = self?.terminal?.resignFirstResponder()
+                })
+            }
             if UIDevice.current.userInterfaceIdiom != .pad {
-                let keysAction = UIAction(title: String(localized: "More Keys"), image: UIImage(systemName: "command")) { [weak self] _ in
-                    self?.tick.impactOccurred()
-                    self?.setQuickKeysExpanded(true, animated: true)
-                }
-                keysAction.accessibilityIdentifier = "composer.keys.toggle"
-                tail.append(keysAction)
-                if self?.terminal?.keyboardUp == true {
-                    tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
-                        _ = self?.terminal?.resignFirstResponder()
-                    })
-                }
                 tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
                     self?.requestClose()
                 })
@@ -470,20 +470,17 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             hint.trailingAnchor.constraint(equalTo: field.frameLayoutGuide.trailingAnchor, constant: -4),
         ] + compactConstraints)
 
-        var actions = [
+        accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: String(localized: "Hide Composer")) { [weak self] _ in
                 self?.requestClose()
                 return true
             },
-        ]
-        if UIDevice.current.userInterfaceIdiom != .pad {
-            actions.append(UIAccessibilityCustomAction(name: String(localized: "More Keys")) { [weak self] _ in
+            UIAccessibilityCustomAction(name: String(localized: "More Keys")) { [weak self] _ in
                 guard let self else { return false }
                 self.setQuickKeysExpanded(!self.quickKeysExpanded, animated: true)
                 return true
-            })
-        }
-        accessibilityCustomActions = actions
+            },
+        ]
 
         // The bar's mic dictates into the field, not the terminal.
         terminal.dictationInsert = { [weak self] text in self?.hear(text) }
@@ -495,10 +492,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
         dismissPan.delegate = self
         addGestureRecognizer(dismissPan)
-        if UIDevice.current.userInterfaceIdiom != .pad {
-            addGestureRecognizer(swipeLeft)
-            addGestureRecognizer(swipeRight)
-        }
+        addGestureRecognizer(swipeLeft)
+        addGestureRecognizer(swipeRight)
         addSubview(pad)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
                                                name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
@@ -1027,9 +1022,15 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                             _ = self?.terminal?.resignFirstResponder()
                         })
                     }
-                    tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
-                        self?.requestClose()
-                    })
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
+                            self?.requestClose()
+                        })
+                    } else {
+                        tail.append(UIAction(title: String(localized: "Hide Composer"), image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                            self?.requestClose()
+                        })
+                    }
                     done([UIMenu(options: .displayInline, children: tail)])
                 },
             ])
