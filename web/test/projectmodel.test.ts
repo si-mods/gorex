@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HostConn as HostConnType } from "../src/hostconn";
-import { dirName, featureVersion, groupLook, groupProjects, hostModel, Offline, parseProject, projectColor, ProjectRow, SpaceStore } from "../src/projectmodel";
+import { dirName, featureVersion, groupLook, groupProjects, hostModel, launcherGlyphCap, launcherGlyphs, launcherMenuAgents, Offline, parseProject, pinnedAgents, projectColor, ProjectRow, SpaceStore } from "../src/projectmodel";
 
 // hostconn.ts imports the page's modules, which look at `window` as they load; a bare one is enough here.
 (globalThis as any).window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
@@ -297,4 +297,22 @@ test("Move to Project sends \"\" for the tabs with no project, and the session's
   await ops.moveTab(conn, "p1", "w1", "l1");
   await ops.moveTab(conn, "l1", "w2", "p1");
   assert.deepEqual(sent, [["w1", ""], ["w2", "p1"]]);
+});
+
+test("launcherGlyphs caps at three pinned agents and launcherMenuAgents lists only the remaining installed ones", () => {
+  const agents = ["claude", "codex", "agy", "omp", "devin"].map((id) => ({ id }));
+  assert.equal(launcherGlyphCap, 3);
+  assert.deepEqual(pinnedAgents(undefined, agents).map((a) => a.id), ["claude", "codex", "agy", "omp", "devin"]);
+  assert.deepEqual(pinnedAgents(["omp", "codex"], agents).map((a) => a.id), ["codex", "omp"]);
+  assert.deepEqual(pinnedAgents([], agents), []);
+
+  assert.deepEqual(launcherGlyphs(undefined, agents).map((a) => a.id), ["claude", "codex", "agy"]);
+  assert.deepEqual(launcherGlyphs(["omp", "devin", "codex", "agy"], agents).map((a) => a.id), ["codex", "agy", "omp"]);
+  assert.deepEqual(launcherGlyphs([], agents), []);
+
+  assert.deepEqual(launcherMenuAgents(undefined, agents).map((a) => a.id), ["omp", "devin"]);
+  assert.deepEqual(launcherMenuAgents(["omp", "devin", "codex", "agy"], agents).map((a) => a.id), ["claude", "devin"]);
+  assert.deepEqual(launcherMenuAgents(["codex"], agents).map((a) => a.id), ["claude", "agy", "omp", "devin"]);
+  assert.deepEqual(launcherMenuAgents([], agents).map((a) => a.id), ["claude", "codex", "agy", "omp", "devin"]);
+  assert.deepEqual(launcherMenuAgents(undefined, agents.slice(0, 3)), []);
 });

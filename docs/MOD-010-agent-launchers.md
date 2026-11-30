@@ -38,7 +38,7 @@ Host server (PATH probe, 2s timeout / 60s cache) ──► gorex.agents.list ─
 
 - Once per connection to a host advertising `gorex.agents`, the client fetches `gorex.agents.list` and caches `[]AgentInfo`.
 - Under each expanded project (with a folder) on a host with at least one detected agent, the `New Tab` row keeps plain shell launch on the left and adds a right-side cluster of up to three pinned monochrome glyphs (matching `+`/`▾` visual weight so running tab tiles stay dominant) plus `▾`.
-- On desktop and web, `▾` lists all installed agents with brand tiles, names, and pin checks/controls; on iOS, `▾` lists only unpinned installed agents (omitting the divider if none remain) plus `Configure Pinned…` (opening a sheet).
+- On iOS, desktop, and web, `▾` lists only the installed agent CLIs not already shown as glyph buttons on the row (omitting the divider when none remain), followed by the pin controls (`Quick Launchers` submenu on desktop and web; `Configure Pinned…` sheet on iOS).
 - On desktop, the row appears only under the shown project's tabs (other projects keep their header `+`); under `No Project`, offline hosts, zero detected agents, or older servers, the row stays plain `New Tab`.
 - Tapping a glyph or menu item validates the project folder (as `New Tab` does), opens a tab running `command` in that folder, and closes the tab automatically when the PTY exits (`internal/rex/layout_life.go`, `watchExit`).
 
