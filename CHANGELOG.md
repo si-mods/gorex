@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.70.1
+
+### Features
+
+* **ssh:** add desktop `ssh://` hosts and SSH agent forwarding (NET-005) ([#1325](https://github.com/si-mods/gorex/pull/1325))
+* **ios,rex:** sync Remote Hosts metadata and secrets via iCloud with one-tap tailcat re-approval and auto-introduction over Tailscale (IOS-039) ([#1330](https://github.com/si-mods/gorex/pull/1330), [#1331](https://github.com/si-mods/gorex/pull/1331), [#1332](https://github.com/si-mods/gorex/pull/1332))
+* **ios:** sync Composer Mode and quick-keys layout via iCloud and drag to sort quick keys on the Layout preview bar ([#1322](https://github.com/si-mods/gorex/pull/1322), [#1326](https://github.com/si-mods/gorex/pull/1326))
+
+### Bug Fixes
+
+* **ext:** format `file:` URLs for Windows paths in `extPageURL` so extension panes such as Browser load on Windows ([#1338](https://github.com/si-mods/gorex/pull/1338))
+* **desktop,web,ios:** deduplicate quick launcher menu items ([#1321](https://github.com/si-mods/gorex/pull/1321), [#1337](https://github.com/si-mods/gorex/pull/1337))
+* **rex:** ignore `agy` internal loopback ports in port scan ([#1324](https://github.com/si-mods/gorex/pull/1324))
+* **ios:** add `zh-Hans` localization for General settings and Remote Control, match Composer arrow-stick glyph size to 17pt SF Symbols, and drop New Tab with No Project from a host's menu ([#1323](https://github.com/si-mods/gorex/pull/1323), [#1327](https://github.com/si-mods/gorex/pull/1327), [#1328](https://github.com/si-mods/gorex/pull/1328))
+
 ## 0.70.0
 
 ### Features
