@@ -92,16 +92,23 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$BASE"
           "$RUNNER_TEMP/base/ios/scripts/test-notes" check "$BASE" "$TO"
 
-      - uses: actions/cache/restore@v6
-        if: ${{ !cancelled() && (steps.plan.outputs.go == 'true' || steps.plan.outputs.web_r2 == 'true') }}
+      - name: restore go module cache
+        id: mod-cache
+        uses: actions/cache/restore@v6
+        if: ${{ !cancelled() && (steps.plan.outputs.go == 'true' || (steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web))) }}
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-ci-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ hashFiles('go.sum') }}
           restore-keys: |
-            go-ci-${{ hashFiles('go.sum') }}-
-            go-ci-
+            go-mod-
+      - name: restore go build cache
+        uses: actions/cache/restore@v6
+        if: ${{ !cancelled() && (steps.plan.outputs.go == 'true' || (steps.plan.outputs.web_r2 == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.deploy_web))) }}
+        with:
+          path: ~/.cache/go-build
+          key: go-build-v2-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-v2-${{ hashFiles('go.sum') }}-
       # The changed .go files; every tracked one when all runs.
       - name: gofmt
         if: ${{ !cancelled() && (steps.plan.outputs.all == 'true' || steps.plan.outputs.gofmt_files != '') }}
@@ -181,12 +188,15 @@ jobs:
           npm run typecheck
           npm test
 
-      # The Go tests, one after the other on the same box: the other
-      # packages' -race run beside the root package's tests made timing tests
-      # (TestDataSlowReader) fail on CPU load. Both run even if the first
-      # fails. No retry: a failed test fails the step. The root package runs
-      # in full when the change reaches it, or only its rule tests (root_run)
-      # when only a file they read changed.
+      # The Go tests, one phase after the other on the same 8-vCPU box: the
+      # other packages' -race run beside the root package's tests made timing
+      # tests (TestDataSlowReader) fail on CPU load. Within each phase, large
+      # sequential suites (root, internal/rexapi, internal/rex) are sharded
+      # across local processes so they use multiple cores without adding
+      # instabox jobs. Both phases run even if the first fails. No retry: a
+      # failed test fails the step. The root package runs in full when the
+      # change reaches it, or only its rule tests (root_run) when only a file
+      # they read changed.
       - name: test
         if: ${{ !cancelled() && (steps.plan.outputs.root == 'true' || steps.plan.outputs.root_run != '' || steps.plan.outputs.test_linux != '') }}
         shell: bash
@@ -195,28 +205,119 @@ jobs:
           ROOT_RUN: ${{ steps.plan.outputs.root_run }}
           PKGS: ${{ steps.plan.outputs.test_linux }}
         run: |
+          run_sharded() {
+            local bin="$1" dir="$2" shards="$3" tag="$4"
+            local raw tests total pids=() logs=() i pat rc=0 start
+            start=$SECONDS
+            if ! raw=$("$bin" -test.list '^(Test|Example|Fuzz)'); then
+              echo "::error::${tag}: -test.list failed"
+              return 1
+            fi
+            mapfile -t tests < <(printf '%s\n' "$raw" | grep -E '^(Test|Example|Fuzz)' || true)
+            total=${#tests[@]}
+            if [ "$total" -eq 0 ]; then
+              echo "::error::${tag}: -test.list returned 0 tests"
+              return 1
+            fi
+            if [ "$total" -lt "$shards" ]; then
+              shards="$total"
+            fi
+            for ((i = 0; i < shards; i++)); do
+              pat=$(printf '%s\n' "${tests[@]}" | awk -v n="$shards" -v r="$i" '(NR - 1) % n == r' | paste -sd'|' -)
+              [ -n "$pat" ] || continue
+              mkdir -p "$RUNNER_TEMP/${tag}-${i}"
+              local log="$RUNNER_TEMP/${tag}-${i}.log"
+              logs+=("$log")
+              (
+                cd "$dir"
+                export TMPDIR="$RUNNER_TEMP/${tag}-${i}"
+                "$bin" -test.timeout 15m -test.run "^(${pat})\$"
+              ) >"$log" 2>&1 &
+              pids+=($!)
+            done
+            for ((i = 0; i < ${#pids[@]}; i++)); do
+              if ! wait "${pids[i]}"; then
+                rc=1
+                echo "::group::FAILED ${tag} shard ${i}"
+                cat "${logs[i]}"
+                echo "::endgroup::"
+              fi
+            done
+            if [ "$rc" -eq 0 ]; then
+              echo "ok  ${tag} (${shards} shards, ${total} tests, $((SECONDS - start))s)"
+            fi
+            return "$rc"
+          }
+
           rootrc=0
-          if [ "$ROOT" = true ] || [ -n "$ROOT_RUN" ]; then
-            run=()
-            [ "$ROOT" = true ] || run=(-test.run "$ROOT_RUN")
-            go test -c -o "$RUNNER_TEMP/gorex.test" . &&
-              "$RUNNER_TEMP/gorex.test" -test.timeout 15m "${run[@]}" || rootrc=1
+          if [ "$ROOT" = true ]; then
+            if go test -c -o "$RUNNER_TEMP/gorex.test" .; then
+              run_sharded "$RUNNER_TEMP/gorex.test" . 4 root || rootrc=1
+            else
+              rootrc=1
+            fi
+          elif [ -n "$ROOT_RUN" ]; then
+            if go test -c -o "$RUNNER_TEMP/gorex.test" .; then
+              "$RUNNER_TEMP/gorex.test" -test.timeout 15m -test.run "$ROOT_RUN" || rootrc=1
+            else
+              rootrc=1
+            fi
           fi
+
           others=0
           if [ -n "$PKGS" ]; then
-            # shellcheck disable=SC2086
-            go test -race $PKGS -count=1 -timeout 15m || others=1
+            read -r -a all_pkgs <<< "$PKGS"
+            has_rexapi=false
+            has_rex=false
+            rest=()
+            for p in "${all_pkgs[@]}"; do
+              case "$p" in
+                ./internal/rexapi) has_rexapi=true ;;
+                ./internal/rex) has_rex=true ;;
+                *) rest+=("$p") ;;
+              esac
+            done
+            if [ "$has_rexapi" = true ]; then
+              go test -race -c -o "$RUNNER_TEMP/rexapi.test" ./internal/rexapi || { others=1; has_rexapi=false; }
+            fi
+            if [ "$has_rex" = true ]; then
+              go test -race -c -o "$RUNNER_TEMP/rex.test" ./internal/rex || { others=1; has_rex=false; }
+            fi
+            bg_pids=()
+            bg_logs=()
+            if [ "$has_rexapi" = true ]; then
+              run_sharded "$RUNNER_TEMP/rexapi.test" internal/rexapi 3 rexapi >"$RUNNER_TEMP/suite-rexapi.log" 2>&1 &
+              bg_pids+=($!)
+              bg_logs+=("$RUNNER_TEMP/suite-rexapi.log")
+            fi
+            if [ "$has_rex" = true ]; then
+              run_sharded "$RUNNER_TEMP/rex.test" internal/rex 2 rex >"$RUNNER_TEMP/suite-rex.log" 2>&1 &
+              bg_pids+=($!)
+              bg_logs+=("$RUNNER_TEMP/suite-rex.log")
+            fi
+            if [ "${#rest[@]}" -gt 0 ]; then
+              go test -race -p 1 "${rest[@]}" -count=1 -timeout 15m || others=1
+            fi
+            for ((i = 0; i < ${#bg_pids[@]}; i++)); do
+              wait "${bg_pids[i]}" || others=1
+              cat "${bg_logs[i]}"
+            done
           fi
           [ "$rootrc" -eq 0 ] || echo "::error::root package tests failed"
           [ "$others" -eq 0 ] || echo "::error::other packages' tests failed"
           [ "$rootrc" -eq 0 ] && [ "$others" -eq 0 ]
-      - uses: actions/cache/save@v6
+      - name: save go module cache
+        uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.plan.outputs.go == 'true' && steps.mod-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ hashFiles('go.sum') }}
+      - name: save go build cache
+        uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.plan.outputs.go == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-ci-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          path: ~/.cache/go-build
+          key: go-build-v2-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
       # The web client's build, and the two places it goes: web/dist (with
       # files.json) to Cloudflare R2, and the `gorex-web` Worker of
