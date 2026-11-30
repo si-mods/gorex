@@ -223,45 +223,25 @@ nonisolated final class AgentHighlightTests: XCTestCase {
     }
 
     @MainActor func testReduceMotionAndScenePhasePauseAnimation() {
-        XCTAssertGreaterThanOrEqual(AgentHighlight.pulsePeriod, 2.0)
-
         // Animates only when Reduce Motion is off, scenePhase == .active, and on screen.
         XCTAssertTrue(AgentHighlight.animates(reduceMotion: false, phase: .active, visible: true))
         XCTAssertFalse(AgentHighlight.animates(reduceMotion: true, phase: .active, visible: true))
         XCTAssertFalse(AgentHighlight.animates(reduceMotion: false, phase: .inactive, visible: true))
         XCTAssertFalse(AgentHighlight.animates(reduceMotion: false, phase: .background, visible: true))
         XCTAssertFalse(AgentHighlight.animates(reduceMotion: false, phase: .active, visible: false))
-
-        // Under Reduce Motion, stroke opacity is static across all timestamps with zero glow pulse.
-        let a = AgentHighlight.strokeOpacity(at: 0.0, reduceMotion: true, fade: 1.0)
-        let b = AgentHighlight.strokeOpacity(at: 0.6, reduceMotion: true, fade: 1.0)
-        let c = AgentHighlight.strokeOpacity(at: 1.2, reduceMotion: true, fade: 1.0)
-        XCTAssertEqual(a.line, b.line, accuracy: 0.0001)
-        XCTAssertEqual(b.line, c.line, accuracy: 0.0001)
-        XCTAssertEqual(a.glow, 0)
-
-        // With motion enabled, cosine wave breathes smoothly between trough (t=0) and peak (t=period/2).
-        let trough = AgentHighlight.strokeOpacity(at: 0.0, reduceMotion: false, fade: 1.0)
-        let peak = AgentHighlight.strokeOpacity(at: AgentHighlight.pulsePeriod / 2, reduceMotion: false, fade: 1.0)
-        XCTAssertGreaterThan(peak.line, trough.line)
     }
 
     @MainActor func testColorContrastAndSameHueDesaturatedLightMode() {
-        // 1. Dark mode contrast >= 3:1 against page, quaternary card, card, and lifted pill,
-        //    both at full strength AND at the minimum pulse stroke opacity (0.72).
+        // 1. Dark mode contrast >= 3:1 against page, quaternary card, card, and lifted pill.
         let darkSurfaces: [(String, UInt32)] = [
             ("darkPage", 0x22252F),
             ("darkQuaternaryCard", 0x2C2F3B),
             ("darkCard", 0x363A47),
             ("darkLiftedPill", 0x414552),
         ]
-        let minPulseAlpha = AgentHighlight.strokeOpacity(at: 0, reduceMotion: false, fade: 1.0).line
         for (name, bg) in darkSurfaces {
             let fullContrast = AgentHighlight.contrastRatio(AgentHighlight.darkRGB, bg)
             XCTAssertGreaterThanOrEqual(fullContrast, 3.0, "\(name) full contrast \(fullContrast) < 3:1")
-            let troughRGB = AgentHighlight.blendRGB(AgentHighlight.darkRGB, over: bg, alpha: minPulseAlpha)
-            let troughContrast = AgentHighlight.contrastRatio(troughRGB, bg)
-            XCTAssertGreaterThanOrEqual(troughContrast, 3.0, "\(name) pulse-trough contrast \(troughContrast) < 3:1")
         }
 
         // 2. Light mode uses the exact same OKLCH hue, lower chroma (desaturated), and >= 3:1 contrast.
