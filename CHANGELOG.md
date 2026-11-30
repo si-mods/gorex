@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.70.5
+
+### Features
+
+* **rex,cli:** complete MOD-020 unified agent delegation with bounded session labels (`--label`, `gorex label`, upgrade/crash persistence), thin four-method `AgentAdapter`, human-opened agent pane handoff, and `taken_over` yield ([#1355](https://github.com/si-mods/gorex/pull/1355), [#1356](https://github.com/si-mods/gorex/pull/1356))
+
+### Chores
+
+* **hosts:** remove terminal count label from Remote Hosts rows ([#1360](https://github.com/si-mods/gorex/pull/1360))
+
 ## 0.70.4
 
 ### Features
