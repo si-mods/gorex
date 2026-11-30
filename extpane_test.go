@@ -1,9 +1,12 @@
 package main
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"gorex/internal/ext"
@@ -262,5 +265,43 @@ func TestExtPaneOpaqueTiled(t *testing.T) {
 	}
 	if a.newExtPane("demo.clear").ext.opaqueTiled() {
 		t.Fatal("opaque_tiled: false is not honored")
+	}
+}
+
+func TestExtPageURL(t *testing.T) {
+	dir := t.TempDir()
+	got := extPageURL(&ext.Pack{Dir: dir})
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("extPageURL(%q) = %q: parse error: %v", dir, got, err)
+	}
+	if u.Scheme != "file" {
+		t.Fatalf("extPageURL(%q) = %q: scheme = %q, want file", dir, got, u.Scheme)
+	}
+	if strings.Contains(got, "%5C") || strings.Contains(got, `\`) {
+		t.Fatalf("extPageURL(%q) = %q: contains backslash", dir, got)
+	}
+	if !strings.HasPrefix(got, "file:///") && u.Host == "" {
+		t.Fatalf("extPageURL(%q) = %q: missing leading slash after file://", dir, got)
+	}
+	cases := []struct {
+		in, want string
+	}{
+		{"/Users/alice/exts/demo/index.html", "file:///Users/alice/exts/demo/index.html"},
+		{"/Users/alice/My Exts/demo/index.html", "file:///Users/alice/My%20Exts/demo/index.html"},
+		{"C:/Users/alice/.gorex/exts/gorex-browser/index.html", "file:///C:/Users/alice/.gorex/exts/gorex-browser/index.html"},
+		{"//fileserver/share/exts/demo/index.html", "file://fileserver/share/exts/demo/index.html"},
+	}
+	for _, tc := range cases {
+		if got := filePathURL(tc.in); got != tc.want {
+			t.Errorf("filePathURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		win := extPageURL(&ext.Pack{Dir: `C:\Users\alice\.gorex\exts\gorex-browser`})
+		const want = "file:///C:/Users/alice/.gorex/exts/gorex-browser/index.html"
+		if win != want {
+			t.Fatalf("extPageURL(windows) = %q, want %q", win, want)
+		}
 	}
 }

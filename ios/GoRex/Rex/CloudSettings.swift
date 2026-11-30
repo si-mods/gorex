@@ -2,6 +2,7 @@ import Foundation
 
 /// The cloud's key-value store, as CloudSettings needs it.
 protocol CloudStore: AnyObject {
+    var dictionaryRepresentation: [String: Any] { get }
     func object(forKey key: String) -> Any?
     func set(_ value: Any?, forKey key: String)
     func removeObject(forKey key: String)

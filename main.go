@@ -146,6 +146,7 @@ func main() {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		st.quitting = true
 		st.saveNow()
+		rex.CloseAllSSHHosts()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

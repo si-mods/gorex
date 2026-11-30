@@ -3,90 +3,85 @@ name: IOS-015
 description: "Rex Go remembers the panes, tabs and sessions the person viewed on this device, and a Back action returns to them without moving the shared focus. Use when you change pane navigation on iOS, the view record, or the Back button."
 metadata:
   created: "2026-11-21"
-  updated: "2026-11-21"
+  updated: "2026-11-30"
 ---
 
 # IOS-015: Going back to the previous pane
 
 Status: accepted. Not implemented.
 
-This doc adds a Back action to Rex Go. It returns to the pane, tab or session the person viewed before, on this device only. It extends [IOS-005](IOS-005-pane-switching.md) and follows [DOC-001](DOC-001-design-docs.md).
+This doc adds a device-local Back action to Rex Go that walks back through previously viewed panes, tabs, and sessions without moving shared desktop focus. It extends [IOS-005](IOS-005-pane-switching.md) and follows [DOC-001](DOC-001-design-docs.md).
 
 ## Problem
 
-Rex Go shows one pane at a time. The person moves between panes with the pane switcher, between tabs with the session sheet, and between sessions with the session list. IOS-005 keeps the last viewed pane on each device, so a tab opens where the person left it.
-
-There is no way back. A person who jumps to another session to answer an agent must find the pane again in a list. A pane that closes under the phone leaves the next pane, not the one before.
+Rex Go shows one pane at a time across panes (pane switcher), tabs (session sheet), and sessions (session list). [IOS-005](IOS-005-pane-switching.md) remembers the last-viewed pane per tab, but there is no way back: jumping to another session to answer an agent forces hunting through lists to return, and a closed pane lands on the next pane instead of the one viewed before.
 
 ## Goal
 
-- A Back action returns to the pane, tab or session the person viewed before.
-- The walk works across panes, tabs and sessions on this device.
-- A place that is gone, such as a closed pane, is skipped.
-- The walk changes only what this device shows. It does not move the shared focus of the session.
-- The walk survives an app restart.
+- Provide a Back action that steps through previously viewed panes, tabs, and sessions across hosts on this device.
+- Skip closed panes, tabs, or sessions automatically and never mutate shared server focus.
+- Persist the walk across app restarts in `UserDefaults`.
 
 ## Non-goals
 
-- The server's focus history, `focus_history.reverse` of [MOD-007](MOD-007-focus-history.md). It moves the focus of the session, which IOS-005 says the phone must not do.
-- A history shared by devices. Each device has its own walk.
-- A full app switcher with previews. This doc adds one Back action.
-- History for hosts that are away. Their places stay until the host returns or the record is full.
+- **Shared server focus history**: `focus_history.reverse` ([MOD-007](MOD-007-focus-history.md)) moves shared desktop focus, which [IOS-005](IOS-005-pane-switching.md) forbids.
+- **Cross-device history sync or visual app switcher**: each device keeps its own walk, exposed as a single Back button.
+- **Pruning away-host places immediately**: entries for disconnected hosts stay in the list until the host returns or ages past the 32-entry cap.
 
 ## Design
 
-### Behavior
+```text
+Open pane / tab / session -> push leaving place to ViewHistory (max 32, UserDefaults)
+                                   │  (dedupe consecutive; sync newest -> IOS-005 record)
+                                   ▼
+Tap Back -> walk below current place -> skip current / closed / away-host places
+                                   │
+                                   ▼
+                     Connect host if needed -> switch local view only
+```
 
-- The terminal screen's toolbar and the pane switcher gain a **Back** button. It is disabled when the walk has nothing left.
-- One tap moves to the last place the person viewed. A second tap moves to the place before that.
-- The walk goes through the panes of this device's places in the order the person viewed them. A place holds a host, a session, a tab and a pane.
-- A place that no longer exists is skipped, and the walk continues. A pane that closed is gone. A tab that closed is gone. A session that ended is gone.
-- Moving to a place opens its host first when the host is not connected. The app shows the host's connecting state as it does for any open.
-- The walk crosses hosts. A place on a host that is away opens that host first.
-- Opening any pane, tab or session records the place the person leaves. Opening the same place twice does not record it twice.
-- A closed pane under the current view records the pane that replaces it, as any change of view does. The person can then go back to the pane before the closed one.
-- The Back button hides in the full-screen terminal when the toolbar hides, and returns with it.
+### Add a toolbar Back button that walks device-local places
 
-### Model
+- The terminal toolbar (and `PaneSwitcher`, if design review keeps it) gains a **Back** button, disabled when no reachable prior place remains and hidden/restored alongside the full-screen toolbar.
+- Each tap moves to the previous place `(host ID, session ID, tab block ID, pane block ID)` on this device without sending any server focus command.
+- Opening any pane, tab, or session records the place being left, skipping consecutive duplicates. When the current pane closes, the replacement pane is recorded so Back returns to the pane before the closed one.
+- Stepping to a place on a disconnected host opens that host first using the standard connecting UI.
 
-- The record is a list of places in the order the person viewed them, newest first, with at most 32 places.
-- A place holds the host ID, the session ID, the tab's block ID and the pane's block ID.
-- The list lives in `UserDefaults` beside the last-view record of IOS-005. A record from an older build becomes a list of one.
-- A place is added when the person opens a pane, a tab or a session. A place equal to the newest one is not added again.
-- The walk starts below the current place. It skips a place that equals the current view. It also skips a place whose host, session, tab or pane is gone, or that this app cannot show.
-- The list is not changed by another device. The server sends no part of it.
-- A place is kept when its host is away, and skipped while the host is away or the session is not loaded.
+### Store a 32-entry walk in `UserDefaults` and skip invalid places
+
+- `ViewHistory` keeps up to 32 places newest-first in `UserDefaults` beside [IOS-005](IOS-005-pane-switching.md)'s last-view record (never synced to iCloud or the server).
+- The walk starts below the current place and skips any entry matching the current view, any entry whose host/session/tab/pane no longer exists or cannot be shown, and any entry whose host is away or whose session is not loaded (keeping away-host entries in storage for when the host reconnects).
 
 ### Code
 
-- `ios/GoRex/Rex/ViewHistory.swift`: the list, its limit, its additions and its walk.
-- `ios/GoRex/Rex/Host.swift`: the current view and the current host, as a place, and a check that a place still exists.
-- `ios/GoRex/Views/TerminalScreen.swift`: the Back button and its action.
-- `ios/GoRex/Views/PaneSwitcher.swift`: a second Back entry for the pane axis, if the design review keeps it.
-- IOS-005's last-view record: read once to seed the list, then written from the list's newest place.
+- `ios/GoRex/Rex/ViewHistory.swift`: list storage, 32-entry cap, duplicate suppression, and walk logic.
+- `ios/GoRex/Rex/Host.swift`: represent current host/view as a place and check whether a place still exists.
+- `ios/GoRex/Views/TerminalScreen.swift` & `PaneSwitcher.swift`: Back button, disabled state, and optional pane-axis entry.
+- [IOS-005](IOS-005-pane-switching.md) last-view record: read once to seed the list, then updated from the list's newest entry.
+
+## Failure modes
+
+- **Target pane, tab, or session closed**: skipped silently during the walk until a valid prior place is found (or Back disables if none left).
+- **Target host away or session unloaded**: entry is skipped while unavailable but retained in the 32-entry list so it works once the host reconnects.
+- **Corrupt `UserDefaults` record on upgrade**: unreadable data is dropped and the walk starts empty.
 
 ## Alternatives
 
-- **Use `focus_history.reverse`**: it moves the shared focus and the desktop follows, which IOS-005 forbids. Lost.
-- **Use the navigation stack of SwiftUI**: it covers screens, not changes of pane inside a screen. Lost.
-- **A server-side history for the phone**: it duplicates MOD-007 for a device-local need, and it sends the person's viewing to the host. Lost.
-- **No persistence**: a relaunch forgets the walk, which is where people notice it most. Lost.
+- **Local `ViewHistory` vs `focus_history.reverse` ([MOD-007](MOD-007-focus-history.md))**: local walk chosen, because `focus_history.reverse` moves desktop focus.
+- **Dedicated list vs SwiftUI navigation stack**: dedicated list chosen, because SwiftUI tracks screens, not in-screen pane switches.
+- **Device-local `UserDefaults` vs server-side or ephemeral history**: `UserDefaults` chosen, because server history duplicates MOD-007 and leaks viewing activity, while ephemeral state loses the walk across relaunches.
 
 ## Migration
 
-- There is no server change and no protocol change.
-- The `UserDefaults` record of IOS-005 moves to the newest place of the list. A record it cannot read is dropped, and the walk starts empty.
+- Zero server or protocol changes. Existing [IOS-005](IOS-005-pane-switching.md) `UserDefaults` records seed the newest place of the list; unreadable records drop cleanly.
 
 ## Tests
 
-- A unit test records three places and walks back through them. Another adds the same newest place twice, and checks that it is recorded once.
-- A test removes a pane, a tab and a session from a fake host and checks that the walk skips each.
-- A test fills the list past 32 and checks the oldest place leaves.
-- A UI check on the simulator and the Mac mini opens three panes, moves between them, and steps back with the button.
-- This change touches no item in [invariants.md](invariants.md).
+- **Unit**: record 3 places and walk back; consecutive duplicate recorded once; removed pane/tab/session skipped; >32 entries evict oldest.
+- **UI (simulator / Mac mini)**: open 3 panes, navigate across them, and step back with the Back button. Touches no item in [`invariants.md`](invariants.md).
 
 ## Phases
 
-1. The list, its persistence and the walk.
-2. The Back button, its disabled state and the toolbar behavior.
-3. Host-away places, and the pane-switcher entry if the review keeps it.
+1. `ViewHistory` list, `UserDefaults` persistence, and walk logic.
+2. Toolbar Back button, disabled state, and full-screen visibility.
+3. Away-host handling and optional `PaneSwitcher` entry.

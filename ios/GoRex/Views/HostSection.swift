@@ -62,6 +62,8 @@ struct HostSection: View {
     @State private var missing: Host.Session?
     /// The project whose pinned quick launchers are being configured.
     @State private var configuringLaunchers: Host.Session?
+    /// Re-approving a synced tailcat host without re-scanning its QR code.
+    @State private var reapproving = false
 
     /// The key of a project or Older of a host, as expanded keeps it.
     static func key(_ host: Host, _ id: String) -> String { host.id.uuidString + "|" + id }
@@ -114,6 +116,10 @@ struct HostSection: View {
                 Toasts.shared.fail("Can't Update Quick Launchers", why: why)
             }
             .sheetToastHost()
+        }
+        .sheet(isPresented: $reapproving) {
+            TailcatPairSheet(code: host.config, reapprove: true)
+                .environment(store)
         }
         .alert("Rename Host", isPresented: $renamingHost) {
             TextField(host.config.name, text: $name)
@@ -175,6 +181,9 @@ struct HostSection: View {
                     Button("New Session", systemImage: "plus.rectangle.on.rectangle") { newSession() }
                         .disabled(creating)
                 }
+                if host.canReapproveTailcat {
+                    Button("Approve on Computer", systemImage: "checkmark.shield") { reapproving = true }
+                }
                 Button("Reconnect", systemImage: "arrow.clockwise") { host.resume() }
                 Button("Remove", systemImage: "trash", role: .destructive) { store.remove(host.id) }
             } label: {
@@ -226,9 +235,17 @@ struct HostSection: View {
     /// A host that cannot connect. The raw error stays where diagnostics
     /// shows it (NetworkDiagnostics, the developer page's debug info).
     private func offline() -> some View {
-        Label("Offline", systemImage: "wifi.slash")
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Label(host.showsNeedsApproval ? "Needs Approval" : "Offline",
+                  systemImage: host.showsNeedsApproval ? "checkmark.shield" : "wifi.slash")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(host.showsNeedsApproval ? Color.orange : Color.secondary)
+            if host.showsNeedsApproval {
+                Button("Approve on Computer") { reapproving = true }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
+        }
     }
 
     /// The host's projects of the space, Older, and its tabs with no

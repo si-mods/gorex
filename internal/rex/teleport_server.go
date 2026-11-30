@@ -39,7 +39,8 @@ func (s *Server) teleport(conn net.Conn, r *bufio.Reader, first []byte, op, peer
 		s.teleportPack(conn, req.SID)
 		return
 	}
-	s.teleportIn(conn, r, req.Teleport, peer, touch)
+	kept := s.lookupKept(req.Conn, peer)
+	s.teleportIn(conn, r, req.Teleport, peer, kept, touch)
 }
 
 // teleportPack packs session sid for a teleport, on a connection of this
@@ -310,7 +311,7 @@ func outsideBackups(file, root string) map[string]bool {
 // error, and once the package is in, with a Response of the session or of
 // the error, which names the step that failed. Whatever it made before a
 // failure goes.
-func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest, peer string, touch func()) {
+func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest, peer string, kept *keptConn, touch func()) {
 	// What a failure leaves goes before the answer tells of it.
 	var undo []func()
 	defer func() {
@@ -446,7 +447,8 @@ func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest,
 	}
 	// The session's id is the hop's, which the client knows before it
 	// starts, and the source's window waits for.
-	o := CreateOptions{Dir: dir, Cols: m.Cols, Rows: m.Rows, id: m.Link}
+	agentUnset, agentSock := kept.agentEnv(peer != "")
+	o := CreateOptions{Dir: dir, Cols: m.Cols, Rows: m.Rows, id: m.Link, sshAgentUnset: agentUnset, sshAgentSock: agentSock}
 	if b, err := os.ReadFile(filepath.Join(tmp, "scrollback.txt")); err == nil && len(b) > 0 {
 		o.prelude = []byte("\x1b[2m" + strings.ReplaceAll(plainText(string(b)), "\n", "\r\n") + "\x1b[0m\r\n")
 	}

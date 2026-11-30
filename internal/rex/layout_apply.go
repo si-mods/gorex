@@ -46,7 +46,11 @@ func applies(c LayoutCommand) bool {
 // apply makes a change of the layout a client asks for: on the layout the
 // server keeps, starting and ending the sessions of its panes here.
 func (s *Server) apply(c LayoutCommand) LayoutCommand {
-	a := &applying{s: s}
+	return s.applyWithAgent(c, false, "")
+}
+
+func (s *Server) applyWithAgent(c LayoutCommand, sshAgentUnset bool, sshAgentSock string) LayoutCommand {
+	a := &applying{s: s, sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock}
 	// A project's folder is read before the locks, a folder on a mount
 	// that hangs holding no change of the layout: resolved as dir.list
 	// resolves it (ProjectFolder), so that two paths of one folder are
@@ -224,7 +228,9 @@ type applying struct {
 	kills []layout.Kill
 	// folder tells, of a project.adopt, that its project's folder is
 	// there (apply).
-	folder bool
+	folder        bool
+	sshAgentUnset bool
+	sshAgentSock  string
 }
 
 // start returns a new pane's leaf, starting its session in the first pass.
@@ -238,7 +244,7 @@ func (a *applying) startInWithActor(dir string, strict bool, cols, rows int, com
 		a.n++
 		return &n, nil
 	}
-	n, err := a.s.startPaneWithActor(dir, strict, cols, rows, command, createdBy, agent, parentSession, stampInput)
+	n, err := a.s.startPaneWithAgent(dir, strict, cols, rows, command, createdBy, agent, parentSession, stampInput, a.sshAgentUnset, a.sshAgentSock)
 	if err != nil {
 		return nil, err
 	}
@@ -386,6 +392,10 @@ func indexOf(root, n *layout.Node) int { return slices.Index(layout.Leaves(root)
 
 // startPaneWithActor starts the session of a new pane, as the window does.
 func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput bool) (*layout.Node, error) {
+	return s.startPaneWithAgent(dir, strict, cols, rows, command, createdBy, agent, parentSession, stampInput, false, "")
+}
+
+func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command []string, createdBy, agent, parentSession string, stampInput, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
 	<-s.hostDone
 	var env []string
 	if s.host.Name != "" {
@@ -394,6 +404,7 @@ func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, com
 	ss, err := s.createHeld(CreateOptions{
 		Command: command, Dir: dir, DirStrict: strict, Cols: cols, Rows: rows, Env: env,
 		CreatedBy: createdBy, Agent: agent, ParentSession: parentSession, StampInput: stampInput,
+		sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock,
 	}, "")
 	if err != nil {
 		return nil, err

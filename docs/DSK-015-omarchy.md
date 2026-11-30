@@ -3,211 +3,126 @@ name: DSK-015
 description: "Omarchy desktop integration: GoRex follows the desktop's active theme without an install step, and an optional command adds a key binding. Use when you change the Omarchy code, or the palette rules it reads."
 metadata:
   created: "2026-11-26"
-  updated: "2026-11-26"
+  updated: "2026-11-30"
 ---
 
 # DSK-015: Omarchy desktop integration
 
 Status: phase 1 built (#1188): the automatic following, `status`, and `bind`/`unbind`. Phase 2 (a Settings switch) not built.
 
-This doc decides how GoRex follows an Omarchy desktop. It builds on the
-theme framework of [DSK-008](DSK-008-theme.md). GoRex ships the reader,
-never a look (DSK-008, Non-goals).
+This doc decides how GoRex follows an Omarchy desktop. It builds on the theme framework of [DSK-008](DSK-008-theme.md); GoRex ships the reader, never a look ([DSK-008](DSK-008-theme.md) Non-goals).
 
 ## Problem
 
-Omarchy is an Arch-based desktop with its own theme system. The active
-theme is in `~/.local/state/omarchy/current/theme/`: its `colors.toml`,
-its name in `~/.local/state/omarchy/current/theme.name`, and one rendered
-file per template.
-
-GoRex installs a `.desktop` file, so the app launcher lists it. Nothing
-else joins the two programs. When the desktop changes colors, GoRex keeps
-its built-in palette.
-
-Omarchy signals a hard-coded list of applications on a theme change. A
-third-party application cannot add itself to that list. The only trigger
-that Omarchy offers to user scripts is `~/.config/omarchy/hooks/theme-set.d/`,
-and a hook runs after Omarchy's own scripts, about a second later.
+Omarchy is an Arch-based desktop that stores its active theme in `~/.local/state/omarchy/current/theme/` (`colors.toml`, rendered templates) and its name in `~/.local/state/omarchy/current/theme.name`. GoRex installs a `.desktop` file for the launcher, but keeps its built-in palette when the desktop switches themes. Omarchy signals only a hard-coded list of apps on theme change; its user hook directory (`~/.config/omarchy/hooks/theme-set.d/`) runs about a second late and requires writing into Omarchy's config.
 
 ## Goal
 
-- GoRex follows the active Omarchy theme with no command by the user.
-- A theme change repaints the open window at the moment Omarchy swaps
-  the theme, not a second later.
-- GoRex writes nothing into the desktop's configuration.
-- An explicit `appearance.theme` keeps the user's choice.
-- `appearance.omarchy: false` turns the following off.
-- One optional command adds a key binding that starts GoRex.
+- Follow the active Omarchy theme automatically with no install step and repaint immediately on theme swap.
+- Write nothing into Omarchy's configuration, and let `appearance.theme` or `appearance.omarchy: false` override following.
+- Provide `gorex omarchy status` and an optional `gorex omarchy bind` / `unbind` command for Hyprland.
 
 ## Non-goals
 
-- No hook file in `~/.config/omarchy/hooks/theme-set.d/`. It runs late,
-  and it writes into another application's configuration.
-- No write into `~/.config/omarchy` or `~/.config/hypr`, except the
-  optional binding command.
-- No terminal colors. `terminal.theme` stays the user's choice
-  ([DSK-009](DSK-009-terminal-settings.md)).
-- No built-in Omarchy palette. The manifest is made from the desktop's
-  data (DSK-008, Non-goals).
-- No macOS or Windows support. The reader finds nothing there and leaves
-  the built-in palette.
+- **Hook files or config writes**: no file in `~/.config/omarchy/hooks/theme-set.d/` and no writes to `~/.config/omarchy` or `~/.config/hypr` outside `bind`/`unbind`.
+- **Terminal colors and built-in palettes**: `terminal.theme` stays the user's choice ([DSK-009](DSK-009-terminal-settings.md)), and GoRex ships no built-in Omarchy palette.
+- **macOS and Windows**: the reader finds no Omarchy root there and keeps the built-in palette.
 
 ## Design
 
-### Behavior
+```text
+~/.local/state/omarchy/current/ (parent watched by mygo.WatchFiles)
+      │  atomic directory rename by Omarchy
+      ▼
+internal/omarchy (Detect -> ReadPalette -> Manifest in memory)
+      │  precedence: appearance.theme > Omarchy > built-in
+      ▼
+omarchywatch.go -> main thread -> applyTheme() (only if palette changed)
+```
 
-At startup, and when the settings change, GoRex does this:
+### Detect Omarchy and watch the surviving parent directory
 
-1. It finds the Omarchy root: `$OMARCHY_PATH`, else `/usr/share/omarchy`.
-   It requires `version` and `bin/omarchy-theme-current`.
-2. It reads the palette and the theme name. A missing file means that
-   GoRex keeps the built-in palette, with one warning in the log.
-3. It applies the palette in this order:
+- At startup and on settings change, GoRex locates the Omarchy root from `$OMARCHY_PATH` or `/usr/share/omarchy`, requiring `version` and `bin/omarchy-theme-current`.
+- Palette precedence runs in order: (1) explicit `appearance.theme` pack, (2) Omarchy palette when detected and `appearance.omarchy` is not `false` (absent means `true`), (3) built-in palettes.
+- While the window is open, `omarchywatch.go` watches `~/.local/state/omarchy/current/` with `mygo.WatchFiles` because Omarchy renders the next theme in a sibling directory and renames it into place.
+- Each watch event posts to the main thread, re-reads the palette, compares it with the active palette, and calls `applyTheme` only when values changed.
 
-   1. `appearance.theme` names a theme pack: that pack wins.
-   2. Omarchy is found and `appearance.omarchy` is not false: the
-      desktop's palette wins.
-   3. Else the built-in palettes win.
+### Resolve colors and mode like `omarchy-theme-color --all`
 
-4. It watches `~/.local/state/omarchy/current/` while the window is open.
-   Omarchy renders the next theme in a sibling directory and renames it
-   into place, so the watch sits on the parent that survives the swap.
-
-A theme change re-reads the palette, compares it with the palette in use,
-and repaints the window when the palette changed. Nothing else happens.
-
-`gorex omarchy status` prints the detection, the theme name, the mode,
-whether the window follows the desktop, and the keys of the binding.
-With `--json` it prints one object.
-
-`gorex omarchy bind [--keys KEYS]` adds a block to
-`~/.config/hypr/bindings.lua`, with `SUPER + SHIFT + R` by default.
-`gorex omarchy unbind` removes the block. Neither runs without Omarchy.
-
-### Model
-
-The palette resolves like `omarchy-theme-color --all`, the script that
-every Omarchy consumer uses. The table gives the six keys that the
-manifest takes, and each fallback in order:
+- Palette keys resolve through the same fallback chain as `omarchy-theme-color --all`. Non-hex values drop to the next fallback; a key with no valid fallback is omitted so the built-in seed stands ([DSK-008](DSK-008-theme.md)).
 
 | Key | Fallbacks |
 | --- | --- |
 | `background` | `bg`, `color0` |
-| `darker_background` | `darker_bg`, otherwise `background` mixed 50% toward black |
+| `darker_background` | `darker_bg`, else `background` mixed 50% toward black |
 | `lighter_background` | `lighter_bg`, `color0`, `background` |
 | `foreground` | `fg`, `color7` |
 | `muted` | `color8`, `dark_foreground`, `foreground` |
 | `accent` | `blue`, `color4`, `foreground` |
 | `selection` | `selection_background`, `color8`, `color0`, `background` |
-| `red` | `color1`, `accent` |
-| `green` | `color2`, `accent` |
-| `yellow` | `color3`, `accent` |
+| `red`, `green`, `yellow` | `color1` / `color2` / `color3`, else `accent` |
 
-The mode is `mode`, else `theme_type`, else `light` when a `light.mode`
-file sits beside `colors.toml`, else the sum of the background's red,
-green and blue bytes above 382 means `light`, else `dark`.
+- Mode resolves in order: `mode`, else `theme_type`, else `light` if a `light.mode` file sits beside `colors.toml`, else `light` when `background` `R + G + B > 382`, else `dark`.
 
-A value that is not a hex color is dropped, and the next fallback is
-tried. A key with no fallback is left out of the manifest, and the
-built-in seed stands (DSK-008).
+### Synthesize an in-memory manifest for seeds and chrome roles
 
-The manifest is the shape of a theme pack, made in memory and never
-written: name `Omarchy`, description `Omarchy theme <name> (generated by
-gorex)`, the seeds of the current appearance only, and the role
-`sideBar.tabActiveBackground` set to `selection`.
+- `Manifest` builds a theme-pack structure in memory (never written to disk): name `Omarchy`, description `Omarchy theme <name> (generated by gorex)`, seeds for the current appearance only, plus face/border roles so the whole chrome matches the desktop:
 
-| Seed | Key |
+| Target | Omarchy key |
 | --- | --- |
-| `bgTop` | `background` |
-| `panel` | `lighter_background` |
-| `text` | `foreground` |
-| `textMuted`, `textFaint`, `iconMuted` | `muted` |
-| `accent` | `accent` |
-| `danger` | `red` |
-| `done` | `green` |
-| `attention` | `yellow` |
+| Seeds: `bgTop`, `panel`, `text`, `accent` | `background`, `lighter_background`, `foreground`, `accent` |
+| Seeds: `textMuted`, `textFaint`, `iconMuted` | `muted` |
+| Seeds: `danger`, `done`, `attention` | `red`, `green`, `yellow` |
+| Roles: `sideBar.background`, `titleBar.background`, `sideBar.tabSeparator` | `background`, `darker_background`, `darker_background` |
+| Roles: `paneHeader.background`, `button.background`, `dropdown.background`, `windowControl.background`, `sideBar.tabHoverBackground`, `sideBar.trackBackground` | `lighter_background` |
+| Roles: `sideBar.tabActiveBackground`, `pane.border` | `selection` |
 
-The manifest also sets the faces that the seeds do not reach, so that the
-chrome matches the desktop and not only its accents:
+### Expose status and guarded Hyprland key-binding commands
 
-| Role | Key |
-| --- | --- |
-| `sideBar.background` | `background` |
-| `titleBar.background` | `darker_background` |
-| `paneHeader.background`, `button.background`, `dropdown.background`, `windowControl.background` | `lighter_background` |
-| `sideBar.tabActiveBackground` | `selection` |
-| `sideBar.tabHoverBackground`, `sideBar.trackBackground` | `lighter_background` |
-| `sideBar.tabSeparator` | `darker_background` |
-| `pane.border` | `selection` |
-
-The binding block sits between `-- gorex omarchy: begin` and
-`-- gorex omarchy: end`, so a write replaces it and `unbind` removes it.
-Every other line of the file stays.
+- `gorex omarchy status` (and `--json`) reports detection, active theme name, mode, whether the window follows the desktop, and current binding keys.
+- `gorex omarchy bind [--keys KEYS]` (default `SUPER + SHIFT + R`) writes a fenced block between `-- gorex omarchy: begin` and `-- gorex omarchy: end` in `~/.config/hypr/bindings.lua`, preserving all other lines. `gorex omarchy unbind` removes the block; neither command runs when Omarchy is absent.
 
 ### Code
 
-- `internal/omarchy`: `Detect`, `ReadPalette`, `Manifest`, `Bind`,
-  `Unbind`, `Status`. Paths arrive as fields, so tests use temp
-  directories.
-- `omarchywatch.go` in the root package: applies the palette at startup
-  and after a settings change, and watches the theme directory with
-  `mygo.WatchFiles`. A change posts to the main thread, compares the
-  palette, and calls `applyTheme`.
-- `settings.go`: the `appearance.omarchy` key, a pointer to a bool, so
-  that an absent key means true.
-- `internal/cli/omarchy.go`: `status`, `bind` and `unbind`.
+- `internal/omarchy`: `Detect`, `ReadPalette`, `Manifest`, `Bind`, `Unbind`, `Status` (paths injected as fields for temp-dir tests).
+- `omarchywatch.go`: startup/settings apply and `mygo.WatchFiles` watcher posting to main thread.
+- `settings.go`: `appearance.omarchy` as `*bool` (nil = `true`).
+- `internal/cli/omarchy.go`: `status`, `bind`, and `unbind` subcommands.
+
+## Failure modes
+
+- **Missing or unreadable `colors.toml` / `theme.name`**: logs one warning and keeps the built-in palette without crashing.
+- **Partial or invalid hex values**: individual bad entries drop to the next fallback or built-in seed; duplicate watch events with unchanged colors are ignored.
+- **Symlinked `~/.config/hypr/bindings.lua`**: `bind`/`unbind` refuses to write and returns an error.
+- **Non-Omarchy host**: detection returns false cleanly and leaves built-in palettes untouched.
 
 ## Alternatives
 
-- **A hook in `theme-set.d`**: rejected. It needs an install step, it
-  runs about a second after the swap, and it writes into the desktop's
-  configuration.
-- **A script named `omarchy-theme-set-gorex`**: rejected. Omarchy runs a
-  fixed list of these scripts from its own directory. A third-party
-  application cannot add itself.
-- **A template in `~/.config/omarchy/themed/`**: rejected. It renders
-  into the theme directory, so the application must copy it from there,
-  and the user must put the template in place.
-- **Polling the file**: rejected. The swap is observable, and a poll
-  wastes power.
-- **A theme pack that the user installs**: rejected. It is a look that
-  does not follow the desktop after the next theme change.
+- **Watch parent dir vs `theme-set.d` hook**: watching chosen, because hooks run ~1 s late, need an install step, and write into Omarchy's config.
+- **Watch parent dir vs polling**: watching chosen, because the atomic rename is observable and polling wastes power.
+- **In-memory manifest vs `omarchy-theme-set-gorex` / `themed/` template / static theme pack**: in-memory manifest chosen, because Omarchy's script list is hard-coded, templates require manual setup, and static packs do not follow future desktop switches.
 
 ## Security
 
-GoRex reads two files of the user's desktop and writes nothing there.
-With `gorex omarchy bind` it writes one block into Hyprland's binding
-file, and refuses a symlink. The manifest holds hex colors and a name
-only, within the parse limits of `internal/theme`.
+- Reads only two user desktop files and never writes to Omarchy's config.
+- `gorex omarchy bind` writes one fenced block to Hyprland's binding file and refuses symlinks.
+- The generated manifest contains only hex colors and a name within `internal/theme` parse limits.
 
 ## Migration
 
-Nothing changes for a user without Omarchy. An explicit
-`appearance.theme` wins, so a user who picked a theme pack keeps it.
-`appearance.omarchy` is new, and an absent key means true.
+- Non-Omarchy users see no change. Existing `appearance.theme` selections win over Omarchy, and absent `appearance.omarchy` defaults to `true`.
 
 ## Tests
 
-- Palette: a table of `colors.toml` inputs and manifest seeds, with a
-  legacy ANSI-only palette and a palette with no accent.
-- Mode: `mode`, `theme_type`, a `light.mode` file, and the luminance
-  rule.
-- Precedence: an explicit `appearance.theme` wins, `appearance.omarchy:
-  false` disables, and a machine without Omarchy keeps the built-ins.
-- Watch: a rename of a sibling theme directory applies the new palette
-  once, and an event with the same content applies nothing.
-- Binding: insert, replace and remove keep the user's other lines, and a
-  symlink is refused.
-- CLI: exit codes and `--json` shapes against a fake Omarchy root and a
-  temp home.
+- **Palette & mode**: table tests covering legacy ANSI-only palettes, missing accent, `mode`, `theme_type`, `light.mode`, and `R+G+B > 382` luminance rule.
+- **Precedence & watch**: explicit `appearance.theme` wins, `appearance.omarchy: false` disables, non-Omarchy keeps built-ins; sibling directory rename applies once and identical content is a no-op.
+- **Binding & CLI**: insert/replace/remove preserve surrounding lines, symlinks are refused, and CLI exit codes + `--json` shapes pass against a fake Omarchy root and temp home.
 
 ## Phases
 
-1. Following, `status`, and the optional binding. Built (#1188).
-2. A switch for `appearance.omarchy` in the Settings window.
+1. Automatic following, `status`, and `bind`/`unbind` (built, #1188).
+2. A switch for `appearance.omarchy` in the Settings window (not built).
 
 ## Open questions
 
-1. Should the Settings window name the desktop theme, so that the
-   palette in use has a visible source? This doc leaves it in `status`.
+1. Should the Settings window display the active Omarchy theme name so the palette source is visible, or leave it in `gorex omarchy status`?

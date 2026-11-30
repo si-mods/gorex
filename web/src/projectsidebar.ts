@@ -12,7 +12,7 @@ import { motionEase, motionMs } from "./prefs";
 import { glyphUrl, programOf, smallTile, tilesWidth } from "./programs";
 import { t } from "./i18n";
 import { MenuItem, onMenu, openMenu, ownDrag, renameField } from "./manage";
-import { dirName, groupLook, GroupLook, groupProjects, HostModel, projectColor, ProjectRow, TabRow } from "./projectmodel";
+import { dirName, groupLook, GroupLook, groupProjects, HostModel, launcherGlyphs, launcherMenuAgents, projectColor, ProjectRow, TabRow } from "./projectmodel";
 import type { HostView, ProjectOps } from "./projectops";
 import { ProjectColors } from "./rex-protocol.gen";
 import { hostHead, problemLine, redraw, registerProjectViews, renaming, setTileColumn, sidebarApp, spaceName, tilesRoom, windowRow } from "./sidebar";
@@ -517,22 +517,22 @@ function launcherPinItems(c: HostConn, session: string): MenuItem[] {
 }
 
 /**
- * The menu of a New Tab row's chevron (docs/MOD-010): every installed
- * agent, its brand tile, its name and a check while the project pins it —
- * a click opens a tab that runs it — then the project's pin toggles, the
- * project menu's own.
+ * The menu of a New Tab row's chevron (docs/MOD-010): the installed agent CLIs
+ * not already shown as glyph buttons on the row — a click opens a tab that
+ * runs it — then the project's pin toggles, the project menu's own (omitting
+ * the separator when no agent remains).
  */
 function agentMenu(c: HostConn, session: string): MenuItem[] {
   const pinned = c.sessions.get(session)?.project?.launchers;
+  const remaining = launcherMenuAgents(pinned, c.agents);
   return [
-    ...c.agents.map((a) => ({
+    ...remaining.map((a) => ({
       label: a.name,
       tile: smallTile(programOf(a.id)),
-      checked: pinned === undefined || pinned.includes(a.id),
       disabled: !c.live,
       run: () => void ops.newTab(c, session, a.command),
     })),
-    "separator" as const,
+    ...(remaining.length > 0 ? (["separator"] as const) : []),
     { label: t("projectQuickLaunchers"), submenu: launcherPinItems(c, session) },
   ];
 }
@@ -558,8 +558,8 @@ function agentButton(c: HostConn, session: string, a: Agent): HTMLButtonElement 
  * The New Tab row under a session's tabs (docs/MOD-010): the `+` and the
  * words open a plain shell tab. On a host with agent CLIs a cluster at the
  * row's end holds the first three pinned agents' glyphs and the chevron of
- * the menu of every installed one; with none pinned the cluster is the
- * chevron alone.
+ * the menu of the remaining installed ones; with none pinned the cluster is
+ * the chevron alone.
  */
 function newTabRow(c: HostConn, session: string): HTMLElement {
   const s = c.sessions.get(session);
@@ -569,12 +569,10 @@ function newTabRow(c: HostConn, session: string): HTMLElement {
   b.disabled = !c.live;
   b.onclick = () => void ops.newTab(c, session);
   if (!s?.project?.dir || c.agents.length === 0) return b;
-  const pinned = s.project.launchers;
-  const agents = pinned === undefined ? c.agents : c.agents.filter((a) => pinned.includes(a.id));
   const row = el("div", "new-tab-row");
   row.append(b);
   const cluster = el("span", "agent-cluster");
-  for (const a of agents.slice(0, 3)) cluster.append(agentButton(c, session, a));
+  for (const a of launcherGlyphs(s.project.launchers, c.agents)) cluster.append(agentButton(c, session, a));
   const more = iconButton("chevron-down", t("projectQuickLaunchers"), () => {
     const r = more.getBoundingClientRect();
     openMenu(r.left, r.bottom + 4, agentMenu(c, session), () => sidebarApp().shown()?.focusKeys());

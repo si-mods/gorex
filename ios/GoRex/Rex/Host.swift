@@ -254,6 +254,13 @@ extension HostConfig {
         self.init(id: id, name: n.isEmpty ? "GoRex" : n, url: Self.tailcatURL(id), tailcat: Tailcat(address: a, machine: n))
     }
 
+    /// Whether TailcatPairSheet should remove an unapproved host when closing
+    /// or timing out: never for an already-synced host being re-approved
+    /// (docs/IOS-039-icloud-hosts-sync.md).
+    static func shouldRemoveUnapprovedHost(reapprove: Bool, kept: Bool, online: Bool) -> Bool {
+        !reapprove && !kept && !online
+    }
+
     /// Matches the server's "allowed there already" response so pre-allowed
     /// devices succeed instead of failing.
     static func isAlreadyAllowed(_ error: Error) -> Bool {
@@ -562,6 +569,27 @@ final class Host: Identifiable {
     /// Whether the host is Demo Mode's, which runs on the phone.
     var isDemo: Bool { config.demo == true }
     private(set) var status = Status.connecting
+    /// True when this tailcat host was synced from another device and has not
+    /// yet connected on this device, or when the server explicitly refused this
+    /// device's key (docs/IOS-039-icloud-hosts-sync.md).
+    var needsTailcatApproval = false
+    /// Called when the host reaches `.online` so HostStore records approval on
+    /// this device.
+    var onOnline: (() -> Void)?
+
+    /// Whether this offline tailcat host has a synced address and can open
+    /// one-tap re-approval from the menu without scanning a QR code.
+    var canReapproveTailcat: Bool {
+        guard let addr = config.tailcat?.address, !addr.isEmpty else { return false }
+        if case .offline = status { return true }
+        return false
+    }
+
+    /// Whether the host row/section should prominently display Needs Approval
+    /// and an inline Approve button.
+    var showsNeedsApproval: Bool {
+        canReapproveTailcat && needsTailcatApproval
+    }
     /// The question an action of this host asks now, which the app shows
     /// and answers (docs/MOD-005-client-prompts.md); nil for none.
     private(set) var prompt: Prompt?
@@ -780,6 +808,9 @@ final class Host: Identifiable {
     /// Tells the engine the hosts, as their list changes, for it to reach
     /// those with a tailcat address. The app sets it.
     static var tailcatHosts: ([HostConfig]) -> Void = { _ in }
+    /// Introduces this device's tailcat key over built-in Tailscale for a
+    /// synced tailcat host; returns true when the matching server admitted it.
+    static var tailcatIntroduce: (String) async -> Bool = { _ in false }
     /// Tells the engine the hosts, as their list changes, for it to reach
     /// those with an ssh:// address. The app sets it.
     static var sshHosts: ([HostConfig]) -> Void = { _ in }
@@ -838,6 +869,9 @@ final class Host: Identifiable {
             }
             p = t
         case .tailcat:
+            if config.tailcat?.address.isEmpty == true {
+                throw RexError(code: "offline", message: String(localized: "Turn on iCloud Keychain or scan the QR code again"))
+            }
             guard let t = Self.tailcatProxy() else {
                 throw RexError(code: "offline", message: String(localized: "Rex Go's connection to GoRex is not ready"))
             }
@@ -924,6 +958,7 @@ final class Host: Identifiable {
             // the token again once, as after a rotate, and then it waits
             // for the user (docs/IOS-024-ssh-tcp.md).
             if let error, (error as? RexError)?.code == "refused" {
+                if self.config.tailcat != nil { self.needsTailcatApproval = true }
                 self.isRetrying = false
                 switch Self.refusalStep(sent: sent, now: self.config.lanToken,
                                         ssh: self.config.ssh != nil && self.config.sendsToken,
@@ -955,7 +990,9 @@ final class Host: Identifiable {
                 reconnectSince = nil
                 isRetrying = false
                 tokenRelearned = false
+                needsTailcatApproval = false
                 status = .online
+                onOnline?()
                 attempts = 0
                 settle(.success(c))
                 ConnectionLog.note("\(name): online, \(elapsed.ms)")
@@ -2253,13 +2290,30 @@ final class HostStore {
     private(set) var hosts: [Host]
     /// The hosts' LAN tokens, kept apart from the list saved.
     @ObservationIgnored private let tokens: LANTokens
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Called on local user mutations so CloudHosts can mirror them to iCloud.
+    @ObservationIgnored var onLocalChange: ((CloudHosts.LocalChange) -> Void)?
+    /// Tailcat host IDs already approved on this device (local-only).
+    @ObservationIgnored private var approvedTailcatIDs: Set<String>
+    /// Unapproved tailcat hosts currently attempting Tailscale auto-introduction.
+    @ObservationIgnored private var introducingTailcatIDs: Set<UUID> = []
+    private static let approvedTailcatKey = "tailcatApprovedHostIDs"
 
-    init(tokens: LANTokens = KeychainLANTokens()) {
+    init(tokens: LANTokens = KeychainLANTokens(), defaults: UserDefaults = .standard) {
         self.tokens = tokens
+        self.defaults = defaults
+        var approved = Set(defaults.stringArray(forKey: Self.approvedTailcatKey) ?? [])
         // A saved list never holds the demo host; one from an older build
         // that did is dropped, as it answers nothing.
-        var saved = (UserDefaults.standard.data(forKey: "hosts")
+        var saved = (defaults.data(forKey: "hosts")
             .flatMap { try? JSONDecoder().decode([HostConfig].self, from: $0) } ?? []).filter { $0.demo != true }
+        // Existing local tailcat hosts from before iCloud sync are already approved here.
+        let hadApprovedKey = defaults.object(forKey: Self.approvedTailcatKey) != nil
+        if !hadApprovedKey {
+            for c in saved where c.tailcat != nil { approved.insert(c.id.uuidString.lowercased()) }
+            defaults.set(Array(approved), forKey: Self.approvedTailcatKey)
+        }
+        self.approvedTailcatIDs = approved
         // The token of a host that sends one: the system's way, and an
         // ssh:// host whose endpoint is tcp:// or discovered — the hosts
         // add and learnToken keep one for (docs/IOS-024-ssh-tcp.md).
@@ -2267,10 +2321,53 @@ final class HostStore {
             saved[i].lanToken = tokens.token(for: saved[i].id)
         }
         hosts = saved.map(Host.init)
+        for h in hosts {
+            if h.config.tailcat != nil, !approved.contains(h.id.uuidString.lowercased()) {
+                h.needsTailcatApproval = true
+            }
+            wireApproval(h)
+        }
         Host.tailcatHosts(saved)
         Host.sshHosts(saved)
         hosts.forEach { $0.connect() }
         Self.current = self
+    }
+
+    private func wireApproval(_ h: Host) {
+        h.onOnline = { [weak self, id = h.id] in
+            self?.markTailcatApproved(id)
+        }
+    }
+
+    private func markTailcatApproved(_ id: UUID) {
+        let key = id.uuidString.lowercased()
+        guard approvedTailcatIDs.insert(key).inserted else { return }
+        defaults.set(Array(approvedTailcatIDs), forKey: Self.approvedTailcatKey)
+    }
+
+    /// Tries Tailscale auto-introduction (docs/IOS-039-icloud-hosts-sync.md)
+    /// for every unapproved synced tailcat host with a non-empty address.
+    func introduceUnapprovedTailcatHosts() async {
+        let candidates = hosts.filter { h in
+            !h.isDemo
+                && h.needsTailcatApproval
+                && h.status != .online
+                && !(h.config.tailcat?.address.isEmpty ?? true)
+                && !introducingTailcatIDs.contains(h.id)
+        }
+        for h in candidates {
+            guard let addr = h.config.tailcat?.address, !addr.isEmpty else { continue }
+            let id = h.id
+            introducingTailcatIDs.insert(id)
+            let ok = await Host.tailcatIntroduce(addr)
+            introducingTailcatIDs.remove(id)
+            if ok, let current = host(id) {
+                current.needsTailcatApproval = false
+                markTailcatApproved(id)
+                current.resume()
+                ConnectionLog.note("\(current.config.name): introduced via Tailscale")
+            }
+        }
     }
 
     /// The Demo Mode host, while the user explores one.
@@ -2295,17 +2392,28 @@ final class HostStore {
     /// Adds a host; the engine hears of it before it connects.
     func add(_ config: HostConfig) {
         let h = Host(config)
+        if config.tailcat != nil { markTailcatApproved(config.id) }
+        wireApproval(h)
         hosts.append(h)
         tokens.set(config.auth, for: config.id)
         save()
         h.connect()
+        if config.demo != true {
+            onLocalChange?(.upsert(config))
+            onLocalChange?(.reorder(realHostIDs))
+        }
     }
 
     func remove(_ id: UUID) {
+        let wasDemo = hosts.first { $0.id == id }?.isDemo ?? false
         hosts.first { $0.id == id }?.stop()
         hosts.removeAll { $0.id == id }
         tokens.set(nil, for: id)
         save()
+        if !wasDemo {
+            onLocalChange?(.remove(id))
+            onLocalChange?(.reorder(realHostIDs))
+        }
     }
 
     /// Keeps the LAN pairing token the engine learned over SSH for an
@@ -2326,6 +2434,9 @@ final class HostStore {
         h.config = config
         if moved { h.reconnect() }
         save()
+        if config.demo != true {
+            onLocalChange?(.upsert(config))
+        }
     }
 
     /// Back in the foreground. After a suspension (suspended), resume
@@ -2410,6 +2521,7 @@ final class HostStore {
         var next = real.makeIterator()
         hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
         save()
+        onLocalChange?(.reorder(realHostIDs))
     }
 
     /// Reorders the real hosts as the drag's order lists their ids, which
@@ -2425,6 +2537,65 @@ final class HostStore {
         var next = ids.compactMap { byID[$0] }.makeIterator()
         hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
         save()
+        onLocalChange?(.reorder(realHostIDs))
+    }
+
+    /// Applies a host received from iCloud without echoing back to CloudHosts.
+    func applyCloudUpsert(_ config: HostConfig) {
+        guard config.demo != true else { return }
+        if let h = host(config.id) {
+            let moved = h.config.url != config.url
+                || h.config.transport != config.transport
+                || h.config.auth != config.auth
+                || h.config.tailcat != config.tailcat
+                || h.config.ssh != config.ssh
+            h.config = config
+            save()
+            if moved { h.reconnect() }
+        } else {
+            let h = Host(config)
+            if config.tailcat != nil, !approvedTailcatIDs.contains(config.id.uuidString.lowercased()) {
+                h.needsTailcatApproval = true
+            }
+            wireApproval(h)
+            hosts.append(h)
+            save()
+            h.connect()
+        }
+    }
+
+    /// Removes a host deleted on another device without echoing back to CloudHosts.
+    func applyCloudRemove(_ id: UUID) {
+        guard let h = host(id), !h.isDemo else { return }
+        h.stop()
+        hosts.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Reorders real hosts from iCloud: known IDs follow the cloud order, and
+    /// any local-only real hosts append at the end in their current order.
+    func applyCloudOrder(_ cloudIDs: [UUID]) {
+        let real = hosts.filter { !$0.isDemo }
+        guard !real.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: real.map { ($0.id, $0) })
+        var ordered: [Host] = []
+        var seen: Set<UUID> = []
+        for id in cloudIDs {
+            if let h = byID[id], seen.insert(id).inserted {
+                ordered.append(h)
+            }
+        }
+        for h in real where !seen.contains(h.id) {
+            ordered.append(h)
+        }
+        guard ordered.map(\.id) != real.map(\.id) else { return }
+        var next = ordered.makeIterator()
+        hosts = hosts.map { $0.isDemo ? $0 : (next.next() ?? $0) }
+        save()
+    }
+
+    private var realHostIDs: [UUID] {
+        hosts.filter { !$0.isDemo }.map(\.id)
     }
 
     func host(_ id: UUID) -> Host? { hosts.first { $0.id == id } }
@@ -2438,7 +2609,7 @@ final class HostStore {
         let saved = hosts.filter { !$0.isDemo }.map(\.config)
         Host.tailcatHosts(saved)
         Host.sshHosts(saved)
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "hosts")
+        defaults.set(try? JSONEncoder().encode(saved), forKey: "hosts")
     }
 }
 

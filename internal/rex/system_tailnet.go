@@ -48,12 +48,29 @@ const (
 	// more often: the same three minutes at builtinRefresh, so that a
 	// relay gap of the node ends live terminals no sooner than one of the
 	// system client.
-	builtinFailures = tailnetFailures * int(tailnetRefresh/builtinRefresh)
-	tailnetIO       = 3 * time.Second
-	tailnetProbe    = "gorex-tailnet/1 probe\n"
-	tailnetConnect  = "gorex-tailnet/1 relay\n"
-	tailnetReady    = "gorex-tailnet/1 ok "
+	builtinFailures  = tailnetFailures * int(tailnetRefresh/builtinRefresh)
+	tailnetIO        = 3 * time.Second
+	tailnetProbe     = "gorex-tailnet/1 probe\n"
+	tailnetConnect   = "gorex-tailnet/1 relay\n"
+	tailnetIntroduce = "gorex-tailnet/1 intro\n"
+	tailnetReady     = "gorex-tailnet/1 ok "
 )
+
+// tailnetIntroRequest is sent by a verified same-user Tailscale peer after
+// tailnetIntroduce to register its tailcat public key on a matching server
+// (docs/IOS-039-icloud-hosts-sync.md, docs/NET-002-host-links.md).
+type tailnetIntroRequest struct {
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	Address string `json:"address,omitempty"`
+}
+
+// tailnetIntroResponse tells the peer whether this server matches the
+// requested tailcat address and admitted its key.
+type tailnetIntroResponse struct {
+	Match   bool   `json:"match"`
+	Address string `json:"address,omitempty"`
+}
 
 var errTailnetUnavailable = errors.New("rex: Tailscale connection unavailable")
 
@@ -752,7 +769,7 @@ func (t *systemTailnet) admit(s *Server, snap *tailnetSnapshot, ln net.Listener,
 	b := make([]byte, len(tailnetProbe))
 	_, err := io.ReadFull(c, b)
 	var verified bool
-	if hello := string(b); err == nil && (hello == tailnetProbe || hello == tailnetConnect) {
+	if hello := string(b); err == nil && (hello == tailnetProbe || hello == tailnetConnect || hello == tailnetIntroduce) {
 		who, err := t.via(snap).WhoIs(ctx, addr)
 		if err == nil && snap.verifies(p, who) {
 			t.mu.Lock()
@@ -763,6 +780,30 @@ func (t *systemTailnet) admit(s *Server, snap *tailnetSnapshot, ln net.Listener,
 	cancel()
 	<-t.slots
 	if !verified {
+		return
+	}
+	if string(b) == tailnetIntroduce {
+		c.SetDeadline(time.Now().Add(tailnetIO))
+		line, err := readByteLine(c)
+		if err != nil {
+			return
+		}
+		var req tailnetIntroRequest
+		if err := json.Unmarshal(line, &req); err != nil {
+			return
+		}
+		if s == nil {
+			return
+		}
+		resp, err := s.tailnetIntroduce(req, p.name)
+		if err != nil {
+			return
+		}
+		out, err := json.Marshal(resp)
+		if err != nil {
+			return
+		}
+		_, _ = io.WriteString(c, tailnetGreeting()+string(out)+"\n")
 		return
 	}
 	if _, err := io.WriteString(c, tailnetGreeting()); err == nil && string(b) == tailnetConnect {

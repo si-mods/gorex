@@ -207,6 +207,14 @@ type Request struct {
 	// through it (Attach.Conn): the client pings meanwhile. A server that
 	// does not know it ignores it, and answers no Hello.Keepalive.
 	Keepalive bool `json:"keepalive,omitempty"`
+	// SSHAgent, on "hello", tells the server that this remote client starts
+	// with SSH agent forwarding off ("none"), so sessions created through
+	// this connection leave SSH_AUTH_SOCK unset until an ssh.agent stream
+	// attaches (CapabilitySSHAgent). Old servers ignore it.
+	SSHAgent string `json:"sshAgent,omitempty"`
+	// Conn, on stream ops such as "teleport", names the control connection
+	// kept alive (Hello.Conn) so the session inherits its SSH agent policy.
+	Conn string `json:"conn,omitempty"`
 	// Transfers, on "subscribe", asks for the "transfer" events too
 	// (CapabilityFileTransfer): a subscriber that does not ask gets none.
 	Transfers bool `json:"transfers,omitempty"`
@@ -479,8 +487,11 @@ type LayoutCommand struct {
 	To   string `json:"to,omitempty"`
 	// Host is a host of the window's, by its address as hosts.json has
 	// it, of the teleport commands, whose Target is the session there; of
-	// space.home, the home host by its ID (layout.Workspace.Host).
+	// space.home, the home host by its ID (layout.Workspace.Host); of
+	// hosts.add, the address to save; of hosts.rm, the host name, alias, or ID.
 	Host string `json:"host,omitempty"`
+	// ForwardAgent, on hosts.add, opts the new host into SSH agent forwarding.
+	ForwardAgent bool `json:"forwardAgent,omitempty"`
 	// NewTab moves a pane into a tab of its own, named Name.
 	NewTab bool `json:"new_tab,omitempty"`
 	// Action is the action of "action", and Args its arguments. Remote
@@ -944,8 +955,10 @@ type CreateOptions struct {
 	// prelude is text the session's screen shows before the program's
 	// first output: a teleported pane's scrollback; id the session's id,
 	// a new one when "": a teleport's, its hop's.
-	prelude []byte
-	id      string
+	prelude       []byte
+	id            string
+	sshAgentUnset bool
+	sshAgentSock  string
 }
 
 // SessionInfo describes a session and what runs in it now.

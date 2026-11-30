@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"strings"
@@ -577,4 +578,55 @@ func TestTailcatIdle(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Error("an idle client stayed")
+}
+
+func TestIntroduceOverPeers(t *testing.T) {
+	const wantAddr = "tc-example-addr-match"
+	ipOld := netip.MustParseAddr("100.64.0.1")
+	ipOther := netip.MustParseAddr("100.64.0.2")
+	ipMatch := netip.MustParseAddr("100.64.0.3")
+
+	dial := func(_ context.Context, addr string) (net.Conn, error) {
+		server, client := net.Pipe()
+		go func() {
+			defer server.Close()
+			br := bufio.NewReader(server)
+			hello, err := br.ReadString('\n')
+			if err != nil || hello != tailnetIntroHello {
+				return
+			}
+			line, err := br.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var req tailnetIntroReq
+			if err := json.Unmarshal(line, &req); err != nil {
+				return
+			}
+			switch addr {
+			case "100.64.0.1:7464":
+				// Old server closes on unknown hello.
+				return
+			case "100.64.0.2:7464":
+				_, _ = io.WriteString(server, "gorex-tailnet/1 ok 3\n{\"match\":false}\n")
+			case "100.64.0.3:7464":
+				if req.Address == wantAddr {
+					_, _ = io.WriteString(server, "gorex-tailnet/1 ok 3\n{\"match\":true,\"address\":\""+wantAddr+"\"}\n")
+				}
+			}
+		}()
+		return client, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	got := introduceOverPeers(ctx, dial, []netip.Addr{ipOld, ipOther, ipMatch}, "nodekey:test", "Alice iPad", wantAddr)
+	if got != wantAddr {
+		t.Fatalf("introduceOverPeers = %q, want %q", got, wantAddr)
+	}
+
+	none := introduceOverPeers(ctx, dial, []netip.Addr{ipOld, ipOther}, "nodekey:test", "Alice iPad", wantAddr)
+	if none != "" {
+		t.Fatalf("introduceOverPeers without matching peer = %q, want empty", none)
+	}
 }

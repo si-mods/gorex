@@ -3,90 +3,89 @@ name: IOS-025
 description: "Rex Go's Composer Mode is a bar pinned over the key bar that writes a message, attaches photos, camera shots and files, and sends the lot as one prompt: the attachment paths first, then the text and Return. Use when you change the compose bar, its attachments, or the batch upload that carries them."
 metadata:
   created: "2026-11-25"
-  updated: "2026-11-29"
+  updated: "2026-11-30"
 ---
 
 # IOS-025: A composer for messages with attachments
 
 Status: proposal.
 
-This doc adds the composer to Rex Go, as Rex's iOS app has it. A user writes a message, attaches photos, camera shots and files, and sends them to the terminal in one submission. It extends the uploads of Add Photo and Add File (`ios/GoRex/Terminal/TerminalView+Upload.swift`).
+This doc adds Composer Mode to Rex Go (matching Rex's iOS composer) so a user can draft text, stage photos/camera shots/files, and submit everything to a terminal as one prompt. It extends Add Photo / Add File (`ios/GoRex/Terminal/TerminalView+Upload.swift`) and coordinates with [`IOS-030`](IOS-030-composer-centric-bar.md).
 
 ## Problem
 
-An agent such as Claude Code or Codex takes a message and the images it talks about in one prompt. On the phone a user cannot do that: Add Photo pastes a path the moment the file is up, before the message is written. The user must send the paths alone, or write the text first and hope the paths land after it. There is also no place to look a message over before it goes: the terminal types every Return.
+Agents like Claude Code and Codex expect a prompt and its referenced images in a single submission. Currently, Add Photo uploads and pastes a path immediately before the user writes the message, and typing straight into the terminal sends every Return with no chance to review or edit before sending.
 
 ## Goal
 
-- Settings > Terminal's Composer Mode pins a compose bar over the key bar.
-- The bar takes a message, and attaches photos, camera shots and files.
-- The mic moves into the bar: typing and dictation land in the message field to read before Send.
-- Send uploads the attachments, lets the server type their paths, then pastes the text and presses Return: one submission, paths first.
-- A host that takes no uploads (`canUpload` off) still composes text, without attachments.
+- Pin a compose bar (`composerMode` in `UserDefaults`) over the key bar that drafts messages, stages attachments, and hosts inline voice dictation.
+- Submit staged attachments as one batch so the server types their paths first, followed by the message text and Return.
+- Keep text composition working on hosts with `canUpload` disabled, without attachments.
 
 ## Non-goals
 
-- A draft kept between hosts. A bar left on a terminal the user leaves loses its message.
-- Sending attachments without Return, or paths the user edits before they go.
-- Attachments that already sit on the host. Every attachment uploads at Send.
+- **Persisting drafts across hosts or terminals**: leaving a terminal clears its unsent compose bar.
+- **Sending attachments without Return or editable paths**: paths are always typed by the server at Send.
+- **Referencing pre-existing host files**: every staged attachment uploads at Send.
 
 ## Design
 
-### Behavior
+```text
+Stage (Photo / Camera JPEG / File -> temp dir + thumbnail strip)
+      │
+      ▼  Tap Send (enabled when text or attachments present)
+sendNow -> upload_begin (batch id/index/count if >1; wait last stream close, API rev 11)
+      │  server types attachment paths
+      ▼
+insert(text) -> wait 150 ms (TUI paste-burst window) -> clear modifiers -> send("enter")
+```
 
-- The bar is up while Composer Mode (`composerMode` in user defaults) is on. On iPhone, it replaces the separate bottom key bar and folds customizable terminal quick keys (`Esc`, `Tab`, `Delete`, arrow stick, `⋯` More Keys, and `Enter` by default, followed by `✕`) behind a horizontal swipe on the bar or the `+` menu so they unfurl inline directly on the pure Liquid Glass capsule on demand (see [`IOS-030`](IOS-030-composer-centric-bar.md)). Users can toggle Composer Mode and customize its quick-key icons and order from Settings > Terminal, toggle Composer Mode from the Compose button (`square.and.pencil`, `keybar.compose`) in the key bar's left capsule, or dismiss it via `Show Key Bar` in `+` (or `⋯`) or a downward swipe anywhere on the bar (first swipe dismisses the keyboard if up, next swipe exits Composer Mode). Toggling it takes effect immediately on already-open terminals as well as newly opened ones, transferring keyboard focus cleanly between the compose field and the terminal if the keyboard is up.
-- It is a compact single-row glass pill (`48 pt` at rest, radius `24 pt`): a circular `+` button on the left, a single-line message field in the middle, and a circular mic button plus circular Send arrow on the right. As soon as text wraps past the single-row slot or contains a newline, the bar reflows into a Grok-style two-row card: the message field spans the full width across the top (growing upward to `160 pt` before scrolling smoothly with automatic caret tracking) while `+`, the mic, and prominent accent Send sit in a dedicated `36 pt` action row below. Clearing or deleting back to a short single line collapses the card back to the `48 pt` pill. Showing, growing, or hiding the bar slides the terminal up and down without resizing the terminal grid, keeping the program's own input row uncovered while avoiding PTY resizes on toggle. The keyboard stays in view and the field takes its focus.
-- The field grows with its lines up to a cap, then scrolls. Its placeholder names the block the message goes to — "Message to Claude Code" — as Rex's does, so a pane is never guessed.
-- The mode moves the mic and voice dictation inline: the key bar's right capsule is the stick and the keyboard alone, and the bar holds the screen's own mic beside Send. While dictating, the bottom `36 pt` row cross-fades inline into a single-row voice view (keeping the `48 pt` height at rest and keeping any multi-line draft visible above it): a circular Cancel button on the left (discards the dictation), a live waveform and scrolling transcript in the middle, and a circular accent Done button (checkmark; lands the text in the field for editing) on the right. Dictation never sends: the user reads the text and taps Send. Pressing and holding anywhere on the compose bar (outside `+`, Send, quick keys, attachments, or existing text in the field) also starts push-to-talk dictation and converts to text into the field on release.
-- The attach button, a plus, opens a menu of Paste (into the message field) plus Photo, Camera (where available) and File (when the host takes uploads), followed on iPhone by an inline terminal section with `More Keys` (unfurls the inline quick-keys strip), `Hide Keyboard` (while the keyboard is up), and `Show Key Bar`. Because Paste and uploads live in `+`, the key bar hides the redundant `⌘` key in Composer Mode while keeping the Compose toggle button highlighted in the left capsule.
-- Each attachment is a thumbnail in a strip over the input row: the image itself, or a document mark. A tap on its mark removes it.
-- Send stays off while the text is empty and no attachment is staged. While the files go up, Send spins and the attach menu holds still.
-- The attachments go up as one batch. When every file has arrived, the server types their paths into the terminal, as it does for Add Photo. Then the app pastes the text and sends Return, through the same input path a paste and the Enter key take.
-- A failure keeps the message and says why, so the user can try again. A send that goes through empties the field, the strip and the staging folder for the next message.
+### Adapt a 48 pt glass pill into a two-row card without resizing the PTY
 
-#### Swipe to switch
+- Composer Mode (`composerMode`) toggles immediately on open and new terminals from Settings > Terminal, the key bar left-capsule Compose button (`square.and.pencil`, `keybar.compose`), `+` / `⋯` › `Show Key Bar`, or a downward swipe on the bar (first swipe dismisses the keyboard, next exits Composer Mode), transferring first-responder focus cleanly.
+- At rest, `ComposerBar` is a `48 pt` glass pill (radius `24 pt`): `+` on the left, a single-line field in the middle (placeholder naming the target block, e.g. `"Message to Claude Code"`), and mic + Send on the right. Wrapping past one line or inserting a newline expands it into a Grok-style two-row card (full-width field growing to `160 pt` then scrolling with caret tracking, plus a `36 pt` bottom action row); clearing back to one line collapses it to `48 pt`.
+- Showing, growing, or hiding the bar slides the terminal vertically without resizing the PTY grid, keeping the program's input row uncovered.
+- The `+` menu offers Paste, Photo, Camera (when available), and File (when `canUpload` is on), plus on iPhone `More Keys`, `Hide Keyboard`, and `Show Key Bar`; the key bar hides redundant `⌘` in Composer Mode while highlighting Compose. Staged attachments render in a thumbnail strip above the input row with tap-to-remove.
 
-- On iPhone (`UIDevice.current.userInterfaceIdiom != .pad`), `ComposerBar` registers left and right `UISwipeGestureRecognizer` instances with `cancelsTouchesInView = false` so users reach terminal keys without opening the `+` menu.
-- Swiping left while quick keys are collapsed cancels active control tracking on the compose row, calls `setQuickKeysExpanded(true, animated: true)`, and plays light impact feedback (`UIImpactFeedbackGenerator(style: .light)`), keeping `field` as first responder (`FieldClipView` drops hit-testing without zeroing `alpha` or disabling `isUserInteractionEnabled`) so an open software keyboard stays steady in place.
-- Swiping right while quick keys are expanded cancels active control tracking on `quickPill`, calls `setQuickKeysExpanded(false, animated: true)`, plays light impact feedback, and restores first-responder focus to `field`.
-- Gesture priority: `gestureRecognizerShouldBegin(_:)` refuses horizontal swipes while `voiceActive`, `sending`, or `holdingVoice` is true, while `dismissPan` or `stickDrag` is in `.began` or `.changed`, when the touch starts inside the staged-attachments `strip` or on `stickBtn` while quick keys are open, or when the touch starts inside `field` during active editing (`field.isFirstResponder`) with a non-empty selection (`field.selectedRange.length > 0`). Horizontal swipes across the single-row pill pass through, and `gestureRecognizer(_:shouldBeRequiredToFailBy:)` preempts ancestor navigation-pop pans so swiping right on `ComposerBar` collapses quick keys instead of popping the terminal screen.
-- Accessibility and motion: VoiceOver keeps the `More Keys` action in `accessibilityCustomActions` alongside `+` › `More Keys` and the `✕` collapse button. Under Reduce Motion, `setQuickKeysExpanded` uses its existing 150 ms cross-fade with no spring scale.
+### Run inline voice dictation and swipe-to-reveal quick keys on iPhone
 
-### Model
+- **Inline voice**: the key bar's right capsule keeps only the arrow stick and keyboard; the compose bar holds the mic beside Send. While dictating, the bottom `36 pt` row cross-fades to Cancel + live waveform/scrolling transcript + Done (keeping `48 pt` height at rest and any multi-line draft visible above), landing text in the field without auto-sending. Press-and-hold anywhere on the bar (outside `+`, Send, quick keys, attachments, or existing text) starts push-to-talk.
+- **Swipe to switch (iPhone, `userInterfaceIdiom != .pad`)**: left/right `UISwipeGestureRecognizer` (`cancelsTouchesInView = false`) unfurls customizable inline quick keys (`Esc`, `Tab`, `Delete`, arrow stick, `⋯` More Keys, `Enter`, `✕` per [`IOS-030`](IOS-030-composer-centric-bar.md)) via `setQuickKeysExpanded(_:animated:)` with light haptic feedback (`UIImpactFeedbackGenerator(style: .light)`). Swiping left keeps `field` as first responder (`FieldClipView` drops hit-testing without zeroing `alpha` or disabling `isUserInteractionEnabled`) so the keyboard stays put; swiping right collapses `quickPill` and restores focus to `field`.
+- **Gesture priority & accessibility**: `gestureRecognizerShouldBegin(_:)` blocks horizontal swipes during `voiceActive`, `sending`, `holdingVoice`, active `dismissPan`/`stickDrag`, touches inside `strip` or `stickBtn`, or active editing with a non-empty selection (`field.selectedRange.length > 0`), while `shouldBeRequiredToFailBy` preempts ancestor navigation-pop pans. VoiceOver exposes `More Keys` in `accessibilityCustomActions`, and Reduce Motion uses a `150 ms` cross-fade with no spring scale.
 
-- The bar is `ComposerBar`, a view of the terminal's host view: the text field, the staged `Attachment`s, and whether a send is running.
-- An `Attachment` is a file staged in a folder of the temporary directory, with a thumbnail for the strip. Photos are staged as their original files, as Add Photo's are. A camera shot is written as a JPEG. A file is moved in from the picker's copy.
-- A send empties the folder, which the next attachment makes again.
+### Stage attachments locally and submit paths before text in one batch
+
+- `Attachment` stages each file in a temporary directory with a strip thumbnail (original file for Photo, JPEG for Camera, moved copy for File).
+- Send stays disabled when both text and strip are empty, and spins while uploading (locking the attach menu).
+- `sendNow` uploads staged files in order with `batch` (`id`, `index`, `count`) on `upload_begin` (omitted for a single file). Because Rex API revision 11 closes the final file's stream only after the server types the paths, awaiting it orders paths before text; the app then calls `insert(text)`, waits `150 ms` for TUI bracketed-paste / paste-burst windows (Devin CLI, Codex, Claude Code), clears held key-bar modifiers, calls `send("enter")`, and empties the field, strip, and staging folder.
 
 ### Code
 
-- `ios/GoRex/Terminal/Composer.swift`: `ComposerBar` and its `modeKey`. The camera's and the document picker's delegate objects live here too.
-- `ios/GoRex/Terminal/TerminalView.swift`: `TerminalHost` opens the pinned bar when `composerMode` is on and hands the screen's mic its `micHolder` (`micTarget`); the `KeyBar` drops its own mic into the bar then. `dictationInsert` routes a finished dictation to the field, and the `becomeFirstResponder`/`resignFirstResponder` overrides give it the terminal's keyboard, so the key bar's keyboard key and a pane switch still work.
-- `ios/GoRex/Terminal/TerminalView+Upload.swift`: `stage` and `photo` lose `private`, so the composer stages attachments the same way; `PhotoPicker` loses `private` for the same reason.
-- `ios/GoRex/Rex/Upload.swift` and `ios/GoRex/Rex/Host.swift`: `upload` takes an optional `batch` of id, index and count, passed to `upload_begin`. A send with one file passes no batch.
-- `ios/GoRex/Views/FeaturesView.swift`: the Files & Photos page describes Composer Mode.
-- `ios/GoRex/Views/SettingsView.swift`: Terminal's Composer Mode toggle and Quick Keys customization page.
-- `ios/project.yml` and `ios/GoRex/InfoPlist.xcstrings`: the camera's purpose text also names photos for a terminal.
+- `ios/GoRex/Terminal/Composer.swift`: `ComposerBar`, `modeKey`, camera/document picker delegates.
+- `ios/GoRex/Terminal/TerminalView.swift` & `TerminalView+Upload.swift`: `TerminalHost` bar mounting, `micHolder`/`micTarget`, `dictationInsert`, `becomeFirstResponder`/`resignFirstResponder` overrides, shared `stage`/`photo`/`PhotoPicker`.
+- `ios/GoRex/Rex/Upload.swift` & `Host.swift`: optional `batch` (`id`, `index`, `count`) on `upload_begin`.
+- `ios/GoRex/Views/SettingsView.swift`, `FeaturesView.swift`, `ios/project.yml`, `ios/GoRex/InfoPlist.xcstrings`: Settings toggle/Quick Keys customization, Files & Photos help, camera usage description.
 
-The send, in order: stage is done at attach time, so `sendNow` uploads each attachment's file with its batch fields, in order, then calls `insert` with the text, waits briefly (150 ms) so TUI agents such as Devin CLI, Codex, and Claude Code finish their bracketed-paste / paste-burst window, clears any held key-bar modifiers, and calls `send("enter")`. The stream of the batch's last file closes after the paths are typed (Rex API revision 11), so awaiting it orders paths before text.
+## Failure modes
+
+- **Upload or send error**: keeps the message text and staged attachments intact and shows the error so the user can retry without losing their draft.
+- **Host with `canUpload` off**: hides Photo, Camera, and File in `+` while keeping text composition and Paste working.
+- **Terminal left with unsent draft**: unsent draft and temporary staging folder are discarded (Non-goals).
 
 ## Alternatives
 
-- **Upload each attachment as it is picked.** The server types a path the moment its file arrives, which mixes paths into the prompt before the user sends. Lost.
-- **Type the paths from the app, not the server.** `upload_begin` types them on the server side and there is no flag to hold it back, so the app would send each file outside a batch and still get the paths typed. Lost.
-- **A second text field on the terminal.** The terminal is the program's input, not a buffer the app owns; a line typed there is sent at once. Lost.
-- **An ad-hoc bar the key bar opens.** A Compose key, a swipe up and ⇧⌘I opened and closed a bar of the same shape; the bar is the mode's instead, one switch in Settings. Lost.
-- **A modal sheet, as the app's other editors.** A sheet dismisses the keyboard and hides the terminal the message is for; the bar over the key bar keeps both, as Rex's does. Lost.
+- **Batch upload at Send vs upload on pick**: batch at Send chosen, because `upload_begin` types paths on arrival and would interleave paths before the prompt is ready.
+- **Server-typed paths vs client-typed paths**: server-typed chosen, because `upload_begin` has no flag to suppress path typing.
+- **Pinned bar over key bar vs modal sheet or ad-hoc key-bar popup**: pinned mode bar chosen, because sheets dismiss the keyboard and hide the terminal, and one Settings/key-bar mode avoids competing ad-hoc triggers (`⇧⌘I`).
+- **Compose buffer vs second terminal field**: compose buffer chosen, because a terminal forwards input immediately rather than buffering a reviewable draft.
 
 ## Security
 
-- The camera's purpose text names its second use. The photo picker's access is the system's, as before.
-- The change adds no listener and no credential: the batch fields ride the same `upload_begin` call the uploads already make.
+- Camera usage description names terminal photo capture; photo picker keeps system access controls.
+- Adds no new listener or credential; batch fields ride the existing authenticated `upload_begin` call.
 
 ## Tests
 
-- `UploadTests` reads the `batch`, `index` and `count` of a composed send's `upload_begin` calls on the `FakeRex`.
-- `ComposerUITests` sees no bar by default, with `composerMode` on sees the pinned bar with the mic beside its field, swipes left on the bar to reveal the inline quick-keys strip (`Esc`, `Tab`), and swipes right to return focus to the compose field.
-- A simulator screenshot shows the pinned capsule over the key bar, the mic inside.
-- On a simulator with a FakeRex or a dev host, a send with two attachments and a text shows the two paths, then the text, submitted once.
-- No invariant of `docs/invariants.md` names the upload path.
+- **Unit (`UploadTests`)**: verifies `batch`, `index`, and `count` on `upload_begin` against `FakeRex`.
+- **UI (`ComposerUITests`)**: verifies bar hidden by default, pinned bar + inline mic with `composerMode` on, left swipe revealing `Esc`/`Tab` quick keys, and right swipe restoring compose field focus.
+- **Simulator**: screenshot of pinned capsule over key bar; end-to-end send with 2 attachments + text against `FakeRex` or dev host confirming paths arrive before text in one submission. No [`invariants.md`](invariants.md) item names the upload path.

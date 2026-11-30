@@ -157,6 +157,45 @@ func (a *App) command(c rex.LayoutCommand) rex.LayoutCommand {
 			return fail("config_failed", a.err)
 		}
 		return res
+	case "hosts.add":
+		name := strings.TrimSpace(c.Name)
+		addr := strings.TrimSpace(c.Host)
+		if name == "" {
+			return fail("bad_args", "host name cannot be empty")
+		}
+		if rex.IsSSHAddress(addr) {
+			if _, err := rex.ParseSSHAddress(addr); err != nil {
+				return fail("bad_args", err.Error())
+			}
+		} else if !validAddress(addr) {
+			return fail("bad_args", "invalid host address")
+		}
+		for _, h := range a.hosts {
+			if h.Address == addr {
+				return fail("already_saved", "host with this address is already saved as "+h.label())
+			}
+		}
+		if nameTaken(name, nil, a.hosts) {
+			return fail("name_taken", "host name is already in use")
+		}
+		s := savedHost{ID: newHostID(), Name: name, Address: addr, ForwardAgent: c.ForwardAgent}
+		a.addHost(s)
+		res.New = s.ID
+		res.Name = s.Name
+		return res
+	case "hosts.rm":
+		target := strings.TrimSpace(c.Host)
+		idx := slices.IndexFunc(a.hosts, func(h *hostConn) bool {
+			return h.ID == target || strings.EqualFold(h.Name, target) || (h.Alias != "" && strings.EqualFold(h.Alias, target))
+		})
+		if idx < 0 {
+			return fail("host_not_found", "no host "+target)
+		}
+		h := a.hosts[idx]
+		res.New = h.ID
+		res.Name = h.label()
+		a.removeHost(h)
+		return res
 	case "action":
 		if blockedFromClient(c.Action) {
 			return fail("not_allowed", "GoRex does not run "+c.Action+" from a client")
