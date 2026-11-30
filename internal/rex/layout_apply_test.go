@@ -1071,3 +1071,279 @@ func TestShowFocusedCreate(t *testing.T) {
 	command(t, c, LayoutCommand{Op: "show.taken", Space: "x"})
 	show("show.taken", "")
 }
+
+// TestAtomicTabCreateTree verifies that tab.create with a nested LayoutSpec
+// Tree commits all panes and splits in a single layout revision, preserving
+// pane names, dirs, commands, env, orientations, and ratios.
+func TestAtomicTabCreateTree(t *testing.T) {
+	_, c := applyFixture(t)
+	cmd, dir := testShell()
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+
+	// Malformed split (only one side set) fails with bad_args and starts nothing.
+	bad, err := c.Command(LayoutCommand{
+		Op:   "tab.create",
+		Tree: &LayoutSpec{A: &LayoutSpec{Dir: dir, Command: cmd}},
+	})
+	if err != nil || bad.Code != "bad_args" {
+		t.Fatalf("malformed tree: res=%+v err=%v, want bad_args", bad, err)
+	}
+	if infos, _ := c.List(); len(infos) != 0 {
+		t.Fatalf("malformed tree leaked sessions: %+v", infos)
+	}
+
+	beforeState, err := c.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := command(t, c, LayoutCommand{
+		Op:   "tab.create",
+		Name: "workspace",
+		Tree: &LayoutSpec{
+			Vertical: false,
+			Ratio:    0.3,
+			A:        &LayoutSpec{Name: "editor", Dir: dirA, Command: cmd, Env: []string{"MOD020_PANE=left"}},
+			B: &LayoutSpec{
+				Vertical: true,
+				Ratio:    0.6,
+				A:        &LayoutSpec{Name: "logs", Dir: dirB, Command: cmd},
+				B:        &LayoutSpec{Name: "shell", Dir: dir, Command: cmd},
+			},
+		},
+	})
+	afterState, err := c.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterState.Revision != beforeState.Revision+1 {
+		t.Fatalf("layout revision jumped from %d to %d, want exactly +1", beforeState.Revision, afterState.Revision)
+	}
+	if res.Tab == "" || len(res.SIDs) != 3 || res.New != res.SIDs[0] {
+		t.Fatalf("tab.create tree answer: %+v", res)
+	}
+	if res.Revs[res.Tab] != 1 {
+		t.Errorf("tab rev = %d, want 1", res.Revs[res.Tab])
+	}
+
+	st := layout.Parse(afterState.Layout)
+	if len(st.Sessions) != 1 || len(st.Sessions[0].Tabs) != 1 {
+		t.Fatalf("unexpected layout: %+v", st)
+	}
+	tab := st.Sessions[0].Tabs[0]
+	if tab.ID != res.Tab || tab.Name != "workspace" || tab.Focus != 0 {
+		t.Errorf("tab metadata = %+v", tab)
+	}
+	root := tab.Root
+	if root == nil || root.Vertical || root.Ratio < 0.29 || root.Ratio > 0.31 {
+		t.Fatalf("root split = %+v, want horizontal 0.3", root)
+	}
+	if root.A == nil || root.A.SID != res.SIDs[0] || root.A.Name != "editor" || !sameDir(root.A.Dir, dirA) {
+		t.Errorf("left leaf = %+v", root.A)
+	}
+	if root.B == nil || !root.B.Vertical || root.B.Ratio < 0.59 || root.B.Ratio > 0.61 {
+		t.Fatalf("right split = %+v, want vertical 0.6", root.B)
+	}
+	if root.B.A == nil || root.B.A.SID != res.SIDs[1] || root.B.A.Name != "logs" || !sameDir(root.B.A.Dir, dirB) {
+		t.Errorf("top-right leaf = %+v", root.B.A)
+	}
+	if root.B.B == nil || root.B.B.SID != res.SIDs[2] || root.B.B.Name != "shell" || !sameDir(root.B.B.Dir, dir) {
+		t.Errorf("bottom-right leaf = %+v", root.B.B)
+	}
+	for _, sid := range res.SIDs {
+		if _, ok := liveSession(t, c, sid); !ok {
+			t.Errorf("session %s is not live", sid)
+		}
+	}
+}
+
+// TestAtomicTabCreateFailureCleanup verifies that both mid-tree leaf start
+// failures and layout commit failures kill every PTY started in a.made and
+// leave zero orphan sessions or half-built tabs.
+func TestAtomicTabCreateFailureCleanup(t *testing.T) {
+	t.Run("mid_tree_start_failure", func(t *testing.T) {
+		_, c := applyFixture(t)
+		cmd, dir := testShell()
+		res, err := c.Command(LayoutCommand{
+			Op: "tab.create",
+			Tree: &LayoutSpec{
+				A: &LayoutSpec{Name: "ok", Dir: dir, Command: cmd},
+				B: &LayoutSpec{Name: "bad", Dir: dir, Command: []string{"/nonexistent-gorex-binary-mod020"}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Code != "create_failed" {
+			t.Fatalf("mid-tree failure code = %q (%s), want create_failed", res.Code, res.Error)
+		}
+		if infos, _ := c.List(); len(infos) != 0 {
+			t.Fatalf("orphan sessions remained after mid-tree failure: %+v", infos)
+		}
+		st := storeOf(t, c)
+		for _, w := range st.Sessions {
+			if len(w.Tabs) != 0 {
+				t.Fatalf("half-built tab remained after mid-tree failure: %+v", w.Tabs)
+			}
+		}
+	})
+
+	t.Run("commit_conflict_cleanup", func(t *testing.T) {
+		s, c := applyFixture(t)
+		cmd, dir := testShell()
+		applyHook = func() {
+			s.mu.Lock()
+			s.layoutRev++
+			s.mu.Unlock()
+		}
+		t.Cleanup(func() { applyHook = nil })
+
+		res, err := c.Command(LayoutCommand{
+			Op: "tab.create",
+			Tree: &LayoutSpec{
+				A: &LayoutSpec{Name: "a", Dir: dir, Command: cmd},
+				B: &LayoutSpec{Name: "b", Dir: dir, Command: cmd},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Code != "layout_conflict" {
+			t.Fatalf("commit failure code = %q (%s), want layout_conflict", res.Code, res.Error)
+		}
+		if infos, _ := c.List(); len(infos) != 0 {
+			t.Fatalf("orphan sessions remained after commit failure: %+v", infos)
+		}
+		st := storeOf(t, c)
+		for _, w := range st.Sessions {
+			if len(w.Tabs) != 0 {
+				t.Fatalf("half-built tab remained after commit failure: %+v", w.Tabs)
+			}
+		}
+	})
+}
+
+// TestTabCreateIdempotency verifies (peer, key) deduplication within 5 minutes,
+// cross-peer isolation, recreation after tab close or TTL expiration, and LRU
+// eviction.
+func TestTabCreateIdempotency(t *testing.T) {
+	s, local := applyFixture(t)
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	cmd, dir := testShell()
+
+	tree := &LayoutSpec{
+		A: &LayoutSpec{Name: "a", Dir: dir, Command: cmd},
+		B: &LayoutSpec{Name: "b", Dir: dir, Command: cmd},
+	}
+
+	first := command(t, local, LayoutCommand{
+		Op: "tab.create", Name: "idem", Tree: tree, IdempotencyKey: "k1",
+	})
+	if first.Tab == "" || len(first.SIDs) != 2 {
+		t.Fatalf("first create: %+v", first)
+	}
+	st1, err := local.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Repeat within 5 minutes from the same peer returns the same tab/SIDs
+	// without bumping the layout revision or starting new PTYs.
+	now = now.Add(4*time.Minute + 59*time.Second)
+	dup := command(t, local, LayoutCommand{
+		Op: "tab.create", Name: "idem", Tree: tree, IdempotencyKey: "k1",
+	})
+	if dup.Tab != first.Tab || dup.New != first.New || !slices.Equal(dup.SIDs, first.SIDs) {
+		t.Fatalf("idempotent retry = %+v, want Tab=%s New=%s SIDs=%v", dup, first.Tab, first.New, first.SIDs)
+	}
+	if dup.Revs[first.Tab] != first.Revs[first.Tab] {
+		t.Errorf("idempotent retry rev = %v, want %v", dup.Revs, first.Revs)
+	}
+	st2, err := local.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st2.Revision != st1.Revision {
+		t.Errorf("idempotent retry bumped revision from %d to %d", st1.Revision, st2.Revision)
+	}
+	if infos, _ := local.List(); len(infos) != 2 {
+		t.Errorf("expected 2 live sessions after retry, got %d", len(infos))
+	}
+
+	// Cross-peer isolation: remote peers using the same key get their own tabs.
+	peerA := pipe(s, "nodekey:peer-a")
+	t.Cleanup(func() { peerA.Close() })
+	peerB := pipe(s, "nodekey:peer-b")
+	t.Cleanup(func() { peerB.Close() })
+
+	resA := command(t, peerA, LayoutCommand{
+		Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "k1",
+	})
+	if resA.Tab == first.Tab || resA.New == first.New {
+		t.Fatalf("peerA collided with local peer: %+v vs %+v", resA, first)
+	}
+	resADup := command(t, peerA, LayoutCommand{
+		Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "k1",
+	})
+	if resADup.Tab != resA.Tab || resADup.New != resA.New {
+		t.Fatalf("peerA retry = %+v, want %+v", resADup, resA)
+	}
+	resB := command(t, peerB, LayoutCommand{
+		Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "k1",
+	})
+	if resB.Tab == resA.Tab || resB.Tab == first.Tab {
+		t.Fatalf("peerB collided with another peer: %+v", resB)
+	}
+
+	// Closing the tab invalidates the key so the next call creates a fresh tab.
+	command(t, local, LayoutCommand{Op: "tab.close", Tab: first.Tab})
+	afterClose := command(t, local, LayoutCommand{
+		Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "k1",
+	})
+	if afterClose.Tab == first.Tab || afterClose.New == first.New {
+		t.Fatalf("after tab.close, expected fresh tab, got %+v", afterClose)
+	}
+
+	// Advancing past the 5-minute TTL creates a fresh tab.
+	now = now.Add(5 * time.Minute)
+	afterExpiry := command(t, local, LayoutCommand{
+		Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "k1",
+	})
+	if afterExpiry.Tab == afterClose.Tab || afterExpiry.New == afterClose.New {
+		t.Fatalf("after TTL expiry, expected fresh tab, got %+v", afterExpiry)
+	}
+
+	// LRU eviction: with cap=2, inserting k2 and k3 evicts k1.
+	s.applyMu.Lock()
+	s.idempotency = idempotencyCache{cap: 2}
+	s.applyMu.Unlock()
+	k1 := command(t, local, LayoutCommand{Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "lru-1"})
+	command(t, local, LayoutCommand{Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "lru-2"})
+	command(t, local, LayoutCommand{Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "lru-3"})
+	k1Again := command(t, local, LayoutCommand{Op: "tab.create", Dir: dir, Command: cmd, IdempotencyKey: "lru-1"})
+	if k1Again.Tab == k1.Tab {
+		t.Fatalf("evicted key lru-1 unexpectedly hit: %+v", k1Again)
+	}
+}
+
+// TestIdempotencyCacheCap256 verifies the default 256-entry LRU cap directly.
+func TestIdempotencyCacheCap256(t *testing.T) {
+	var cache idempotencyCache
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	for i := range idempotencyCap + 10 {
+		key := string(rune('a'+(i%26))) + "-" + time.Duration(i).String()
+		cache.put("", key, "tab", "sid", []string{"sid"}, now)
+	}
+	if len(cache.entries) != idempotencyCap {
+		t.Fatalf("cache size = %d, want %d", len(cache.entries), idempotencyCap)
+	}
+	firstKey := "a-" + time.Duration(0).String()
+	if _, ok := cache.get("", firstKey, now); ok {
+		t.Errorf("oldest key %q should have been evicted", firstKey)
+	}
+	lastKey := string(rune('a'+((idempotencyCap+9)%26))) + "-" + time.Duration(idempotencyCap+9).String()
+	if _, ok := cache.get("", lastKey, now); !ok {
+		t.Errorf("newest key %q should still be present", lastKey)
+	}
+}

@@ -711,3 +711,104 @@ func TestMoveBlockSides(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionNewWindowAtomicAndIdempotent verifies that session.new_window
+// commits a multi-pane layout in a single GoRex layout revision and
+// deduplicates retries carrying the same idempotency_key.
+func TestSessionNewWindowAtomicAndIdempotent(t *testing.T) {
+	f := startFixture(t)
+	f.setLayout(emptyStore())
+	c := f.dialControl()
+	c.hello(apiRevision)
+
+	created := callChecked(t, c, "session.create", map[string]any{
+		"label": "atomic-work",
+		"initial_windows": []any{
+			map[string]any{"window_label": "base", "layout": blockLayout()},
+		},
+	})
+	sid := created["session_id"].(string)
+	callChecked(t, c, "session.attach", map[string]any{"session_id": sid})
+
+	before, err := f.desk.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	multiLayout := map[string]any{
+		"split": map[string]any{
+			"direction": "horizontal",
+			"ratio":     0.3,
+			"before": map[string]any{
+				"block": map[string]any{"flavor": flavorShell, "label": "left"},
+			},
+			"after": map[string]any{
+				"split": map[string]any{
+					"direction": "vertical",
+					"ratio":     0.6,
+					"before": map[string]any{
+						"block": map[string]any{"flavor": flavorShell, "label": "top-right"},
+					},
+					"after": map[string]any{
+						"block": map[string]any{"flavor": flavorShell, "label": "bottom-right"},
+					},
+				},
+			},
+		},
+	}
+
+	win1 := callChecked(t, c, "session.new_window", map[string]any{
+		"session_id":      sid,
+		"window_label":    "dev",
+		"layout":          multiLayout,
+		"idempotency_key": "new-win-1",
+	})
+	after, err := f.desk.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Revision != before.Revision+1 {
+		t.Fatalf("multi-pane session.new_window bumped layout revision from %d to %d, want exactly +1", before.Revision, after.Revision)
+	}
+	blocks1 := win1["block_ids"].([]any)
+	if len(blocks1) != 3 {
+		t.Fatalf("block_ids = %v, want 3", blocks1)
+	}
+
+	// Retry with the same idempotency_key returns the same window and blocks
+	// without bumping layout revision or creating a duplicate window.
+	win2 := callChecked(t, c, "session.new_window", map[string]any{
+		"session_id":      sid,
+		"window_label":    "dev",
+		"layout":          multiLayout,
+		"idempotency_key": "new-win-1",
+	})
+	afterRetry, err := f.desk.LayoutState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRetry.Revision != after.Revision {
+		t.Fatalf("idempotent retry bumped layout revision from %d to %d", after.Revision, afterRetry.Revision)
+	}
+	if win2["window_id"] != win1["window_id"] {
+		t.Errorf("retry window_id = %v, want %v", win2["window_id"], win1["window_id"])
+	}
+	blocks2 := win2["block_ids"].([]any)
+	if len(blocks2) != len(blocks1) {
+		t.Fatalf("retry block_ids = %v, want %v", blocks2, blocks1)
+	}
+	for i := range blocks1 {
+		if blocks2[i] != blocks1[i] {
+			t.Errorf("retry block_ids[%d] = %v, want %v", i, blocks2[i], blocks1[i])
+		}
+	}
+
+	view := result(t, c.request("v", "session.view", map[string]any{"session_id": sid}))
+	if len(view["windows"].([]any)) != 2 {
+		t.Fatalf("windows count = %d, want 2 (base + dev)", len(view["windows"].([]any)))
+	}
+	dev := windowOf(t, view, 1)
+	if dev["focused_block_id"] != blocks1[0] {
+		t.Errorf("focused_block_id = %v, want %v", dev["focused_block_id"], blocks1[0])
+	}
+}

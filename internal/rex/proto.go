@@ -542,15 +542,40 @@ type LayoutCommand struct {
 	// It checks the sessions on that layout: none in two panes, and none
 	// that runs gone but those the batch closes.
 	Batch []LayoutCommand `json:"batch,omitempty"`
+	// Tree, on tab.create, describes a single pane or binary split tree to
+	// create atomically in one layout revision (docs/MOD-020-orthogonal-primitives.md).
+	Tree *LayoutSpec `json:"tree,omitempty"`
+	// IdempotencyKey, on tab.create, deduplicates retries from the same peer
+	// within a 5-minute in-memory window while the created tab still exists.
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	// The answer: Code and Error when it was not made, New the session of
-	// the pane made, and Zoomed whether the pane's tab is zoomed now.
+	// the pane made, SIDs all sessions made in layout order (tab.create),
+	// and Zoomed whether the pane's tab is zoomed now.
 	// Changed and Reason answer pane.resize, pane.swap and pane.move.
-	Code    string `json:"code,omitempty"`
-	Error   string `json:"error,omitempty"`
-	New     string `json:"new,omitempty"`
-	Zoomed  bool   `json:"zoomed,omitempty"`
-	Changed bool   `json:"changed,omitempty"`
-	Reason  string `json:"reason,omitempty"`
+	Code    string   `json:"code,omitempty"`
+	Error   string   `json:"error,omitempty"`
+	New     string   `json:"new,omitempty"`
+	SIDs    []string `json:"sids,omitempty"`
+	Zoomed  bool     `json:"zoomed,omitempty"`
+	Changed bool     `json:"changed,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
+}
+
+// LayoutSpec describes a single pane or a binary split tree for an atomic
+// multi-pane tab.create (docs/MOD-020-orthogonal-primitives.md). A node with
+// both A and B nil is a leaf pane; otherwise both A and B must be set, with
+// Vertical stacking A above B (else A left of B) and Ratio as A's share.
+type LayoutSpec struct {
+	Name     string      `json:"name,omitempty"`
+	Dir      string      `json:"dir,omitempty"`
+	Command  []string    `json:"command,omitempty"`
+	Env      []string    `json:"env,omitempty"`
+	Cols     int         `json:"cols,omitempty"`
+	Rows     int         `json:"rows,omitempty"`
+	Vertical bool        `json:"vertical,omitempty"`
+	Ratio    float32     `json:"ratio,omitempty"`
+	A        *LayoutSpec `json:"a,omitempty"`
+	B        *LayoutSpec `json:"b,omitempty"`
 }
 
 // ClientInfo is one client attached to a session: a window, or a CLI

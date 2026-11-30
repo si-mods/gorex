@@ -63,8 +63,11 @@ type Server struct {
 	ops      sync.RWMutex
 	acceptMu sync.Mutex
 	// applyMu makes the changes of the layout the server makes itself
-	// (apply) one at a time.
-	applyMu sync.Mutex
+	// (apply) one at a time. idempotency is guarded by applyMu.
+	applyMu     sync.Mutex
+	idempotency idempotencyCache
+	// now, when set by a test, replaces time.Now for idempotency TTL checks.
+	now func() time.Time
 	// kept are the control connections kept alive (Request.Keepalive), by
 	// Hello.Conn, with the connections attached through them.
 	kept map[string]*keptConn
