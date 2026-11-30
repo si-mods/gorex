@@ -1,0 +1,455 @@
+//go:build windows
+
+package rex
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tailscale/go-winio"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+const winSSHAgentPipe = `\\.\pipe\openssh-ssh-agent`
+
+// Test hooks for deterministic unit tests without touching the host's ~/.ssh.
+var (
+	winInspectSSHConfig = InspectSSHConfig
+	winDialAgentPipe    = func(ctx context.Context) (net.Conn, error) {
+		dctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return winio.DialPipeContext(dctx, winSSHAgentPipe)
+	}
+)
+
+// streamLocalMsg is the payload of an OpenSSH direct-streamlocal@openssh.com
+// channel open (matching ios/tailnet/ssh.go and OpenSSH PROTOCOL §2.4).
+type streamLocalMsg struct {
+	SocketPath string
+	Reserved0  string
+	Reserved1  uint32
+}
+
+type winSSHTunnel struct {
+	mu         sync.Mutex
+	addr       SSHAddress
+	client     *ssh.Client
+	remoteSock string
+}
+
+type winSSHPool struct {
+	mu      sync.Mutex
+	tunnels map[string]*winSSHTunnel
+}
+
+var defaultWinSSHPool = &winSSHPool{tunnels: map[string]*winSSHTunnel{}}
+
+// CloseSSHHost closes the pooled SSH connection for rawAddr, if any.
+func CloseSSHHost(rawAddr string) {
+	addr, err := ParseSSHAddress(rawAddr)
+	if err != nil {
+		return
+	}
+	key := addr.Canonical()
+	defaultWinSSHPool.mu.Lock()
+	t := defaultWinSSHPool.tunnels[key]
+	delete(defaultWinSSHPool.tunnels, key)
+	defaultWinSSHPool.mu.Unlock()
+	if t != nil {
+		t.close()
+	}
+}
+
+// CloseAllSSHHosts closes every pooled Windows SSH connection.
+func CloseAllSSHHosts() {
+	defaultWinSSHPool.mu.Lock()
+	tunnels := make([]*winSSHTunnel, 0, len(defaultWinSSHPool.tunnels))
+	for k, t := range defaultWinSSHPool.tunnels {
+		tunnels = append(tunnels, t)
+		delete(defaultWinSSHPool.tunnels, k)
+	}
+	defaultWinSSHPool.mu.Unlock()
+	for _, t := range tunnels {
+		t.close()
+	}
+}
+
+func (p *winSSHPool) get(addr SSHAddress) *winSSHTunnel {
+	key := addr.Canonical()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if t, ok := p.tunnels[key]; ok {
+		return t
+	}
+	t := &winSSHTunnel{
+		addr:       addr,
+		remoteSock: addr.Socket,
+	}
+	p.tunnels[key] = t
+	return t
+}
+
+// connectSSH connects to a remote GoRex server over ssh:// on Windows using
+// an in-process golang.org/x/crypto/ssh client and OpenSSH's
+// direct-streamlocal@openssh.com channel.
+func connectSSH(ctx context.Context, rawAddr string) (*Client, error) {
+	addr, err := ParseSSHAddress(rawAddr)
+	if err != nil {
+		return nil, err
+	}
+	t := defaultWinSSHPool.get(addr)
+	conn, err := t.openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c := newClient(conn, func() (net.Conn, error) {
+		dctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return t.openStream(dctx)
+	})
+	c.keepalive = true
+	c.remote = true
+	return c, nil
+}
+
+func (t *winSSHTunnel) openStream(ctx context.Context) (net.Conn, error) {
+	client, sock, err := t.ensure(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := dialStreamLocal(ctx, client, sock)
+	if err == nil {
+		return conn, nil
+	}
+	// Stale SSH connection; reset and retry once.
+	t.resetIf(client)
+	client, sock, err = t.ensure(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conn, err = dialStreamLocal(ctx, client, sock)
+	if err != nil {
+		t.resetIf(client)
+		return nil, fmt.Errorf("rex: opening ssh streamlocal %s on %s: %w", sock, t.addr.Host, err)
+	}
+	return conn, nil
+}
+
+func (t *winSSHTunnel) ensure(ctx context.Context) (*ssh.Client, string, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.client != nil && t.remoteSock != "" {
+		return t.client, t.remoteSock, nil
+	}
+	t.closeLocked()
+
+	cfg, _ := winInspectSSHConfig(ctx, t.addr)
+	host := cfg.Hostname
+	if host == "" {
+		host = t.addr.Host
+	}
+	port := t.addr.Port
+	if port == 0 {
+		port = cfg.Port
+	}
+	if port == 0 {
+		port = 22
+	}
+	username := t.addr.User
+	if username == "" {
+		username = cfg.User
+	}
+	if username == "" {
+		username = currentOSUser()
+	}
+
+	hostKeyCB, err := winHostKeyCallback(cfg.UserKnownHostsFiles)
+	if err != nil {
+		return nil, "", err
+	}
+
+	authMethods, closeAgent := winSSHAuthMethods(ctx, cfg.IdentityFiles)
+	defer closeAgent()
+	if len(authMethods) == 0 {
+		return nil, "", fmt.Errorf("%w (no keys in ssh-agent or ~/.ssh)", ErrSSHAuthUnsupported)
+	}
+
+	targetAddr := net.JoinHostPort(host, strconv.Itoa(port))
+	rawConn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", targetAddr)
+	if err != nil {
+		return nil, "", fmt.Errorf("rex: dialing ssh %s: %w", targetAddr, err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = rawConn.Close() })
+	sshCfg := &ssh.ClientConfig{
+		User:            username,
+		Auth:            authMethods,
+		HostKeyCallback: hostKeyCB,
+		Timeout:         15 * time.Second,
+	}
+	cc, chans, reqs, err := ssh.NewClientConn(rawConn, targetAddr, sshCfg)
+	stop()
+	if err != nil {
+		_ = rawConn.Close()
+		if errors.Is(err, ErrSSHHostKeyChanged) || errors.Is(err, ErrSSHHostKeyUnknown) {
+			return nil, "", err
+		}
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			return nil, "", fmt.Errorf("%w: %v", ErrSSHAuthUnsupported, err)
+		}
+		return nil, "", fmt.Errorf("rex: ssh handshake %s: %w", targetAddr, err)
+	}
+	client := ssh.NewClient(cc, chans, reqs)
+
+	remoteSock := t.addr.Socket
+	if remoteSock == "" {
+		remoteSock, err = discoverWinRemoteSocket(ctx, client, cfg, t.addr)
+		if err != nil {
+			_ = client.Close()
+			return nil, "", err
+		}
+	}
+
+	t.client = client
+	t.remoteSock = remoteSock
+	return client, remoteSock, nil
+}
+
+func (t *winSSHTunnel) resetIf(c *ssh.Client) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.client == c {
+		t.closeLocked()
+	}
+}
+
+func (t *winSSHTunnel) close() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.closeLocked()
+}
+
+func (t *winSSHTunnel) closeLocked() {
+	if t.client != nil {
+		_ = t.client.Close()
+		t.client = nil
+	}
+	if t.addr.Socket == "" {
+		t.remoteSock = ""
+	}
+}
+
+func currentOSUser() string {
+	u, err := user.Current()
+	if err != nil || u.Username == "" {
+		return ""
+	}
+	// Strip Windows DOMAIN\ prefix when present.
+	if idx := strings.LastIndexByte(u.Username, '\\'); idx >= 0 {
+		return u.Username[idx+1:]
+	}
+	return u.Username
+}
+
+func expandSSHPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if p == "~" {
+				return home
+			}
+			return filepath.Join(home, p[2:])
+		}
+	}
+	return p
+}
+
+func winHostKeyCallback(configFiles []string) (ssh.HostKeyCallback, error) {
+	candidates := make([]string, 0, len(configFiles)+2)
+	for _, f := range configFiles {
+		lower := strings.ToLower(strings.TrimSpace(f))
+		if lower == "" || lower == "none" || lower == "/dev/null" {
+			continue
+		}
+		candidates = append(candidates, expandSSHPath(f))
+	}
+	if len(candidates) == 0 {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			candidates = append(candidates, filepath.Join(home, ".ssh", "known_hosts"))
+		}
+	}
+	if pd := os.Getenv("ProgramData"); pd != "" {
+		candidates = append(candidates, filepath.Join(pd, "ssh", "ssh_known_hosts"))
+	}
+
+	var existing []string
+	seen := map[string]bool{}
+	for _, f := range candidates {
+		if f == "" || seen[f] {
+			continue
+		}
+		seen[f] = true
+		if info, err := os.Stat(f); err == nil && !info.IsDir() {
+			existing = append(existing, f)
+		}
+	}
+	if len(existing) == 0 {
+		return func(hostname string, _ net.Addr, _ ssh.PublicKey) error {
+			return fmt.Errorf("%w: %s (no known_hosts file found)", ErrSSHHostKeyUnknown, hostname)
+		}, nil
+	}
+
+	cb, err := knownhosts.New(existing...)
+	if err != nil {
+		return nil, fmt.Errorf("rex: reading known_hosts: %w", err)
+	}
+	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		err := cb(hostname, remote, key)
+		if err == nil {
+			return nil
+		}
+		var ke *knownhosts.KeyError
+		if errors.As(err, &ke) {
+			if len(ke.Want) > 0 {
+				return fmt.Errorf("%w: %s", ErrSSHHostKeyChanged, hostname)
+			}
+			return fmt.Errorf("%w: %s", ErrSSHHostKeyUnknown, hostname)
+		}
+		return err
+	}, nil
+}
+
+func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthMethod, func()) {
+	var methods []ssh.AuthMethod
+	var agentConn net.Conn
+	closeAgent := func() {
+		if agentConn != nil {
+			_ = agentConn.Close()
+		}
+	}
+
+	if conn, err := winDialAgentPipe(ctx); err == nil {
+		agentConn = conn
+		ag := agent.NewClient(conn)
+		methods = append(methods, ssh.PublicKeysCallback(ag.Signers))
+	}
+
+	paths := make([]string, 0, len(identityFiles)+3)
+	for _, f := range identityFiles {
+		paths = append(paths, expandSSHPath(f))
+	}
+	if len(paths) == 0 {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			paths = append(paths,
+				filepath.Join(home, ".ssh", "id_ed25519"),
+				filepath.Join(home, ".ssh", "id_ecdsa"),
+				filepath.Join(home, ".ssh", "id_rsa"),
+			)
+		}
+	}
+
+	var signers []ssh.Signer
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		signer, err := ssh.ParsePrivateKey(data)
+		if err != nil {
+			// Passphrase-protected or unreadable key: skip non-interactively.
+			continue
+		}
+		signers = append(signers, signer)
+	}
+	if len(signers) > 0 {
+		methods = append(methods, ssh.PublicKeys(signers...))
+	}
+	return methods, closeAgent
+}
+
+func discoverWinRemoteSocket(ctx context.Context, client *ssh.Client, cfg SSHConfig, addr SSHAddress) (string, error) {
+	sess, err := client.NewSession()
+	if err != nil {
+		return "", fmt.Errorf("rex: starting ssh discovery session on %s: %w", cfg.effectiveTarget(addr), err)
+	}
+	defer sess.Close()
+	stop := context.AfterFunc(ctx, func() { _ = sess.Close() })
+	defer stop()
+
+	var out bytes.Buffer
+	sess.Stdout = &out
+	if err := sess.Run(remoteSocketProbe); err != nil {
+		return "", fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(addr))
+	}
+	sock := strings.TrimSpace(out.String())
+	if sock == "" || !strings.HasPrefix(sock, "/") {
+		return "", fmt.Errorf("%w on %s", ErrSSHNoSocket, cfg.effectiveTarget(addr))
+	}
+	return sock, nil
+}
+
+func dialStreamLocal(ctx context.Context, client *ssh.Client, socket string) (net.Conn, error) {
+	type res struct {
+		ch  ssh.Channel
+		err error
+	}
+	done := make(chan res, 1)
+	go func() {
+		ch, reqs, err := client.OpenChannel("direct-streamlocal@openssh.com", ssh.Marshal(&streamLocalMsg{SocketPath: socket}))
+		if err == nil {
+			go ssh.DiscardRequests(reqs)
+			go func() { _, _ = io.Copy(io.Discard, ch.Stderr()) }()
+		}
+		done <- res{ch: ch, err: err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return nil, r.err
+		}
+		return &sshChanConn{
+			Channel: r.ch,
+			laddr:   client.LocalAddr(),
+			raddr:   client.RemoteAddr(),
+		}, nil
+	case <-ctx.Done():
+		go func() {
+			if r := <-done; r.err == nil {
+				_ = r.ch.Close()
+			}
+		}()
+		return nil, ctx.Err()
+	}
+}
+
+type sshChanConn struct {
+	ssh.Channel
+	laddr, raddr net.Addr
+}
+
+func (c *sshChanConn) LocalAddr() net.Addr              { return c.laddr }
+func (c *sshChanConn) RemoteAddr() net.Addr             { return c.raddr }
+func (c *sshChanConn) SetDeadline(time.Time) error      { return nil }
+func (c *sshChanConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *sshChanConn) SetWriteDeadline(time.Time) error { return nil }
