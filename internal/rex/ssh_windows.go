@@ -336,7 +336,6 @@ func winHostKeyCallback(configFiles []string) (ssh.HostKeyCallback, error) {
 }
 
 func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthMethod, func()) {
-	var methods []ssh.AuthMethod
 	var agentConn net.Conn
 	closeAgent := func() {
 		if agentConn != nil {
@@ -344,10 +343,28 @@ func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthM
 		}
 	}
 
+	var signers []ssh.Signer
+	seenKeys := map[string]bool{}
+	addSigner := func(s ssh.Signer) {
+		if s == nil {
+			return
+		}
+		k := string(s.PublicKey().Marshal())
+		if seenKeys[k] {
+			return
+		}
+		seenKeys[k] = true
+		signers = append(signers, s)
+	}
+
 	if conn, err := winDialAgentPipe(ctx); err == nil {
 		agentConn = conn
 		ag := agent.NewClient(conn)
-		methods = append(methods, ssh.PublicKeysCallback(ag.Signers))
+		if agSigners, err := ag.Signers(); err == nil {
+			for _, s := range agSigners {
+				addSigner(s)
+			}
+		}
 	}
 
 	paths := make([]string, 0, len(identityFiles)+3)
@@ -364,13 +381,12 @@ func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthM
 		}
 	}
 
-	var signers []ssh.Signer
-	seen := map[string]bool{}
+	seenPaths := map[string]bool{}
 	for _, p := range paths {
-		if p == "" || seen[p] {
+		if p == "" || seenPaths[p] {
 			continue
 		}
-		seen[p] = true
+		seenPaths[p] = true
 		data, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -380,12 +396,15 @@ func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthM
 			// Passphrase-protected or unreadable key: skip non-interactively.
 			continue
 		}
-		signers = append(signers, signer)
+		addSigner(signer)
 	}
-	if len(signers) > 0 {
-		methods = append(methods, ssh.PublicKeys(signers...))
+
+	// golang.org/x/crypto/ssh tries at most one AuthMethod per method name
+	// ("publickey"), so agent and IdentityFile signers must be combined here.
+	if len(signers) == 0 {
+		return nil, closeAgent
 	}
-	return methods, closeAgent
+	return []ssh.AuthMethod{ssh.PublicKeys(signers...)}, closeAgent
 }
 
 func discoverWinRemoteSocket(ctx context.Context, client *ssh.Client, cfg SSHConfig, addr SSHAddress) (string, error) {

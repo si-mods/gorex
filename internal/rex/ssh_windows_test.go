@@ -375,3 +375,52 @@ func TestConnectSSHWindowsEndToEndAndErrors(t *testing.T) {
 		t.Fatalf("missing remote socket err = %v, want ErrSSHNoSocket", err)
 	}
 }
+
+func TestConnectSSHWindowsEmptyAgentFallsBackToIdentityFile(t *testing.T) {
+	origInspect := winInspectSSHConfig
+	origDialAgent := winDialAgentPipe
+	t.Cleanup(func() {
+		winInspectSSHConfig = origInspect
+		winDialAgentPipe = origDialAgent
+		CloseAllSSHHosts()
+	})
+
+	rexAddr := startFakeRexHelloServer(t, "alice-macbook")
+	_, clientPub, keyFile := generateTestClientKey(t)
+	srv := startFakeSSHServer(t, clientPub, "/Users/alice/Library/Application Support/GoRex/server.sock", rexAddr)
+	khFile := writeKnownHostsFile(t, srv.host, srv.port, srv.hostSigner.PublicKey())
+
+	// Agent pipe is reachable (like Windows openssh-ssh-agent service) but has
+	// zero identities; authentication must still try IdentityFile signers.
+	emptyRing := agent.NewKeyring()
+	winDialAgentPipe = func(context.Context) (net.Conn, error) {
+		a, b := net.Pipe()
+		go func() {
+			defer b.Close()
+			_ = agent.ServeAgent(emptyRing, b)
+		}()
+		return a, nil
+	}
+	winInspectSSHConfig = func(_ context.Context, _ SSHAddress) (SSHConfig, error) {
+		return SSHConfig{
+			Hostname:            srv.host,
+			Port:                srv.port,
+			User:                "alice",
+			IdentityFiles:       []string{keyFile},
+			UserKnownHostsFiles: []string{khFile},
+		}, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	sshURL := fmt.Sprintf("ssh://alice@%s:%d", srv.host, srv.port)
+	c, err := connectSSH(ctx, sshURL)
+	if err != nil {
+		t.Fatalf("connectSSH with empty agent + valid IdentityFile failed: %v", err)
+	}
+	defer c.Close()
+	h, err := c.Hello()
+	if err != nil || h.Host.Name != "alice-macbook" {
+		t.Fatalf("Hello() = (%+v, %v), want alice-macbook", h, err)
+	}
+}
