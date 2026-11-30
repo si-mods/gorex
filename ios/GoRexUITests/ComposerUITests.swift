@@ -588,10 +588,17 @@ final class ComposerUITests: XCTestCase {
     /// quotes, and lowercase letters (e.g. `omp --resume` does not turn `--`
     /// into an em-dash `—` or auto-capitalize `omp`).
     func testComposerPreservesLiteralCLIFlags() throws {
-        app.terminate()
-        app.launchArguments = ["-composerMode", "YES"]
-        app.launch()
-        try terminal()
+        if !message.waitForExistence(timeout: 3) {
+            let compose = app.buttons["keybar.compose"]
+            if compose.waitForExistence(timeout: 5) {
+                compose.tap()
+            } else {
+                app.terminate()
+                app.launchArguments = ["-composerMode", "YES"]
+                app.launch()
+                try terminal()
+            }
+        }
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         message.tap()
         message.typeText("omp --resume \"fix\"")
