@@ -1001,6 +1001,19 @@ final class ComposerAttachmentUITests: XCTestCase {
     }
 
     @MainActor
+    func testComposerPreservesLiteralCLIFlags() throws {
+        app.terminate()
+        app.launchArguments = ["-composerMode", "YES"]
+        app.launch()
+        try terminal()
+        let field = app.textViews["composer.message"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("omp --resume \"fix\"")
+        XCTAssertEqual(field.value as? String, "omp --resume \"fix\"")
+    }
+
+    @MainActor
     private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         s.name = name

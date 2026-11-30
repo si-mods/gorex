@@ -243,6 +243,15 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         field.isScrollEnabled = false
         field.showsVerticalScrollIndicator = false
         field.alwaysBounceVertical = false
+        // Keep CLI commands and flags (such as `omp --resume`) literal ASCII
+        // instead of converting `--` into an em-dash `—`, curly-quoting, or
+        // capitalizing/rewriting command names.
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.spellCheckingType = .no
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
         field.delegate = self
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
