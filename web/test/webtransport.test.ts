@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parsePairingLink } from "../src/hosts";
+import { parsePairingLink } from "../src/hostmodel";
 import { directTransport } from "../src/rex";
 import { withToken } from "../src/share";
 import { parseCertHash, webTransport, webTransportProblem } from "../src/webtransport";

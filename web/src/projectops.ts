@@ -1,7 +1,7 @@
 // What New Project, New Tab, Move to Project and the spaces' renames do
 // (docs/MOD-002-projects.md, Web client): the calls on the hosts' gateways, with the
 // rules of projectmodel.ts. Bound to main's state as windowops.ts is.
-import type { Host } from "./hosts";
+import type { Host } from "./hostmodel";
 import type { HostConn } from "./hostconn";
 import { Msg, t } from "./i18n";
 import { askText, confirmDanger } from "./manage";

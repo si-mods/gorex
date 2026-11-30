@@ -9,7 +9,8 @@
 // frame for every host.
 import type { HostConn, Session } from "./hostconn";
 import type { LinkState } from "./settings";
-import { Host, icon } from "./hosts";
+import type { Host } from "./hostmodel";
+import { icon } from "./ui";
 import { t } from "./i18n";
 import { draggable, MenuItem, onMenu, openMenu, ownDrag, renameField } from "./manage";
 import { prefs } from "./prefs";

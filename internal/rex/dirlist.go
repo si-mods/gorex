@@ -54,6 +54,9 @@ const DirListBusy = "rex: too many directory listings"
 // reaches a file call unchecked.
 func VolumePath(path string) (string, bool) { return volumePath(path) }
 
+// IsNotDir reports whether err indicates a path component is not a directory.
+func IsNotDir(err error) bool { return notDir(err) }
+
 // FillDirListsForTest makes the servers of this process refuse listings
 // as too many run, till restore: for the tests of other packages.
 func FillDirListsForTest() (restore func()) {

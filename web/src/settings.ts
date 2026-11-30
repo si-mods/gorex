@@ -8,7 +8,9 @@
 // of language draws the dialog again in the new one.
 import { checkForUpdate, install, installKind } from "./app";
 import { el } from "./dom";
-import { allowCommand, commandBox, Host, HostLink, HostList, icon } from "./hosts";
+import { allowCommand, Host } from "./hostmodel";
+import { HostLink, HostList } from "./hosts";
+import { commandBox, icon } from "./ui";
 import {
   chordFromEvent, commandTitle, hasModifiedShortcuts, mac, resetAllShortcuts,
   resetShortcut, setRecordingShortcuts, shortcutGroups, trySetShortcut,

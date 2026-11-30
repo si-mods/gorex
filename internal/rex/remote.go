@@ -222,10 +222,6 @@ func Fingerprint(publicKey string) string {
 	return h[:8] + "-" + h[len(h)-4:]
 }
 
-// pairName cleans the name a client asks to pair with, as pairing by
-// address does.
-func pairName(s string) string { return pairaddr.Name(s) }
-
 func parsePublicKey(s string) (key.NodePublic, error) {
 	var k key.NodePublic
 	if err := k.UnmarshalText([]byte(strings.TrimSpace(s))); err != nil || k.IsZero() {
@@ -761,9 +757,9 @@ func (s *Server) tailnetIntroduce(req tailnetIntroRequest, fallbackName string) 
 	if err != nil {
 		return tailnetIntroResponse{}, err
 	}
-	name := pairName(req.Name)
+	name := pairaddr.Name(req.Name)
 	if name == "" {
-		name = pairName(fallbackName)
+		name = pairaddr.Name(fallbackName)
 	}
 	if name == "" {
 		name = "Rex Go"
@@ -796,7 +792,7 @@ func (s *Server) tailnetIntroduce(req tailnetIntroRequest, fallbackName string) 
 // remotePair records the request of the client of key k to pair, while
 // the window is open, and returns the key's fingerprint.
 func (s *Server) remotePair(k, name string) (string, error) {
-	name = pairName(name)
+	name = pairaddr.Name(name)
 	if name == "" {
 		return "", errors.New("rex: name this machine to pair it")
 	}

@@ -1,14 +1,8 @@
 // Command palette (palette.ts), matching desktop's cmdCommandPalette (commands.go).
 
+import { el } from "./dom";
 import { localize, t } from "./i18n";
 import { filterPaletteItems, PaletteItem } from "./palettehelpers";
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 export type { PaletteItem };
 

@@ -3,7 +3,7 @@
 // The language is the same setting as Settings › Appearance › Language
 // (setLanguage), so the two always show the same choice.
 import { el } from "./dom";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { Language, language, languages, localize, setLanguage, t, tIn } from "./i18n";
 import { prefs } from "./prefs";
 import { setTooltip } from "./tooltip";

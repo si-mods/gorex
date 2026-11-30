@@ -505,13 +505,6 @@ func buildPaneJSON(l *layout.Node, isFloat bool, bySID map[string]rex.SessionInf
 	return p
 }
 
-func currentLocalSession() string {
-	if serverTarget != "" {
-		return ""
-	}
-	return strings.TrimSpace(os.Getenv("GOREX_SESSION"))
-}
-
 func requireProjectsCapability(c *rex.Client, cmd string, errOut io.Writer) int {
 	h, err := c.Hello()
 	if err != nil {

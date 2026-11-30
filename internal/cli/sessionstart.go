@@ -49,7 +49,7 @@ func sessionStartCmd(args []string, out io.Writer) (int, bool) {
 	if fs.Parse(args) != nil {
 		return ExitOK, true
 	}
-	sid := contextValue(os.Getenv("GOREX_SESSION"))
+	sid := contextValue(envSession())
 	if sid == "" {
 		return ExitOK, true
 	}

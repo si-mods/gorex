@@ -4,7 +4,7 @@
 // draws its question (the same frosted dialog).
 import { el } from "./dom";
 import type { HostConn } from "./hostconn";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { describe } from "./pane";
 import { t } from "./i18n";
 import { browserCrumbs, collapseCrumbs, defaultHost, FolderBrowser, folderName, hostState, HostState } from "./projects";

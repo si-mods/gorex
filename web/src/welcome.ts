@@ -5,7 +5,7 @@
 // not said here: the page says it when a host refuses it (diagnose).
 import { el } from "./dom";
 import type { HostList } from "./hosts";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { localize, PlainKey, t } from "./i18n";
 import type { Tailnet } from "./tailnet";
 

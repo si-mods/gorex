@@ -89,50 +89,61 @@ func Do(rt *http.Transport, method, rawurl string, headers map[string]string, bo
 }
 
 // BodyReader hands a response's body to the page in chunks.
+// Calling cancel closes the body (if still open) and releases the js.Func
+// handles once JS will make no further calls.
 func BodyReader(body io.ReadCloser, cancel func()) map[string]any {
 	var mu sync.Mutex
 	done := false
-	finish := func() {
+	released := false
+	var readFn, cancelFn js.Func
+	closeBody := func() {
 		if !done {
 			done = true
 			body.Close()
 			cancel()
 		}
 	}
+	readFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return Promise(func() (any, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if done {
+				return nil, nil
+			}
+			buf := make([]byte, 64<<10)
+			k, err := body.Read(buf)
+			if k > 0 {
+				a := js.Global().Get("Uint8Array").New(k)
+				js.CopyBytesToJS(a, buf[:k])
+				return a, nil
+			}
+			if err == io.EOF {
+				closeBody()
+				return nil, nil
+			}
+			if err != nil {
+				closeBody()
+				return nil, err
+			}
+			return js.Global().Get("Uint8Array").New(0), nil
+		})
+	})
+	cancelFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		go func() {
+			mu.Lock()
+			defer mu.Unlock()
+			closeBody()
+			if !released {
+				released = true
+				readFn.Release()
+				cancelFn.Release()
+			}
+		}()
+		return nil
+	})
 	return map[string]any{
-		"read": js.FuncOf(func(this js.Value, args []js.Value) any {
-			return Promise(func() (any, error) {
-				mu.Lock()
-				defer mu.Unlock()
-				if done {
-					return nil, nil
-				}
-				buf := make([]byte, 64<<10)
-				k, err := body.Read(buf)
-				if k > 0 {
-					a := js.Global().Get("Uint8Array").New(k)
-					js.CopyBytesToJS(a, buf[:k])
-					return a, nil
-				}
-				if err == io.EOF {
-					finish()
-					return nil, nil
-				}
-				if err != nil {
-					finish()
-					return nil, err
-				}
-				return js.Global().Get("Uint8Array").New(0), nil
-			})
-		}),
-		"cancel": js.FuncOf(func(this js.Value, args []js.Value) any {
-			go func() {
-				mu.Lock()
-				defer mu.Unlock()
-				finish()
-			}()
-			return nil
-		}),
+		"read":   readFn,
+		"cancel": cancelFn,
 	}
 }
 
@@ -143,9 +154,36 @@ func BodyReader(body io.ReadCloser, cancel func()) map[string]any {
 // broke, with the gateway's refusal as the reason.
 func Socket(dial func(ctx context.Context) (net.Conn, error), host, path, origin, protocol string, emit js.Value) map[string]any {
 	s := &socket{wake: make(chan struct{}, 1)}
+	var sendFn, closeFn js.Func
+	sendFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		v := args[0]
+		if v.Type() == js.TypeString {
+			s.queue(wsclient.Text, []byte(v.String()))
+		} else {
+			b := make([]byte, v.Get("byteLength").Int())
+			js.CopyBytesToGo(b, v)
+			s.queue(wsclient.Binary, b)
+		}
+		return nil
+	})
+	closeFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		code, reason := 1000, ""
+		if len(args) > 0 && args[0].Type() == js.TypeNumber {
+			code = args[0].Int()
+		}
+		if len(args) > 1 && args[1].Type() == js.TypeString {
+			reason = args[1].String()
+		}
+		s.close(code, reason)
+		return nil
+	})
 	var closeOnce sync.Once
 	closed := func(code int, reason string) {
-		closeOnce.Do(func() { emit.Invoke("close", code, reason) })
+		closeOnce.Do(func() {
+			emit.Invoke("close", code, reason)
+			sendFn.Release()
+			closeFn.Release()
+		})
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -192,28 +230,8 @@ func Socket(dial func(ctx context.Context) (net.Conn, error), host, path, origin
 		}
 	}()
 	return map[string]any{
-		"send": js.FuncOf(func(this js.Value, args []js.Value) any {
-			v := args[0]
-			if v.Type() == js.TypeString {
-				s.queue(wsclient.Text, []byte(v.String()))
-			} else {
-				b := make([]byte, v.Get("byteLength").Int())
-				js.CopyBytesToGo(b, v)
-				s.queue(wsclient.Binary, b)
-			}
-			return nil
-		}),
-		"close": js.FuncOf(func(this js.Value, args []js.Value) any {
-			code, reason := 1000, ""
-			if len(args) > 0 && args[0].Type() == js.TypeNumber {
-				code = args[0].Int()
-			}
-			if len(args) > 1 && args[1].Type() == js.TypeString {
-				reason = args[1].String()
-			}
-			s.close(code, reason)
-			return nil
-		}),
+		"send":  sendFn,
+		"close": closeFn,
 	}
 }
 

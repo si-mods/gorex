@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"gorex/internal/pairaddr"
+
 	"github.com/tailscale/tailcat"
 	"tailscale.com/types/key"
 )
@@ -501,8 +503,8 @@ func TestPairName(t *testing.T) {
 		strings.Repeat("é", 50): strings.Repeat("é", 40),
 		"\n":                    "",
 	} {
-		if got := pairName(in); got != want {
-			t.Errorf("pairName(%q) = %q, want %q", in, got, want)
+		if got := pairaddr.Name(in); got != want {
+			t.Errorf("pairaddr.Name(%q) = %q, want %q", in, got, want)
 		}
 	}
 	if got := Fingerprint("nodekey:" + strings.Repeat("0123456789abcdef", 4)); got != "01234567-cdef" {

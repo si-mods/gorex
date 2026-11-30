@@ -2,7 +2,7 @@
 // control connection, its reconnects, the sessions it serves and their
 // views, and what its blocks show (titles, programs, records). The page
 // (main.ts) shows its windows and draws its sidebar (sidebar.ts) from it.
-import { diagnose, Host, Problem } from "./hosts";
+import { diagnose, Host, Problem } from "./hostmodel";
 import { Msg, msg, t } from "./i18n";
 import { describe } from "./pane";
 import { programName, Status, statusOf } from "./programs";

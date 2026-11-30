@@ -17,6 +17,19 @@ export interface WasmBodyReader {
   cancel(): void;
 }
 
+export type WasmLoad =
+  | { state: "idle" }
+  | { state: "loading"; phase: "download" | "start"; received: number; total: number }
+  | { state: "failed"; message: string; noEngine?: boolean }
+  | { state: "ready" };
+
+/** A build without a Go-WASM engine (no Go): the UI says so, and Retry does not try again. */
+export class NoWasmEngine extends Error {
+  get message() {
+    return t("tsNoEngine");
+  }
+}
+
 export interface WasmResponse {
   status: number;
   statusText: string;
@@ -88,7 +101,10 @@ export class WasmSocket implements SocketLike {
       queueMicrotask(() => this.onclose?.(new CloseEvent("close", { code: 1006, reason: offReason() })));
       return;
     }
-    this.h = open((kind, a, b) => queueMicrotask(() => this.event(kind, a, b)));
+    this.h = open((kind, a, b) => {
+      if (kind === "close") this.h = undefined;
+      queueMicrotask(() => this.event(kind, a, b));
+    });
   }
 
   private event(kind: string, a: any, b: any) {
@@ -147,23 +163,41 @@ export function wasmTransport<N>(opts: WasmTransportOptions<N>): Transport {
       const body = init.body == null ? null : new Uint8Array(await new Response(init.body).arrayBuffer());
       const r = await opts.request(n, init.method ?? "GET", path, JSON.stringify(headers), body, 30_000);
       const reader = r.body;
-      signal?.addEventListener("abort", () => reader.cancel(), { once: true });
+      let readerClosed = false;
+      const closeReader = () => {
+        if (readerClosed) return;
+        readerClosed = true;
+        signal?.removeEventListener("abort", onAbort);
+        reader.cancel();
+      };
+      const onAbort = () => closeReader();
+      signal?.addEventListener("abort", onAbort, { once: true });
       const stream = new ReadableStream<Uint8Array>({
         async pull(c) {
           for (;;) {
-            const v = await reader.read();
-            if (v === null) return c.close();
+            if (readerClosed) return c.close();
+            let v: Uint8Array | null;
+            try {
+              v = await reader.read();
+            } catch (e) {
+              closeReader();
+              throw e;
+            }
+            if (v === null) {
+              closeReader();
+              return c.close();
+            }
             if (v.length) return c.enqueue(v);
           }
         },
-        cancel: () => reader.cancel(),
+        cancel: () => closeReader(),
       });
       const h = new Headers();
       try {
         for (const [k, v] of JSON.parse(r.headers) ?? []) h.append(k, v);
       } catch {}
       const status = r.status >= 200 && r.status <= 599 ? r.status : 502;
-      if (nullBody.has(status)) reader.cancel();
+      if (nullBody.has(status)) closeReader();
       try {
         return new Response(nullBody.has(status) ? null : stream, { status, statusText: r.statusText, headers: h });
       } catch {

@@ -307,13 +307,23 @@ func dialRemote(h savedHost, errOut io.Writer) (*rex.Client, int) {
 // session. The session defaults to GOREX_SESSION.
 type targetFlags struct{ s, w, b *string }
 
-func targetFlag(fs *flag.FlagSet) *targetFlags {
-	def := ""
-	if serverTarget == "" {
-		def = os.Getenv("GOREX_SESSION")
+// envSession returns the trimmed GOREX_SESSION environment variable.
+func envSession() string {
+	return strings.TrimSpace(os.Getenv("GOREX_SESSION"))
+}
+
+// currentLocalSession returns the caller's GOREX_SESSION when targeting the
+// local server, or "" when -S targets a remote host.
+func currentLocalSession() string {
+	if serverTarget != "" {
+		return ""
 	}
+	return envSession()
+}
+
+func targetFlag(fs *flag.FlagSet) *targetFlags {
 	return &targetFlags{
-		s: fs.String("s", def, "session ID"),
+		s: fs.String("s", currentLocalSession(), "session ID"),
 		w: fs.String("w", "", "tab label or ID"),
 		b: fs.String("b", "", "pane label or ID"),
 	}
@@ -477,10 +487,7 @@ func layoutCmd(args []string, out, errOut io.Writer) (int, bool) {
 }
 
 func callerParentSession(target string) string {
-	if serverTarget != "" {
-		return ""
-	}
-	p := strings.TrimSpace(os.Getenv("GOREX_SESSION"))
+	p := currentLocalSession()
 	if p == "" || p == target {
 		return ""
 	}
@@ -1072,7 +1079,9 @@ func actionCmd(args []string, out, errOut io.Writer) (int, bool) {
 			fmt.Fprintf(errOut, "gorex action run: %q is not KEY=VALUE\n", pair)
 			return ExitUsage, true
 		}
-		actionArgs[k] = parseValue(v)
+		// Keep action arguments as strings: the CLI does not know the
+		// action's schema, and 123 for a name must stay "123".
+		actionArgs[k] = v
 	}
 	c, code := connect(errOut)
 	if c == nil {
@@ -1105,10 +1114,6 @@ func actionCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	return ExitOK, true
 }
-
-// parseValue keeps an action argument a string: the CLI does not know the
-// action's schema, and 123 for a name must stay "123".
-func parseValue(v string) any { return v }
 
 func codeForResult(res rex.LayoutCommand) int {
 	switch res.Code {

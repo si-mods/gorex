@@ -12,7 +12,7 @@
 // files.ts.
 import { el } from "./dom";
 import { Mods } from "./ghostty";
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { localize, Msg, t } from "./i18n";
 import { mac } from "./keys";
 import { Link } from "./links";

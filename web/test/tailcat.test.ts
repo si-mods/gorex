@@ -3,7 +3,7 @@
 // anything else is a gateway URL or an error.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultName, parseTailcatAddress } from "../src/hosts";
+import { defaultName, parseTailcatAddress } from "../src/hostmodel";
 import { relayDenies } from "../src/tailcat";
 
 const addr = "tcAB12cd34-ef56_gh78ij90";

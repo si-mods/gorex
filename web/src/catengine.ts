@@ -2,8 +2,8 @@
 // code that runs only once a tailcat host needs it, a chunk of its own.
 import { t } from "./i18n";
 import type { Transport } from "./rex";
-import { EngineCat, NoCatEngine } from "./tailcat";
-import { loadWasmEngine, WasmSocket, wasmTransport } from "./wasmengine";
+import type { EngineCat } from "./tailcat";
+import { loadWasmEngine, NoWasmEngine, wasmTransport } from "./wasmengine";
 
 export function loadEngine(progress: (received: number, total: number) => void, starting: () => void): Promise<void> {
   return loadWasmEngine(
@@ -12,21 +12,11 @@ export function loadEngine(progress: (received: number, total: number) => void, 
       execAsset: "tailcat/exec",
       globalFactory: "gorexTailcat",
       logName: "tailcat",
-      missingError: () => new NoCatEngine(),
+      missingError: () => new NoWasmEngine(),
     },
     progress,
     starting,
   );
-}
-
-/** A WebSocket over the tailcat engine, as SocketLike. */
-export class TailcatSocket extends WasmSocket {
-  constructor(node: EngineCat | undefined, address: string, path: string, protocol: string) {
-    super(
-      node ? (onEvent) => node.socket(address, path, protocol, onEvent) : undefined,
-      () => t("tcIsOff"),
-    );
-  }
 }
 
 /** HTTP and WebSockets to a host's tailcat address through the engine. */

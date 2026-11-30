@@ -5,7 +5,8 @@
 // sign-in in a tab of its own, and the hosts found, with what to do when
 // none are. Escape or Close hides it; a sign-in on its way goes on.
 import { el } from "./dom";
-import { allowCommand, commandBox, Host, icon } from "./hosts";
+import { allowCommand, Host } from "./hostmodel";
+import { commandBox, icon } from "./ui";
 import { formatList, onLanguageChange, PlainKey, t } from "./i18n";
 import { ProgressView } from "./progress";
 import { Tailnet, TailnetHost } from "./tailnet";

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gorex/internal/atomicfile"
 	"gorex/internal/ext"
 	"gorex/internal/theme"
 )
@@ -70,14 +71,9 @@ func ReadRecord(dir string) *Record {
 // theme has no assets.
 func writeRecord(dir string, rp RegistryPack) error {
 	kind := cmp.Or(rp.Kind, recordKindIconPack)
-	b, err := json.MarshalIndent(Record{ID: rp.ID, Kind: kind, Version: rp.Version, Ref: rp.Ref}, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, RecordFile), append(b, '\n'), 0o644)
+	return atomicfile.WriteJSON(filepath.Join(dir, RecordFile), Record{
+		ID: rp.ID, Kind: kind, Version: rp.Version, Ref: rp.Ref,
+	}, 0o644)
 }
 
 // HasUpdate reports whether rp differs from what rec says was installed:

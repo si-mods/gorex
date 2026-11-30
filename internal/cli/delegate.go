@@ -289,7 +289,7 @@ func delegateServerDir() string {
 
 func delegateOrigin() string {
 	host, _ := os.Hostname()
-	sid := os.Getenv("GOREX_SESSION")
+	sid := envSession()
 	switch {
 	case host != "" && sid != "":
 		if len(sid) > 8 {

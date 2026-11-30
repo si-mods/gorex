@@ -2,7 +2,7 @@
 // keeps it offline (sw.js) and the prompt when a new version waits, the
 // browser's install prompt for Settings, Keyboard Lock in the app's own
 // window, and downloads streamed through the worker (files.ts).
-import { icon } from "./hosts";
+import { icon } from "./ui";
 import { localize, t } from "./i18n";
 import { setTooltip } from "./tooltip";
 

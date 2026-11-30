@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -106,15 +107,6 @@ var (
 	kindRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 )
 
-func in(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // Validate checks the manifest: a pack that fails loads not at all, and
 // its caller reports the reason.
 func (m *Manifest) Validate() error {
@@ -149,7 +141,7 @@ func (m *Manifest) Validate() error {
 			return fmt.Errorf("pack %q kind %q has no title", m.ID, p.Kind)
 		}
 		for _, f := range p.Fields {
-			if !in(StateFields, f) {
+			if !slices.Contains(StateFields, f) {
 				return fmt.Errorf("pack %q kind %q: unknown state field %q", m.ID, p.Kind, f)
 			}
 		}
@@ -165,11 +157,11 @@ func (m *Manifest) Validate() error {
 			return fmt.Errorf("pack %q: unknown slot %q", m.ID, s)
 		}
 	}
-	if in(m.Slots, SlotWeb) && !in(m.Permissions, PermWeb) {
+	if slices.Contains(m.Slots, SlotWeb) && !slices.Contains(m.Permissions, PermWeb) {
 		return fmt.Errorf("pack %q: slot %q needs permission %q", m.ID, SlotWeb, PermWeb)
 	}
 	for _, p := range m.Permissions {
-		if !in([]string{PermState, PermStorage, PermInvoke, PermWeb, PermEnv}, p) {
+		if !slices.Contains([]string{PermState, PermStorage, PermInvoke, PermWeb, PermEnv}, p) {
 			return fmt.Errorf("pack %q: unknown permission %q", m.ID, p)
 		}
 	}
@@ -188,7 +180,7 @@ func (m *Manifest) Validate() error {
 		if c.Title == "" {
 			return fmt.Errorf("pack %q command %q has no title", m.ID, c.ID)
 		}
-		if c.Placement != "" && !in(CommandPlacements, c.Placement) {
+		if c.Placement != "" && !slices.Contains(CommandPlacements, c.Placement) {
 			return fmt.Errorf("pack %q command %q: unknown placement %q", m.ID, c.ID, c.Placement)
 		}
 		if c.Kind != "" {
@@ -198,7 +190,7 @@ func (m *Manifest) Validate() error {
 		} else if c.Placement != "" {
 			return fmt.Errorf("pack %q command %q: placement needs a kind", m.ID, c.ID)
 		}
-		if c.Action != "" && !in(m.Permissions, PermInvoke) {
+		if c.Action != "" && !slices.Contains(m.Permissions, PermInvoke) {
 			return fmt.Errorf("pack %q command %q: action needs permission %q", m.ID, c.ID, PermInvoke)
 		}
 		if c.Event != "" && c.Action != "" {
@@ -221,7 +213,7 @@ func checkPaneFile(pattern string, fields []string) error {
 		if j < 0 {
 			return fmt.Errorf("file pattern %q has an open brace", pattern)
 		}
-		if !in(fields, rest[i+1:i+j]) {
+		if !slices.Contains(fields, rest[i+1:i+j]) {
 			return fmt.Errorf("file pattern %q names no state field of the kind", pattern)
 		}
 		rest = rest[i+j+1:]
@@ -253,10 +245,10 @@ func (m *Manifest) checkStorage() error {
 }
 
 // Has reports whether the pack may call the bridge area p.
-func (m *Manifest) Has(p string) bool { return in(m.Permissions, p) }
+func (m *Manifest) Has(p string) bool { return slices.Contains(m.Permissions, p) }
 
 // HasSlot reports whether the pack declares the extra surface s.
-func (m *Manifest) HasSlot(s string) bool { return in(m.Slots, s) }
+func (m *Manifest) HasSlot(s string) bool { return slices.Contains(m.Slots, s) }
 
 // StorageDir is the pack's data directory inside dataDir, GoRex's data
 // directory: the manifest's dir, or exts/<id>/data.

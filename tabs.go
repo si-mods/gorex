@@ -638,13 +638,9 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 	})
 }
 
-// drawDoneDot draws the blue unseen-done dot at the top-right corner of
+// drawDoneDotOffset draws the blue unseen-done dot at the top-right corner of
 // a program tile, as iOS's DoneDot (ios/GoRex/Views/ProgramTile.swift)
 // but without its rim.
-func drawDoneDot(p *ui.Painter, fr ui.Rect, k *colors) {
-	drawDoneDotOffset(p, fr, k, 0)
-}
-
 func drawDoneDotOffset(p *ui.Painter, fr ui.Rect, k *colors, dx float32) {
 	const dotSize = float32(6.5)
 	r := ui.Rect{

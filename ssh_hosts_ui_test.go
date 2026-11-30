@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -30,6 +31,12 @@ func TestValidateHostSSH(t *testing.T) {
 
 func TestHostsCommandAddAndRm(t *testing.T) {
 	t.Setenv("GOREX_DIR", t.TempDir())
+	origDial := dialHost
+	dialHost = func(ctx context.Context, _ string) (*rex.Client, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	t.Cleanup(func() { dialHost = origDial })
 	a := &App{}
 	t.Cleanup(func() { a.stopHosts() })
 
