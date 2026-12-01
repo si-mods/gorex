@@ -103,6 +103,62 @@ func TestFaceShaderInset(t *testing.T) {
 	}
 }
 
+// TestSystemGlassPillsDarwin: before macOS 26 (Darwin < 25) AppKit has no
+// NSGlassEffectView, so a glass pill draws its fallback face and the active
+// tab's text on a dark themed title bar re-pairs to read on that pill; from
+// macOS 26 (Darwin >= 25) the system draws the glass pill and the tab keeps
+// the title bar's ladder.
+func TestSystemGlassPillsDarwin(t *testing.T) {
+	for _, tc := range []struct {
+		rel  string
+		want bool
+	}{
+		{"", false},
+		{"not-a-version", false},
+		{"23.6.0", false}, // macOS 14 Sonoma
+		{"24.0.0", false}, // macOS 15 Sequoia
+		{"24.6.0", false}, // macOS 15.6 Sequoia
+		{"25.0.0", true},  // macOS 26 Tahoe
+		{"25.4.1", true},  // macOS 26.x
+		{"26.0.0", true},  // macOS 27
+	} {
+		if got := darwinHasGlassPills(tc.rel); got != tc.want {
+			t.Errorf("darwinHasGlassPills(%q) = %v, want %v", tc.rel, got, tc.want)
+		}
+	}
+
+	keepTheme(t)
+	m, art := shaderTheme(t, lightOnly, map[string]string{"bar": `package main
+
+var Top, Bottom vec4
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	return vec4(mix(Top.rgb, Bottom.rgb, pos.y/rectSize().y), 1)
+}
+`})
+	useShaders(t, m, art)
+
+	noGlass, sysGlass := prefs.NoGlass, systemGlassPills
+	t.Cleanup(func() { prefs.NoGlass, systemGlassPills = noGlass, sysGlass })
+	bar, _, _ := themedFace(paletteOf(false), roleTitleBarBackground)
+	pill := bar.pillFace.Over(bar.track.Over(bar.titleBarFace.Over(bar.panel)))
+
+	prefs.NoGlass = false
+	systemGlassPills = darwinHasGlassPills("24.6.0")
+	pk := activeTabColors(bar)
+	if r := contrast(pk.text, pill); r < faceTextContrast {
+		t.Errorf("macOS 15 (Darwin 24.6.0): active tab text %v has %.1f:1 on fallback pill %v, want >= %.1f:1", pk.text, r, pill, faceTextContrast)
+	}
+	if r := contrast(pk.textMuted, pill); r < faceMutedContrast {
+		t.Errorf("macOS 15 (Darwin 24.6.0): active tab textMuted has %.1f:1, want >= %.1f:1", r, faceMutedContrast)
+	}
+
+	systemGlassPills = darwinHasGlassPills("25.0.0")
+	if got := activeTabColors(bar); got != bar {
+		t.Errorf("macOS 26 (Darwin 25.0.0): active tab ladder changed from title bar's %v to %v", bar.text, got.text)
+	}
+}
+
 // TestThemeDescription: the Window Theme group shows a theme's
 // description under its name.
 func TestThemeDescription(t *testing.T) {
