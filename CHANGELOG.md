@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.3
+
+### Bug Fixes
+
+* **deps:** bump `si-mods/mygo` to `e942f051` to restore macOS terminal IME input ([#1382](https://github.com/si-mods/gorex/pull/1382))
+* **theme:** recompute `accentText` for space colors ([#1381](https://github.com/si-mods/gorex/pull/1381))
+
 ## 0.71.2
 
 ### Features
