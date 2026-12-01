@@ -253,6 +253,8 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	}
 	n := w.tabCount()
 	offline := w.offline()
+	agents := a.projectLaunchers(w)
+	hasChildren := n > 0 || len(agents) > 0
 	row := ui.Row(c.Key("project-"+key)).Height(projectRowH()).Shrink(0).Padding(0, 4, 0, sidebarLead()).Gap(sideGap).AlignItems(ui.Center).
 		Radius(pillRadius(k, projectRowH(), k.radius(radiusM))).Cursor(ui.CursorPointer).Role(ui.RoleButton).Expanded(open).Label(name + spacedComma(workspaceDetail(w, a, n)))
 	if anim := motion(c); anim != nil {
@@ -260,12 +262,12 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	}
 	// One row is filled, as chosen: the active tab, under the project that
 	// holds it, which shows as current by its weight and dot alone; the
-	// project's own row while its tabs are closed. Hover is the lighter
-	// face (DESIGN.md).
+	// project's own row while its tabs are closed or it has none. Hover is
+	// the lighter face (DESIGN.md).
 	ck := k // the palette of the row's content, paired with its face
 	switch {
 	case shown && (!open || n == 0):
-		sidebarChosen(row, k, projectRowH(), false)
+		sidebarChosen(row, k, projectRowH(), open && hasChildren && sidebarGroupFaced())
 		ck = sidebarChosenColors(k)
 	case row.Hovered() && !offline:
 		paintFace(row, k, roleTabHoverBackground, hoverFace(k))
@@ -302,9 +304,10 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 			}
 		}
 		// The chevron, at the end of the row before the +, opens and closes
-		// the tabs of any project, as a click on the row of the one shown
-		// does. A project with no tab has none: there is nothing to open.
-		if n > 0 {
+		// the rows under any project, as a click on the row of the one shown
+		// does. A project with no tabs and no quick-launcher row has none:
+		// there is nothing to open.
+		if hasChildren {
 			fold := disclosureChevron(c.Key("fold"), ck, open, projectRowH()).
 				Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(open).Label(locales.ProjectsTabsOf(name))
 			toggled = fold.Clicked()
@@ -334,7 +337,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	case row.Clicked() && shown:
 		setRowOpen(key, !open)
 	}
-	if !open || n == 0 {
+	if !open || !hasChildren {
 		return
 	}
 	// The tabs come under their project with their tiles where its folder
@@ -355,18 +358,25 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 		} else {
 			a.workspaceTabs(c, k, w, reserve, offline)
 		}
-		// The New Tab row only under the shown project's tabs; the others'
+		// The New Tab row only under the shown project's rows; the others'
 		// new tabs come from the + of their rows.
-		if shown && !offline && w.Dir != "" {
-			if agents := a.agentsOf(w.host); len(agents) > 0 {
-				a.projectNewTabRow(c, k, w, agents, reserve)
-			}
+		if len(agents) > 0 {
+			a.projectNewTabRow(c, k, w, agents, reserve)
 		}
 	})
 }
 
+// projectLaunchers returns the installed agent CLIs to offer on project w's
+// New Tab row: only for the shown project when online and backed by a folder.
+func (a *App) projectLaunchers(w *Workspace) []rex.AgentInfo {
+	if w != a.ws || w.offline() || w.Dir == "" {
+		return nil
+	}
+	return a.agentsOf(w.host)
+}
+
 // projectGroup draws project w's row and its tabs. The project shown with
-// its tabs open has a face of its own behind them, its active tab's pill
+// its rows open has a face of its own behind them, its active tab's pill
 // lifted over it (liftedPill): it tells where the window is, and which
 // tabs are that project's. The face reaches groupPad past the rows on every
 // side, so nothing in it moves as it comes and goes, and its corners are the pills' plus that
@@ -376,7 +386,7 @@ func (a *App) projectGroup(c *ui.Context, k *colors, w *Workspace, reserve float
 	// Every project has the room of the face, so that choosing another moves
 	// nothing: only the face's color comes and goes, fading.
 	g := ui.Column(c.Key("group-"+openKey(w.host, w.ID))).Gap(rowGap).Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))+sidebarGroupPad()).Padding(sidebarGroupPad()).Margin(-sidebarGroupEdge(), -sidebarGroupPad(), -sidebarGroupEdge(), -sidebarGroupPad())
-	if w == a.ws && rowOpen(openKey(w.host, w.ID), true) && w.tabCount() > 0 && sidebarGroupFaced() {
+	if w == a.ws && rowOpen(openKey(w.host, w.ID), true) && (w.tabCount() > 0 || len(a.projectLaunchers(w)) > 0) && sidebarGroupFaced() {
 		paintFace(g, k, roleActiveGroupBackground, k.groupFace)
 		k = surface(k, roleActiveGroupBackground).on(k) // what the group holds reads on its face
 	} else {
