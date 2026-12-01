@@ -679,7 +679,7 @@ func TestTabTrackFollows(t *testing.T) {
 	for _, tc := range styles {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			prefs = settings{Animation: tc.style}
+			prefs = settings{TabPlacement: placementAbove, Animation: tc.style}
 			a.tab().Name = "one"
 			a.newTab(os.TempDir()).Name = "two"
 			a.newTab(os.TempDir()).Name = "three"
@@ -725,7 +725,7 @@ func TestTabSwitchSlideAnimates(t *testing.T) {
 	for _, tc := range styles {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			prefs = settings{Animation: tc.style}
+			prefs = settings{TabPlacement: placementAbove, Animation: tc.style}
 			a.tab().Name = "one"
 			a.newTab(os.TempDir()).Name = "two"
 			tt.Frame()

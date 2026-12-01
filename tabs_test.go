@@ -121,6 +121,9 @@ func TestRenameSelectsName(t *testing.T) {
 // hiding the pill, and the title bar's theme takes the accent from the
 // desktop's preferences, not the space's.
 func TestActiveTabPaintsNoAccent(t *testing.T) {
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs = settings{TabPlacement: placementAbove}
 	a, tt := newTestApp(t)
 	accent := ui.RGB(255, 0, 255)
 	tt.SetPreferences(ui.Preferences{Accent: accent})
