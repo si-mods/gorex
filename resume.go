@@ -183,7 +183,7 @@ func (a *App) resumeBar(c *ui.Context, k *colors, p *Pane) ui.Element {
 		if ui.Button(c.Key("run"), locales.ResumeRun()).Tooltip(locales.ResumeRunTip()).Clicked() {
 			a.runResume(p, h.cmd)
 		}
-		if ui.Button(c.Key("close"), "×").Tooltip(locales.ResumeDismiss()).Clicked() {
+		if iconButton(c.Key("close"), k, "x", locales.ResumeDismiss(), 22, 13).Tooltip(locales.ResumeDismiss()).Clicked() {
 			p.resume = nil
 			a.changed()
 		}

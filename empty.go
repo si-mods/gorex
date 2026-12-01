@@ -32,7 +32,7 @@ func emptyPage(c *ui.Context, k *colors, draw func(p *ui.Painter, r ui.Rect, k *
 			}
 			if primary.label != "" || ghost.label != "" {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(8, 0, 0, 0).Children(func() {
-					if ghost.label != "" && emptyLink(c, k, ghost.label).Clicked() {
+					if ghost.label != "" && linkButton(c, k, ghost.label).Clicked() {
 						ghost.run()
 					}
 					if primary.label != "" && ui.PrimaryButton(c, primary.label).Clicked() {
@@ -51,7 +51,7 @@ func emptyRow(c *ui.Context, k *colors, key, title string, ghost emptyAction) ui
 	row := ui.Row(c.Key(key)).Height(28).Padding(0, 10).Gap(8).AlignItems(ui.Center)
 	row.Children(func() {
 		ui.Text(c, title).FontSize(fontBody).TextColor(k.textMuted).Label(title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-		if ghost.label != "" && emptyLink(c, k, ghost.label).Clicked() {
+		if ghost.label != "" && linkButton(c, k, ghost.label).Clicked() {
 			ghost.run()
 		}
 	})
@@ -64,19 +64,6 @@ func emptyMenu(c *ui.Context, k *colors, key, text string) ui.Element {
 	return ui.Row(c.Key(key)).Height(24).Padding(0, 10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, text).FontSize(fontBody).TextColor(k.textMuted).Label(text).SingleLine().Ellipsis("…")
 	})
-}
-
-// emptyLink is an empty state's ghost button: accent text as the
-// disclosure rows of remoteview.go draw it.
-func emptyLink(c *ui.Context, k *colors, label string) ui.Element {
-	e := ui.Row(c).Padding(4, 8).Radius(k.radius(radiusS)).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
-	if e.Hovered() {
-		e.Background(k.hover)
-	}
-	e.Children(func() {
-		ui.Text(c, label).FontSize(fontBody).FontWeight(500).TextColor(k.accent)
-	})
-	return e
 }
 
 // The size of a page empty state's picture.

@@ -329,3 +329,109 @@ func TestValidateIOSCatalogViolations(t *testing.T) {
 		t.Errorf("shouldTranslate=false entry must not require zh-Hans:\n%s", got)
 	}
 }
+
+// TestComponentizedControls enforces that text inputs and buttons in package
+// main go through GoRex's canonical UI components rather than ad-hoc raw
+// widgets or hand-rolled RoleButton elements:
+//  1. ui.TextInput / ui.TextInputBase are only called in fields.go.
+//  2. ui.Button / ui.PrimaryButton never use a Unicode glyph as an icon label.
+//  3. ui.RoleButton is only used in canonical button components and an
+//     explicit allowlist of non-button rows/pickers/swatches.
+//  4. view.go applies widgetTheme (not menuTheme) so main-window widgets take
+//     GoRex's theme.
+func TestComponentizedControls(t *testing.T) {
+	roleButtonAllowed := map[string]bool{
+		// Canonical button components and platform window controls.
+		"view.go:drawIconButtonBox":     true,
+		"view.go:linkButton":            true,
+		"view.go:chipButton":            true,
+		"view.go:windowControls":        true,
+		"workspaceview.go:dangerButton": true,
+		// Intentional non-button interactive rows, header pickers, and swatches.
+		"projectpicker.go:projectPicker":       true,
+		"projects_sidebar.go:projectRow":       true,
+		"projects_sidebar.go:projectNewTabRow": true,
+		"spaces.go:spacePicker":                true,
+		"spaces.go:spaceEditRow":               true,
+		"sidebar.go:spaceTabWithAgent":         true,
+		"settingsview.go:themeSettings":        true,
+	}
+	unicodeButtonGlyphs := map[string]bool{
+		"×": true, "✕": true, "↑": true, "↓": true, "←": true, "→": true,
+		"✓": true, "⌄": true, "+": true, "−": true, "-": true,
+	}
+
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	viewUsesWidgetTheme := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		var enclosing string
+		ast.Inspect(f, func(n ast.Node) bool {
+			if fn, ok := n.(*ast.FuncDecl); ok {
+				enclosing = fn.Name.Name
+				return true
+			}
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			pos := fset.Position(call.Pos())
+			// Check view.go theme call.
+			if name == "view.go" {
+				if id, ok := call.Fun.(*ast.Ident); ok {
+					switch id.Name {
+					case "widgetTheme":
+						viewUsesWidgetTheme = true
+					case "menuTheme":
+						t.Errorf("%s:%d: main window must use widgetTheme, not menuTheme", name, pos.Line)
+					}
+				}
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			// 1. Raw ui.TextInput / ui.TextInputBase outside fields.go.
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "ui" {
+				if (sel.Sel.Name == "TextInput" || sel.Sel.Name == "TextInputBase") && name != "fields.go" {
+					t.Errorf("%s:%d: use textField/borderlessField from fields.go instead of raw ui.%s", name, pos.Line, sel.Sel.Name)
+				}
+				// 2. Unicode icon glyphs passed to ui.Button / ui.PrimaryButton.
+				if (sel.Sel.Name == "Button" || sel.Sel.Name == "PrimaryButton") && len(call.Args) >= 2 {
+					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						s := strings.Trim(lit.Value, "\"`")
+						if unicodeButtonGlyphs[s] {
+							t.Errorf("%s:%d: use iconButton with an SVG from assets/icons instead of ui.%s with Unicode %q", name, pos.Line, sel.Sel.Name, s)
+						}
+					}
+				}
+			}
+			// 3. Raw .Role(ui.RoleButton) outside canonical button components.
+			if sel.Sel.Name == "Role" && len(call.Args) == 1 {
+				if arg, ok := call.Args[0].(*ast.SelectorExpr); ok {
+					if pkg, ok := arg.X.(*ast.Ident); ok && pkg.Name == "ui" && arg.Sel.Name == "RoleButton" {
+						key := name + ":" + enclosing
+						if !roleButtonAllowed[key] {
+							t.Errorf("%s:%d: raw Role(ui.RoleButton) in %s; use ui.Button, iconButton, linkButton, or chipButton", name, pos.Line, key)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	if !viewUsesWidgetTheme {
+		t.Error("view.go does not call widgetTheme")
+	}
+}

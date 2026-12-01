@@ -408,18 +408,10 @@ func (a *App) spaceMenuHead(c *ui.Context, k *colors) ui.Element {
 	head.Children(func() {
 		ui.Text(c, locales.SpacesTitle()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted).SingleLine()
 		ui.Box(c).Grow(1)
-		edit := ui.Row(c.Key("space-edit")).Radius(k.radius(radiusS)).Padding(2, 4, 2, 4).Cursor(ui.CursorPointer).
-			Role(ui.RoleButton).Label(locales.SpaceEdit())
-		if edit.Hovered() {
-			edit.Background(hoverFace(k))
-		}
-		if edit.Clicked() {
+		if linkButton(c.Key("space-edit"), k, locales.MenuEdit()).Label(locales.SpaceEdit()).Clicked() {
 			a.closeMenus()
 			a.later(c, func() { a.spaces.dialog, a.spaces.names = "edit", map[string]string{} })
 		}
-		edit.Children(func() {
-			ui.Text(c, locales.MenuEdit()).FontSize(fontBody).FontWeight(600).TextColor(k.accent).SingleLine()
-		})
 	})
 	return head
 }

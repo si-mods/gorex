@@ -340,7 +340,7 @@ func (a *App) lanRow(c *ui.Context, k *colors) {
 		}
 		more.Children(func() {
 			rowLine(c, k, locales.RemoteLanListenOn(), func() {
-				if ui.TextInput(c.Key("lan-listen"), &page.lanListen).Placeholder("192.168.1.20:7297").
+				if textField(c.Key("lan-listen"), k, &page.lanListen, fieldRegular).Placeholder("192.168.1.20:7297").
 					Label(locales.RemoteLanAddress()).Font(monoFamily()).Width(200).Changed() {
 					page.lanEdited = true
 				}
@@ -367,7 +367,7 @@ func (a *App) lanRow(c *ui.Context, k *colors) {
 				})
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c.Key("lan-add"), &page.lanAdd).Placeholder(locales.RemoteLanAddPlaceholder()).Grow(1)
+				textField(c.Key("lan-add"), k, &page.lanAdd, fieldRegular).Placeholder(locales.RemoteLanAddPlaceholder()).Grow(1)
 				if ui.Button(c.Key("lan-add-btn"), locales.RemoteLanAdd()).Disabled(strings.TrimSpace(page.lanAdd) == "").Clicked() {
 					p, err := rexapi.ParseNetwork(page.lanAdd)
 					if err != nil {
@@ -717,7 +717,7 @@ func (a *App) remoteControlServer(c *ui.Context, k *colors) {
 	conf := page.ts
 	groupRow(c, k, nil).Children(func() {
 		rowLine(c, k, locales.RemoteTailscaleControl(), func() {
-			if ui.TextInput(c.Key("ts-url"), &page.tsURL).Placeholder(locales.RemoteTailscalePlaceholder()).
+			if textField(c.Key("ts-url"), k, &page.tsURL, fieldRegular).Placeholder(locales.RemoteTailscalePlaceholder()).
 				Label(locales.RemoteTailscaleControl()).Font(monoFamily()).Width(260).Changed() {
 				page.tsEdited, page.tsErr = true, ""
 			}
@@ -794,7 +794,7 @@ func (a *App) remoteReachable(c *ui.Context, k *colors, st rex.RemoteStatus) {
 	page := &remoteUI
 	groupRow(c, k, "reachable").Children(func() {
 		rowLine(c, k, locales.RemoteReachableTitle(), func() {
-			if ui.TextInput(c.Key("reach"), &page.reach).Placeholder("192.0.2.10").
+			if textField(c.Key("reach"), k, &page.reach, fieldRegular).Placeholder("192.0.2.10").
 				Label(locales.RemoteReachableTitle()).Font(monoFamily()).Width(160).Changed() {
 				page.reachEdited, page.reachErr = true, ""
 			}
@@ -1005,10 +1005,10 @@ func (a *App) addByKey(c *ui.Context, k *colors, st rex.RemoteStatus) {
 	groupRow(c, k, nil).Gap(8).Children(func() {
 		ui.Text(c, locales.RemoteAddByKey()).FontSize(fontBody).FontWeight(500).TextColor(k.text)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.TextInput(c.Key("name"), &page.name).Placeholder(locales.RemoteNamePlaceholder()).Label(locales.RemoteNameLabel()).Width(150).Shrink(0).Changed() {
+			if textField(c.Key("name"), k, &page.name, fieldRegular).Placeholder(locales.RemoteNamePlaceholder()).Label(locales.RemoteNameLabel()).Width(150).Shrink(0).Changed() {
 				page.addErr = false
 			}
-			if ui.TextInput(c.Key("key"), &page.key).Placeholder("nodekey:…").Label(locales.RemoteKeyLabel()).Grow(1).MinWidth(0).Changed() {
+			if textField(c.Key("key"), k, &page.key, fieldRegular).Placeholder("nodekey:…").Label(locales.RemoteKeyLabel()).Grow(1).MinWidth(0).Changed() {
 				page.addErr = false
 			}
 			if ui.Button(c.Key("add-cancel"), locales.RemoteCancel()).Clicked() {
@@ -1227,7 +1227,7 @@ func (a *App) remoteRelay(c *ui.Context, k *colors) {
 	page := &remoteUI
 	groupRow(c, k, nil).Children(func() {
 		rowLine(c, k, locales.RemoteRelay(), func() {
-			if ui.TextInput(c.Key("relay"), &page.relay).Placeholder(locales.RemoteRelayPlaceholder()).
+			if textField(c.Key("relay"), k, &page.relay, fieldRegular).Placeholder(locales.RemoteRelayPlaceholder()).
 				Label(locales.RemoteRelay()).Font(monoFamily()).Width(220).Changed() {
 				page.relayEdited, page.relayErr = true, ""
 			}

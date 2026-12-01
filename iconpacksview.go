@@ -311,7 +311,7 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 	settingsGroup(c, k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
 		groupRow(c, k, "registry-toolbar").Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &iconPacksUI.query).Placeholder(locales.SettingsIconPacksSearch()).Label(locales.SettingsIconPacksSearch()).Grow(1).MinWidth(0)
+				textField(c, k, &iconPacksUI.query, fieldRegular).Placeholder(locales.SettingsIconPacksSearch()).Label(locales.SettingsIconPacksSearch()).Grow(1).MinWidth(0)
 				if ui.Button(c, locales.SettingsIconPacksRefresh()).Clicked() {
 					a.fetchIconPackRegistry()
 				}

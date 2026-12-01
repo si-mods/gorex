@@ -875,23 +875,7 @@ func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []
 		ui.Row(c.Key("cluster")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			for _, ag := range a.launcherGlyphs(w) {
 				agent := ag
-				b := ui.Box(c.Key("agent-"+agent.ID)).Size(20, 20).Radius(k.capsule(20)).Center().Shrink(0).
-					Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(agent.Name).Tooltip(agent.Name)
-				col := k.textMuted
-				if b.Pressed() {
-					b.Background(k.pressed)
-					col = k.text
-				} else if b.Hovered() {
-					b.Background(k.hover)
-					col = k.text
-				}
-				if fadeColorsEnabled() {
-					b.Transition(hoverFade)
-				}
-				b.Children(func() {
-					ui.Icon(c, icon(programOf(agent.ID).Glyph)).Size(13, 13).TextColor(col)
-				})
-				if b.Clicked() {
+				if svgIconButton(c.Key("agent-"+agent.ID), k, icon(programOf(agent.ID).Glyph), agent.Name, 20, 13).Tooltip(agent.Name).Clicked() {
 					a.later(c, func() { a.newTabInWithCommand(w, agent.Command) })
 				}
 			}

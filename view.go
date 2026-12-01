@@ -107,7 +107,7 @@ func (a *App) view(c *ui.Context) {
 	}
 	a.claimFocus()
 	a.syncSizes()
-	c.SetTheme(menuTheme(c.Theme(), k))
+	c.SetTheme(widgetTheme(c.Theme(), k))
 	setupMenus(c)
 	rootBackground(c, k.bgBottom)
 	wash, moves := backgroundAlpha(c), themeShaderMoves(c)
@@ -388,8 +388,25 @@ func naturalIconButtonWith(c *ui.Context, k *colors, name, label string, size, i
 	return drawIconButton(c, k, name, label, size, iconSize, active, true, nil)
 }
 
+// svgIconButton is iconButton for an inline SVG (such as a brand mark)
+// rather than an icon name from assets/icons.
+func svgIconButton(c *ui.Context, k *colors, svg *ui.SVG, label string, size, iconSize float32) ui.Element {
+	return drawIconButtonBox(c, k, label, size, false, func(col ui.Color) {
+		ui.Icon(c, svg).Size(iconSize, iconSize).TextColor(col)
+	})
+}
+
 func drawIconButton(c *ui.Context, k *colors, name, label string, size, iconSize float32, active, natural bool, more func()) ui.Element {
-	b := ui.Box(c).Size(size, size).Center().Radius(size / 2).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
+	return drawIconButtonBox(c, k, label, size, active, func(col ui.Color) {
+		glyphIconWith(c, name, iconSize, col, natural)
+		if more != nil {
+			more()
+		}
+	})
+}
+
+func drawIconButtonBox(c *ui.Context, k *colors, label string, size float32, active bool, body func(col ui.Color)) ui.Element {
+	b := ui.Box(c).Size(size, size).Center().Shrink(0).Radius(size / 2).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
 	if b.Pressed() {
 		b.Background(k.pressed)
 	} else if b.Hovered() || active {
@@ -399,15 +416,49 @@ func drawIconButton(c *ui.Context, k *colors, name, label string, size, iconSize
 		b.Transition(hoverFade)
 	}
 	col := k.iconMuted
-	if b.Hovered() || active {
+	if b.Pressed() || b.Hovered() || active {
 		col = k.text
 	}
-	b.Children(func() {
-		glyphIconWith(c, name, iconSize, col, natural)
-		if more != nil {
-			more()
-		}
+	b.Children(func() { body(col) })
+	return b
+}
+
+// linkButton is a borderless ghost button in the accent color, used for
+// secondary actions in empty states and popover headers.
+func linkButton(c *ui.Context, k *colors, label string) ui.Element {
+	e := ui.Row(c).Padding(4, 8).Radius(k.radius(radiusS)).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
+	if e.Pressed() {
+		e.Background(k.pressed)
+	} else if e.Hovered() {
+		e.Background(k.hover)
+	}
+	if fadeColorsEnabled() {
+		e.Transition(hoverFade)
+	}
+	e.Children(func() {
+		ui.Text(c, label).FontSize(fontBody).FontWeight(500).TextColor(k.accent).SingleLine()
 	})
+	return e
+}
+
+// chipButton is a bordered, compact button row (such as the minimized-float
+// restore chip and the project sheet's Add button) with consistent hover,
+// pressed, and accessibility button semantics. face is the resting background
+// (ui.Transparent for an unfilled outline button, k.panel for a floating chip).
+func chipButton(c *ui.Context, k *colors, label string, radius float32, face ui.Color) ui.Element {
+	b := ui.Row(c).AlignItems(ui.Center).Radius(radius).Border(k.borderW(), k.panelBorder).
+		Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
+	switch {
+	case b.Pressed():
+		b.Background(k.pressed)
+	case b.Hovered():
+		b.Background(k.hover)
+	case face.A > 0:
+		b.Background(face)
+	}
+	if fadeColorsEnabled() {
+		b.Transition(hoverFade)
+	}
 	return b
 }
 

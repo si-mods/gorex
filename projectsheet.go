@@ -670,9 +670,7 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 			glyphIcon(c, "folder-plus", 17, k.textMuted)
 			// The cell the field and its path overlay share.
 			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				in := styledField(c, k, func(c *ui.Context) ui.Element {
-					return ui.TextInputBase(c.Key("project-path"), &s.path)
-				}).Grow(1).MinWidth(0).FontSize(fontTitle).Padding(0, 4).Background(ui.Transparent).Border(0, ui.Transparent).
+				in := borderlessField(c.Key("project-path"), k, &s.path).Grow(1).MinWidth(0).FontSize(fontTitle).Padding(0, 4).
 					Label(locales.ProjectSheetPath()).Placeholder(locales.ProjectSheetPathHint()).AutoFocus()
 				focused := in.Focused()
 				if focused && (!s.pathFocused || s.caretEnd) {
@@ -772,6 +770,8 @@ func (a *App) sheetHosts(c *ui.Context, k *colors) {
 			switch {
 			case chosen:
 				b.Background(k.hover).Border(1, k.accent)
+			case on && b.Pressed():
+				b.Background(k.pressed)
 			case on && b.Hovered():
 				b.Background(k.hover)
 			}
@@ -918,16 +918,10 @@ func (a *App) sheetAddButton(c *ui.Context, k *colors) {
 	if s.sel >= 0 {
 		kbd = mod + "↩"
 	}
-	b := ui.Row(c.Key("add")).Shrink(0).Margin(0, 6, 0, 0).Height(22).Padding(0, 8).Gap(4).AlignItems(ui.Center).
-		Radius(concentric(k.radius(radiusM), 3)).Border(k.borderW(), k.panelBorder).Label(label)
-	switch {
-	case s.canSubmit() && b.Hovered():
-		b.Background(k.hover)
-		b.Cursor(ui.CursorPointer)
-	case s.canSubmit():
-		b.Cursor(ui.CursorPointer)
-	default:
-		b.Disabled(true)
+	b := chipButton(c.Key("add"), k, label, concentric(k.radius(radiusM), 3), ui.Transparent).
+		Shrink(0).Margin(0, 6, 0, 0).Height(22).Padding(0, 8).Gap(4)
+	if !s.canSubmit() {
+		b.Background(ui.Transparent).Cursor(ui.CursorDefault).Disabled(true)
 		dimmed(b, 0.45)
 	}
 	if s.canSubmit() && b.Clicked() {

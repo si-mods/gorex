@@ -163,7 +163,7 @@ func plan(files []string, f facts) []check {
 			if !f.full {
 				cs = append(cs, check{
 					name: "go test rules",
-					args: []string{"go", "test", "-count=1", "-run", "^(TestNoNewRootInit|TestNoInternalInit|TestNoNewRootPanic|TestWorkflowsTargetFork|TestNoExcuseComments|TestIOSCatalogIntegrity|TestCatalogNoUnusedKeys)$", "."},
+					args: []string{"go", "test", "-count=1", "-run", "^(TestNoNewRootInit|TestNoInternalInit|TestNoNewRootPanic|TestWorkflowsTargetFork|TestNoExcuseComments|TestIOSCatalogIntegrity|TestCatalogNoUnusedKeys|TestComponentizedControls)$", "."},
 				})
 			}
 			c := check{name: "go test root", args: []string{"go", "test", "-count=1", "-timeout", "40m", "."}}

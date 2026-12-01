@@ -221,9 +221,7 @@ func (a *App) minimizedRail(c *ui.Context, k *colors, floats []*Float) {
 			}
 			name, _ := f.Pane.label()
 			label := locales.FloatRestore(name)
-			chip := ui.Row(c.Key(minimizedKey(f.Pane.ID))).Gap(6).Padding(4, 8).Radius(k.radius(radiusM)).
-				AlignItems(ui.Center).Background(k.panel).Border(k.borderW(), k.panelBorder).
-				Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
+			chip := chipButton(c.Key(minimizedKey(f.Pane.ID)), k, label, k.radius(radiusM), k.panel).Gap(6).Padding(4, 8)
 			chip.Tooltip(label)
 			if chip.Clicked() {
 				a.later(c, func() { a.showFloat(f) })

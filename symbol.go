@@ -17,6 +17,7 @@ var sfSymbols = map[string]string{
 	"app-window":                "macwindow",
 	"check":                     "checkmark",
 	"chevron-down":              "chevron.down",
+	"chevron-up":                "chevron.up",
 	"cloud":                     "cloud",
 	"command":                   "command",
 	"contrast":                  "circle.lefthalf.filled",
