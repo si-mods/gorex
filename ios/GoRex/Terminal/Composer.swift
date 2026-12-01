@@ -959,6 +959,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 self?.tick.impactOccurred()
                 self?.terminal?.send("enter")
             }, for: .touchUpInside)
+        case .space:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.type(" ")
+            }, for: .touchUpInside)
         case .delete:
             attachRepeat("backspace")
         case .forwardDelete:

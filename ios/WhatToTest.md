@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Added a Space key to Composer Mode's quick-keys layout in Settings > Terminal > Layout so you can enable Space on the quick-keys bar for TUI checkboxes and paging.
 - Removed the flashing blue border around the terminal view on iPhone and iPad when an agent drives a tab; the sparkles badge and pane bar still show agent status.
 - Fixed the iPad sidebar space picker hiding the current space name and showing only the color square and arrow; the active space name now displays clearly and truncates cleanly when long.
 - Typing commands like omp --resume in the Composer message box now keeps literal dashes, quotes, and lowercase letters instead of turning -- into a long dash.
@@ -225,6 +226,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 在「设置 › 终端 › 布局」的 Composer 模式快捷按键中新增了「空格」键，开启后可在快捷按键栏直接发送空格，方便在终端菜单勾选或翻页。
 - 移除了 iPhone 和 iPad 上由 agent 驱动标签页时终端画面周围闪烁的蓝色边框；列表和顶栏的星光标记及窗格栏仍会显示 agent 状态。
 - 修复 iPad 侧边栏顶部的空间选择器不显示当前空间名称（只剩色块与箭头）的问题，现已正常显示当前空间名，长名称会自动省略。
 - 修复在 Composer 消息框输入 omp --resume 等命令时，-- 被智能标点替换为长破折号或自动大写导致参数失效的问题。

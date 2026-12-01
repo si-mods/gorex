@@ -5494,6 +5494,22 @@
         }
       }
     },
+    "Space Key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空格"
+          }
+        }
+      }
+    },
     "Spaces": {
       "localizations": {
         "zh-Hans": {

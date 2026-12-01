@@ -22,7 +22,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         var keys: [ComposerQuickKey] {
             switch self {
             case .primary: [.esc, .tab, .shiftTab, .ctrlC, .more]
-            case .editing: [.delete, .paste, .forwardDelete, .enter, .home, .end, .pageUp, .pageDown]
+            case .editing: [.delete, .paste, .forwardDelete, .enter, .space, .home, .end, .pageUp, .pageDown]
             case .navigation: [.stick, .up, .down, .left, .right]
             }
         }
@@ -34,6 +34,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
     case stick
     case more
     case enter
+    case space
     case shiftTab = "shift_tab"
     case ctrlC = "ctrl_c"
     case paste
@@ -83,6 +84,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         case .stick: "Arrow Keys"
         case .more: "More Keys"
         case .enter: "Enter"
+        case .space: LocalizedStringResource("Space Key", defaultValue: "Space")
         case .shiftTab: "Shift+Tab"
         case .ctrlC: "Ctrl+C"
         case .paste: "Paste"
@@ -116,6 +118,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         case .stick: nil
         case .more: "ellipsis"
         case .enter: "return"
+        case .space: "space"
         case .shiftTab: "arrow.left.to.line"
         case .ctrlC: "xmark.circle"
         case .paste: "doc.on.clipboard"
