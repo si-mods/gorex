@@ -102,6 +102,23 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 		t.Fatal("stale poll flickered agent mark back on after human takeover")
 	}
 
+	// Wait for the server to process the human keystroke on the attach stream
+	// before sending new CLI input on the control connection; otherwise the
+	// delayed PTY byte can arrive after InputWithAgent("omp") and clear the
+	// re-armed mark.
+	waitFor(t, tt, "server records human takeover", func() bool {
+		infos, err := a.client.List()
+		if err != nil {
+			return false
+		}
+		for _, in := range infos {
+			if in.ID == p0.SID {
+				return !in.AgentActor.Active && !in.AgentActor.TookOverAt.IsZero()
+			}
+		}
+		return false
+	})
+
 	// New CLI input after takeover re-arms the tile mark and border with the new agent name.
 	if err := a.client.InputWithAgent(p0.SID, []byte(" "), "omp"); err != nil {
 		t.Fatal(err)
