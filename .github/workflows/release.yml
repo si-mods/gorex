@@ -192,6 +192,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/checksums.sh "v$(jq -r .version mygo.json)" -R "$GITHUB_REPOSITORY"
+      - name: publish release
+        if: inputs.target == 'all' && needs.unix.result == 'success' && needs.windows.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v$(jq -r .version mygo.json)" -R "$GITHUB_REPOSITORY" --draft=false --latest
 
   web-r2:
     needs: guard
