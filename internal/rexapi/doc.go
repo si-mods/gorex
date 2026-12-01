@@ -16,7 +16,9 @@
 // Tailscale's control_url, for a control server such as Headscale;
 // revision 11 added terminal uploads; and revision 12 added
 // server.status's listeners, the endpoints the server accepts
-// connections on.
+// connections on. GoRex also takes revision 26's idempotency_key on its
+// create methods, at revision 19 (idempotency.go), keeping each result
+// for five minutes per principal and method.
 //
 // The server reads the layout from the GoRex server the app keeps
 // (internal/rex), maps it, and tells its clients of the changes it sees.
@@ -58,6 +60,7 @@
 // | session.close_window, block.close | closing the last tab leaves the space empty, as a Rex session goes on with no windows; a GoRex window that showed it shows another space or closes |
 // | window IDs | named by the GoRex tab's lasting ID (layout.Tab.ID), so they stay across restarts of the gateway and the app; a tab of an app before tab IDs is named by its first session |
 // | session.create | GoRex sets no limit on sessions |
+// | session.create, session.new_window, session.new_split, session.new_block (idempotency_key) | idempotency_key, which Rex added at revision 26, is taken at GoRex's revision 19: a successful call's result is kept for five minutes per principal and method, a retry with the same key creates nothing and returns it, a failed call is not kept, and session.new_layer is not_supported, so no key applies there |
 // | com.superlogical.terminal.format | text is always trimmed and unwrapped; html is a plain <pre>; the extra_* flags are accepted, and the vt form carries the state GoRex keeps |
 // | com.superlogical.terminal.pwd | the foreground process's directory, as a plain path: GoRex keeps no reported directory separately |
 // | com.superlogical.terminal.title | no owner, which GoRex does not know |

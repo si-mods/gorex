@@ -261,16 +261,15 @@ func (t *specTree) toLayoutSpec() *rex.LayoutSpec {
 
 // buildWindow asks the server for an atomic tab of tree in a space, and returns
 // the new panes' GoRex session IDs in layout order.
-func (g *Gateway) buildWindow(space, label string, tree *specTree, focus bool, after, idempotencyKey string) ([]string, *apiError) {
+func (g *Gateway) buildWindow(space, label string, tree *specTree, focus bool, after string) ([]string, *apiError) {
 	leaves := tree.leaves()
 	res, aerr := g.command(rex.LayoutCommand{
-		Op:             "tab.create",
-		Space:          space,
-		Name:           label,
-		After:          after,
-		Focus:          focus,
-		Tree:           tree.toLayoutSpec(),
-		IdempotencyKey: idempotencyKey,
+		Op:    "tab.create",
+		Space: space,
+		Name:  label,
+		After: after,
+		Focus: focus,
+		Tree:  tree.toLayoutSpec(),
 	})
 	if aerr != nil {
 		return nil, aerr

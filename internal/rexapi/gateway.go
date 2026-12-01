@@ -128,6 +128,10 @@ type Gateway struct {
 	refreshMu sync.Mutex
 	mapper    *mapper
 
+	// idem remembers the results of successful create calls that carried
+	// an idempotency_key, so a retry creates nothing (idempotency.go).
+	idem idempotencyCache
+
 	// seq counts the publishes; changed is closed and replaced under mu
 	// on each of them, so a waiter blocks on the channel for the next
 	// one. ready tells the first publish happened; dead tells pump left,

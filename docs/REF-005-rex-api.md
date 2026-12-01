@@ -99,6 +99,12 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Flow**: gateway sends `client_perform_requested` (`{call_id, action, args, timeout_ms}`) only to the target revision-19+ client connection (call IDs share a sequence with `client_prompt_requested`); client answers via `client.reply {call_id, result: {opened}}` (`safari`, `mail`, `browser`, `quicklook`, or `external`); gateway emits `client_perform_ended` (`replied`, `timeout`, `cancelled`, or `client_gone`).
 - **Constraints**: requires Remote Control (`remote_control_off` otherwise); `url` must be absolute and `<= 8192` bytes; omitting `client_id` requires exactly one online app client (`bad_request` otherwise); `timeout_ms` defaults to `15000` and clamps to `120000`. Errors: `remote_control_off`, `bad_request`, `not_supported`, `timeout`, `cancelled`, `client_unavailable`, `not_found`.
 
+### Retry create calls (`idempotency_key`, revision 26 at revision 19)
+
+- `session.create`, `session.new_window`, `session.new_split` and `session.new_block` take Rex revision 26's optional `idempotency_key` (a string of up to 128 bytes; `welcome.limits.max_idempotency_key_bytes` publishes the cap). GoRex accepts it at revision 19, before revisions 20–25 are ported; `session.new_layer` is `not_supported`, so no key applies there.
+- The gateway keeps a successful call's result for five minutes (256-entry LRU), keyed by principal and method. A retry with the same key creates nothing and returns the earlier response; a repeated key on another method or by another principal is a different call. A call that is still running is waited for, and a call that failed is not remembered. Replay returns the first call's response even if what it created has since closed.
+- The member is ignored on every other method, as Rex does. The help document lists it on the four methods at every revision.
+
 ### List cross-host spaces (`gorex.spaces`)
 
 - `GET /api/spaces` returns `{"machine_id": "<hash>", "sessions": [{"session_id": "session:...", "revision": 4, "remote_blocks": [{"machine": "<hash>", "block_id": "block:..."}]}]}`.

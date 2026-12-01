@@ -129,7 +129,10 @@ func (g *Gateway) handleControl(w http.ResponseWriter, r *http.Request) {
 	wel := welcome{
 		Type:     "welcome",
 		Protocol: controlProtocol,
-		Limits:   limits{MaxMessageBytes: maxMessage},
+		Limits: limits{
+			MaxMessageBytes:        maxMessage,
+			MaxIdempotencyKeyBytes: maxIdempotencyKeyBytes,
+		},
 		Client: &welcomeClient{
 			ID:             rec.id,
 			ReconnectToken: rec.token,
@@ -182,6 +185,10 @@ type carrier struct {
 
 type limits struct {
 	MaxMessageBytes int `json:"max_message_bytes"`
+	// MaxIdempotencyKeyBytes is the longest idempotency_key GoRex takes.
+	// Rex publishes the same limit in its values.json, which GoRex does
+	// not serve.
+	MaxIdempotencyKeyBytes int `json:"max_idempotency_key_bytes,omitempty"`
 }
 
 type welcomeClient struct {
@@ -511,6 +518,9 @@ func (c *control) handle(req *request) {
 				c.respond(req, nil, err)
 				return
 			}
+			// Rex ignores idempotency_key on a method that does not
+			// create anything.
+			delete(args, "idempotency_key")
 			payload, err := callBlockMethod(c, req.Method, args)
 			c.respond(req, payload, err)
 			return
@@ -527,11 +537,34 @@ func (c *control) handle(req *request) {
 		c.respond(req, nil, err)
 		return
 	}
-	payload, err := fn(c, args)
-	if err == nil && focusMethods[req.Method] {
-		if sid, _, aerr := args.str("session_id"); aerr == nil {
-			c.noteFocus(sid)
+	var idemKey string
+	if idempotencyMethods[req.Method] {
+		if idemKey, err = args.takeIdempotencyKey(); err != nil {
+			c.respond(req, nil, err)
+			return
 		}
+	} else {
+		// Rex ignores the member on any other method.
+		delete(args, "idempotency_key")
+	}
+	call := func() (any, *apiError) {
+		payload, aerr := fn(c, args)
+		if aerr == nil && focusMethods[req.Method] {
+			if sid, _, aerr := args.str("session_id"); aerr == nil {
+				c.noteFocus(sid)
+			}
+		}
+		return payload, aerr
+	}
+	var payload any
+	if idemKey != "" {
+		payload, err = c.g.idem.do(idempotencyKey{
+			principal: idempotencyScope(c.rec.principal),
+			method:    req.Method,
+			key:       idemKey,
+		}, time.Now(), call)
+	} else {
+		payload, err = call()
 	}
 	c.respond(req, payload, err)
 }

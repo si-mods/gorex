@@ -292,6 +292,40 @@ func laterSchema(rev int, name string, raw json.RawMessage) json.RawMessage {
 	return b
 }
 
+// withIdempotency adds revision 26's idempotency_key to a create method's
+// input schema. GoRex accepts the member at its own revision 19, before
+// the rest of revision 26 is ported, so every revision sees it here.
+func withIdempotency(name string, raw json.RawMessage) json.RawMessage {
+	if !idempotencyMethods[name] {
+		return raw
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+	in, _ := m["input_schema"].(map[string]any)
+	if in == nil {
+		return raw
+	}
+	props, _ := in["properties"].(map[string]any)
+	if props == nil {
+		props = map[string]any{}
+		in["properties"] = props
+	}
+	props["idempotency_key"] = map[string]any{
+		"type":        "string",
+		"description": idempotencyKeyDescription,
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
+// idempotencyKeyDescription is Rex's own description of the member.
+const idempotencyKeyDescription = "A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response."
+
 // methodBlockCreatorList lists the creators GoRex can make blocks with:
 // Rex's terminal, as Rex describes it. A method or option it lists that
 // GoRex lacks fails when it is called, with the code doc.go gives.
@@ -350,7 +384,7 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 		if _, ok := methodTable()[m.Name]; !ok || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withProject(laterSchema(rev, m.Name, raw)))
+		kept = append(kept, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
@@ -397,7 +431,7 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 		if json.Unmarshal(raw, &m) != nil || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withProject(laterSchema(rev, m.Name, raw)))
+		kept = append(kept, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
