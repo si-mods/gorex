@@ -90,7 +90,8 @@ func (s *session) resizeLaterLocked(cols, rows int) {
 	if s.sizeLock != "" || s.exited {
 		return
 	}
-	if cols == s.cols && rows == s.rows && s.pendingResize == nil {
+	if cols == s.cols && rows == s.rows {
+		s.clearPendingResizeLocked()
 		return
 	}
 	s.pendingCols, s.pendingRows = cols, rows
@@ -349,10 +350,14 @@ func (s *session) clearSizeLockLocked() {
 // once it let go of s.mu: the console may write as it resizes, which the
 // reader takes s.mu to read.
 func (s *session) resizeLocked(cols, rows int) bool {
+	if s.exited {
+		return false
+	}
 	cols, rows = clampSize(cols), clampSize(rows)
 	changed := cols != s.cols || rows != s.rows
 	s.cols, s.rows = cols, rows
 	if changed {
+		s.resizes++
 		s.notify()
 		s.vt.Resize(cols, rows)
 		// Once the program drew its screen at the new size, the windows
@@ -363,5 +368,5 @@ func (s *session) resizeLocked(cols, rows int) bool {
 			s.resync.Reset(resyncDelay)
 		}
 	}
-	return changed && !s.exited
+	return changed
 }

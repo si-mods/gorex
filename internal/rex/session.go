@@ -84,6 +84,7 @@ type session struct {
 
 	graphics   graphics
 	output     uint64
+	resizes    int
 	bells      atomic.Int64
 	clients    map[*attached]struct{}
 	lastOutput time.Time
@@ -1252,7 +1253,7 @@ func (s *session) info() SessionInfo {
 			TookOverAt:     s.tookOverAt,
 		},
 		Title: title, LastOutput: s.lastOutput, LastInput: s.lastInput,
-		Output: s.output, Bells: int(s.bells.Load()), Exited: s.exited, ExitCode: s.code,
+		Output: s.output, Resizes: s.resizes, Bells: int(s.bells.Load()), Exited: s.exited, ExitCode: s.code,
 		Attached: len(s.clients), Cols: s.cols, Rows: s.rows,
 		SizeLock: s.sizeLock,
 		Labels:   cloneLabels(s.labels),

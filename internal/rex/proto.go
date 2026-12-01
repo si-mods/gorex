@@ -1066,6 +1066,7 @@ type SessionInfo struct {
 	LastOutput time.Time `json:"lastOutput"`
 	LastInput  time.Time `json:"lastInput"`
 	Output     uint64    `json:"output"`
+	Resizes    int       `json:"resizes,omitempty"`
 	Bells      int       `json:"bells"`
 	Exited     bool      `json:"exited"`
 	ExitCode   int       `json:"exitCode"`
