@@ -205,3 +205,87 @@ func TestProjectNewTabRowHover(t *testing.T) {
 		t.Fatalf("indented pixel at (%.0f,%.0f) did not change on hover: stayed %v", probeX, probeY, beforeIndented)
 	}
 }
+
+// TestEmptyProjectAgentLaunchers verifies that a shown project with zero
+// tabs still renders its New Tab quick-launcher row (pinned glyphs and
+// chevron menu), can launch an agent from it, can fold/unfold it, and
+// omits the row when no agents are detected (docs/MOD-010-agent-launchers.md).
+func TestEmptyProjectAgentLaunchers(t *testing.T) {
+	a, tt := newTestApp(t)
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs = settings{TabPlacement: "left", Animation: "off"}
+
+	dir := appTempDir(t, a)
+	setProjectHome(t, a, tt, "", dir)
+	agentCmd := []string{"/bin/sh", "-c", "sleep 5"}
+	if runtime.GOOS == "windows" {
+		agentCmd = []string{"cmd.exe", "/c", "ping -n 6 127.0.0.1 >nul"}
+	}
+	a.st.agents = []rex.AgentInfo{
+		{ID: "claude", Name: "Claude Code", Command: agentCmd},
+		{ID: "codex", Name: "Codex", Command: agentCmd},
+		{ID: "agy", Name: "Antigravity", Command: agentCmd},
+		{ID: "omp", Name: "omp", Command: agentCmd},
+	}
+
+	// Close the project's only tab so the project is shown with zero tabs.
+	a.closeTab(a.tab())
+	tt.Frame()
+	if len(a.tabs) != 0 || a.ws.tabCount() != 0 {
+		t.Fatalf("expected empty project, got %d tabs (%d on workspace)", len(a.tabs), a.ws.tabCount())
+	}
+
+	for _, name := range []string{"Claude Code", "Codex", "Antigravity", "Quick Launchers"} {
+		if _, ok := tt.Find(name); !ok {
+			t.Fatalf("%s launcher not found under empty project; texts %q", name, tt.Texts())
+		}
+	}
+
+	// Clicking a pinned glyph opens a tab in the empty project.
+	tt.Click("Claude Code")
+	tt.Frame()
+	if len(a.tabs) != 1 {
+		t.Fatalf("clicking Claude Code on empty project opened %d tabs; want 1", len(a.tabs))
+	}
+
+	// Back to empty: choosing a remaining agent from the chevron menu opens a tab.
+	a.closeTab(a.tab())
+	tt.Frame()
+	click(t, tt, "Quick Launchers")
+	if m := tt.Menu(); !slices.Contains(m, "omp") || !slices.Contains(m, "Quick Launchers") {
+		t.Fatalf("empty project chevron menu %q", m)
+	}
+	if err := tt.ChooseMenuItem("omp"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.tabs) != 1 {
+		t.Fatalf("choosing omp from empty project menu opened %d tabs; want 1", len(a.tabs))
+	}
+
+	// Collapsing the empty project hides the launcher row; reopening restores it.
+	a.closeTab(a.tab())
+	tt.Frame()
+	key := openKey(a.ws.host, a.ws.ID)
+	setRowOpen(key, false)
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); ok {
+		t.Fatalf("Claude Code launcher should hide when empty project is collapsed")
+	}
+	setRowOpen(key, true)
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); !ok {
+		t.Fatalf("Claude Code launcher should reappear when empty project is reopened")
+	}
+
+	// With zero detected agents, the empty project has neither launchers nor a fold chevron.
+	a.st.agents = nil
+	tt.Frame()
+	if _, ok := tt.Find("Quick Launchers"); ok {
+		t.Fatalf("Quick Launchers should not appear with zero agents")
+	}
+	if _, ok := tt.Find(locales.ProjectsTabsOf(a.ws.Name)); ok {
+		t.Fatalf("disclosure chevron should not appear on empty project with zero agents")
+	}
+}

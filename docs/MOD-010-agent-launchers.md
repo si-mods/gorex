@@ -3,7 +3,7 @@ name: MOD-010
 description: "Each GoRex host detects installed agent CLIs and clients offer them as quick launchers on the New Tab row under each project. Use when changing agent CLI detection, gorex.agents.list, or project launcher rows."
 metadata:
   created: "2026-11-22"
-  updated: "2026-11-30"
+  updated: "2026-12-01"
 ---
 
 # MOD-010: Agent CLI launchers under each project
@@ -39,7 +39,7 @@ Host server (PATH probe, 2s timeout / 60s cache) ──► gorex.agents.list ─
 - Once per connection to a host advertising `gorex.agents`, the client fetches `gorex.agents.list` and caches `[]AgentInfo`.
 - Under each expanded project (with a folder) on a host with at least one detected agent, the `New Tab` row keeps plain shell launch on the left and adds a right-side cluster of up to three pinned monochrome glyphs (matching `+`/`▾` visual weight so running tab tiles stay dominant) plus `▾`.
 - On iOS, desktop, and web, `▾` lists only the installed agent CLIs not already shown as glyph buttons on the row (omitting the divider when none remain), followed by the pin controls (`Quick Launchers` submenu on desktop and web; `Configure Pinned…` sheet on iOS).
-- On desktop, the row appears only under the shown project's tabs (other projects keep their header `+`); under `No Project`, offline hosts, zero detected agents, or older servers, the row stays plain `New Tab`.
+- On desktop, the row appears under the shown project even when it has no open tabs (other projects keep their header `+`); under `No Project`, offline hosts, zero detected agents, or older servers, no quick-launcher row is shown.
 - Tapping a glyph or menu item validates the project folder (as `New Tab` does), opens a tab running `command` in that folder, and closes the tab automatically when the PTY exits (`internal/rex/layout_life.go`, `watchExit`).
 
 ### Detect installed agents on each host with login-environment commands
