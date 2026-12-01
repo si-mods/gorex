@@ -18,43 +18,15 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
+
+	"gorex/internal/testrex"
 )
 
 func startTestServer(t *testing.T) (dir, sock string) {
 	t.Helper()
-	var err error
-	dir, err = os.MkdirTemp("/tmp", "rex-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir = testrex.ShortTempDir(t)
 	t.Setenv("GOREX_DIR", dir)
-	sock = filepath.Join(dir, "server.sock")
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_ = Serve()
-	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := os.Stat(sock); err == nil {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	if _, err := os.Stat(sock); err != nil {
-		t.Fatalf("test server did not create %s", sock)
-	}
-	t.Cleanup(func() {
-		if c, err := ConnectSocket(sock); err == nil {
-			_ = c.Shutdown()
-			c.Close()
-		}
-		select {
-		case <-done:
-		case <-time.After(3 * time.Second):
-		}
-		_ = os.RemoveAll(dir)
-	})
+	sock, _ = serveHere(t)
 	return dir, sock
 }
 

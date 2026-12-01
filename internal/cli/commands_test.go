@@ -17,29 +17,32 @@ import (
 
 	"gorex/internal/layout"
 	"gorex/internal/rex"
+	"gorex/internal/testrex"
 )
 
 // startServer serves a session server on a directory of its own, and
 // returns a client of it.
 func startServer(t *testing.T) *rex.Client {
 	t.Helper()
-	t.Setenv("GOREX_DIR", t.TempDir())
+	t.Setenv("GOREX_DIR", testrex.ShortTempDir(t))
 	t.Setenv("GOREX_SESSION", "")
 	// The helper serves on a temporary directory: an isolated test opts in,
 	// as an end-to-end run does.
 	t.Setenv(AllowEphemeralEnv, "1")
-	go func() { _ = rex.Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(rex.SocketPath()); err == nil {
-			break
+	sock := rex.SocketPath()
+	testrex.Serve(t, sock, rex.Serve, func(sock string) error {
+		c, err := rex.ConnectSocket(sock)
+		if err != nil {
+			return err
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		defer c.Close()
+		return c.Shutdown()
+	})
 	c, err := rex.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 

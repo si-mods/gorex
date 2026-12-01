@@ -17,6 +17,7 @@ import (
 
 	"gorex/internal/layout"
 	"gorex/internal/rex"
+	"gorex/internal/testrex"
 	"gorex/locales"
 )
 
@@ -62,29 +63,19 @@ func newTestApp(t *testing.T) (*App, *ui.Tester) {
 	oldPresent := userPresent
 	userPresent = testPresent.Load
 	t.Cleanup(func() { userPresent = oldPresent })
-	dir := testDir(t)
+	dir := testrex.ShortTempDir(t)
 	t.Setenv("GOREX_DIR", dir)
 	t.Setenv("SHELL", testShell.path)
-	go rex.Serve()
-	var client *rex.Client
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(rex.SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	sock := rex.SocketPath()
+	testrex.Serve(t, sock, rex.Serve, shutdownRexSocket)
 	client, err := rex.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		client.Shutdown()
-		// Shutdown ends the server's work, not the connection: closing
-		// it ends the client's reader, the layout follower and the
-		// server's handler of this client.
+		// Closing ends the client's reader, the layout follower and the
+		// server's handler of this client before the server stops.
 		client.Close()
-		time.Sleep(100 * time.Millisecond)
-		os.RemoveAll(dir)
 	})
 	registerFonts()
 	oldBadge, oldSupported := setBadge, badgeSupported

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,34 +16,29 @@ import (
 
 	"gorex/internal/rex"
 	"gorex/internal/rexapi"
+	"gorex/internal/testrex"
 )
 
 // startGorex starts a session server in a short temporary directory and
 // returns it with the Rex API over its socket, as a Rex server would be.
 func startGorex(t *testing.T) (*rex.Client, string) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "rexpeer")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := testrex.ShortTempDir(t)
 	t.Setenv("GOREX_DIR", dir)
-	go rex.Serve()
-	var c *rex.Client
-	for range 100 {
-		if _, err := os.Stat(rex.SocketPath()); err == nil {
-			break
+	rexSock := rex.SocketPath()
+	testrex.Serve(t, rexSock, rex.Serve, func(sock string) error {
+		c, err := rex.ConnectSocket(sock)
+		if err != nil {
+			return err
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	c, err = rex.Connect()
+		defer c.Close()
+		return c.Shutdown()
+	})
+	c, err := rex.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		c.Shutdown()
-		time.Sleep(50 * time.Millisecond)
-	})
+	t.Cleanup(func() { c.Close() })
 	apiClient, err := rex.Connect()
 	if err != nil {
 		t.Fatal(err)

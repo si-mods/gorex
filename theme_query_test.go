@@ -9,14 +9,18 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+
+	"gorex/internal/rex"
+	"gorex/internal/testrex"
 )
 
 // TestMain keeps the tests from asking the app its appearance: no app runs,
-// and mygo.Theme.IsDark would wait for its main loop.
+// and mygo.Theme.IsDark would wait for its main loop. It also isolates HOME
+// and configuration directories so no test reaches the user's GoRex directory.
 func TestMain(m *testing.M) {
 	bindAppCommands()
 	appearanceDark = func() bool { return false }
-	os.Exit(m.Run())
+	os.Exit(testrex.RunMain(m, rex.Dir))
 }
 
 // replyConn is a terminal's Conn that keeps the replies it is sent and

@@ -12,44 +12,17 @@ import (
 // clients that show and answer questions, each subscribed.
 func promptClients(t *testing.T, n int) (*Client, []*Client) {
 	t.Helper()
-	t.Setenv("GOREX_DIR", t.TempDir())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		Serve()
-	}()
-	t.Cleanup(func() {
-		// The server holds the layout file open, which Windows will not
-		// let the test remove: stop it through its socket.
-		if c, err := ConnectSocket(SocketPath()); err == nil {
-			_ = c.Shutdown()
-			c.Close()
-		}
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			t.Error("the server did not stop")
-		}
-	})
-	var first *Client
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c, err := ConnectSocket(SocketPath())
-		if err == nil {
-			first = c
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("connecting: %v", err)
-		}
-		time.Sleep(10 * time.Millisecond)
+	sock, _ := startServer(t)
+	first, err := ConnectSocket(sock)
+	if err != nil {
+		t.Fatalf("connecting: %v", err)
 	}
 	var clients []*Client
 	for i := 0; i < n; i++ {
 		c := first
 		if i > 0 {
 			var err error
-			c, err = ConnectSocket(SocketPath())
+			c, err = ConnectSocket(sock)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,21 +1,13 @@
 package rexapi
 
 import (
-	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	"gorex/internal/rex"
+	"gorex/internal/testrex"
 )
-
-// defaultDir is rex.Dir with GOREX_DIR unset: in the temporary home, never
-// the user's. Every test server has a directory of its own, so this one
-// stays empty; a server that writes here resolved the default directory,
-// as #719's did once its test had ended.
-var defaultDir string
 
 // TestMain points the home and configuration directories at a temporary
 // one, so that no test reaches the user's GoRex directory, and fails the
@@ -28,62 +20,24 @@ func runTests(m *testing.M) int {
 	if os.Getenv("GOREX_TEST_FLOOD") != "" {
 		return m.Run()
 	}
-	root, err := os.MkdirTemp("", "rexapi-home")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer os.RemoveAll(root)
-	for _, k := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA"} {
-		d := filepath.Join(root, strings.ToLower(k))
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		os.Setenv(k, d)
-	}
-	os.Unsetenv("GOREX_DIR")
-	defaultDir = rex.Dir()
-	if !strings.HasPrefix(defaultDir, root) {
-		fmt.Fprintf(os.Stderr, "the default directory %s is not in the temporary home\n", defaultDir)
-		return 1
-	}
-	code := m.Run()
-	if err := checkDefaultDir(); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		code = 1
-	}
-	return code
-}
-
-// checkDefaultDir fails when anything is in the default directory.
-func checkDefaultDir() error {
-	entries, err := os.ReadDir(defaultDir)
-	if len(entries) == 0 || err != nil {
-		return nil
-	}
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	return fmt.Errorf("a server resolved the default directory %s: it holds %v", defaultDir, names)
+	return testrex.RunMain(m, rex.Dir)
 }
 
 // TestDefaultDirIsChecked starts a server on the default directory, as one
-// that outlives its test does: checkDefaultDir sees it.
+// that outlives its test does: CheckDefaultDir sees it.
 func TestDefaultDirIsChecked(t *testing.T) {
 	t.Setenv("GOREX_DIR", "")
-	if got := rex.Dir(); got != defaultDir {
-		t.Fatalf("Dir %s, want %s", got, defaultDir)
+	if got := rex.Dir(); got != testrex.DefaultDir() {
+		t.Fatalf("Dir %s, want %s", got, testrex.DefaultDir())
 	}
 	sock, done := serveHere(t)
 	stopServer(t, sock, done)
-	err := checkDefaultDir()
-	if err := os.RemoveAll(defaultDir); err != nil {
+	err := testrex.CheckDefaultDir()
+	if err := os.RemoveAll(testrex.DefaultDir()); err != nil {
 		t.Fatal(err)
 	}
 	if err == nil {
-		t.Fatal("checkDefaultDir passes a server in the default directory")
+		t.Fatal("CheckDefaultDir passes a server in the default directory")
 	}
 }
 

@@ -707,28 +707,12 @@ func TestRemoteTailcat(t *testing.T) {
 	if os.Getenv("GOREX_TEST_TAILCAT") != "1" {
 		t.Skip("set GOREX_TEST_TAILCAT=1 to connect through tailcat")
 	}
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = ""
-	}
-	dir, err := os.MkdirTemp(base, "rex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(dir)
-	t.Setenv("GOREX_DIR", dir)
-	go Serve()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(filepath.Join(dir, "server.sock")); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	startServer(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Shutdown()
+	t.Cleanup(func() { c.Close() })
 	// On with no client: pairing is how one gets in.
 	if err := c.EnableRemote(); err != nil {
 		t.Fatal(err)

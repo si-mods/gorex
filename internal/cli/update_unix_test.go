@@ -4,7 +4,6 @@ package cli
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,18 +13,6 @@ import (
 
 	"gorex/internal/rex"
 )
-
-// Spawn and Upgrade run this test binary as the app runs its server.
-func TestMain(m *testing.M) {
-	if server, err := rex.ServerMain(os.Args[1:]); server {
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
-}
 
 func TestUpgradeServerKeepsSessions(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "gxup-")
