@@ -149,7 +149,7 @@ func (st *store) menu() *mygo.Menu {
 		}}
 	}
 	sidebarMenuItem = item(&cmdSidebar)
-	sidebarMenuItem.Disabled = prefs.TabPlacement == ""
+	sidebarMenuItem.Disabled = tabPlacement() == placementAbove
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Label: locales.MenuShell(), Submenu: func() []*mygo.MenuItem {

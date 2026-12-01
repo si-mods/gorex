@@ -276,7 +276,7 @@ func (a *App) tabEvents(c *ui.Context, e ui.Element, k *colors, i int, t *Tab) {
 	// asks to teleport it.
 	away := func(dragged *Tab) bool { return len(t.allPanes()) > 0 && teleportsTo(dragged, t.host()) }
 	if dragged, ok := ui.Drop[*Tab](e); ok && dragged != t {
-		merge, _, _ := tabDropZoneAt(e, prefs.TabPlacement)
+		merge, _, _ := tabDropZoneAt(e, tabPlacement())
 		switch {
 		case away(dragged):
 			a.askTeleport(dragged, t.host())
@@ -287,12 +287,12 @@ func (a *App) tabEvents(c *ui.Context, e ui.Element, k *colors, i int, t *Tab) {
 		}
 	}
 	if dragged, over := ui.DragOver[*Tab](e); over && dragged != t {
-		merge, _, inside := tabDropZoneAt(e, prefs.TabPlacement)
+		merge, _, inside := tabDropZoneAt(e, tabPlacement())
 		merge = merge && tabsCanMerge(dragged, t) || away(dragged)
 		if inside && merge {
 			e.Border(1.5, k.busy.Alpha(0.6))
 		} else if inside {
-			drawTabInsertion(e, k, prefs.TabPlacement, slices.Index(a.tabs, dragged) > i)
+			drawTabInsertion(e, k, tabPlacement(), slices.Index(a.tabs, dragged) > i)
 		}
 	}
 	if e.Dragging() {
@@ -448,7 +448,7 @@ func (a *App) tabMenu(m *ui.Menu, t *Tab) {
 	m.Separator()
 	i := slices.Index(a.tabs, t)
 	back, forth := locales.TabMoveLeft(), locales.TabMoveRight()
-	if prefs.TabPlacement != "" {
+	if tabPlacement() != placementAbove {
 		back, forth = locales.TabMoveUp(), locales.TabMoveDown()
 	}
 	if m.Item(back).Disabled(i <= 0).Chosen() {

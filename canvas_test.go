@@ -140,6 +140,7 @@ func TestCanvasSplitPlacement(t *testing.T) {
 	tab := a.tab()
 	room := ui.Rect{W: 1000, H: 600}
 	a.floatRoom = room
+	tab.canvas = nil
 	a.syncCanvas(tab, room)
 	first := tab.Focus.float
 	first.X, first.Y, first.W, first.H = 0.1, 0.1, 0.4, 0.4

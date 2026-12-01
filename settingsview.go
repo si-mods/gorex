@@ -554,7 +554,7 @@ func (a *App) appearanceWindow(c *ui.Context, k *colors) {
 			a.setAppearance(appearances[i])
 		}
 	})
-	place := max(slices.Index(placements, prefs.TabPlacement), 0)
+	place := max(slices.Index(placements, tabPlacement()), 0)
 	settingRow(c, k, locales.SettingsTabPlacement(), locales.SettingsTabPlacementHint(), func() {
 		if ui.Segmented(c, &place, locales.SettingsPlacementAbove(), locales.SettingsPlacementLeft(), locales.SettingsPlacementRight()).Label(locales.SettingsTabPlacement()).Changed() {
 			a.setWindowPref(func(s *settings) { setTabPlacement(s, placements[place]) })

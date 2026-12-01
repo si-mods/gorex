@@ -494,11 +494,11 @@ export class Settings {
       win, t("settingsTabPlacement"), t("settingsTabPlacementHint"),
       segmented<TabPlacement>(
         t("settingsTabPlacement"),
-        [["", t("settingsPlacementAbove")], ["left", t("settingsPlacementLeft")], ["right", t("settingsPlacementRight")]],
+        [["above", t("settingsPlacementAbove")], ["left", t("settingsPlacementLeft")], ["right", t("settingsPlacementRight")]],
         prefs.tabPlacement,
         (v) => {
           setPrefs({ tabPlacement: v });
-          view!.hidden = !v;
+          view!.hidden = v === "above";
           this.app.apply("tabs");
         },
       ),
@@ -515,7 +515,7 @@ export class Settings {
         },
       ),
     );
-    view.hidden = !prefs.tabPlacement;
+    view.hidden = prefs.tabPlacement === "above";
     row(
       win, t("settingsPaneHeaders"), t("settingsPaneHeadersHint"),
       toggle(t("settingsPaneHeaders"), !prefs.hidePaneHeaders, (on) => {

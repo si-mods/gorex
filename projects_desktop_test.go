@@ -405,7 +405,7 @@ func (st *store) newTestSpace() *Workspace {
 // row shows its project.
 func TestProjectPicker(t *testing.T) {
 	a, tt, _, _ := projectsApp(t)
-	prefs.TabPlacement = ""
+	prefs.TabPlacement = placementAbove
 	space := ""
 	res := clientCommand(a, rex.LayoutCommand{Op: "project.create", Dir: appTempDir(t, a), Name: "acme-api", SpaceName: &space})
 	caughtUp(t, a, tt)

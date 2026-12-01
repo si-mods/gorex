@@ -709,22 +709,37 @@ func selectStyleOf(k *colors) *ui.SelectStyle {
 }
 
 func segmentedStyleOf(k *colors) *ui.SegmentedStyle {
-	face := k.segmentedFace
-	if face.A == 0 {
-		return nil
+	if face := k.segmentedFace; face.A > 0 {
+		if _, ok := faceFill(roleSegmentedBackground, face); ok {
+			flat := face.Over(k.panel)
+			ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
+			return &ui.SegmentedStyle{
+				Track: func(track ui.Element) {
+					track.Background(ui.Color{}).Border(0, ui.Color{}).Padding(0).Gap(4)
+				},
+				Segment: func(seg ui.Element, selected bool) {
+					if m, ok := statefulFaceMaterial(roleSegmentedBackground, face, seg, selected); ok {
+						seg.Padding(4, 12).Radius(k.radius(3)).Border(0, ui.Color{}).TextColor(ref.text).Material(m)
+					}
+				},
+			}
+		}
 	}
-	if _, ok := faceFill(roleSegmentedBackground, face); !ok {
-		return nil
+	// Recessed track with a lifted active pill so the chosen option reads
+	// clearly over opaque cards in both light and dark appearances.
+	trackBg, pillBg := k.surfacePressed, k.surface
+	if isDark(k.panel) {
+		trackBg, pillBg = k.backdrop, k.pillLift
 	}
-	flat := face.Over(k.panel)
-	ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
 	return &ui.SegmentedStyle{
 		Track: func(track ui.Element) {
-			track.Background(ui.Color{}).Border(0, ui.Color{}).Padding(0).Gap(4)
+			track.Background(trackBg).Border(k.borderW(), k.panelBorder)
 		},
 		Segment: func(seg ui.Element, selected bool) {
-			if m, ok := statefulFaceMaterial(roleSegmentedBackground, face, seg, selected); ok {
-				seg.Padding(4, 12).Radius(k.radius(3)).Border(0, ui.Color{}).TextColor(ref.text).Material(m)
+			if selected {
+				seg.Background(pillBg).Border(k.borderW(), k.panelBorder).TextColor(k.text).FontWeight(600)
+			} else {
+				seg.TextColor(k.textMuted)
 			}
 		},
 	}

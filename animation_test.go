@@ -402,7 +402,7 @@ func TestFloatMorphs(t *testing.T) {
 func TestTabsOpenAndClose(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
-	for _, place := range []string{"", "left"} {
+	for _, place := range []string{placementAbove, placementLeft} {
 		for _, tc := range styles {
 			t.Run(place+tc.name, func(t *testing.T) {
 				a, tt := newTestApp(t)
@@ -419,7 +419,7 @@ func TestTabsOpenAndClose(t *testing.T) {
 				settle(tt)
 				open, _ := tt.Find("second ")
 				folded := opening.W < open.W
-				if place != "" {
+				if place != placementAbove {
 					folded = opening.H < open.H
 				}
 				if folded != tc.moves {
@@ -679,7 +679,7 @@ func TestTabTrackFollows(t *testing.T) {
 	for _, tc := range styles {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			prefs = settings{Animation: tc.style}
+			prefs = settings{TabPlacement: placementAbove, Animation: tc.style}
 			a.tab().Name = "one"
 			a.newTab(os.TempDir()).Name = "two"
 			a.newTab(os.TempDir()).Name = "three"
@@ -725,7 +725,7 @@ func TestTabSwitchSlideAnimates(t *testing.T) {
 	for _, tc := range styles {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			prefs = settings{Animation: tc.style}
+			prefs = settings{TabPlacement: placementAbove, Animation: tc.style}
 			a.tab().Name = "one"
 			a.newTab(os.TempDir()).Name = "two"
 			tt.Frame()

@@ -482,14 +482,14 @@ func TestRenameFieldShots(t *testing.T) {
 		png.Encode(f, dst)
 		f.Close()
 	}
-	for _, place := range []string{"left", ""} {
+	for _, place := range []string{placementLeft, placementAbove} {
 		for _, dark := range []bool{false, true} {
 			prefs = settings{TabPlacement: place}
 			tt.SetDark(dark)
 			theme := map[bool]string{false: "light", true: "dark"}[dark]
-			space := map[string]string{"left": "sidebar", "": "top"}[place]
+			space := map[string]string{placementLeft: "sidebar", placementAbove: "top"}[place]
 			chip, tab := image.Rect(0, 40, 240, 78), image.Rect(0, 78, 240, 114)
-			if place == "" {
+			if place == placementAbove {
 				chip, tab = image.Rect(185, 0, 350, 44), image.Rect(340, 0, 700, 44)
 			}
 			a.wsRenaming, a.wsRenameText, a.wsRenameFocus = true, "Vinda gyp", false
@@ -505,7 +505,7 @@ func TestRenameFieldShots(t *testing.T) {
 			shot(fmt.Sprintf("rename-tab-%s-%s.png", space, theme), tab, 6)
 			a.renaming = nil
 			find, pane := image.Rect(250, 42, 700, 68), image.Rect(250, 8, 540, 40)
-			if place == "" {
+			if place == placementAbove {
 				find, pane = image.Rect(14, 78, 470, 104), image.Rect(14, 46, 310, 76)
 			}
 			a.openFind()
@@ -545,7 +545,7 @@ func TestSessionShots(t *testing.T) {
 	b := st.openWindow(st.newTestSpace())
 	b.ws.Name = "misty-canyon"
 	os.MkdirAll(dir, 0o755)
-	for _, place := range []string{"", "left"} {
+	for _, place := range []string{placementAbove, placementLeft} {
 		for _, dark := range []bool{false, true} {
 			prefs = settings{TabPlacement: place}
 			tt.SetDark(dark)
@@ -553,7 +553,7 @@ func TestSessionShots(t *testing.T) {
 			for range 3 {
 				tt.Frame()
 			}
-			name := fmt.Sprintf("sessions-%s-%s.png", map[string]string{"": "top", "left": "sidebar"}[place], map[bool]string{false: "light", true: "dark"}[dark])
+			name := fmt.Sprintf("sessions-%s-%s.png", map[string]string{placementAbove: "top", placementLeft: "sidebar"}[place], map[bool]string{false: "light", true: "dark"}[dark])
 			f, err := os.Create(filepath.Join(dir, name))
 			if err != nil {
 				t.Fatal(err)

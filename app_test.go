@@ -573,6 +573,7 @@ func TestSidebar(t *testing.T) {
 	// Dropping the second tab at the first tab's leading edge reorders it.
 	first.Name, a.tabs[1].Name = "first", "second"
 	tt.Frame()
+	settle(tt)
 	r0, r1 := sidebarRow(t, tt, first), sidebarRow(t, tt, a.tabs[1])
 	x, y := r1.X+60, r1.Y+r1.H/2
 	targetY := r0.Y + 4
@@ -712,6 +713,7 @@ func TestSidebarTabDropMerges(t *testing.T) {
 	dst := a.tab()
 	dst.Name = "target"
 	tt.Frame()
+	settle(tt)
 
 	list, ok := tt.Find("Tabs")
 	if !ok {

@@ -186,27 +186,33 @@ func TestSettingsPersist(t *testing.T) {
 	}
 }
 
-// TestTabPlacementSettings checks that settings from before the sidebar
-// put the tabs above, and that unknown placements and widths out of range
-// count as none.
+// TestTabPlacementSettings checks that settings without tabPlacement default
+// to the left sidebar, that "above" puts tabs above, and that unknown
+// placements and widths out of range count as defaults.
 func TestTabPlacementSettings(t *testing.T) {
 	isolateSettings(t, "")
 	os.WriteFile(settingsPath(), []byte(`{"appearance": "dark", "fontSize": 14}`), 0o600)
 	loadSettings()
-	if prefs.TabPlacement != "" || prefs.SidebarHidden || prefs.HidePaneHeaders || sidebarWidth() != sidebarDefaultW {
-		t.Errorf("an old settings file loaded %+v, not tabs above", prefs)
+	if tabPlacement() != placementLeft || prefs.SidebarHidden || prefs.HidePaneHeaders || sidebarWidth() != sidebarDefaultW {
+		t.Errorf("a settings file without tabPlacement loaded %+v (effective %q), not left sidebar", prefs, tabPlacement())
 	}
 	if !paneHeaders() {
 		t.Error("pane headers hidden by default")
 	}
+	os.WriteFile(settingsPath(), []byte(`{"tabPlacement": "above"}`), 0o600)
+	prefs = settings{}
+	loadSettings()
+	if prefs.TabPlacement != placementAbove || tabPlacement() != placementAbove {
+		t.Errorf("explicit above placement loaded %q (effective %q)", prefs.TabPlacement, tabPlacement())
+	}
 	os.WriteFile(settingsPath(), []byte(`{"tabPlacement": "bottom", "sidebarWidth": 9999, "sidebarView": "tree"}`), 0o600)
 	prefs = settings{}
 	loadSettings()
-	if prefs.TabPlacement != "" || prefs.SidebarWidth != 0 {
-		t.Errorf("kept placement %q, width %v", prefs.TabPlacement, prefs.SidebarWidth)
+	if prefs.TabPlacement != "" || tabPlacement() != placementLeft || prefs.SidebarWidth != 0 {
+		t.Errorf("kept placement %q (effective %q), width %v", prefs.TabPlacement, tabPlacement(), prefs.SidebarWidth)
 	}
 	// Coming back to a sidebar from above shows it; moving it does not.
-	prefs = settings{SidebarHidden: true}
+	prefs = settings{TabPlacement: placementAbove, SidebarHidden: true}
 	setTabPlacement(&prefs, "left")
 	if prefs.TabPlacement != "left" || prefs.SidebarHidden {
 		t.Errorf("from above to the left: %+v", prefs)
@@ -225,11 +231,50 @@ func TestTabPlacementSettings(t *testing.T) {
 		place  string
 		hidden bool
 		want   bool
-	}{{"", false, true}, {"left", false, false}, {"left", true, true}, {"right", false, true}} {
+	}{{"above", false, true}, {"", false, false}, {"left", false, false}, {"left", true, true}, {"right", false, true}} {
 		prefs = settings{TabPlacement: c.place, SidebarHidden: c.hidden, HidePaneHeaders: true}
 		if got := paneHeaders(); got != c.want {
 			t.Errorf("placement %q, sidebar hidden %v: headers %v, want %v", c.place, c.hidden, got, c.want)
 		}
+	}
+}
+
+// TestSegmentedStyleContrast verifies that the default segmented control renders
+// a visibly distinct active pill over a recessed track in both light and dark
+// appearances.
+func TestSegmentedStyleContrast(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{{"light", false}, {"dark", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			sel := 1
+			tt := ui.NewTester(func(c *ui.Context) {
+				k := colorsOf(c)
+				c.SetTheme(widgetTheme(c.Theme(), k))
+				ui.Column(c).Fill().Background(k.panel).Padding(16).Children(func() {
+					ui.Segmented(c, &sel, "Above", "Left", "Right").Label("Tab placement")
+				})
+			}, 360, 100)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			img := tt.Image()
+			active, ok := tt.Find("Left")
+			if !ok {
+				t.Fatal("active segment not found")
+			}
+			inactive, ok := tt.Find("Above")
+			if !ok {
+				t.Fatal("inactive segment not found")
+			}
+			// Sample near the top-left corner of each segment (inside the pill/track, away from text).
+			ap := img.RGBAAt(int(active.X)+4, int(active.Y)+4)
+			ip := img.RGBAAt(int(inactive.X)+4, int(inactive.Y)+4)
+			diff := absDiff(uint32(ap.R), uint32(ip.R)) + absDiff(uint32(ap.G), uint32(ip.G)) + absDiff(uint32(ap.B), uint32(ip.B))
+			if diff < 30 {
+				t.Errorf("%s: active pill %v and inactive track %v are too close (channel sum diff %d < 30)", tc.name, ap, ip, diff)
+			}
+		})
 	}
 }
 
