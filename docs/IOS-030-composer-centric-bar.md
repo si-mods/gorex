@@ -3,7 +3,7 @@ name: IOS-030
 description: "On iPhone, Composer Mode replaces the separate bottom key bar with an adaptive Composer pill: a single-row 48 pt pill ([+, field, Mic, Send]) at rest that smoothly reflows into a Grok-style two-row card (full-width message field above a [+, …, Mic, Send] action row) as soon as text wraps or adds a newline, while swiping left or + unfurls a Notes-style pure-glass quick-keys strip customizable in Settings > Terminal, and a two-stage downward swipe dismisses the keyboard first and exits Composer Mode second. Use when you change Composer Mode's adaptive layout, quick keys, swipe-down behavior, or how Composer Mode hides KeyBar."
 metadata:
   created: "2026-11-26"
-  updated: "2026-11-30"
+  updated: "2026-12-02"
 ---
 
 # IOS-030: Composer-centric iPhone action bar
@@ -55,7 +55,7 @@ Stacking a multi-row `ComposerBar` (with a dedicated top grabber row and separat
 
 ### Code
 
-- `ios/GoRex/Terminal/ComposerQuickKey.swift` and `ios/GoRex/Terminal/Composer.swift`: `ComposerQuickKey` catalog and `UserDefaults` persistence (`composerQuickKeys`), `ComposeTextView`, adaptive single-row (`compactConstraints`) ↔ Grok full-width multi-line (`expandedConstraints`) reflow inside `rowBox`, explicit `fieldHeight` + caret auto-scroll, prominent accent `Send` state, Notes-style pure-glass `quickPill` with pinned rightmost `✕`, edge-faded overflow scrolling, and live `.composerQuickKeys` reload, horizontal `swipeLeft` / `swipeRight` switching, `accessibilityCustomActions`, and two-stage `draggedDown(_:)`.
+- `ios/GoRex/Terminal/ComposerQuickKey.swift` and `ios/GoRex/Terminal/Composer.swift`: `ComposerQuickKey` catalog, `UserDefaults` persistence (`composerQuickKeys`), and interactive pan math (`panProgress` / `shouldExpandAfterPan`), `ComposeTextView`, adaptive single-row (`compactConstraints`) ↔ Grok full-width multi-line (`expandedConstraints`) reflow inside `rowBox`, explicit `fieldHeight` + caret auto-scroll, prominent accent `Send` state, Notes-style pure-glass `quickPill` with pinned rightmost `✕`, edge-faded overflow scrolling, and live `.composerQuickKeys` reload, interactive horizontal `quickPan` switching (1:1 finger tracking with velocity-matched spring commit/bounce-back, falling back to cross-fade under Reduce Motion), `accessibilityCustomActions`, and two-stage `draggedDown(_:)`.
 - `ios/GoRex/Views/SettingsView.swift`: `Layout` row under `Settings > Terminal`'s Composer section and Rex-aligned `ComposerQuickKeysSettings` (`Primary` / `Editing` / `Navigation` checkmark sections, `Edit` reorder mode, `Reset to Default`, and an interactive floating bottom preview capsule where icons drag directly to sort — immediately when all keys fit, or after a brief hold when the strip scrolls horizontally — while keeping the rightmost `✕` pinned).
 - `ios/GoRex/Terminal/TerminalNotifications.swift`: `Notification.Name.composerQuickKeys` for live quick-keys updates.
 - `ios/GoRex/Views/TerminalScreen.swift`: single-row `VoiceCapsule` when `composer` is true, matching the `36 pt` inner height of `ComposerBar`, and initial `composerInset` accounting for `TerminalView.hasBar`.

@@ -75,4 +75,33 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(stick.size.width - esc.size.width), 3.0)
         XCTAssertLessThanOrEqual(abs(stick.size.height - esc.size.height), 3.0)
     }
+
+    @MainActor func testPanProgressTracksAndClampsHorizontalDrag() {
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: 0, span: 360, startExpanded: false), 0, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: -180, span: 360, startExpanded: false), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: -500, span: 360, startExpanded: false), 1, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: 80, span: 360, startExpanded: false), 0, accuracy: 0.001)
+
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: 0, span: 360, startExpanded: true), 1, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: 180, span: 360, startExpanded: true), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: 500, span: 360, startExpanded: true), 0, accuracy: 0.001)
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: -80, span: 360, startExpanded: true), 1, accuracy: 0.001)
+
+        // Small/zero span clamps to minimum 120 pt so progress never divides by zero.
+        XCTAssertEqual(ComposerQuickKey.panProgress(translationX: -60, span: 0, startExpanded: false), 0.5, accuracy: 0.001)
+    }
+
+    @MainActor func testShouldExpandAfterPanHonorsThresholdAndFlickVelocity() {
+        // Opening from collapsed: slow drag commits at >= 35%, bounces back below.
+        XCTAssertFalse(ComposerQuickKey.shouldExpandAfterPan(progress: 0.25, velocityX: -50, startExpanded: false))
+        XCTAssertTrue(ComposerQuickKey.shouldExpandAfterPan(progress: 0.35, velocityX: -50, startExpanded: false))
+        // Fast left flick commits even at low progress.
+        XCTAssertTrue(ComposerQuickKey.shouldExpandAfterPan(progress: 0.10, velocityX: -320, startExpanded: false))
+
+        // Closing from expanded: slow drag collapses below 65%, stays open at >= 65%.
+        XCTAssertTrue(ComposerQuickKey.shouldExpandAfterPan(progress: 0.75, velocityX: 50, startExpanded: true))
+        XCTAssertFalse(ComposerQuickKey.shouldExpandAfterPan(progress: 0.60, velocityX: 50, startExpanded: true))
+        // Fast right flick collapses even at high progress.
+        XCTAssertFalse(ComposerQuickKey.shouldExpandAfterPan(progress: 0.90, velocityX: 320, startExpanded: true))
+    }
 }

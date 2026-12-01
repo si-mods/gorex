@@ -190,4 +190,24 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         next.insert(item, at: to)
         return next
     }
+
+    /// Maps a horizontal pan translation along `ComposerBar` to clamped
+    /// `[0, 1]` transition progress (`0` = compose bar, `1` = quick keys).
+    static func panProgress(translationX: CGFloat, span: CGFloat, startExpanded: Bool) -> CGFloat {
+        let width = max(span, 120)
+        let delta = -translationX / width
+        let raw = (startExpanded ? 1 : 0) + delta
+        return max(0, min(1, raw))
+    }
+
+    /// Resolves whether releasing an interactive horizontal pan on
+    /// `ComposerBar` commits to expanded quick keys (`true`) or collapses
+    /// back to the compose field (`false`).
+    static func shouldExpandAfterPan(progress: CGFloat, velocityX: CGFloat, startExpanded: Bool) -> Bool {
+        let flickThreshold: CGFloat = 280
+        if velocityX <= -flickThreshold { return true }
+        if velocityX >= flickThreshold { return false }
+        let commitThreshold: CGFloat = startExpanded ? 0.65 : 0.35
+        return progress >= commitThreshold
+    }
 }
