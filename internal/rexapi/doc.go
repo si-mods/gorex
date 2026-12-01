@@ -18,7 +18,8 @@
 // server.status's listeners, the endpoints the server accepts
 // connections on. GoRex also takes revision 26's idempotency_key on its
 // create methods, at revision 19 (idempotency.go), keeping each result
-// for five minutes per principal and method.
+// for five minutes per principal and method, and serves revision 22's
+// session.transfer_window at revision 19 (movewindow.go).
 //
 // The server reads the layout from the GoRex server the app keeps
 // (internal/rex), maps it, and tells its clients of the changes it sees.
@@ -51,6 +52,7 @@
 // | session.help | lists every method this server implements, not only a session's |
 // | session.list_clients | connected_at is when the client connected, not when it attached to this session |
 // | session.new_split | conflict when the anchor names a split (GoRex splits blocks), and when side is before and the layout holds more than one block |
+// | session.transfer_window | Rex's revision 22 method is served at revision 19; an emptied source session is destroyed, as GoRex destroys an emptied space, so revision is its last revision plus one and connections hear session_destroyed, where Rex leaves the session with no windows; the source sends block_closed before window_closed, as GoRex closes a window; the calling client becomes an owner of the blocks it brought, with reason take; the blocks' data streams end with 4000 and are reopened through the destination; GoRex has no maximum number of windows |
 // | session.move_block | conflict when the block's window or the anchor's is zoomed, where Rex ends the zoom; an anchor in a floating layer fails with not_found; the moved block takes the focus of the anchor's window whether or not it had the focus, and that window becomes active only when the move closes the active window the block left; a window whose last tiled block moves away makes its topmost floating layer its tiled one; the new split's ratio is kept between 0.1 and 0.9; a split's ID names the blocks under it, so every split above the block's old and new places gets a new ID too |
 // | session.swap_blocks | conflict across windows: GoRex swaps blocks of one tab |
 // | session.resize_pane | the app keeps a split's ratio between 0.1 and 0.9; the revision is unchanged when the ratio did not move; a border is moved from the block beside it, and one no block's edge reaches fails with conflict |
