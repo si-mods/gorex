@@ -405,7 +405,7 @@ func drawIconButton(c *ui.Context, k *colors, name, label string, size, iconSize
 	})
 }
 
-func drawIconButtonBox(c *ui.Context, k *colors, label string, size float32, active bool, body func(col ui.Color)) ui.Element {
+func drawIconButtonBox(c *ui.Context, k *colors, label string, size float32, active bool, renderIcon func(col ui.Color)) ui.Element {
 	b := ui.Box(c).Size(size, size).Center().Shrink(0).Radius(size / 2).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
 	if b.Pressed() {
 		b.Background(k.pressed)
@@ -419,7 +419,7 @@ func drawIconButtonBox(c *ui.Context, k *colors, label string, size float32, act
 	if b.Pressed() || b.Hovered() || active {
 		col = k.text
 	}
-	b.Children(func() { body(col) })
+	b.Children(func() { renderIcon(col) })
 	return b
 }
 
