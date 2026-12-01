@@ -48,17 +48,17 @@ func (a *App) findBar(c *ui.Context, k *colors, p *Pane) ui.Element {
 		if count := a.findCount(); count != "" {
 			ui.Text(c.Key("count"), count).FontSize(fontFootnote).TextColor(k.textMuted).Shrink(0)
 		}
-		if ui.Button(c.Key("prev"), "↑").Tooltip(locales.FindPrevious()).Clicked() {
+		if iconButton(c.Key("prev"), k, "chevron-up", locales.FindPrevious(), 22, 13).Tooltip(locales.FindPrevious()).Clicked() {
 			a.findPrevious()
 			a.findFocus = true
 			a.changed()
 		}
-		if ui.Button(c.Key("next"), "↓").Tooltip(locales.FindNext()).Clicked() {
+		if iconButton(c.Key("next"), k, "chevron-down", locales.FindNext(), 22, 13).Tooltip(locales.FindNext()).Clicked() {
 			a.findNext()
 			a.findFocus = true
 			a.changed()
 		}
-		if ui.Button(c.Key("close"), "×").Tooltip(locales.FindClose()).Clicked() {
+		if iconButton(c.Key("close"), k, "x", locales.FindClose(), 22, 13).Tooltip(locales.FindClose()).Clicked() {
 			a.closeFind()
 		}
 	})

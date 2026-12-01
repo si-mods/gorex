@@ -574,7 +574,7 @@ func (a *App) sshAgentSettings(c *ui.Context, k *colors) {
 		groupRow(c, k, "ssh-agent-socket").Gap(8).Children(func() {
 			ui.Text(c, locales.HostsSSHAgentSocket()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
 			sock := prefs.SSHAgentSocket
-			if ui.TextInput(c.Key("ssh-agent-socket-in"), &sock).
+			if textField(c.Key("ssh-agent-socket-in"), k, &sock, fieldRegular).
 				Placeholder(locales.HostsSSHAgentSocketPlaceholder()).Label(locales.HostsSSHAgentSocket()).Changed() {
 				prefs.SSHAgentSocket = sock
 				saveSettings()
@@ -1042,7 +1042,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 				ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 						ui.Text(c, locales.HostsSSHHost()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
-						in := ui.TextInput(c.Key("ssh-host"), &page.sshHost).
+						in := textField(c.Key("ssh-host"), k, &page.sshHost, fieldRegular).
 							Placeholder(locales.HostsSSHHostPlaceholder()).Label(locales.HostsSSHHost()).AutoFocus()
 						if page.refocus {
 							in.Focus()
@@ -1055,7 +1055,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					})
 					ui.Column(c).Gap(4).Width(96).Shrink(0).Children(func() {
 						ui.Text(c, locales.HostsSSHPort()).FontSize(fontSubhead).FontWeight(600).TextColor(k.textMuted)
-						if ui.TextInput(c.Key("ssh-port"), &page.sshPort).
+						if textField(c.Key("ssh-port"), k, &page.sshPort, fieldRegular).
 							Placeholder(locales.HostsSSHPortPlaceholder()).Label(locales.HostsSSHPort()).Changed() {
 							page.formErr = nil
 						}
@@ -1068,21 +1068,21 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
 				}
 				field(locales.HostsSSHUser(), func() ui.Element {
-					return ui.TextInput(c.Key("ssh-user"), &page.sshUser).
+					return textField(c.Key("ssh-user"), k, &page.sshUser, fieldRegular).
 						Placeholder(locales.HostsSSHUserPlaceholder()).Label(locales.HostsSSHUser())
 				})
 				if msg := sshUserError(); msg != "" {
 					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
 				}
 				field(locales.HostsSSHSocket(), func() ui.Element {
-					return ui.TextInput(c.Key("ssh-socket"), &page.sshSocket).
+					return textField(c.Key("ssh-socket"), k, &page.sshSocket, fieldRegular).
 						Placeholder(locales.HostsSSHSocketPlaceholder()).Label(locales.HostsSSHSocket())
 				})
 				if msg := sshSocketError(); msg != "" {
 					ui.Text(c, msg).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.3).Margin(-6, 0, 0, 0)
 				}
 				field(locales.HostsName(), func() ui.Element {
-					return ui.TextInput(c.Key("name"), &page.name).Placeholder(namePlaceholder).Label(locales.HostsName())
+					return textField(c.Key("name"), k, &page.name, fieldRegular).Placeholder(namePlaceholder).Label(locales.HostsName())
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.HostsSSHAuthLabel()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted)
@@ -1091,7 +1091,7 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 			} else {
 				a.foundHostRows(c, k)
 				field(locales.HostsAddress(), func() ui.Element {
-					in := ui.TextInput(c.Key("address"), &page.address).
+					in := textField(c.Key("address"), k, &page.address, fieldRegular).
 						Placeholder(locales.HostsAddressPlaceholder()).Label(locales.HostsAddress()).AutoFocus()
 					if !isSSHAddr {
 						in = in.Password()
@@ -1103,11 +1103,11 @@ func (a *App) addHostSheet(c *ui.Context, k *colors) {
 					return in
 				})
 				field(locales.HostsName(), func() ui.Element {
-					return ui.TextInput(c.Key("name"), &page.name).Placeholder(namePlaceholder).Label(locales.HostsName())
+					return textField(c.Key("name"), k, &page.name, fieldRegular).Placeholder(namePlaceholder).Label(locales.HostsName())
 				})
 				if !isSSHAddr {
 					field(locales.HostsPairAs(), func() ui.Element {
-						return ui.TextInput(c.Key("pair-as"), &page.pairAs).Label(locales.HostsPairAs())
+						return textField(c.Key("pair-as"), k, &page.pairAs, fieldRegular).Label(locales.HostsPairAs())
 					})
 					ui.Text(c, locales.HostsPairAsHint()).FontSize(fontSubhead).TextColor(k.textMuted).Margin(-6, 0, 0, 0)
 				}

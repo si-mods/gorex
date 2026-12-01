@@ -280,7 +280,7 @@ func (a *App) palette(c *ui.Context, k *colors) {
 			case listNeeds:
 				placeholder = locales.NeedsPlaceholder()
 			}
-			in := ui.TextInputBase(c, &a.paletteQuery).Grow(1).FontSize(fontTitle).Placeholder(placeholder).PlaceholderColor(k.textMuted).AutoFocus()
+			in := borderlessField(c, k, &a.paletteQuery).Grow(1).FontSize(fontTitle).Placeholder(placeholder).PlaceholderColor(k.textMuted).AutoFocus()
 			if in.Changed() {
 				a.paletteSel, a.paletteSelID, reveal = 0, nil, true
 			}

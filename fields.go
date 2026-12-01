@@ -33,6 +33,15 @@ func textField(c *ui.Context, k *colors, value *string, size fieldSize) ui.Eleme
 	return in
 }
 
+// borderlessField is a transparent, borderless text input (such as the
+// command palette and project sheet search headers) that keeps GoRex's
+// text color and accent selection/focus theme.
+func borderlessField(c *ui.Context, k *colors, value *string) ui.Element {
+	return styledField(c, k, func(c *ui.Context) ui.Element {
+		return ui.TextInputBase(c, value)
+	}).Background(ui.Transparent).Border(0, ui.Transparent)
+}
+
 // renameKeys ends the rename field in as macOS's rename fields do: the old
 // text is selected as the field takes the focus, Enter or the focus going
 // elsewhere keeps the new one, and Escape goes back. focused remembers
