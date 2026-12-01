@@ -3,7 +3,7 @@ name: MOD-010
 description: "Each GoRex host detects installed agent CLIs and clients offer them as quick launchers on the New Tab row under each project. Use when changing agent CLI detection, gorex.agents.list, or project launcher rows."
 metadata:
   created: "2026-11-22"
-  updated: "2026-11-30"
+  updated: "2026-12-01"
 ---
 
 # MOD-010: Agent CLI launchers under each project

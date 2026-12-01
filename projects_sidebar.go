@@ -238,11 +238,11 @@ func (a *App) newNoProjectTab(h *hostConn) {
 
 // projectRow is a project's row, and the header of a host's No Project
 // group (named so, open at first), flush with the host's header: its folder
-// tile, its name and the chevron of its state (none with no tab); under the
-// pointer and while it is shown, the + that opens a tab in it, after the
-// chevron. Its folder shows in the title bar while it is shown. A click
-// shows it, and on the project shown opens or closes its tabs. A host's
-// offline copy shows greyed, and opens nothing.
+// tile, its name and the chevron of its state (none with no tab and no
+// quick-launcher row); under the pointer and while it is shown, the + that
+// opens a tab in it, after the chevron. Its folder shows in the title bar
+// while it is shown. A click shows it, and on the project shown opens or
+// closes its rows. A host's offline copy shows greyed, and opens nothing.
 func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32) {
 	key := openKey(w.host, w.ID)
 	shown := w == a.ws
