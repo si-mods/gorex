@@ -291,9 +291,11 @@ func TestSSHAgentBackwardCompatibility(t *testing.T) {
 }
 
 func TestSSHAgentDelegatePolicy(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOREX_DIR", dir)
 	t.Setenv("SSH_AUTH_SOCK", "/tmp/server-own-agent.sock")
 	s := newServer(nil, nil)
-	s.dir = t.TempDir()
+	s.dir = dir
 	close(s.hostDone)
 	t.Cleanup(func() {
 		s.shutdown("test")
