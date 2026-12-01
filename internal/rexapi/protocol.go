@@ -112,7 +112,7 @@ func unsupportedMethod(method string) *apiError {
 // connection, as Rex's "Order of Requests" says. This server implements
 // none of them, but the rule is kept for the methods it will add.
 var orderedMethods = map[string]bool{
-	"block.close": true, "block.event": true, "client.action": true, "client.key": true,
+	"block.close": true, "block.event": true, "client.action": true, "client.key": true, "client.undo_close": true,
 	"focus_history.reverse": true,
 	"session.close_layer":   true, "session.close_window": true, "session.detach_block": true,
 	"session.disown_block": true, "session.float_block": true, "session.focus_block": true,

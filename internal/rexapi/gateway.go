@@ -132,6 +132,14 @@ type Gateway struct {
 	// an idempotency_key, so a retry creates nothing (idempotency.go).
 	idem idempotencyCache
 
+	// holds are the closes a client may undo, by hold ID, and heldBlocks
+	// maps each block whose block_closed waits to its hold; keepHolds
+	// names the client whose holds survive a session's close (undo.go).
+	// Under mu.
+	holds      map[string]*heldClose
+	heldBlocks map[string]*heldClose
+	keepHolds  map[string]string
+
 	// seq counts the publishes; changed is closed and replaced under mu
 	// on each of them, so a waiter blocks on the channel for the next
 	// one. ready tells the first publish happened; dead tells pump left,
@@ -464,9 +472,14 @@ func (g *Gateway) reread(layout bool) (*model, error) {
 	g.changed = make(chan struct{})
 	g.mu.Unlock()
 	if old != nil {
-		events := diffModels(old, m)
+		events := g.filterHeldBlocks(diffModels(old, m))
 		for _, c := range conns {
 			c.sendChanges(events)
+		}
+		for _, was := range old.sessions {
+			if m.byID[was.id] == nil {
+				g.releaseSessionHolds(was.id)
+			}
 		}
 	}
 	g.watchBlocks(m)
@@ -643,6 +656,9 @@ type clientRecord struct {
 	// owned are the blocks the client owned when its connection dropped,
 	// which it gets back when it reconnects, if no one took them since.
 	owned map[string]bool
+	// undo is the client's history of closes it may reopen, newest last
+	// (client.undo_close).
+	undo []undoEntry
 }
 
 // rememberOwned notes a block the client owned as its connection went.

@@ -135,7 +135,9 @@ func (s *Server) placeOrphans() {
 		s.mu.Lock()
 		var orphans []*session
 		for _, id := range s.order {
-			if ss := s.sessions[id]; ss != nil && named[id] == nil {
+			// A held close keeps its sessions without a pane on purpose:
+			// client.undo_close puts them back.
+			if ss := s.sessions[id]; ss != nil && named[id] == nil && !s.heldSIDs[id] {
 				orphans = append(orphans, ss)
 			}
 		}

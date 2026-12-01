@@ -180,6 +180,12 @@ var focusHistoryMethodJSON []byte
 //go:embed testdata/rex-transfer-window.json
 var transferWindowMethodJSON []byte
 
+// undoCloseMethodJSON is revision 20's client.undo_close, as Rex
+// describes it. GoRex serves it at revision 19.
+//
+//go:embed testdata/rex-undo-close.json
+var undoCloseMethodJSON []byte
+
 // uploadBeginEntry is the method entry revision 11's terminal creator
 // adds, which the revision 10 snapshot predates. Its prose and schemas
 // come from Rex 0.1.0 (1861)'s own doc; the limits the schemas leave out
@@ -330,6 +336,42 @@ func withIdempotency(name string, raw json.RawMessage) json.RawMessage {
 	return b
 }
 
+// undoableMethods are the close methods that take Rex's undoable, which
+// the revision 10 document predates.
+var undoableMethods = map[string]bool{
+	"block.close": true, "session.close_window": true, "session.destroy": true,
+}
+
+// withUndoable adds revision 20's undoable member to a close method's
+// input schema. GoRex serves it at revision 19.
+func withUndoable(name string, raw json.RawMessage) json.RawMessage {
+	if !undoableMethods[name] {
+		return raw
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+	in, _ := m["input_schema"].(map[string]any)
+	if in == nil {
+		return raw
+	}
+	props, _ := in["properties"].(map[string]any)
+	if props == nil {
+		props = map[string]any{}
+		in["properties"] = props
+	}
+	props["undoable"] = map[string]any{
+		"type":        "boolean",
+		"description": "If true, hold what this close closes for about a minute, so that the calling client can bring it back with client.undo_close. Send it when a person closed it. It only has an effect for a client attached to the session.",
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
 // idempotencyKeyDescription is Rex's own description of the member.
 const idempotencyKeyDescription = "A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response."
 
@@ -391,12 +433,12 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 		if _, ok := methodTable()[m.Name]; !ok || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))
+		kept = append(kept, withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
-	kept = append(kept, transferWindowMethodJSON)
+	kept = append(kept, transferWindowMethodJSON, undoCloseMethodJSON)
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage
@@ -439,12 +481,12 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 		if json.Unmarshal(raw, &m) != nil || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))
+		kept = append(kept, withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
-	kept = append(kept, transferWindowMethodJSON)
+	kept = append(kept, transferWindowMethodJSON, undoCloseMethodJSON)
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage

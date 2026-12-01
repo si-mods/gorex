@@ -82,6 +82,7 @@ var llmsDocs = [][]byte{
 	llmsRev11,
 	llmsRev12,
 	llmsTransferWindow,
+	llmsUndoClose,
 	llmsGoRex,
 	llmsSeeBlock,
 	llmsSpacesApply,
@@ -165,6 +166,35 @@ unknown; a client of an older revision doesn't get it.
 Example:
 
     "listeners": [{"endpoint": "unix:///run/user/1000/rex/server.sock", "addresses": ["/run/user/1000/rex/server.sock"], "transport": "unix", "admission": "peer_credentials", "primary": true}, {"endpoint": "127.0.0.1:0", "addresses": ["127.0.0.1:52061"], "transport": "tcp", "admission": "anonymous"}]
+`)
+
+// llmsUndoClose documents revision 20's client.undo_close and the
+// undoable member of the close methods. GoRex serves it at revision 19.
+var llmsUndoClose = []byte(`
+## Revision 20: Undoing a Close
+
+### ` + "`client.undo_close`" + `
+
+Reopen what this client closed most recently, a pane, a window, or a session, if it can still be undone.
+
+Arguments: none.
+
+Result:
+
+- ` + "`session_id`" + ` (string): The session that holds what came back, or the session that came back.
+- ` + "`window_id`" + ` (string): The window that holds the reopened block, or the reopened window. Left out if a session that came back has no active window.
+- ` + "`block_id`" + ` (string): The reopened block, or the focused block of the reopened window. Left out if that window has no focused block.
+
+Notes:
+
+- Each client has one history of closes for the whole server, newest first. Calling again reopens the one before. There is no redo.
+- A close can be undone only if it asked to be, with ` + "`undoable`" + ` set to true: ` + "`block.close`" + `, ` + "`session.close_window`" + `, and ` + "`session.destroy`" + ` take it. A close without it can't be undone.
+- A held block or window keeps running, out of every window, for about a minute; ` + "`block_closed`" + ` goes out only when the hold is freed. A held session stays hidden, with its blocks running, and no ` + "`block_closed`" + ` goes out for its blocks.
+- Leaving the session frees the client's held blocks there. A disconnected client frees its held sessions.
+- The blocks come back where they were, with the same IDs, owned by the caller. A closed window comes back at its place in the window order, and a session at its place in the session list.
+- Focus moves to what came back, for every client attached to the session. The place also becomes the newest in the caller's focus history.
+- The close ended the blocks' data streams with ` + "`block_closed`" + ` (code 4000 in GoRex). Open them again.
+- If there is nothing left to reopen, the call fails with ` + "`not_found`" + `.
 `)
 
 // llmsTransferWindow documents revision 22's session.transfer_window,
