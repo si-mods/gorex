@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.71.1
+
+### Chores
+
+* **deps:** bump `si-mods/mygo` to `117a9bcc` (upstream sync `a0eaaaaf..59401127`: zero-escape `vt` render-state reuse, macOS `Option+Shift` shortcut/IME fixes, updater HTTPS redirect and `os.Root` extraction hardening, Windows POSIX file replacement and Ghostty theme lookup, theme cursor alpha preservation) and fix `TestAgentHighlightVisualAndTakeover` takeover race ([#1370](https://github.com/si-mods/gorex/pull/1370))
+
 ## 0.71.0
 
 ### Features
