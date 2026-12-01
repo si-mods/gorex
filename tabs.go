@@ -587,7 +587,7 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 	// does: it tells of an unfocused window too, so it keeps at it where
 	// the working dots stand still.
 	m := tileStill
-	if motion(c) != nil {
+	if motion(c) != nil && !c.WindowHidden() {
 		m = t.tileMotion()
 	}
 	done := false
@@ -629,7 +629,7 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 			if m == tileStill {
 				paintFront()
 			} else {
-				p.AnimationFrameRate(30)
+				p.AnimationFrameRate(ambientFPS(30))
 				dy, sx, sy := tileBounceAt(m, p.Now())
 				// iOS squashes about the tile's bottom edge, then lifts.
 				p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)

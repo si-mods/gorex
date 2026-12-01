@@ -53,6 +53,9 @@ func main() {
 		rex.MigrateHome(true)
 		os.Setenv("GOREX_DIR", rex.DevDir())
 	}
+	if isServerServeArgs(os.Args[1:]) {
+		startPprofFromEnv("GOREX_SERVER_PPROF")
+	}
 	if server, err := rex.ServerMain(os.Args[1:]); server {
 		if err != nil {
 			log.Fatal(err)
@@ -101,6 +104,7 @@ func main() {
 		return
 	}
 	startAppLog()
+	startPprofFromEnv("GOREX_PPROF")
 	mygo.Use(native.Plugin)
 	registerFonts()
 	loadSettings()

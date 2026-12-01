@@ -859,6 +859,7 @@ func (a *App) selectTab(i int) {
 	if t.Focus != nil {
 		t.Focus.see()
 	}
+	a.syncTabSizes(t)
 	a.focusReq = t.Focus
 	a.changed()
 }
@@ -1217,15 +1218,35 @@ func (t *Tab) label() (name, detail string) {
 	return t.Focus.label()
 }
 
-// poll asks this machine's server what runs in each session, every half
-// second, for every window, until stop closes or the connection does;
-// update runs a change on the main thread. The windows draw again as the
-// list changes (its ETag). Less often it refreshes the remote host lists.
+const (
+	localPollIdle     = 2 * time.Second
+	localPollFallback = 500 * time.Millisecond
+	tailnetPollEvery  = 15 * time.Second
+)
+
+// poll asks this machine's server what runs in each session for every
+// window, until stop closes or the connection does; update runs a change on
+// the main thread. While follow holds a Subscribe stream, session events
+// wake poll immediately and the fallback timer relaxes to localPollIdle.
 func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func())) {
-	tick := time.NewTicker(500 * time.Millisecond)
+	poke := st.pollWakeChan()
+	curInterval := localPollFallback
+	if st.pollSubscribed.Load() {
+		curInterval = localPollIdle
+	}
+	tick := time.NewTicker(curInterval)
 	defer tick.Stop()
-	rounds, etag := 0, ""
+	etag := ""
+	var lastTailnet time.Time
 	for {
+		want := localPollFallback
+		if st.pollSubscribed.Load() {
+			want = localPollIdle
+		}
+		if want != curInterval {
+			curInterval = want
+			tick.Reset(curInterval)
+		}
 		select {
 		case <-stop:
 			return
@@ -1240,11 +1261,12 @@ func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func()
 				st.redraw()
 			})
 			return
+		case <-poke:
 		case <-tick.C:
 		}
-		rounds++
 		var tailnet *rex.TailnetStatus
-		if rounds%30 == 1 {
+		if lastTailnet.IsZero() || time.Since(lastTailnet) >= tailnetPollEvery {
+			lastTailnet = time.Now()
 			if s, err := client.RemoteStatus(); err == nil {
 				tailnet = s.Tailnet
 			}
@@ -1254,9 +1276,12 @@ func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func()
 			continue
 		}
 		etag = next
-		byID := make(map[string]rex.SessionInfo, len(infos))
-		for _, in := range infos {
-			byID[in.ID] = in
+		var byID map[string]rex.SessionInfo
+		if changed {
+			byID = make(map[string]rex.SessionInfo, len(infos))
+			for _, in := range infos {
+				byID[in.ID] = in
+			}
 		}
 		update(func() {
 			// A list on its way as the last window closed, or the
@@ -1291,6 +1316,9 @@ func (a *App) take(h *hostConn, byID map[string]rex.SessionInfo) {
 			was := p.info
 			p.info = in
 			p.reconcileAgent(in)
+			if t != a.tab() && (was.Cols != in.Cols || was.Rows != in.Rows || was.SizeLock != in.SizeLock || was.SizedBy != in.SizedBy) {
+				a.syncSize(p)
+			}
 			// A strip naming what the pane ran has served its purpose once
 			// something runs there again.
 			if p.resume != nil && !in.Idle {

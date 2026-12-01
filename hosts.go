@@ -716,18 +716,26 @@ func (a *App) runHost(h *hostConn, update func(func())) {
 	}
 }
 
-// watchHost asks a host what runs in its sessions every second, until its
-// connection closes, an ask fails, or the host is closed, and follows its
-// layout: the windows take the list, and draw again, as it changes (its
-// ETag), and the host's layout as its server tells it changed
-// (store.followHost).
+const (
+	hostPollIdle     = 5 * time.Second
+	hostPollFallback = time.Second
+)
+
+// watchHost asks a host what runs in its sessions, until its connection
+// closes, an ask fails, or the host is closed, and follows its layout:
+// the windows take the list, and draw again, as it changes (its ETag),
+// and the host's layout as its server tells it changed
+// (store.followHost). While Subscribe succeeds, session events trigger
+// immediate refreshes and the ticker relaxes to hostPollIdle.
 func (a *App) watchHost(h *hostConn, c *rex.Client, update func(func())) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
 	var events <-chan rex.Event
+	interval := hostPollFallback
 	if err := c.Subscribe(); err == nil {
 		events = c.Events()
+		interval = hostPollIdle
 	}
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
 	etag := ""
 	var prev map[string]rex.SessionInfo
 	for {
@@ -742,14 +750,20 @@ func (a *App) watchHost(h *hostConn, c *rex.Client, update func(func())) {
 		case ev, ok := <-events:
 			if !ok {
 				events = nil
+				tick.Reset(hostPollFallback)
 				continue
 			}
-			if ev.Kind == "layout" {
+			switch ev.Kind {
+			case "layout":
 				if l := h.lay; l != nil {
 					l.out.tell(c, ev.Revision)
 				}
+				continue
+			case "sessions", "takeover", "ports":
+				// Fall through to fetch ListSince immediately.
+			default:
+				continue
 			}
-			continue
 		case <-tick.C:
 		}
 		infos, next, changed, err := c.ListSince(etag)
