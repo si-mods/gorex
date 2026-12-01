@@ -3,6 +3,7 @@ package rexapi
 // cleanupClient releases every resource and attachment held by rec when
 // its control connection closes cleanly or its reconnect grace expires.
 func (g *Gateway) cleanupClient(rec *clientRecord, attached []string, reason string) {
+	g.releaseClientHolds(rec, "", true)
 	g.disownClientTunnels(rec.id)
 	g.emitOwnerChanges(g.releaseBlocks(rec, reason))
 	for _, sid := range attached {
@@ -18,6 +19,7 @@ func (g *Gateway) cleanupClient(rec *clientRecord, attached []string, reason str
 // cleanupClientSession drops a client's per-session reservations,
 // ownerships, and attachment notification when it detaches from sid.
 func (g *Gateway) cleanupClientSession(rec *clientRecord, sid string) {
+	g.releaseClientHolds(rec, sid, false)
 	g.dropTickets(rec.id, sid)
 	g.dropUploads(rec.id, sid)
 	g.emitClientEvent(rec, sid, "client_disconnected")

@@ -216,6 +216,7 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"client.perform":                methodClientPerform,
 			"client.url.open":               methodClientURLOpen,
 			"client.reply":                  methodClientReply,
+			"client.undo_close":             methodClientUndoClose,
 			"target.resolve":                methodTargetResolve,
 			"target.complete":               methodTargetComplete,
 			"client.list":                   methodClientList,

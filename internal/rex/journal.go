@@ -366,7 +366,9 @@ func (s *Server) inventory() []journalSession {
 	out := make([]journalSession, 0, len(s.order))
 	for _, id := range s.order {
 		ss := s.sessions[id]
-		if ss == nil {
+		if ss == nil || s.heldSIDs[id] {
+			// A held close lives a minute: an upgrade or a stop does not
+			// restore it, as it would come back as a pane of its own.
 			continue
 		}
 		out = append(out, journalSession{ID: ss.id, Shell: ss.shell, Dir: ss.dir, Owner: ss.owner, Labels: ss.snapshotLabels()})

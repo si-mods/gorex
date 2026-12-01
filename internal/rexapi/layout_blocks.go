@@ -277,6 +277,10 @@ func methodBlockClose(c *control, a args) (any, *apiError) {
 	if aerr != nil {
 		return nil, aerr
 	}
+	undoable, _, aerr := a.boolean("undoable")
+	if aerr != nil {
+		return nil, aerr
+	}
 	if hasBlock == hasWindow {
 		return nil, errBadRequest("send block_id or window_id, not both")
 	}
@@ -308,16 +312,34 @@ func methodBlockClose(c *control, a args) (any, *apiError) {
 			return nil, errBadRequest("the block is the only one in its window")
 		}
 	}
+	// A held close needs a client attached to the session, and a block
+	// that is in a window: Rex holds no block a client only hears of.
+	held := undoable && c.rec.attachedTo(s.id) && b.window != ""
+	var hold *heldClose
+	if held {
+		// The blocks are marked before the close is made: the view may
+		// change before its answer comes, and block_closed must wait.
+		hold = c.g.beginHeld(c.rec, s.id, []string{b.id}, false)
+	}
 	closed, hadFocus := c.lastFocus()
-	if _, aerr := c.g.command(rex.LayoutCommand{Op: "pane.close", Space: s.space, SID: b.sid}); aerr != nil {
+	res, aerr := c.g.command(rex.LayoutCommand{Op: "pane.close", Space: s.space, SID: b.sid, Undoable: held})
+	if aerr != nil {
+		c.g.dropHeld(hold)
 		return nil, aerr
 	}
 	m, aerr := c.g.afterCommand(func(m *model) bool {
 		now := m.byID[s.id]
 		return now == nil || now.findBlock(b.id) == nil
 	})
+	suppressed := hold != nil && hold.suppressed
+	c.g.finishHeldClose(c.rec, "block", hold, res.Hold)
 	if aerr != nil {
 		return nil, aerr
+	}
+	if res.Hold != "" {
+		c.g.endBlockStreams([]string{b.id})
+	} else if suppressed {
+		c.g.emitBlockClosed(s.id, []string{b.id})
 	}
 	if hadFocus && closed.session == s.id && closed.block == b.id {
 		m = c.focusBack(m, closed)

@@ -578,6 +578,12 @@ type LayoutCommand struct {
 	// the tabs the change changed, each one past the one before.
 	Base uint64            `json:"base,omitempty"`
 	Revs map[string]uint64 `json:"revs,omitempty"`
+	// Undoable asks a close to keep what it closes running, out of the
+	// layout, for about a minute, so that client.undo_close can bring it
+	// back. Hold, in the answer, names what it kept; hold.undo puts it
+	// back and hold.release frees it.
+	Undoable bool   `json:"undoable,omitempty"`
+	Hold     string `json:"hold,omitempty"`
 	// Batch are the changes of layout.apply, the app's of one save: of
 	// space.create, space.rename, space.close, windows.set, tab.set,
 	// tab.close and pane.close, each built on its tab as the layout had it

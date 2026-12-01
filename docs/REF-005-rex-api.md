@@ -105,6 +105,14 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - The gateway keeps a successful call's result for five minutes (256-entry LRU), keyed by principal and method. A retry with the same key creates nothing and returns the earlier response; a repeated key on another method or by another principal is a different call. A call that is still running is waited for, and a call that failed is not remembered. Replay returns the first call's response even if what it created has since closed.
 - The member is ignored on every other method, as Rex does. The help document lists it on the four methods at every revision.
 
+### Undo a close (`client.undo_close`, revision 20 at revision 19)
+
+- **Closing**: `block.close`, `session.close_window` and `session.destroy` take `undoable` (boolean). When the caller is attached to the session, the GoRex server keeps what was closed running, out of the layout (`internal/rex/holds.go`), for a minute; `block_closed` waits for the release and the blocks' data streams end at once with `4000`. A held session keeps no client attached and sends no `block_closed` for its blocks.
+- **Undoing**: `client.undo_close` takes nothing and answers `{session_id, window_id?, block_id?}`. Each client has one history for the whole server (8 closes, newest first); expired or released entries are skipped, and nothing left answers `not_found`. The server puts the pane, window or session back in its place with its IDs, a new window at the end when the place is gone, and focus moves for every attached client. The caller owns the reopened blocks when attached (reason `take`); an undone session has no owner and no attached clients.
+- **Freeing**: a hold expires after a minute, when its client detaches from the session (blocks and windows) or disconnects for good (sessions too), when the client has more than 8 newer closes, or when another client closes the session; a session's holds are freed by its destroy unless they are the destroying client's own.
+- **Deviations**: a server stop, upgrade or gateway restart loses held closes (held sessions are left out of the upgrade inventory); stream closes use GoRex's `4000` rather than Rex's `block_closed` code; span sessions have no `session_moved` event on undo; a block that is starting is held like any other; blocks of another host are closed at once.
+- **Help**: the help document lists `client.undo_close` and the `undoable` member of the three methods at every revision; `/llms.txt` adds the section.
+
 ### Transfer a window between sessions (`session.transfer_window`, revision 22 at revision 19)
 
 - **Arguments**: `session_id`, `window_id`, `to_session_id`, optional `before_window_id` and `focus` (default false). Result `{revision, to_revision}`. GoRex serves it at revision 19, before the rest of revision 22 is ported; `gorex.move_window` remains GoRex's own name for the same move.

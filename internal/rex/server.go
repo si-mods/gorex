@@ -69,6 +69,10 @@ type Server struct {
 	// (apply) one at a time. idempotency is guarded by applyMu.
 	applyMu     sync.Mutex
 	idempotency idempotencyCache
+	// holds are the undoable closes that keep their sessions running, by
+	// hold ID, and heldSIDs the sessions they keep; under mu.
+	holds    map[string]*heldClose
+	heldSIDs map[string]bool
 	// now, when set by a test, replaces time.Now for idempotency TTL checks.
 	now func() time.Time
 	// kept are the control connections kept alive (Request.Keepalive), by

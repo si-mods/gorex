@@ -31,6 +31,7 @@ var applied = map[string]bool{
 	"tab.to_space": true, "space.home": true,
 	"project.create": true, "project.adopt": true, "project.move": true, "project.update": true,
 	"spaces.rename": true, "spaces.delete": true, "adopt.taken": true,
+	"hold.undo": true, "hold.release": true,
 }
 
 // batched are the commands a layout.apply carries: the app's changes of
@@ -69,6 +70,9 @@ func (s *Server) applyWithPeer(c LayoutCommand, peer string, sshAgentUnset bool,
 		if dir, code, _ := projectDir(c.Dir); code == "" {
 			c.Dir, _ = ProjectFolder(dir)
 		}
+	}
+	if c.Op == "hold.release" {
+		return s.releaseHold(c.Hold)
 	}
 	res := s.applyHeld(c, a)
 	// The sessions of the panes it closed end once the layout no longer
@@ -113,6 +117,7 @@ func (s *Server) change(a *applying, f func(st *layout.Store) LayoutCommand) Lay
 		st := layout.Parse(raw)
 		before := encodeLayout(&st)
 		a.n, a.ends, a.kills, a.touched, a.idemRecord = 0, nil, nil, nil, nil
+		a.holds, a.holdsUndone = nil, nil
 		res := f(&st)
 		if res.Code != "" {
 			return res
@@ -136,6 +141,10 @@ func (s *Server) change(a *applying, f func(st *layout.Store) LayoutCommand) Lay
 		if _, err := s.commitLayout(after, rev); err == nil {
 			if rec := a.idemRecord; rec != nil {
 				s.idempotency.put(rec.key.peer, rec.key.key, rec.tabID, rec.sid, rec.sids, s.clockNow())
+			}
+			s.addHolds(a.holds)
+			for _, id := range a.holdsUndone {
+				s.takeHold(id)
 			}
 			return res
 		}
@@ -240,6 +249,12 @@ type applying struct {
 	idemRecord    *idempotencyEntry
 	sshAgentUnset bool
 	sshAgentSock  string
+
+	// holds are the undoable closes the pass kept, and holdsUndone the
+	// held closes it put back; both are settled once the layout is
+	// committed.
+	holds       []*heldClose
+	holdsUndone []string
 }
 
 // start returns a new pane's leaf, starting its session in the first pass.
@@ -745,9 +760,14 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 		if w == nil {
 			return fail("space_not_found", "no such space in the GoRex layout")
 		}
-		for _, t := range w.Tabs {
-			for _, r := range t.Roots() {
-				a.end(r)
+		if h := holdSpaceIf(c, st, w); h != nil {
+			a.holds = append(a.holds, h)
+			res.Hold = h.id
+		} else {
+			for _, t := range w.Tabs {
+				for _, r := range t.Roots() {
+					a.end(r)
+				}
 			}
 		}
 		st.Windows = slices.DeleteFunc(st.Windows, func(id string) bool { return id == c.Space })
@@ -766,6 +786,8 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 	case "kills.taken":
 		st.Kills = slices.DeleteFunc(st.Kills, func(k layout.Kill) bool { return slices.Contains(c.Kills, k) })
 		return res
+	case "hold.undo":
+		return s.undoHold(st, a, c)
 	}
 	isTab := strings.HasPrefix(c.Op, "tab.")
 	p, ok := find(st, c.Space, c.SID)
@@ -804,8 +826,13 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 	a.touch(t.ID, t)
 	switch c.Op {
 	case "tab.close":
-		for _, r := range t.Roots() {
-			a.end(r)
+		if h := holdTabIf(c, p.w, p.ti); h != nil {
+			a.holds = append(a.holds, h)
+			res.Hold = h.id
+		} else {
+			for _, r := range t.Roots() {
+				a.end(r)
+			}
 		}
 		removeTab(p.w, p.ti)
 	case "tab.rename":
@@ -822,9 +849,18 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 	case "pane.restart":
 		return s.restart(p, c, a)
 	case "pane.close":
-		a.end(p.n)
+		h := holdPaneIf(c, t, p)
+		if h != nil {
+			a.holds = append(a.holds, h)
+			res.Hold = h.id
+		} else {
+			a.end(p.n)
+		}
 		if unlink(p, c.Target) {
 			removeTab(p.w, p.ti)
+			if h != nil {
+				h.closedTab = true
+			}
 		}
 	case "pane.focus":
 		p.w.Active = p.ti

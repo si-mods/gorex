@@ -151,9 +151,36 @@ func methodSessionDestroy(c *control, a args) (any, *apiError) {
 	if aerr != nil {
 		return nil, aerr
 	}
-	if _, aerr := c.g.command(rex.LayoutCommand{Op: "space.close", Space: s.space}); aerr != nil {
+	undoable, _, aerr := a.boolean("undoable")
+	if aerr != nil {
 		return nil, aerr
 	}
+	// A held destroy needs a client attached with session.attach or
+	// session.bootstrap, and a session with a window.
+	held := undoable && c.rec.attachedTo(s.id) && len(s.windows) > 0
+	ids := make([]string, 0, len(s.blocks))
+	for _, b := range s.blocks {
+		ids = append(ids, b.id)
+	}
+	// The holds the client already has in this session survive the
+	// destroy until it is undone; another client's are freed with it.
+	var hold *heldClose
+	if held {
+		c.g.keepSessionHolds(s.id, c.rec.id, true)
+		defer c.g.keepSessionHolds(s.id, "", false)
+		hold = c.g.beginHeld(c.rec, s.id, ids, true)
+	}
+	res, aerr := c.g.command(rex.LayoutCommand{Op: "space.close", Space: s.space, Undoable: held})
+	if aerr != nil {
+		c.g.dropHeld(hold)
+		return nil, aerr
+	}
+	if res.Hold == "" {
+		// The server kept nothing after all: every hold of the session
+		// goes with it.
+		c.g.keepSessionHolds(s.id, "", false)
+	}
+	c.g.finishHeldClose(c.rec, "session", hold, res.Hold)
 	if _, aerr := c.g.afterCommand(func(m *model) bool { return m.byID[s.id] == nil }); aerr != nil {
 		return nil, aerr
 	}
@@ -552,6 +579,10 @@ func methodSessionCloseWindow(c *control, a args) (any, *apiError) {
 	if aerr != nil {
 		return nil, aerr
 	}
+	undoable, _, aerr := a.boolean("undoable")
+	if aerr != nil {
+		return nil, aerr
+	}
 	if windowID == "" {
 		windowID = s.active
 	}
@@ -566,16 +597,34 @@ func methodSessionCloseWindow(c *control, a args) (any, *apiError) {
 	if first == nil {
 		return nil, errNotFound("window %s has no block", windowID)
 	}
+	ids := make([]string, 0, len(w.blocks))
+	for _, b := range w.allBlocks() {
+		ids = append(ids, b.id)
+	}
+	held := undoable && c.rec.attachedTo(s.id)
+	var hold *heldClose
+	if held {
+		hold = c.g.beginHeld(c.rec, s.id, ids, false)
+	}
 	closed, hadFocus := c.lastFocus()
-	if _, aerr := c.g.command(rex.LayoutCommand{Op: "tab.close", Space: s.space, Tab: w.tab, SID: first.sid}); aerr != nil {
+	res, aerr := c.g.command(rex.LayoutCommand{Op: "tab.close", Space: s.space, Tab: w.tab, SID: first.sid, Undoable: held})
+	if aerr != nil {
+		c.g.dropHeld(hold)
 		return nil, aerr
 	}
 	m, aerr := c.g.afterCommand(func(m *model) bool {
 		now := m.byID[s.id]
 		return now == nil || now.window(windowID) == nil
 	})
+	suppressed := hold != nil && hold.suppressed
+	c.g.finishHeldClose(c.rec, "window", hold, res.Hold)
 	if aerr != nil {
 		return nil, aerr
+	}
+	if res.Hold != "" {
+		c.g.endBlockStreams(ids)
+	} else if suppressed {
+		c.g.emitBlockClosed(s.id, ids)
 	}
 	if hadFocus && closed.session == s.id && closed.window == windowID {
 		m = c.focusBack(m, closed)
