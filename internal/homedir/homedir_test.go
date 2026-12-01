@@ -13,11 +13,12 @@ import (
 func stubDirs(t *testing.T) (home, plat string) {
 	t.Helper()
 	home, plat = t.TempDir(), t.TempDir()
-	oldHome, oldCfg, oldDial := UserHomeDir, UserConfigDir, Dial
+	oldHome, oldCfg, oldDial, oldDev := UserHomeDir, UserConfigDir, Dial, Dev
 	UserHomeDir = func() (string, error) { return home, nil }
 	UserConfigDir = func() (string, error) { return plat, nil }
 	Dial = func(string) bool { return false }
-	t.Cleanup(func() { UserHomeDir, UserConfigDir, Dial = oldHome, oldCfg, oldDial })
+	Dev = false
+	t.Cleanup(func() { UserHomeDir, UserConfigDir, Dial, Dev = oldHome, oldCfg, oldDial, oldDev })
 	for _, v := range []string{"GOREX_DIR", "GOREX_CONFIG", "XDG_CONFIG_HOME"} {
 		t.Setenv(v, "")
 	}
@@ -97,9 +98,19 @@ func TestConfigPathResolve(t *testing.T) {
 			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
 			return filepath.Join(plat, "GoRex", "init.lua")
 		}},
+		{"legacy config dir without init.lua", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
+			write(t, filepath.Join(home, ".config", "gorex", "themes", "sea.json"), "{}")
+			return filepath.Join(home, ".config", "gorex", "init.lua")
+		}},
 		{"home exists", func(t *testing.T, home, plat string) string {
 			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
 			write(t, filepath.Join(home, ".gorex", "settings.json"), "{}")
+			return filepath.Join(home, ".gorex", "init.lua")
+		}},
+		{"home exists with legacy config dir", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(home, ".gorex", "settings.json"), "{}")
+			write(t, filepath.Join(home, ".config", "gorex", "themes", "sea.json"), "{}")
 			return filepath.Join(home, ".gorex", "init.lua")
 		}},
 		{"legacy init.lua", func(t *testing.T, home, plat string) string {
@@ -115,6 +126,13 @@ func TestConfigPathResolve(t *testing.T) {
 		{"GOREX_DIR", func(t *testing.T, home, plat string) string {
 			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
 			d := filepath.Join(t.TempDir(), "data")
+			t.Setenv("GOREX_DIR", d)
+			return filepath.Join(d, "init.lua")
+		}},
+		{"GOREX_DIR wins over home init.lua", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(home, ".gorex", "init.lua"), "-- real home")
+			write(t, filepath.Join(home, ".config", "gorex", "init.lua"), "-- legacy")
+			d := filepath.Join(t.TempDir(), "isolated")
 			t.Setenv("GOREX_DIR", d)
 			return filepath.Join(d, "init.lua")
 		}},
@@ -142,6 +160,47 @@ func TestConfigPathResolve(t *testing.T) {
 				t.Fatalf("ConfigPath() = %q, want %q", got, want)
 			}
 			if _, err := os.Lstat(filepath.Join(home, ".gorex")); err == nil && !homeMade {
+				t.Fatal("resolving made ~/.gorex")
+			}
+		})
+	}
+}
+
+// TestConfigPathDev: a development build with no GOREX_DIR, no init.lua
+// and no ~/.gorex resolves against DataDir(true), never the installed
+// app's legacy data or configuration folder.
+func TestConfigPathDev(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, home, plat string) string
+	}{
+		{"legacy dev data only", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
+			write(t, filepath.Join(plat, "GoRex Dev", "settings.json"), "{}")
+			return filepath.Join(plat, "GoRex Dev", "init.lua")
+		}},
+		{"installed legacy data only", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(plat, "GoRex", "settings.json"), "{}")
+			write(t, filepath.Join(home, ".config", "gorex", "themes", "sea.json"), "{}")
+			return filepath.Join(home, ".gorex-dev", "init.lua")
+		}},
+		{"dev home exists", func(t *testing.T, home, plat string) string {
+			write(t, filepath.Join(plat, "GoRex Dev", "settings.json"), "{}")
+			write(t, filepath.Join(home, ".gorex-dev", "settings.json"), "{}")
+			return filepath.Join(home, ".gorex-dev", "init.lua")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, plat := stubDirs(t)
+			Dev = true
+			want := tc.setup(t, home, plat)
+			if got := ConfigPath(); got != want {
+				t.Fatalf("ConfigPath() = %q, want %q", got, want)
+			}
+			if got := ConfigPathFor(true); got != want {
+				t.Fatalf("ConfigPathFor(true) = %q, want %q", got, want)
+			}
+			if _, err := os.Lstat(filepath.Join(home, ".gorex")); err == nil {
 				t.Fatal("resolving made ~/.gorex")
 			}
 		})

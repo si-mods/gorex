@@ -18,9 +18,10 @@ import (
 	"time"
 )
 
-// UserHomeDir, UserConfigDir and Dial are variables for tests and for
-// the platform: the tests of packages that use homedir's resolution set
-// them, as theme.TerminalThemeKnown is set.
+// UserHomeDir, UserConfigDir, Dial and Dev are variables for tests and
+// for the platform: the tests of packages that use homedir's resolution
+// set them, as theme.TerminalThemeKnown is set. Dev reports whether this
+// process is a development build (set by main).
 var (
 	UserHomeDir   = os.UserHomeDir
 	UserConfigDir = os.UserConfigDir
@@ -32,6 +33,7 @@ var (
 		c.Close()
 		return true
 	}
+	Dev bool
 )
 
 const (
@@ -107,23 +109,45 @@ func DataDir(dev bool) string {
 	return Root(dev)
 }
 
-// ConfigPath resolves the configuration file: GOREX_CONFIG, then the
-// home's init.lua when it exists, then the legacy one, then init.lua in
-// the data directory DataDir resolves. The last follows the data, so
-// that a theme or icon pack installed before the move goes to the
-// legacy data directory and never makes the home, which would take the
-// resolution of every process away from the legacy data.
+// ConfigPath resolves the configuration file for the current build
+// (Dev): see ConfigPathFor.
 func ConfigPath() string {
+	return ConfigPathFor(Dev)
+}
+
+// ConfigPathFor resolves the configuration file: GOREX_CONFIG, then
+// GOREX_DIR, then the home's init.lua when it exists, then (for an
+// installed build) the legacy init.lua when it exists, then the home
+// when that directory exists, then (for an installed build) the legacy
+// configuration directory when it exists, then init.lua in the data
+// directory DataDir(dev) resolves. Falling back to an existing legacy
+// directory keeps pre-move themes and icon packs visible and avoids
+// creating the home directory before the move.
+func ConfigPathFor(dev bool) string {
 	if p := strings.TrimSpace(os.Getenv("GOREX_CONFIG")); p != "" {
 		return p
 	}
-	if root := Root(false); root != "" && isFile(filepath.Join(root, "init.lua")) {
+	if d := strings.TrimSpace(os.Getenv("GOREX_DIR")); d != "" {
+		return filepath.Join(d, "init.lua")
+	}
+	root := Root(dev)
+	if root != "" && isFile(filepath.Join(root, "init.lua")) {
 		return filepath.Join(root, "init.lua")
 	}
-	if l := legacyConfigDir(); l != "" && isFile(filepath.Join(l, "init.lua")) {
-		return filepath.Join(l, "init.lua")
+	if !dev {
+		if l := legacyConfigDir(); l != "" && isFile(filepath.Join(l, "init.lua")) {
+			return filepath.Join(l, "init.lua")
+		}
 	}
-	d := DataDir(false)
+	if root != "" && isDir(root) {
+		return filepath.Join(root, "init.lua")
+	}
+	if !dev {
+		if l := legacyConfigDir(); l != "" && isDir(l) {
+			return filepath.Join(l, "init.lua")
+		}
+	}
+	d := DataDir(dev)
 	if d == "" {
 		return ""
 	}
