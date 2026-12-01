@@ -81,29 +81,12 @@ func TestDecModes(t *testing.T) {
 // client of it.
 func pasteServer(t *testing.T) *Client {
 	t.Helper()
-	base := "/tmp"
-	if _, err := os.Stat(base); err != nil {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "rexpaste")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("GOREX_DIR", dir)
-	go Serve()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := os.Stat(filepath.Join(dir, "server.sock")); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	startServer(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 

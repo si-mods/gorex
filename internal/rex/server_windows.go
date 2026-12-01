@@ -61,6 +61,9 @@ func hostInfo() HostInfo {
 		h.User = u.Username[strings.LastIndexByte(u.Username, '\\')+1:] // without the domain
 		h.Home = u.HomeDir
 	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		h.Home = home
+	}
 	h.Name, _ = os.Hostname()
 	value := func(path, name string) string {
 		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)

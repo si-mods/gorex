@@ -425,21 +425,12 @@ func TestServeListensBeforeRestores(t *testing.T) {
 
 	// The server runs in this process, so the hook is this process's.
 	start := time.Now()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		Serve()
-	}()
-	c, err := dialUntil(time.Now().Add(5 * time.Second))
+	sock, _ := serveHere(t)
+	client, err := ConnectSocket(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := newClient(c, dialSocket)
-	defer func() {
-		client.Shutdown()
-		client.Close()
-		<-done
-	}()
+	t.Cleanup(func() { client.Close() })
 	if _, err := client.Layout(); err != nil {
 		t.Fatal(err)
 	}

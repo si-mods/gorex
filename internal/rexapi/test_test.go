@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net"
 	"net/http/httptest"
 	"runtime"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"gorex/internal/layout"
 	"gorex/internal/rex"
+	"gorex/internal/testrex"
 )
 
 // fixture is a GoRex server, a gateway over it, and the HTTP server that
@@ -68,78 +68,32 @@ func startFixtureVia(t *testing.T, via func(socket string) string) *fixture {
 // serveHere.
 func startServer(t testing.TB) (string, <-chan struct{}) {
 	t.Helper()
-	t.Setenv("GOREX_DIR", t.TempDir())
+	t.Setenv("GOREX_DIR", testrex.ShortTempDir(t))
 	return serveHere(t)
 }
 
 // serveHere starts a GoRex server in rex.Dir, and returns its socket once
 // it accepts connections, and a channel that closes when Serve returned.
-// The server stops in t's cleanup, before t.Setenv gives GOREX_DIR back,
-// however the test ends: a server that outlives its test resolves Dir
-// again, and then gets the default directory, the user's (#719).
 func serveHere(t testing.TB) (string, <-chan struct{}) {
 	t.Helper()
 	sock := rex.SocketPath()
-	done := make(chan struct{})
-	var serveErr error
-	go func() {
-		defer close(done)
-		serveErr = rex.Serve()
-	}()
-	t.Cleanup(func() {
-		stopServer(t, sock, done)
-		if err := checkDefaultDir(); err != nil {
-			t.Error(err)
-		}
-	})
-	// The socket's file is there from bind, before the server listens:
-	// a dial in between is refused (#719). So the server is ready once a
-	// dial gets through.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c, err := net.Dial("unix", sock)
-		if err == nil {
-			c.Close()
-			return sock, done
-		}
-		select {
-		case <-done:
-			t.Fatalf("the server stopped before it accepted: %v (%v)", serveErr, err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the server does not accept: %v", err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	return sock, testrex.Serve(t, sock, rex.Serve, shutdownSocket)
 }
 
 // stopServer shuts the server on sock down, if it still runs, and waits
 // until Serve returned.
 func stopServer(t testing.TB, sock string, done <-chan struct{}) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
-	for stopping := false; ; {
-		select {
-		case <-done:
-			return
-		case <-deadline:
-			t.Errorf("the server on %s did not stop", sock)
-			return
-		default:
-		}
-		if !stopping {
-			if c, err := rex.ConnectSocket(sock); err == nil {
-				c.Shutdown()
-				stopping = true
-			}
-		}
-		select {
-		case <-done:
-		case <-deadline:
-		case <-time.After(10 * time.Millisecond):
-		}
+	testrex.Stop(t, sock, done, shutdownSocket)
+}
+
+func shutdownSocket(sock string) error {
+	c, err := rex.ConnectSocket(sock)
+	if err != nil {
+		return err
 	}
+	defer c.Close()
+	return c.Shutdown()
 }
 
 // setLayout gives the GoRex server a layout.

@@ -608,6 +608,11 @@ func (a *App) runHost(h *hostConn, update func(func())) {
 	attempt := 0
 	var logged failureLog
 	for {
+		select {
+		case <-h.stop:
+			return
+		default:
+		}
 		n := attempt
 		update(func() {
 			h.state, h.attempt = hostConnecting, n

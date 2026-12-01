@@ -609,18 +609,12 @@ done
 	ResetAgentsCacheForTest()
 	t.Cleanup(ResetAgentsCacheForTest)
 
-	go func() { _ = Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	serveHere(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 
 	// Seed project "app" in layout so delegate attaches under it.
 	seed := layout.Store{
@@ -1117,18 +1111,12 @@ done
 	ResetAgentsCacheForTest()
 	t.Cleanup(ResetAgentsCacheForTest)
 
-	go func() { _ = Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	serveHere(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 
 	for _, mode := range []string{"hint", "nohint"} {
 		if err := os.WriteFile(modeFile, []byte(mode), 0o600); err != nil {
@@ -1281,18 +1269,12 @@ while :; do dd bs=256 count=1 >/dev/null 2>&1; done
 	ResetAgentsCacheForTest()
 	t.Cleanup(ResetAgentsCacheForTest)
 
-	go func() { _ = Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	serveHere(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 
 	seed := layout.Store{
 		Version:  layout.Version,
@@ -1595,18 +1577,12 @@ done
 	}
 	t.Setenv("HOME", t.TempDir())
 
-	go func() { _ = Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	serveHere(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 
 	// 1. Open a pane as a human (not via Delegate).
 	humanSess, err := c.Create(CreateOptions{
@@ -1752,18 +1728,12 @@ sleep 30
 	ResetAgentsCacheForTest()
 	t.Cleanup(ResetAgentsCacheForTest)
 
-	go func() { _ = Serve() }()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	serveHere(t)
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Shutdown() })
+	t.Cleanup(func() { c.Close() })
 
 	c2, err := Connect()
 	if err != nil {

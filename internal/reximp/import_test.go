@@ -6,7 +6,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"gorex/internal/rex"
 	"gorex/internal/rexapi"
 	"gorex/internal/rexpeer"
+	"gorex/internal/testrex"
 )
 
 // TestNames checks what a tab and a pane keep of Rex's names: a window's
@@ -111,27 +111,26 @@ func TestNestedLayoutShape(t *testing.T) {
 
 // startGoRex serves a GoRex layout server in a new directory and connects.
 func startGoRex(t *testing.T) (*rex.Client, string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the test's panes run a Unix shell")
 	}
-	dir, err := os.MkdirTemp("/tmp", "reximp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := testrex.ShortTempDir(t)
 	t.Setenv("GOREX_DIR", dir)
-	go rex.Serve()
-	for range 500 {
-		if _, err := os.Stat(rex.SocketPath()); err == nil {
-			break
+	sock := rex.SocketPath()
+	testrex.Serve(t, sock, rex.Serve, func(sock string) error {
+		c, err := rex.ConnectSocket(sock)
+		if err != nil {
+			return err
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		defer c.Close()
+		return c.Shutdown()
+	})
 	g, err := rex.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { g.Shutdown() })
+	t.Cleanup(func() { g.Close() })
 
 	return g, dir
 }

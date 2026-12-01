@@ -360,8 +360,7 @@ func TestServerRunsGateway(t *testing.T) {
 	t.Cleanup(func() { rex.OnServe = old })
 	for run := 1; run <= 2; run++ {
 		os.Remove(lanStatusPath(state))
-		served := make(chan error, 1)
-		go func() { served <- rex.Serve() }()
+		sock, done := serveHere(t)
 		s := waitLAN(t, state, func(s LANStatus) bool { return s.Listening != "" })
 		if !gatewayRuns() {
 			t.Fatalf("run %d: no gateway on the local socket", run)
@@ -372,16 +371,7 @@ func TestServerRunsGateway(t *testing.T) {
 			t.Fatalf("run %d: %v %v", run, resp, err)
 		}
 		resp.Body.Close()
-		c, err := rex.ConnectSocket(rex.SocketPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Shutdown()
-		select {
-		case <-served:
-		case <-time.After(10 * time.Second):
-			t.Fatalf("run %d: the server did not stop", run)
-		}
+		stopServer(t, sock, done)
 		waitFor(t, "the gateway to stop with the server", func() bool { return !gatewayRuns() })
 	}
 	// Off, the server runs no gateway. Supervise looks again every tick
@@ -391,16 +381,12 @@ func TestServerRunsGateway(t *testing.T) {
 	if err := SaveLAN(state, LANConfig{Listen: "127.0.0.1:0", Allow: []string{"127.0.0.1"}}); err != nil {
 		t.Fatal(err)
 	}
-	served := make(chan error, 1)
-	go func() { served <- rex.Serve() }()
-	waitFor(t, "the server", func() bool { _, err := os.Stat(rex.SocketPath()); return err == nil })
+	sock, done := serveHere(t)
 	time.Sleep(200 * time.Millisecond) // about twenty ticks of Supervise
 	if gatewayRuns() {
 		t.Error("the server runs a gateway with nothing to serve")
 	}
-	c, _ := rex.ConnectSocket(rex.SocketPath())
-	c.Shutdown()
-	<-served
+	stopServer(t, sock, done)
 }
 
 // TestStatusListsListeners checks revision 12's listeners: the local

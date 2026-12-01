@@ -13,10 +13,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gorex/internal/testrex"
 )
 
 // TestMain runs the test binary as a server when Spawn or an upgrade
-// starts it so, as main does the app's.
+// starts it so, as main does the app's, and otherwise isolates HOME and
+// configuration directories so no test reaches the user's GoRex directory.
 func TestMain(m *testing.M) {
 	// A copy named so fails to take over, as a build that cannot would.
 	if len(os.Args) > 2 && os.Args[2] == "-resume" && strings.Contains(filepath.Base(os.Args[0]), "no-resume") {
@@ -35,7 +38,28 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	os.Exit(testrex.RunMain(m, Dir))
+}
+
+func startServer(t testing.TB) (string, <-chan struct{}) {
+	t.Helper()
+	t.Setenv("GOREX_DIR", testrex.ShortTempDir(t))
+	return serveHere(t)
+}
+
+func serveHere(t testing.TB) (string, <-chan struct{}) {
+	t.Helper()
+	sock := SocketPath()
+	return sock, testrex.Serve(t, sock, Serve, shutdownSocket)
+}
+
+func shutdownSocket(sock string) error {
+	c, err := ConnectSocket(sock)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Shutdown()
 }
 
 // readUntil reads s until what it read matches re, for a few seconds.
@@ -84,34 +108,20 @@ func copyFile(from, to string) error {
 }
 
 func TestServer(t *testing.T) {
-	// A short path, for the socket: macOS's temporary directory is long.
-	base, shell, work := "/tmp", "/bin/sh", "/tmp"
+	shell, work := "/bin/sh", "/tmp"
 	// The command prints "hello" without the line typed showing it, and
 	// runs a program for a while.
 	typed, sleeper := "echo he''llo; sleep 1\n", "sleep"
 	if runtime.GOOS == "windows" {
-		base, shell, work = "", "cmd.exe", os.TempDir()
+		shell, work = "cmd.exe", os.TempDir()
 		typed, sleeper = "echo he^llo & ping -n 3 127.0.0.1 >nul\r", "ping"
 	}
-	dir, err := os.MkdirTemp(base, "rex")
+	startServer(t)
+	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
-	t.Setenv("GOREX_DIR", dir)
-	go Serve()
-	var c *Client
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(filepath.Join(dir, "server.sock")); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	c, err = Connect()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Shutdown()
+	t.Cleanup(func() { c.Close() })
 	h, err := c.Hello()
 	if err != nil || h.Version != ProtocolVersion {
 		t.Fatalf("hello %+v %v", h, err)

@@ -9,23 +9,12 @@ import (
 // TestShutdownIfIdle: a server that runs a shell refuses an if-idle stop
 // with BusyPrefix and keeps running; once the shell ended it stops.
 func TestShutdownIfIdle(t *testing.T) {
-	t.Setenv("GOREX_DIR", t.TempDir())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		Serve()
-	}()
-	var c *Client
-	var err error
-	for i := 0; i < 500; i++ {
-		if c, err = ConnectSocket(SocketPath()); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	sock, done := startServer(t)
+	c, err := ConnectSocket(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { c.Close() })
 	ss, err := c.Create(CreateOptions{})
 	if err != nil {
 		t.Fatal(err)

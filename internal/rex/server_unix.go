@@ -65,6 +65,9 @@ func hostInfo() HostInfo {
 		h.User = u.Username
 		h.Home = u.HomeDir
 	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		h.Home = home
+	}
 	out := func(name string, args ...string) string {
 		b, err := exec.Command(name, args...).Output()
 		if err != nil {

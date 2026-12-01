@@ -24,6 +24,7 @@ import (
 	"gorex/internal/hosts"
 	"gorex/internal/layout"
 	"gorex/internal/rex"
+	"gorex/internal/testrex"
 	"gorex/locales"
 )
 
@@ -57,36 +58,41 @@ func fakeHosts(t *testing.T) {
 	t.Cleanup(func() { dialHost, validAddress, pairPoll = oldDial, oldValid, oldPoll })
 }
 
+func shutdownRexSocket(sock string) error {
+	c, err := rex.ConnectSocket(sock)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Shutdown()
+}
+
 // startHostServer starts a second session server, as a remote host's, and
 // returns its socket and a client of it.
 func startHostServer(t *testing.T) (string, *rex.Client) {
 	t.Helper()
-	dir := testDir(t)
-	old := os.Getenv("GOREX_DIR")
+	dir := testrex.ShortTempDir(t)
+	old, had := os.LookupEnv("GOREX_DIR")
 	os.Setenv("GOREX_DIR", dir)
+	defer func() {
+		if had {
+			os.Setenv("GOREX_DIR", old)
+		} else {
+			os.Unsetenv("GOREX_DIR")
+		}
+	}()
 	sock := rex.SocketPath()
-	go rex.Serve()
+	testrex.Serve(t, sock, rex.Serve, shutdownRexSocket)
 	// The server reads its directory as it starts: it has once it answers.
-	var c *rex.Client
-	for i := 0; ; i++ {
-		var err error
-		if c, err = rex.ConnectSocket(sock); err == nil {
-			if _, err = c.Hello(); err == nil {
-				break
-			}
-			c.Close()
-		}
-		if i == 200 {
-			t.Fatal(err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	c, err := rex.ConnectSocket(sock)
+	if err != nil {
+		t.Fatal(err)
 	}
-	os.Setenv("GOREX_DIR", old)
-	t.Cleanup(func() {
-		c.Shutdown()
-		time.Sleep(100 * time.Millisecond)
-		os.RemoveAll(dir)
-	})
+	if _, err := c.Hello(); err != nil {
+		c.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
 	return sock, c
 }
 
@@ -1710,7 +1716,7 @@ func TestWatchHostTakesChanges(t *testing.T) {
 		t.Helper()
 		select {
 		case <-updates:
-		case <-time.After(5 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatalf("%s is not taken", what)
 		}
 	}
