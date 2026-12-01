@@ -52,7 +52,7 @@ func TestRexImportCreatesSpaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seeded := fmt.Sprintf(`{"version":2,"sessions":[{"id":"REXSPACE","name":"rexspace","active":0,"tabs":[{"id":"REXTAB","name":"rexwin","root":{"ratio":0.5,"a":{"sid":%q,"name":"left"},"b":{"sid":%q,"name":"right"}},"focus":0}]},{"id":"EMPTY","name":"empty","tabs":[]}],"windows":["REXSPACE"]}`, one.ID, two.ID)
+	seeded := fmt.Sprintf(`{"version":2,"sessions":[{"id":"REXSPACE","name":"rexspace","dir":"/test/rexspace","active":0,"tabs":[{"id":"REXTAB","name":"rexwin","root":{"ratio":0.5,"a":{"sid":%q,"name":"left"},"b":{"sid":%q,"name":"right"}},"focus":0}]},{"id":"EMPTY","name":"empty","dir":"/test/empty","tabs":[]}],"windows":["REXSPACE"]}`, one.ID, two.ID)
 	if err := a.client.SetLayout(json.RawMessage(seeded)); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestRexImportCreatesSpaces(t *testing.T) {
 	var ws *layout.Workspace
 	saved := savedWorkspaces(t, a.client)
 	for i, w := range saved.Sessions {
-		if w.Name == "rexspace" {
+		if w.ID == imp.Space {
 			ws = &saved.Sessions[i]
 		}
 	}
