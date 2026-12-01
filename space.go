@@ -77,6 +77,13 @@ func spaceColors(base *colors, color string, dark bool) *colors {
 	}
 	k.accentHover = k.accent.Mix(to, 0.08)
 	k.accentPressed = k.accent.Mix(to, 0.16)
+	// accentText is recomputed for the space's accent rather than kept from
+	// base: a theme with a light accent and dark accentText (e.g. amber with
+	// brown ink) would otherwise paint dark text on a dark space button.
+	k.accentText = lightColors.accentText
+	if contrast(darkColors.accentText, k.accent) > contrast(lightColors.accentText, k.accent) {
+		k.accentText = darkColors.accentText
+	}
 	k.panelSel = k.accent.Alpha(0.14)
 	if dark {
 		k.panelSel = k.accent.Alpha(0.20)
