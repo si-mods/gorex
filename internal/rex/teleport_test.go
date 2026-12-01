@@ -431,9 +431,19 @@ func TestTeleportPackRefuses(t *testing.T) {
 	_, work0 := teleportRepo(t)
 	c := pipe(s, "")
 	defer c.Close()
-	prog := []string{"sleep", "30"}
+	prog, wantProg := []string{"sleep", "30"}, "sleep"
 	if runtime.GOOS == "windows" {
-		prog = []string{"ping", "-n", "30", "127.0.0.1"}
+		// Resolve the native System32 ping.exe directly so a 32-bit wrapper
+		// earlier in PATH (whose WOW64 PEB processDir skips, and whose child
+		// outlives TerminateProcess on the wrapper) is not picked up.
+		bin := "ping"
+		if root := os.Getenv("SystemRoot"); root != "" {
+			p := filepath.Join(root, "System32", "ping.exe")
+			if _, err := os.Stat(p); err == nil {
+				bin = p
+			}
+		}
+		prog, wantProg = []string{bin, "-n", "30", "127.0.0.1"}, "ping"
 	}
 	in, err := c.Create(CreateOptions{Command: prog, Dir: work0, Cols: 80, Rows: 24})
 	if err != nil {
@@ -441,7 +451,7 @@ func TestTeleportPackRefuses(t *testing.T) {
 	}
 	defer c.Kill(in.ID)
 	waitInfo(t, c, in.ID, "the program", func(in SessionInfo) bool { return in.Command && in.Dir != "" })
-	if _, pkg, err := s.pack(in.ID); err == nil || !strings.Contains(strings.ToLower(err.Error()), prog[0]+" is running") {
+	if _, pkg, err := s.pack(in.ID); err == nil || !strings.Contains(strings.ToLower(err.Error()), wantProg+" is running") {
 		if pkg != nil {
 			os.Remove(pkg.Name())
 		}
