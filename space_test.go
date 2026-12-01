@@ -6,11 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
+	"gorex/internal/theme"
 )
 
 // TestSpaceColorsReadable checks that every color a space takes leaves its
-// text on the window's every background, and its accent on the face of
-// controls, as readable as WCAG asks.
+// text on the window's every background, its accent on the face of
+// controls, and its accentText on the accent, as readable as WCAG asks.
 func TestSpaceColorsReadable(t *testing.T) {
 	ids := make([]string, 0, len(layout.Palette)+4)
 	for _, p := range layout.Palette {
@@ -38,7 +39,46 @@ func TestSpaceColorsReadable(t *testing.T) {
 			if got := contrast(k.accent, base.surface); got < 4.5 {
 				t.Errorf("%s, dark %v: accent on surface contrasts %.2f, want 4.5", id, dark, got)
 			}
+			if got := contrast(k.accentText, k.accent); got < 4.5 {
+				t.Errorf("%s, dark %v: accentText on accent contrasts %.2f, want 4.5", id, dark, got)
+			}
 		}
+	}
+}
+
+// TestSpaceColorsAccentTextOverridesTheme checks that a space color replaces
+// a theme's accentText so dark ink meant for a bright theme accent does not
+// land on a dark space primary button (and vice versa in dark mode).
+func TestSpaceColorsAccentTextOverridesTheme(t *testing.T) {
+	keepTheme(t)
+	m, _, err := theme.Parse([]byte(`{
+		"seeds": {
+			"light": {"accent": "#f29718", "accentText": "#5e3801"},
+			"dark":  {"accent": "#1e3a5f", "accentText": "#ffffff"}
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyTheme(m)
+
+	light := spaceColors(paletteOf(false), "rose", false)
+	if light.accentText != lightColors.accentText {
+		t.Errorf("light space accentText = %v, want %v", light.accentText, lightColors.accentText)
+	}
+	if got := contrast(light.accentText, light.accent); got < 4.5 {
+		t.Errorf("light space accentText contrast = %.2f, want >= 4.5", got)
+	}
+	if got := widgetTheme(&ui.Theme{}, light).AccentText; got != lightColors.accentText {
+		t.Errorf("light space widget AccentText = %v, want %v", got, lightColors.accentText)
+	}
+
+	dark := spaceColors(paletteOf(true), "rose", true)
+	if dark.accentText != darkColors.accentText {
+		t.Errorf("dark space accentText = %v, want %v", dark.accentText, darkColors.accentText)
+	}
+	if got := contrast(dark.accentText, dark.accent); got < 4.5 {
+		t.Errorf("dark space accentText contrast = %.2f, want >= 4.5", got)
 	}
 }
 
