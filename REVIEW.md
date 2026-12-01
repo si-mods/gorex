@@ -32,6 +32,7 @@ Each finding says where it is, what is wrong, and why it needs a human (for exam
 
 ## GoRex focus
 
+- **First principles:** fix the root cause and enforce the data model's invariant at the write/source boundary instead of adding a symptom filter, workaround, or startup repair pass (`repair*`, dedup-on-read, or fallback band-aid) while leaving the broken writer intact. A repair or migration pass is only justified alongside fixing the source that produced the bad state (and when existing on-disk state genuinely needs recovery). If a PR patches a symptom or adds an abstraction where deleting or constraining the root cause would be simpler, flag it as **Important**.
 - **UI:** new overlays, pages and inactive states use the `DESIGN.md` shaders (`paintFrost`, `paintBackground`, `dimmed`) and follow its rules. Read `DESIGN.md` for any UI diff.
 - **Icons:** Lucide icons only. No Unicode glyphs as icons in any UI.
 - **Windows panes:** rounded pane corners on Windows stay unchanged (cardR 8); corner changes are macOS-only.
