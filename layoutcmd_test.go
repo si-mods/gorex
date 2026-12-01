@@ -505,6 +505,7 @@ func TestPaneName(t *testing.T) {
 func TestMovePaneToWindow(t *testing.T) {
 	a, _ := newTestApp(t)
 	b := a.st.openWindow(a.st.newTestSpace())
+	b.newTab(testShell.dir)
 	a.split(false)
 	p := a.tab().Focus
 	p.Name = "logs"
@@ -537,6 +538,7 @@ func TestMovePaneToWindow(t *testing.T) {
 func TestMoveOnlyPaneToWindow(t *testing.T) {
 	a, _ := newTestApp(t)
 	b := a.st.openWindow(a.st.newTestSpace())
+	b.newTab(testShell.dir)
 	p := a.tab().Focus
 	sid := p.SID
 	a.movePaneToWindow(p, b)
@@ -781,7 +783,7 @@ func TestPaneFocusCommand(t *testing.T) {
 func TestCommandSpaces(t *testing.T) {
 	a, _ := newTestApp(t)
 	orig, origSID := a.ws.ID, a.tab().Focus.SID
-	res := clientCommand(a, rex.LayoutCommand{Op: "space.create", Name: "work"})
+	res := clientCommand(a, rex.LayoutCommand{Op: "space.create", Name: "work", Dir: t.TempDir()})
 	if res.Code != "" || res.Space == "" {
 		t.Fatalf("space.create: %+v", res)
 	}
@@ -845,7 +847,7 @@ func TestCommandSpaces(t *testing.T) {
 func TestCommandTabFocus(t *testing.T) {
 	a, _ := newTestApp(t)
 	orig := a.ws
-	space := clientCommand(a, rex.LayoutCommand{Op: "space.create", Name: "work"}).Space
+	space := clientCommand(a, rex.LayoutCommand{Op: "space.create", Name: "work", Dir: t.TempDir()}).Space
 	if res := clientCommand(a, rex.LayoutCommand{Op: "tab.create", Space: space, Focus: true}); res.Code != "" || res.New == "" {
 		t.Fatalf("tab.create with the focus: %+v", res)
 	}
@@ -867,9 +869,9 @@ func TestCommandTabFocus(t *testing.T) {
 		}
 		return res
 	}
-	empty := stays(rex.LayoutCommand{Op: "space.create", Name: "empty"}).Space
+	empty := stays(rex.LayoutCommand{Op: "space.create", Name: "empty", Dir: t.TempDir()}).Space
 	stays(rex.LayoutCommand{Op: "tab.create", Space: empty})
-	stays(rex.LayoutCommand{Op: "layout.apply", Batch: []rex.LayoutCommand{{Op: "space.create", Name: "one"}, {Op: "space.create", Name: "two"}}})
+	stays(rex.LayoutCommand{Op: "layout.apply", Batch: []rex.LayoutCommand{{Op: "space.create", Name: "one", Dir: t.TempDir()}, {Op: "space.create", Name: "two", Dir: t.TempDir()}}})
 	made := stays(rex.LayoutCommand{Op: "tab.create", Space: orig.ID})
 	split := stays(rex.LayoutCommand{Op: "pane.split", SID: made.New})
 	stays(rex.LayoutCommand{Op: "pane.move", SID: split.New, NewTab: true})
@@ -891,6 +893,7 @@ func TestCommandTabFocusWindow(t *testing.T) {
 	a, _ := newTestApp(t)
 	st := a.st
 	b := st.openWindow(st.newTestSpace())
+	b.newTab(testShell.dir)
 	for _, front := range []*App{b, a} {
 		st.raise(front)
 		back := a
@@ -898,7 +901,7 @@ func TestCommandTabFocusWindow(t *testing.T) {
 			back = b
 		}
 		was := back.ws
-		space := clientCommand(a, rex.LayoutCommand{Op: "space.create"}).Space
+		space := clientCommand(a, rex.LayoutCommand{Op: "space.create", Dir: t.TempDir()}).Space
 		clientCommand(a, rex.LayoutCommand{Op: "tab.create", Space: space, Focus: true})
 		if front.ws == nil || front.ws.ID != space || back.ws != was {
 			t.Fatalf("the window focused last shows %v, the other %v", front.ws, back.ws)
@@ -1008,7 +1011,7 @@ func TestDiffLayout(t *testing.T) {
 	split := func(a, b *layout.Node) *layout.Node { return &layout.Node{Ratio: 0.5, A: a, B: b} }
 	tab := func(id string, root *layout.Node) layout.Tab { return layout.Tab{ID: id, Root: root} }
 	space := func(id string, tabs ...layout.Tab) savedWorkspace {
-		return savedWorkspace{ID: id, Name: id, Layout: layout.Layout{Tabs: tabs}}
+		return savedWorkspace{ID: id, Name: id, Dir: "/test/" + id, Layout: layout.Layout{Tabs: tabs}}
 	}
 	base := savedStore{Windows: []string{"w"}, Sessions: []savedWorkspace{
 		space("w", tab("a", split(leaf("1"), leaf("2"))), tab("b", leaf("3")), tab("c", leaf("4"))),
@@ -1085,7 +1088,7 @@ func TestDiffLayoutApplies(t *testing.T) {
 		return savedStore{Version: layout.Version, Windows: []string{"w"}, Sessions: spaces}
 	}
 	space := func(id string, tabs ...layout.Tab) savedWorkspace {
-		return savedWorkspace{ID: id, Name: id, Layout: layout.Layout{Tabs: tabs}}
+		return savedWorkspace{ID: id, Name: id, Dir: "/test/" + id, Layout: layout.Layout{Tabs: tabs}}
 	}
 	steps := []savedStore{
 		store(space("w", tab("a", split(leaf(0), leaf(1))), tab("b", split(leaf(2), leaf(3))))),

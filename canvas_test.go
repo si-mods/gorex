@@ -541,6 +541,7 @@ func TestCanvasMenuAtPointer(t *testing.T) {
 func TestCanvasMoveBoxToWindow(t *testing.T) {
 	a, _, tab := canvasApp(t, 0, 0, 1)
 	b := a.st.openWindow(a.st.newTestSpace())
+	b.newTab(testShell.dir)
 	a.split(false)
 	if len(tab.Floats) != 2 {
 		t.Fatalf("%d boxes", len(tab.Floats))

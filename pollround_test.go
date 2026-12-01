@@ -65,6 +65,7 @@ func pollRounds(t *testing.T, a *App) (round func() bool, quiet func()) {
 func TestQuietPollLeavesPanes(t *testing.T) {
 	a, _ := newTestApp(t)
 	b := a.st.openWindow(a.st.newTestSpace())
+	b.newTab(testShell.dir)
 	round, quiet := pollRounds(t, a)
 	if !round() {
 		t.Fatal("the first round drew nothing")

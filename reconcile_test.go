@@ -408,6 +408,7 @@ func TestFollowTabToSpace(t *testing.T) {
 	b := st.openWindow(st.newTestSpace())
 	y := b.ws
 	b.newTab(testShell.dir)
+	b.newTab(testShell.dir)
 	if len(b.tabs) != 2 {
 		t.Fatalf("the second window has %d tabs", len(b.tabs))
 	}
@@ -932,7 +933,7 @@ func TestSaveNowWhileTakeWaits(t *testing.T) {
 	other := followApp(t, a)
 	caughtUp(t, a, tt)
 	a.newTab(os.TempDir()) // posted, as the other client's change will be
-	if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere"}); err != nil {
+	if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere", Dir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	// The take of it waits on the main thread, which runs no frame.
@@ -981,7 +982,7 @@ func TestSaveNowWithTakePosted(t *testing.T) {
 	tab := a.tab()
 	other := followApp(t, a)
 	caughtUp(t, a, tt)
-	if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere"}); err != nil {
+	if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere", Dir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	waitForThat(t, func() bool {
@@ -1069,7 +1070,7 @@ func TestTellDuringReadIsTaken(t *testing.T) {
 	var changed uint64
 	o.afterRead = func() {
 		o.afterRead = nil
-		if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere"}); err != nil {
+		if _, err := other.Command(rex.LayoutCommand{Op: "space.create", Name: "elsewhere", Dir: t.TempDir()}); err != nil {
 			t.Error(err)
 			return
 		}

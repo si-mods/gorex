@@ -107,6 +107,7 @@ func TestKeptPaneExits(t *testing.T) {
 	shellUp(t, a, gone)
 	a.selectTab(1)
 	a.showWorkspace(a.st.newTestSpace())
+	a.newTab(testShell.dir)
 	followApp(t, a)
 	caughtUp(t, a, tt)
 	shown := slices.Clone(a.tabs)
@@ -158,6 +159,7 @@ func TestKeptSpaceEnds(t *testing.T) {
 	p := a.tab().Focus
 	shellUp(t, a, p)
 	a.showWorkspace(a.st.newTestSpace())
+	a.newTab(testShell.dir)
 	followApp(t, a)
 	caughtUp(t, a, tt)
 	if err := a.client.Kill(p.SID); err != nil {

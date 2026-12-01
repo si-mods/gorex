@@ -100,11 +100,22 @@ func TestNestedLayoutShape(t *testing.T) {
 	for _, w := range layout.Parse(raw).Sessions {
 		spaces[w.ID] = w
 	}
+	// All imported sessions without a project land in the single No Project workspace.
+	np := spaces[res.Imported[0].Space]
 	for _, imp := range res.Imported {
-		w := spaces[imp.Space]
-		if len(w.Tabs) != 1 || !sameShape(w.Tabs[0].Root, shapes[imp.Label]) {
-			got, _ := json.Marshal(w.Tabs)
-			t.Errorf("%s: imported %s", imp.Label, got)
+		if imp.Space != np.ID {
+			t.Errorf("%s: imported into %s, want shared no-project %s", imp.Label, imp.Space, np.ID)
+		}
+		matched := false
+		for _, tab := range np.Tabs {
+			if sameShape(tab.Root, shapes[imp.Label]) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			got, _ := json.Marshal(np.Tabs)
+			t.Errorf("%s: no tab with expected shape in %s", imp.Label, got)
 		}
 	}
 }
@@ -200,6 +211,15 @@ func TestMissingBlock(t *testing.T) {
 				have = append(have, rexpeer.Block{BlockID: id})
 			}
 		}
+		rawBefore, err := g.Layout()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stBefore := layout.Parse(rawBefore)
+		beforeTabs := 0
+		if np := stBefore.NoProject(); np != nil {
+			beforeTabs = len(np.Tabs)
+		}
 		view := rexpeer.View{Windows: []rexpeer.Window{{WindowID: "w", Layers: []rexpeer.Layer{{Kind: "tiled", Layout: c.tree, Blocks: have}}}}}
 		imp, err := importSession(ctx, g, peer, rexpeer.Session{SessionID: "s", Label: c.name}, view, Options{Shell: true})
 		if err != nil {
@@ -216,7 +236,7 @@ func TestMissingBlock(t *testing.T) {
 		var tabs []layout.Tab
 		for _, w := range layout.Parse(raw).Sessions {
 			if w.ID == imp.Space {
-				tabs = w.Tabs
+				tabs = w.Tabs[beforeTabs:]
 			}
 		}
 		if c.want == nil {
