@@ -31,11 +31,18 @@ const (
 	placementAbove = "above"
 	placementLeft  = "left"
 	placementRight = "right"
+	placementBelow = "below"
 )
 
 // placements are the values of TabPlacement, in the order of the settings'
-// control: above, the left side, the right side.
-var placements = []string{placementAbove, placementLeft, placementRight}
+// control: above, the left side, the right side, below.
+var placements = []string{placementAbove, placementLeft, placementRight, placementBelow}
+
+// isSidebarPlacement reports whether p puts the tabs in a vertical sidebar
+// ("" defaults to the left sidebar).
+func isSidebarPlacement(p string) bool {
+	return p == "" || p == placementLeft || p == placementRight
+}
 
 // tabPlacement returns where the tabs go, defaulting "" to the left sidebar.
 func tabPlacement() string {
@@ -228,9 +235,10 @@ func sidebarWidthIn(winW float32) float32 {
 }
 
 // setTabPlacement places the tabs. A sidebar the user hid shows again when
-// the tabs come back to it from above, lest the choice seem to do nothing.
+// the tabs come back to it from a horizontal bar, lest the choice seem to
+// do nothing.
 func setTabPlacement(s *settings, place string) {
-	if s.TabPlacement == placementAbove && place != placementAbove {
+	if !isSidebarPlacement(s.TabPlacement) && isSidebarPlacement(place) {
 		s.SidebarHidden = false
 	}
 	s.TabPlacement = place
@@ -243,7 +251,7 @@ func paneHeaders() bool {
 }
 
 func (a *App) toggleSidebar() {
-	if tabPlacement() == placementAbove {
+	if !isSidebarPlacement(tabPlacement()) {
 		return
 	}
 	prefs.SidebarHidden = !prefs.SidebarHidden
@@ -260,7 +268,7 @@ var sidebarMenuItem *mygo.MenuItem
 // a sidebar.
 func (a *App) syncSidebarItem() {
 	if sidebarMenuItem != nil {
-		sidebarMenuItem.SetEnabled(tabPlacement() != placementAbove)
+		sidebarMenuItem.SetEnabled(isSidebarPlacement(tabPlacement()))
 	}
 }
 

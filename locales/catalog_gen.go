@@ -2380,31 +2380,47 @@ func (msgs Messages) SettingsWindowHint() string {
 	return Catalog.Format(msgs.locale, "settingsWindowHint", nil)
 }
 
-// SettingsTabPlacement says "Tab placement"
+// SettingsToolbar says "Toolbar"
 // in the language the app shows.
 //
-// Setting: where the tabs go.
-func SettingsTabPlacement() string { return In(i18n.Locale()).SettingsTabPlacement() }
+// Settings › Appearance group heading for toolbar layout and pane header
+// options.
+func SettingsToolbar() string { return In(i18n.Locale()).SettingsToolbar() }
 
-// SettingsTabPlacement says "Tab placement"
+// SettingsToolbar says "Toolbar"
 // in the language of msgs.
 //
-// Setting: where the tabs go.
+// Settings › Appearance group heading for toolbar layout and pane header
+// options.
+func (msgs Messages) SettingsToolbar() string {
+	return Catalog.Format(msgs.locale, "settingsToolbar", nil)
+}
+
+// SettingsTabPlacement says "Toolbar layout"
+// in the language the app shows.
+//
+// Setting: where the toolbar sits.
+func SettingsTabPlacement() string { return In(i18n.Locale()).SettingsTabPlacement() }
+
+// SettingsTabPlacement says "Toolbar layout"
+// in the language of msgs.
+//
+// Setting: where the toolbar sits.
 func (msgs Messages) SettingsTabPlacement() string {
 	return Catalog.Format(msgs.locale, "settingsTabPlacement", nil)
 }
 
-// SettingsTabPlacementHint says "Place tabs Above, on the Left Side, or on the Right Side of the window."
+// SettingsTabPlacementHint says "Place the toolbar Above, on the Left, on the Right, or Below the window."
 // in the language the app shows.
 //
-// Hint under the Tab placement setting. Its options are the next three
+// Hint under the Toolbar layout setting. Its options are the next four
 // messages.
 func SettingsTabPlacementHint() string { return In(i18n.Locale()).SettingsTabPlacementHint() }
 
-// SettingsTabPlacementHint says "Place tabs Above, on the Left Side, or on the Right Side of the window."
+// SettingsTabPlacementHint says "Place the toolbar Above, on the Left, on the Right, or Below the window."
 // in the language of msgs.
 //
-// Hint under the Tab placement setting. Its options are the next three
+// Hint under the Toolbar layout setting. Its options are the next four
 // messages.
 func (msgs Messages) SettingsTabPlacementHint() string {
 	return Catalog.Format(msgs.locale, "settingsTabPlacementHint", nil)
@@ -2413,43 +2429,57 @@ func (msgs Messages) SettingsTabPlacementHint() string {
 // SettingsPlacementAbove says "Above"
 // in the language the app shows.
 //
-// Tab placement option: tabs above the panes.
+// Toolbar layout option: horizontal bar above the panes.
 func SettingsPlacementAbove() string { return In(i18n.Locale()).SettingsPlacementAbove() }
 
 // SettingsPlacementAbove says "Above"
 // in the language of msgs.
 //
-// Tab placement option: tabs above the panes.
+// Toolbar layout option: horizontal bar above the panes.
 func (msgs Messages) SettingsPlacementAbove() string {
 	return Catalog.Format(msgs.locale, "settingsPlacementAbove", nil)
 }
 
-// SettingsPlacementLeft says "Left Side"
+// SettingsPlacementLeft says "Left"
 // in the language the app shows.
 //
-// Tab placement option: tabs in a sidebar on the left.
+// Toolbar layout option: sidebar on the left.
 func SettingsPlacementLeft() string { return In(i18n.Locale()).SettingsPlacementLeft() }
 
-// SettingsPlacementLeft says "Left Side"
+// SettingsPlacementLeft says "Left"
 // in the language of msgs.
 //
-// Tab placement option: tabs in a sidebar on the left.
+// Toolbar layout option: sidebar on the left.
 func (msgs Messages) SettingsPlacementLeft() string {
 	return Catalog.Format(msgs.locale, "settingsPlacementLeft", nil)
 }
 
-// SettingsPlacementRight says "Right Side"
+// SettingsPlacementRight says "Right"
 // in the language the app shows.
 //
-// Tab placement option: tabs in a sidebar on the right.
+// Toolbar layout option: sidebar on the right.
 func SettingsPlacementRight() string { return In(i18n.Locale()).SettingsPlacementRight() }
 
-// SettingsPlacementRight says "Right Side"
+// SettingsPlacementRight says "Right"
 // in the language of msgs.
 //
-// Tab placement option: tabs in a sidebar on the right.
+// Toolbar layout option: sidebar on the right.
 func (msgs Messages) SettingsPlacementRight() string {
 	return Catalog.Format(msgs.locale, "settingsPlacementRight", nil)
+}
+
+// SettingsPlacementBelow says "Below"
+// in the language the app shows.
+//
+// Toolbar layout option: horizontal bar below the panes.
+func SettingsPlacementBelow() string { return In(i18n.Locale()).SettingsPlacementBelow() }
+
+// SettingsPlacementBelow says "Below"
+// in the language of msgs.
+//
+// Toolbar layout option: horizontal bar below the panes.
+func (msgs Messages) SettingsPlacementBelow() string {
+	return Catalog.Format(msgs.locale, "settingsPlacementBelow", nil)
 }
 
 // SettingsPaneHeaders says "Show pane headers"

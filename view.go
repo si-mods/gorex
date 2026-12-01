@@ -120,8 +120,12 @@ func (a *App) view(c *ui.Context) {
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintBackground(p, r, k, wash, dark, moves, sw)
 	}).Children(func() {
-		if p := tabPlacement(); p != placementAbove {
+		switch p := tabPlacement(); p {
+		case placementLeft, placementRight:
 			a.sidebarLayout(c, k, p == placementRight)
+			return
+		case placementBelow:
+			a.belowLayout(c, k)
 			return
 		}
 		a.titleBar(c, k)
@@ -229,10 +233,54 @@ func (a *App) titleButtons(c *ui.Context, k *colors, more func()) {
 	})
 }
 
+// belowLayout lays out the window with its toolbar below the panes:
+// room at the top for the window's controls when present, the panes across
+// the middle, and the horizontal tab bar at the bottom.
+func (a *App) belowLayout(c *ui.Context, k *colors) {
+	bar := c.TitleBar()
+	if bar.Left > 0 || ownControls || bar.Right > 0 {
+		top := ui.Row(c).Height(titleH).Shrink(0).Padding(0, max(bar.Right, 10), 0, 12).AlignItems(ui.Center).DragWindow()
+		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
+			paintFace(top, tk, roleTitleBarBackground, face)
+		}
+		top.Children(func() {
+			ui.Spacer(c)
+			a.windowControls(c, k)
+		})
+	} else {
+		ui.Box(c).Height(gap).Shrink(0).DragWindow()
+	}
+	a.panesWithBottom(c, k, gap, gap, 0)
+	a.bottomBar(c, k)
+}
+
+// bottomBar draws the horizontal toolbar below the panes: the space and
+// project pickers, the tab strip, and the title buttons.
+func (a *App) bottomBar(c *ui.Context, k *colors) {
+	row := ui.Row(c).Height(titleH).Shrink(0).Padding(0, 10, 0, 12).Gap(14).AlignItems(ui.Center).DragWindow()
+	k, face, ok := themedFace(k, roleTitleBarBackground)
+	if ok {
+		paintFace(row, k, roleTitleBarBackground, face)
+	}
+	row.Children(func() {
+		a.spacePicker(c, k, false)
+		a.projectPicker(c, k)
+		a.tabStrip(c, k)
+		ui.Spacer(c).MinWidth(titleFree - 14)
+		a.titleButtons(c, k, nil)
+	})
+}
+
 // panes lays out the active tab's panes, left and right of them the room
 // given.
 func (a *App) panes(c *ui.Context, k *colors, left, right float32) {
-	col := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Padding(0, right, gap, left).ClipX()
+	a.panesWithBottom(c, k, left, right, gap)
+}
+
+// panesWithBottom lays out the active tab's panes with explicit left, right
+// and bottom padding.
+func (a *App) panesWithBottom(c *ui.Context, k *colors, left, right, bottom float32) {
+	col := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Padding(0, right, bottom, left).ClipX()
 	if t := a.tab(); t != nil {
 		if a.lastTabID != 0 && a.lastTabID != t.ID {
 			if a.active < a.lastTabIdx {

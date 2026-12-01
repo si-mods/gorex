@@ -44,10 +44,10 @@ type settings struct {
 	Language string `json:"language,omitempty"`
 
 	// TabPlacement is "left" (the default, also "") or "right" for tabs in
-	// a sidebar, or "above" for tabs above the panes. The sidebar's width
-	// is SidebarWidth, 0 for sidebarDefaultW, and SidebarHidden collapses
-	// it. HidePaneHeaders hides the panes' headers while a left sidebar
-	// shows.
+	// a sidebar, or "above" / "below" for a horizontal bar above or below
+	// the panes. The sidebar's width is SidebarWidth, 0 for
+	// sidebarDefaultW, and SidebarHidden collapses it. HidePaneHeaders
+	// hides the panes' headers while a left sidebar shows.
 	TabPlacement    string  `json:"tabPlacement,omitempty"`
 	SidebarWidth    float32 `json:"sidebarWidth,omitempty"`
 	SidebarHidden   bool    `json:"sidebarHidden,omitempty"`
