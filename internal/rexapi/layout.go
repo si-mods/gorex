@@ -96,7 +96,7 @@ func methodSessionCreate(c *control, a args) (any, *apiError) {
 	}
 	out := createResult{SessionID: sessionID(space)}
 	for i, w := range windows {
-		sids, aerr := c.g.buildWindow(space, strings.TrimSpace(w.WindowLabel), w.tree, i == len(windows)-1, "", "")
+		sids, aerr := c.g.buildWindow(space, strings.TrimSpace(w.WindowLabel), w.tree, i == len(windows)-1, "")
 		if aerr != nil {
 			return fail(aerr)
 		}
@@ -232,13 +232,9 @@ func methodSessionNewWindow(c *control, a args) (any, *apiError) {
 	if !set {
 		focus = true
 	}
-	idemKey, _, aerr := a.str("idempotency_key")
-	if aerr != nil {
-		return nil, aerr
-	}
 	// The window the focus goes back to when the new one is not active.
 	prev := s.focused()
-	sids, aerr := c.g.buildWindow(s.space, strings.TrimSpace(label), tree, focus, "", idemKey)
+	sids, aerr := c.g.buildWindow(s.space, strings.TrimSpace(label), tree, focus, "")
 	if aerr != nil {
 		return nil, aerr
 	}

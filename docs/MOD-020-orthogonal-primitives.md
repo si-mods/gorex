@@ -75,6 +75,14 @@ GoRex Session Server (visible PTYs, layout.Store, human takeover priority)
 - On a hit whose tab still exists in `layout.Store`, the server returns the recorded `TabID` and `SIDs` without opening a duplicate tab.
 - On a miss with `Tree` set, the server starts every leaf pane into `a.made` and inserts the full split tree inside one `Server.change` commit; `Gateway.buildWindow` sends one `tab.create` with `Tree` instead of chained `pane.split` calls.
 
+### Accept Rex revision 26's `idempotency_key` on every create method
+
+- `session.create`, `session.new_window`, `session.new_split` and `session.new_block` take an optional `idempotency_key` of up to 128 bytes; `session.new_layer` is `not_supported`, so no key applies there.
+- The gateway keeps a successful call's result as JSON in an in-memory cache for five minutes (256-entry LRU), keyed by `(principal, method, key)`. The principal drops its per-connection details (pid, address, display), and all anonymous callers share one scope, so a retry from another connection of the same person finds its key.
+- A retry returns the remembered response without calling the handler; a concurrent repeat waits for the running call's result; a failed call is not remembered and runs again. Replay is the first call's response even if what it created has since closed.
+- The layer is above the layout server, unlike `tab.create`'s `IdempotencyKey`, because Rex's promise is about the API response, not about whether the tab still exists. The field is ignored on every other method. `welcome.limits.max_idempotency_key_bytes` publishes the cap.
+- GoRex stays at revision 19: Rex clients gate the field on revision 26, so nothing changes for them until revisions 20–25 are ported and the revision moves.
+
 ### Close newly created `delegate` tabs on failed startup prompt delivery
 
 - When `waitTUIReady` or `Deliver` fails on a tab that `Server.doDelegate` just created, capture `sessionPlainText(ss)` first for diagnostics.
@@ -157,3 +165,4 @@ Each phase is independent and ships in its own small PR:
 2. **Human-takeover guard on `gorex close`**: keep `gorex close` unconditional; callers filter `tookOverAt == null` via `gorex ls --json`.
 3. **Rex API exposure for labels**: keep `Labels` on the GoRex session server and CLI in Phase 4; defer Rex API exposure to a follow-up if needed.
 4. **Targeting human-opened panes in Phase 5**: detect the running agent automatically from `session.agent` / OSC 7501 when `--agent` is omitted.
+5. **Rex's revision 26 `idempotency_key` at revision 19**: implement it now on every create method, but keep the advertised revision at 19 because revisions 20–25 are not ported; Rex clients gate the field on 26, so nothing changes for them until the revision moves.
