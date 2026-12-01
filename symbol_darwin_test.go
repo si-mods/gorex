@@ -103,3 +103,150 @@ func inkOf(coverage *image.RGBA) image.Rectangle {
 	}
 	return image.Rect(minX, minY, maxX+1, maxY+1)
 }
+
+func resetSFCaches(t *testing.T) {
+	t.Helper()
+	sfMu.Lock()
+	clear(sfCache)
+	clear(sfMaskCache)
+	sfMu.Unlock()
+	t.Cleanup(func() {
+		sfMu.Lock()
+		clear(sfCache)
+		clear(sfMaskCache)
+		sfMu.Unlock()
+	})
+}
+
+// TestSFSymbolMaskCacheReusedAcrossColors checks that rendering one SF Symbol
+// in multiple colors rasterizes its alpha coverage only once per
+// (name, px, natural) and reuses the cached mask for subsequent tints.
+func TestSFSymbolMaskCacheReusedAcrossColors(t *testing.T) {
+	resetSFCaches(t)
+
+	colors := []ui.Color{
+		ui.Hex("#ffffff"),
+		ui.Hex("#ff4020"),
+		ui.Hex("#20a0ff"),
+		ui.RGBA(0x40, 0xc0, 0x80, 0.5),
+	}
+	before := sfRasterCalls.Load()
+	var first ui.ImageSource
+	for i, col := range colors {
+		src, ok := sfGlyphAt("xmark", 48, col, false)
+		if !ok {
+			t.Fatalf("color %d: sfGlyphAt returned false", i)
+		}
+		if w, h := src.(*ui.Bitmap).Size(); w != 48 || h != 48 {
+			t.Fatalf("color %d: %dx%d, want 48x48", i, w, h)
+		}
+		if i == 0 {
+			first = src
+		}
+	}
+	if got := sfRasterCalls.Load() - before; got != 1 {
+		t.Fatalf("rasterized %d times for 4 colors of the same symbol, want 1", got)
+	}
+
+	// Same key hits the tinted bitmap cache directly.
+	again, ok := sfGlyphAt("xmark", 48, colors[0], false)
+	if !ok || again != first {
+		t.Fatalf("repeat call did not return cached bitmap")
+	}
+	if got := sfRasterCalls.Load() - before; got != 1 {
+		t.Fatalf("repeat call rasterized again: total %d, want 1", got)
+	}
+
+	// Distinct natural flag and distinct size each rasterize once more.
+	if _, ok := sfGlyphAt("xmark", 48, colors[0], true); !ok {
+		t.Fatal("natural=true returned false")
+	}
+	if _, ok := sfGlyphAt("xmark", 32, colors[0], false); !ok {
+		t.Fatal("px=32 returned false")
+	}
+	if got := sfRasterCalls.Load() - before; got != 3 {
+		t.Fatalf("rasterized %d times across 3 mask keys, want 3", got)
+	}
+}
+
+// TestSFSymbolCacheBounded checks that both the tinted bitmap cache and the
+// alpha-coverage mask cache enforce their configured size caps.
+func TestSFSymbolCacheBounded(t *testing.T) {
+	resetSFCaches(t)
+
+	sfMu.Lock()
+	origCacheCap, origMaskCap := sfCacheCap, sfMaskCacheCap
+	sfCacheCap, sfMaskCacheCap = 4, 3
+	sfMu.Unlock()
+	t.Cleanup(func() {
+		sfMu.Lock()
+		sfCacheCap, sfMaskCacheCap = origCacheCap, origMaskCap
+		sfMu.Unlock()
+	})
+
+	// 10 distinct colors for one mask: tinted cache stays <= 4, mask cache stays 1.
+	for i := range 10 {
+		col := ui.RGBA(uint8(i*25), 0x80, 0xff, 1)
+		if _, ok := sfGlyphAt("xmark", 48, col, false); !ok {
+			t.Fatalf("color %d: sfGlyphAt returned false", i)
+		}
+		sfMu.Lock()
+		cLen, mLen := len(sfCache), len(sfMaskCache)
+		sfMu.Unlock()
+		if cLen > 4 {
+			t.Fatalf("sfCache grew to %d, cap is 4", cLen)
+		}
+		if mLen != 1 {
+			t.Fatalf("sfMaskCache has %d entries for one mask, want 1", mLen)
+		}
+	}
+
+	// 6 distinct sizes: mask cache stays <= 3 and tinted cache stays <= 4.
+	for i := range 6 {
+		px := 16 + i*4
+		if _, ok := sfGlyphAt("xmark", px, ui.Hex("#ffffff"), false); !ok {
+			t.Fatalf("px=%d: sfGlyphAt returned false", px)
+		}
+		sfMu.Lock()
+		cLen, mLen := len(sfCache), len(sfMaskCache)
+		sfMu.Unlock()
+		if mLen > 3 {
+			t.Fatalf("sfMaskCache grew to %d, cap is 3", mLen)
+		}
+		if cLen > 4 {
+			t.Fatalf("sfCache grew to %d, cap is 4", cLen)
+		}
+	}
+}
+
+// TestSFSymbolRepeatedRasterize checks that CoreGraphics release hooks and the
+// shared RGB color space are loaded, and that repeated rasterizations succeed.
+func TestSFSymbolRepeatedRasterize(t *testing.T) {
+	if !loadCG() {
+		t.Fatal("loadCG failed")
+	}
+	if cg.rgbSpace == 0 {
+		t.Fatal("shared rgbSpace is 0")
+	}
+	if cg.releaseCtx == nil || cg.releaseSpace == nil {
+		t.Fatal("CoreGraphics release functions not loaded")
+	}
+	sp := cg.space()
+	if sp == 0 {
+		t.Fatal("CGColorSpaceCreateDeviceRGB returned 0")
+	}
+	cg.releaseSpace(sp)
+
+	names := []string{"xmark", "gearshape", "terminal", "chevron.down"}
+	for i := range 100 {
+		name := names[i%len(names)]
+		px := 24 + (i%4)*8
+		coverage, ok := rasterize(name, px, i%2 == 0)
+		if !ok {
+			t.Fatalf("iter %d (%s, %d): rasterize failed", i, name, px)
+		}
+		if coverage.Rect.Dx() != px || coverage.Rect.Dy() != px {
+			t.Fatalf("iter %d: got %v, want %dx%d", i, coverage.Rect, px, px)
+		}
+	}
+}

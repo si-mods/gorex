@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"structs"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -38,13 +39,16 @@ type cgRect struct {
 
 // cg holds the CoreGraphics functions the rasterizer calls, once resolved.
 var cg struct {
-	once   sync.Once
-	ok     bool
-	space  func() uintptr
-	bitmap func(data unsafe.Pointer, width, height, bitsPerComponent, bytesPerRow, space uintptr, info uint32) uintptr
-	draw   func(ctx uintptr, rect cgRect, img uintptr)
-	width  func(img uintptr) uintptr
-	height func(img uintptr) uintptr
+	once         sync.Once
+	ok           bool
+	space        func() uintptr
+	releaseSpace func(space uintptr)
+	bitmap       func(data unsafe.Pointer, width, height, bitsPerComponent, bytesPerRow, space uintptr, info uint32) uintptr
+	releaseCtx   func(ctx uintptr)
+	draw         func(ctx uintptr, rect cgRect, img uintptr)
+	width        func(img uintptr) uintptr
+	height       func(img uintptr) uintptr
+	rgbSpace     uintptr
 }
 
 // cgPremultipliedLast and cgByteOrder32Big name the pixel format of the
@@ -64,10 +68,16 @@ func loadCG() bool {
 			return
 		}
 		purego.RegisterLibFunc(&cg.space, lib, "CGColorSpaceCreateDeviceRGB")
+		purego.RegisterLibFunc(&cg.releaseSpace, lib, "CGColorSpaceRelease")
 		purego.RegisterLibFunc(&cg.bitmap, lib, "CGBitmapContextCreate")
+		purego.RegisterLibFunc(&cg.releaseCtx, lib, "CGContextRelease")
 		purego.RegisterLibFunc(&cg.draw, lib, "CGContextDrawImage")
 		purego.RegisterLibFunc(&cg.width, lib, "CGImageGetWidth")
 		purego.RegisterLibFunc(&cg.height, lib, "CGImageGetHeight")
+		cg.rgbSpace = cg.space()
+		if cg.rgbSpace == 0 {
+			return
+		}
 		cg.ok = true
 	})
 	return cg.ok
@@ -81,9 +91,20 @@ type sfKey struct {
 	natural    bool
 }
 
+// sfMaskKey names a rasterized symbol's alpha coverage, independent of color.
+type sfMaskKey struct {
+	name    string
+	px      int
+	natural bool
+}
+
 var (
-	sfMu    sync.Mutex
-	sfCache = map[sfKey]*ui.Bitmap{}
+	sfMu           sync.Mutex
+	sfMaskCache    = map[sfMaskKey]*image.RGBA{}
+	sfCache        = map[sfKey]*ui.Bitmap{}
+	sfMaskCacheCap = 256
+	sfCacheCap     = 512
+	sfRasterCalls  atomic.Int64
 )
 
 // sfGlyphAt draws the SF Symbol named name, px pixels square, in col, and
@@ -96,18 +117,34 @@ func sfGlyphAt(name string, px int, col ui.Color, natural bool) (ui.ImageSource,
 	}
 	px = min(max(px, 8), 256)
 	key := sfKey{name: name, px: px, r: col.R, g: col.G, b: col.B, a: col.A, natural: natural}
+	mkey := sfMaskKey{name: name, px: px, natural: natural}
+
 	sfMu.Lock()
-	b, ok := sfCache[key]
-	sfMu.Unlock()
-	if ok {
+	if b, ok := sfCache[key]; ok {
+		sfMu.Unlock()
 		return b, true
 	}
-	coverage, ok := rasterize(name, px, natural)
+	coverage, ok := sfMaskCache[mkey]
+	sfMu.Unlock()
+
 	if !ok {
-		return nil, false
+		coverage, ok = rasterize(name, px, natural)
+		if !ok {
+			return nil, false
+		}
+		sfMu.Lock()
+		if _, exists := sfMaskCache[mkey]; !exists && len(sfMaskCache) >= sfMaskCacheCap {
+			clear(sfMaskCache)
+		}
+		sfMaskCache[mkey] = coverage
+		sfMu.Unlock()
 	}
-	b = ui.NewBitmap(tint(coverage, col))
+
+	b := ui.NewBitmap(tint(coverage, col))
 	sfMu.Lock()
+	if _, exists := sfCache[key]; !exists && len(sfCache) >= sfCacheCap {
+		clear(sfCache)
+	}
 	sfCache[key] = b
 	sfMu.Unlock()
 	return b, true
@@ -119,6 +156,10 @@ func sfGlyphAt(name string, px int, col ui.Color, natural bool) (ui.ImageSource,
 // size: a cross stays smaller than a wide rectangle, as SF Symbols balance
 // them, rather than each filling the box.
 func rasterize(name string, px int, natural bool) (*image.RGBA, bool) {
+	if !loadCG() {
+		return nil, false
+	}
+	sfRasterCalls.Add(1)
 	img := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImage")), selSymbolImage, nsString(name), nsString(""))
 	if img == 0 {
 		return nil, false
@@ -138,10 +179,14 @@ func rasterize(name string, px int, natural bool) (*image.RGBA, bool) {
 
 	// The glyph inside its alignment margins, in a canvas of its own size.
 	src := make([]byte, w*h*4)
-	ctx := cg.bitmap(unsafe.Pointer(&src[0]), uintptr(w), uintptr(h), 8, uintptr(w*4), cg.space(), cgPremultipliedLast|cgByteOrder32Big)
+	ctx := cg.bitmap(unsafe.Pointer(&src[0]), uintptr(w), uintptr(h), 8, uintptr(w*4), cg.rgbSpace, cgPremultipliedLast|cgByteOrder32Big)
 	if ctx == 0 {
 		return nil, false
 	}
+	defer func() {
+		cg.releaseCtx(ctx)
+		runtime.KeepAlive(src)
+	}()
 	cg.draw(ctx, cgRect{W: float64(w), H: float64(h)}, uintptr(cgImage))
 	minX, minY, maxX, maxY := w, h, -1, -1
 	for y := range h {
@@ -159,10 +204,14 @@ func rasterize(name string, px int, natural bool) (*image.RGBA, bool) {
 
 	// The glyph, scaled into the box and centered.
 	dst := make([]byte, px*px*4)
-	dctx := cg.bitmap(unsafe.Pointer(&dst[0]), uintptr(px), uintptr(px), 8, uintptr(px*4), cg.space(), cgPremultipliedLast|cgByteOrder32Big)
+	dctx := cg.bitmap(unsafe.Pointer(&dst[0]), uintptr(px), uintptr(px), 8, uintptr(px*4), cg.rgbSpace, cgPremultipliedLast|cgByteOrder32Big)
 	if dctx == 0 {
 		return nil, false
 	}
+	defer func() {
+		cg.releaseCtx(dctx)
+		runtime.KeepAlive(dst)
+	}()
 	const inset = 0.85
 	scale := math.Min(inset*float64(px)/float64(gw), inset*float64(px)/float64(gh))
 	if natural {
@@ -179,7 +228,6 @@ func rasterize(name string, px int, natural bool) (*image.RGBA, bool) {
 		W: float64(w) * scale,
 		H: float64(h) * scale,
 	}, uintptr(cgImage))
-	runtime.KeepAlive(src)
 
 	out := image.NewRGBA(image.Rect(0, 0, px, px))
 	for i := range px * px {
@@ -202,9 +250,10 @@ func tint(coverage *image.RGBA, col ui.Color) *image.RGBA {
 	return out
 }
 
-// nsString makes an NSString for s. The bytes must outlive the message
-// the caller sends.
+// nsString makes an NSString for s.
 func nsString(s string) objc.ID {
 	b := append([]byte(s), 0)
-	return objc.Send[objc.ID](objc.ID(objc.GetClass("NSString")), objc.RegisterName("stringWithUTF8String:"), unsafe.Pointer(&b[0]))
+	id := objc.Send[objc.ID](objc.ID(objc.GetClass("NSString")), objc.RegisterName("stringWithUTF8String:"), unsafe.Pointer(&b[0]))
+	runtime.KeepAlive(b)
+	return id
 }
