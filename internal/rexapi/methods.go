@@ -199,6 +199,7 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"session.move_block":            methodSessionMoveBlock,
 			"session.resize_pane":           methodSessionResizePane,
 			"session.move_window":           methodSessionMoveWindow,
+			"session.transfer_window":       methodSessionTransferWindow,
 			"session.set_layer_state":       methodSessionSetLayerState,
 			"session.own_block":             methodSessionOwnBlock,
 			"session.disown_block":          methodSessionDisownBlock,

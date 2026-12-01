@@ -3,7 +3,7 @@ name: REF-005
 description: "The Rex API that `GoRex rexapi` serves to the apps of Rex: paths in, setup, commands and the differences from a Rex server. Use when you change the Rex API gateway."
 metadata:
   created: "2026-10-31"
-  updated: "2026-11-30"
+  updated: "2026-12-02"
 ---
 
 # REF-005: Rex's apps
@@ -104,6 +104,13 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - `session.create`, `session.new_window`, `session.new_split` and `session.new_block` take Rex revision 26's optional `idempotency_key` (a string of up to 128 bytes; `welcome.limits.max_idempotency_key_bytes` publishes the cap). GoRex accepts it at revision 19, before revisions 20–25 are ported; `session.new_layer` is `not_supported`, so no key applies there.
 - The gateway keeps a successful call's result for five minutes (256-entry LRU), keyed by principal and method. A retry with the same key creates nothing and returns the earlier response; a repeated key on another method or by another principal is a different call. A call that is still running is waited for, and a call that failed is not remembered. Replay returns the first call's response even if what it created has since closed.
 - The member is ignored on every other method, as Rex does. The help document lists it on the four methods at every revision.
+
+### Transfer a window between sessions (`session.transfer_window`, revision 22 at revision 19)
+
+- **Arguments**: `session_id`, `window_id`, `to_session_id`, optional `before_window_id` and `focus` (default false). Result `{revision, to_revision}`. GoRex serves it at revision 19, before the rest of revision 22 is ported; `gorex.move_window` remains GoRex's own name for the same move.
+- **Behavior**: the window keeps its ID, label, layout, focus, zoom and floating layers, and its blocks keep their IDs and programs. Without `focus` the destination's active window stays; with it, the moved window becomes active. The calling client becomes an owner of the moved blocks when attached to the destination (reason `take`); an owner attached to the source only loses them (reason `disconnect`). Data streams on the moved blocks end with `4000` and are reopened through the destination.
+- **Deviations**: if the window was the source's last, GoRex destroys the session, as its desktop does with an emptied space, where Rex leaves it with no windows; connections that hear of every session get `session_destroyed`, and `revision` is the source's last revision plus one. The source's events come in GoRex's close order: `block_closed`, `window_closed`, then `session_view_changed`, not Rex's order. GoRex has no maximum number of windows. A server without `rex.CapabilityTabToSpace` answers `not_supported`.
+- **Errors**: `bad_request` when `to_session_id` is `session_id` or an argument is wrong; `session_not_found` names the unknown session; `not_found` for an unknown window or `before_window_id`; `conflict` when the move itself is refused, leaving the window where it is.
 
 ### List cross-host spaces (`gorex.spaces`)
 

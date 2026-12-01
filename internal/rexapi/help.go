@@ -173,6 +173,13 @@ func portsEntries() (map[string]any, map[string]any) {
 //go:embed testdata/rex-focus-history-method.json
 var focusHistoryMethodJSON []byte
 
+// transferWindowMethodJSON is revision 22's session.transfer_window, as
+// Rex describes it. GoRex serves it at revision 19, before the rest of
+// revision 22 is ported.
+//
+//go:embed testdata/rex-transfer-window.json
+var transferWindowMethodJSON []byte
+
 // uploadBeginEntry is the method entry revision 11's terminal creator
 // adds, which the revision 10 snapshot predates. Its prose and schemas
 // come from Rex 0.1.0 (1861)'s own doc; the limits the schemas leave out
@@ -389,6 +396,7 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
+	kept = append(kept, transferWindowMethodJSON)
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage
@@ -436,6 +444,7 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
+	kept = append(kept, transferWindowMethodJSON)
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage

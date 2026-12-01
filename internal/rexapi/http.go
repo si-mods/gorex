@@ -81,6 +81,7 @@ var llmsDocs = [][]byte{
 	llmsText,
 	llmsRev11,
 	llmsRev12,
+	llmsTransferWindow,
 	llmsGoRex,
 	llmsSeeBlock,
 	llmsSpacesApply,
@@ -164,6 +165,58 @@ unknown; a client of an older revision doesn't get it.
 Example:
 
     "listeners": [{"endpoint": "unix:///run/user/1000/rex/server.sock", "addresses": ["/run/user/1000/rex/server.sock"], "transport": "unix", "admission": "peer_credentials", "primary": true}, {"endpoint": "127.0.0.1:0", "addresses": ["127.0.0.1:52061"], "transport": "tcp", "admission": "anonymous"}]
+`)
+
+// llmsTransferWindow documents revision 22's session.transfer_window,
+// which the embedded revision 10 document predates. GoRex serves it at
+// revision 19.
+var llmsTransferWindow = []byte(`
+## Revision 22: Transferring a Window
+
+### ` + "`session.transfer_window`" + `
+
+Move a window, with its blocks still running, to another session.
+
+Arguments:
+
+- ` + "`session_id`" + ` (string, required): The session that holds the window.
+- ` + "`window_id`" + ` (string, required): The window to move.
+- ` + "`to_session_id`" + ` (string, required): The session to move the window to. It must be a different session.
+- ` + "`before_window_id`" + ` (string or null): The window in the destination session to place it just before. Leave it out to put the window at the end.
+- ` + "`focus`" + ` (boolean or null): Whether to make the window the destination session's active window. Defaults to false. A session with no active window always makes it active.
+
+Result:
+
+- ` + "`revision`" + ` (integer, required): The revision of the session the window left, after it left.
+- ` + "`to_revision`" + ` (integer, required): The revision of the destination session, after the window arrived.
+
+Notes:
+
+- The window keeps its ID, label, layout, focused block and zoom, and its blocks keep their IDs and go on running. A terminal keeps its program and its scrollback.
+- The session the window leaves sends ` + "`window_closed`" + ` and a ` + "`block_closed`" + ` for each block, as if the window had closed. The destination sends a ` + "`block_created`" + ` for each block and then ` + "`window_created`" + `. A client attached to both sees the same IDs close in one and open in the other.
+- Streams opened on the window's blocks through the session it left end. Open them again through the destination session.
+- The calling client becomes the owner of the blocks if it is attached to the destination session. Otherwise they have no owner until a client claims them.
+- A program already running in a terminal keeps the ` + "`REX_SESSION`" + ` value it started with, which names the session the window left.
+- If the window's session has no other window, GoRex destroys it, as its desktop does with an emptied space, instead of leaving it with no windows as Rex does; the connections that hear of every session get ` + "`session_destroyed`" + `. GoRex then has no revision to report for it, so ` + "`revision`" + ` is the session's last revision plus one.
+- To reorder windows within one session, use ` + "`session.move_window`" + `. If ` + "`to_session_id`" + ` equals ` + "`session_id`" + `, the call fails with ` + "`bad_request`" + `.
+- GoRex has no maximum number of windows, and a block still starting or being moved by another call fails the move with ` + "`conflict`" + `, leaving the window where it is.
+- If either session doesn't exist, the call fails with ` + "`session_not_found`" + `, and the message says which one. If ` + "`window_id`" + ` isn't in the session, or ` + "`before_window_id`" + ` isn't in the destination, it fails with ` + "`not_found`" + `.
+
+Example arguments:
+
+` + "```json" + `
+{
+  "session_id": "session:01234567-89ab-cdef-0123-456789abcde1",
+  "window_id": "window:01234567-89ab-cdef-0123-456789abcde3",
+  "to_session_id": "session:01234567-89ab-cdef-0123-456789abcde2"
+}
+` + "```" + `
+
+Example result:
+
+` + "```json" + `
+{"revision": 42, "to_revision": 7}
+` + "```" + `
 `)
 
 // serveLLMsHTML serves the documentation in a simple HTML wrapper.
