@@ -43,10 +43,11 @@ type settings struct {
 	// system's.
 	Language string `json:"language,omitempty"`
 
-	// TabPlacement is "left" or "right" for tabs in a sidebar, or "" for
-	// tabs above the panes. The sidebar's width is SidebarWidth, 0 for
-	// sidebarDefaultW, and SidebarHidden collapses it. HidePaneHeaders
-	// hides the panes' headers while a left sidebar shows.
+	// TabPlacement is "left" (the default, also "") or "right" for tabs in
+	// a sidebar, or "above" for tabs above the panes. The sidebar's width
+	// is SidebarWidth, 0 for sidebarDefaultW, and SidebarHidden collapses
+	// it. HidePaneHeaders hides the panes' headers while a left sidebar
+	// shows.
 	TabPlacement    string  `json:"tabPlacement,omitempty"`
 	SidebarWidth    float32 `json:"sidebarWidth,omitempty"`
 	SidebarHidden   bool    `json:"sidebarHidden,omitempty"`
@@ -304,7 +305,7 @@ func checkSettings(s *settings) {
 	if s.FontSize < 6 || s.FontSize > 40 {
 		s.FontSize = 0
 	}
-	if !slices.Contains(placements, s.TabPlacement) {
+	if s.TabPlacement != "" && !slices.Contains(placements, s.TabPlacement) {
 		s.TabPlacement = ""
 	}
 	if s.Ambience != ambienceStill && s.Ambience != ambienceOff {

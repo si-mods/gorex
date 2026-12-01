@@ -230,7 +230,7 @@ func TestPaletteTitleWidth(t *testing.T) {
 func TestTabDropTeleportAsks(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
-	for _, place := range []string{"left", ""} {
+	for _, place := range []string{placementLeft, placementAbove} {
 		t.Run("placement="+place, func(t *testing.T) {
 			prefs = settings{TabPlacement: place}
 			a, src, dst := newMergeTestTabs()
@@ -241,7 +241,7 @@ func TestTabDropTeleportAsks(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				k := colorsOf(c)
 				list := ui.Column(c)
-				if place == "" {
+				if place == placementAbove {
 					list = ui.Row(c)
 				}
 				list.Children(func() {
@@ -258,7 +258,7 @@ func TestTabDropTeleportAsks(t *testing.T) {
 					t.Fatalf("no %q in %q", to, tt.Texts())
 				}
 				x, y := r.X+r.W*at, r.Y+r.H/2
-				if place != "" {
+				if place != placementAbove {
 					x, y = r.X+r.W/2, r.Y+r.H*at
 				}
 				tt.Press(f.X+f.W/2, f.Y+f.H/2)

@@ -124,7 +124,7 @@ func (a *App) paletteItems() []paletteItem {
 		})
 	}
 	for _, cmd := range paletteCommands {
-		if cmd.Hidden || cmd == &cmdUpdates && !mygo.Updater.Enabled() || cmd == &cmdSidebar && prefs.TabPlacement == "" || cmd == &cmdAmbience && !themeAmbient() ||
+		if cmd.Hidden || cmd == &cmdUpdates && !mygo.Updater.Enabled() || cmd == &cmdSidebar && tabPlacement() == placementAbove || cmd == &cmdAmbience && !themeAmbient() ||
 			a.st == nil && slices.Contains(sessionCommands, cmd) ||
 			!match(cmd.Title()) && !match(cmd.English()) {
 			continue

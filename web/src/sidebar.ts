@@ -282,7 +282,7 @@ export function sidebar(force = false) {
   changed.clear();
   const nav = document.createElement("nav");
   tileColumn = undefined;
-  if (!prefs.tabPlacement) {
+  if (prefs.tabPlacement === "above") {
     if (!projectViews?.bar(nav, c)) tabBar(nav, c);
   } else if (!projectViews?.tree(nav)) {
     if (prefs.sidebarView === "host") hostSections(nav);
@@ -526,7 +526,7 @@ export function windowRow(c: HostConn, session: string, w: any, room: number): H
     if (!d || d.host !== c.host.id || d.session !== session || d.window === id) return undefined;
     if (d.kind === "pane") return "into";
     const r = row.getBoundingClientRect();
-    const across = !prefs.tabPlacement;
+    const across = prefs.tabPlacement === "above";
     const at = across ? e.clientX - r.left : e.clientY - r.top, size = across ? r.width : r.height;
     if (app.mergesWindows(c) && at >= size / 4 && at < (size * 3) / 4) return "into";
     return at < size / 2 ? "before" : "after";

@@ -7,8 +7,8 @@ import { minimumContrast } from "./termtheme";
 
 export type Appearance = "" | "light" | "dark";
 export type CursorStyle = "block" | "bar" | "underline";
-/** Where the tabs (windows) go, as the desktop's TabPlacement: "" above the panes, or a sidebar at the left or the right. */
-export type TabPlacement = "" | "left" | "right";
+/** Where the tabs (windows) go, as the desktop's TabPlacement: "above" the panes, or a sidebar at the "left" (default) or the "right". */
+export type TabPlacement = "above" | "left" | "right";
 /** What a sidebar lists, as the desktop's SidebarView: "" the spaces, "host" the spaces under their hosts. */
 export type SidebarView = "" | "host";
 /** How the panes move, as the desktop's Animation: "" snappy springs, "natural" softer ones, "off" none. */
@@ -107,7 +107,7 @@ const oldThemeKey = "gorex.theme";
 
 const defaults = (): Prefs => ({
   appearance: "",
-  tabPlacement: "",
+  tabPlacement: "left",
   sidebarView: "",
   hidePaneHeaders: false,
   animation: "",
@@ -133,7 +133,7 @@ function load(): Prefs {
     if (raw) {
       const j = JSON.parse(raw) ?? {};
       if (["", "light", "dark"].includes(j.appearance)) p.appearance = j.appearance;
-      if (["", "left", "right"].includes(j.tabPlacement)) p.tabPlacement = j.tabPlacement;
+      if (["above", "left", "right"].includes(j.tabPlacement)) p.tabPlacement = j.tabPlacement;
       if (["", "host"].includes(j.sidebarView)) p.sidebarView = j.sidebarView;
       p.hidePaneHeaders = j.hidePaneHeaders === true;
       if (["", "natural", "off"].includes(j.animation)) p.animation = j.animation;

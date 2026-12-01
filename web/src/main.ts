@@ -171,7 +171,7 @@ function applyPrefs(what: "appearance" | "tabs" | "headers" | "animation" | "fon
       break;
     case "tabs":
       // The page's layout (index.html, body[data-tabs]) and what the bar or the sidebar lists; the headers follow the place.
-      document.body.dataset.tabs = prefs.tabPlacement || "above";
+      document.body.dataset.tabs = prefs.tabPlacement;
       document.body.classList.toggle("no-pane-headers", !paneHeaders());
       sidebar();
       break;
@@ -1413,7 +1413,7 @@ const startAt = startPlace(loadHosts().map((h) => h.id));
 // No saved host: the first screen has the whole window from the first frame, as before main() has run.
 document.body.classList.toggle("onboarding", !loadHosts().length && !startAt);
 // The tabs' place from the first frame too.
-document.body.dataset.tabs = prefs.tabPlacement || "above";
+document.body.dataset.tabs = prefs.tabPlacement;
 initTooltips();
 startApp();
 main();

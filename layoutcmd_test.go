@@ -374,9 +374,9 @@ func TestTabDropZone(t *testing.T) {
 func TestTabEventsDropMergesHeadless(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
-	for _, place := range []string{"left", ""} {
+	for _, place := range []string{placementLeft, placementAbove} {
 		name := place
-		if name == "" {
+		if name == placementAbove {
 			name = "top"
 		}
 		t.Run(name, func(t *testing.T) {
@@ -392,7 +392,7 @@ func TestTabEventsDropMergesHeadless(t *testing.T) {
 						a.tabEvents(c, e, k, i, tab)
 					}
 				}
-				if place == "" {
+				if place == placementAbove {
 					ui.Row(c).Gap(0).Children(drawTabs)
 				} else {
 					ui.Column(c).Gap(0).Children(drawTabs)

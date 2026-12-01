@@ -27,9 +27,23 @@ const (
 	panesMinW = 320
 )
 
+const (
+	placementAbove = "above"
+	placementLeft  = "left"
+	placementRight = "right"
+)
+
 // placements are the values of TabPlacement, in the order of the settings'
 // control: above, the left side, the right side.
-var placements = []string{"", "left", "right"}
+var placements = []string{placementAbove, placementLeft, placementRight}
+
+// tabPlacement returns where the tabs go, defaulting "" to the left sidebar.
+func tabPlacement() string {
+	if prefs.TabPlacement == "" {
+		return placementLeft
+	}
+	return prefs.TabPlacement
+}
 
 // sidebarRowH, sidebarLead, sidebarFont and sidebarGroupPad are the
 // sidebar's metrics: the user's sidebar.* settings over the theme's over
@@ -216,7 +230,7 @@ func sidebarWidthIn(winW float32) float32 {
 // setTabPlacement places the tabs. A sidebar the user hid shows again when
 // the tabs come back to it from above, lest the choice seem to do nothing.
 func setTabPlacement(s *settings, place string) {
-	if s.TabPlacement == "" && place != "" {
+	if s.TabPlacement == placementAbove && place != placementAbove {
 		s.SidebarHidden = false
 	}
 	s.TabPlacement = place
@@ -225,11 +239,11 @@ func setTabPlacement(s *settings, place string) {
 // paneHeaders tells whether the panes show their headers: always, but
 // when the user hid them and a sidebar at the left names the tabs.
 func paneHeaders() bool {
-	return !prefs.HidePaneHeaders || prefs.TabPlacement != "left" || prefs.SidebarHidden
+	return !prefs.HidePaneHeaders || tabPlacement() != placementLeft || prefs.SidebarHidden
 }
 
 func (a *App) toggleSidebar() {
-	if prefs.TabPlacement == "" {
+	if tabPlacement() == placementAbove {
 		return
 	}
 	prefs.SidebarHidden = !prefs.SidebarHidden
@@ -246,7 +260,7 @@ var sidebarMenuItem *mygo.MenuItem
 // a sidebar.
 func (a *App) syncSidebarItem() {
 	if sidebarMenuItem != nil {
-		sidebarMenuItem.SetEnabled(prefs.TabPlacement != "")
+		sidebarMenuItem.SetEnabled(tabPlacement() != placementAbove)
 	}
 }
 

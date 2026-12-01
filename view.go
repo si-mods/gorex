@@ -120,8 +120,8 @@ func (a *App) view(c *ui.Context) {
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintBackground(p, r, k, wash, dark, moves, sw)
 	}).Children(func() {
-		if prefs.TabPlacement != "" {
-			a.sidebarLayout(c, k, prefs.TabPlacement == "right")
+		if p := tabPlacement(); p != placementAbove {
+			a.sidebarLayout(c, k, p == placementRight)
 			return
 		}
 		a.titleBar(c, k)

@@ -402,7 +402,7 @@ func TestFloatMorphs(t *testing.T) {
 func TestTabsOpenAndClose(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
-	for _, place := range []string{"", "left"} {
+	for _, place := range []string{placementAbove, placementLeft} {
 		for _, tc := range styles {
 			t.Run(place+tc.name, func(t *testing.T) {
 				a, tt := newTestApp(t)
@@ -419,7 +419,7 @@ func TestTabsOpenAndClose(t *testing.T) {
 				settle(tt)
 				open, _ := tt.Find("second ")
 				folded := opening.W < open.W
-				if place != "" {
+				if place != placementAbove {
 					folded = opening.H < open.H
 				}
 				if folded != tc.moves {
