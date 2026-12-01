@@ -1008,7 +1008,7 @@ func TestDiffLayout(t *testing.T) {
 	split := func(a, b *layout.Node) *layout.Node { return &layout.Node{Ratio: 0.5, A: a, B: b} }
 	tab := func(id string, root *layout.Node) layout.Tab { return layout.Tab{ID: id, Root: root} }
 	space := func(id string, tabs ...layout.Tab) savedWorkspace {
-		return savedWorkspace{ID: id, Name: id, Layout: layout.Layout{Tabs: tabs}}
+		return savedWorkspace{ID: id, Name: id, Dir: "/test/" + id, Layout: layout.Layout{Tabs: tabs}}
 	}
 	base := savedStore{Windows: []string{"w"}, Sessions: []savedWorkspace{
 		space("w", tab("a", split(leaf("1"), leaf("2"))), tab("b", leaf("3")), tab("c", leaf("4"))),
@@ -1085,7 +1085,7 @@ func TestDiffLayoutApplies(t *testing.T) {
 		return savedStore{Version: layout.Version, Windows: []string{"w"}, Sessions: spaces}
 	}
 	space := func(id string, tabs ...layout.Tab) savedWorkspace {
-		return savedWorkspace{ID: id, Name: id, Layout: layout.Layout{Tabs: tabs}}
+		return savedWorkspace{ID: id, Name: id, Dir: "/test/" + id, Layout: layout.Layout{Tabs: tabs}}
 	}
 	steps := []savedStore{
 		store(space("w", tab("a", split(leaf(0), leaf(1))), tab("b", split(leaf(2), leaf(3))))),

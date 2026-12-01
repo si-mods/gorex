@@ -149,8 +149,10 @@ func TestWorkspacesSaved(t *testing.T) {
 	a.showWorkspace(a.st.newTestSpace())
 	second := a.ws
 	a.newTab(testShell.dir)
+	a.newTab(testShell.dir)
 	secondSIDs := sidsOf(a)
 	b := st.openWindow(st.newTestSpace())
+	b.newTab(testShell.dir)
 	third := b.ws
 	a.showWorkspace(first)
 	tt.Frame()
@@ -250,6 +252,9 @@ func TestCloseWorkspace(t *testing.T) {
 	a.split(true)
 	first, sids := a.ws, sidsOf(a)
 	other := st.newTestSpace()
+	a.showWorkspace(other)
+	a.newTab(testShell.dir)
+	a.showWorkspace(first)
 	a.askCloseWorkspace()
 	tt.Frame()
 	if !tt.HasText(locales.SessionCloseTitle(first.Name)) || !tt.HasText(locales.SessionCloseBody(2)) {
@@ -284,6 +289,31 @@ func TestCloseWorkspace(t *testing.T) {
 	quit(st)
 }
 
+// TestFreeWorkspaceDoesNotDuplicateNoProject: when another window already
+// shows this machine's No Project workspace and no other free workspace exists,
+// freeWorkspace returns nil instead of creating a second Dir == "" workspace.
+func TestFreeWorkspaceDoesNotDuplicateNoProject(t *testing.T) {
+	a, _ := newTestApp(t)
+	st := a.st
+	np := st.noProjectOf(nil)
+	if np == nil || a.ws != np {
+		t.Fatalf("expected window on No Project, got %v", a.ws)
+	}
+	if got := st.freeWorkspace(); got != nil {
+		t.Fatalf("freeWorkspace() = %+v, want nil when No Project is shown and no other workspace is free", got)
+	}
+	noProjCount := 0
+	for _, w := range st.workspaces {
+		if w.host == nil && w.Dir == "" {
+			noProjCount++
+		}
+	}
+	if noProjCount != 1 {
+		t.Fatalf("no-project workspaces = %d, want 1", noProjCount)
+	}
+	quit(st)
+}
+
 // TestLastTabClosesWorkspace checks that closing a workspace's last tab
 // keeps it, as its host keeps a project of no tab (docs/MOD-002-projects.md), and
 // shows a workspace no window shows.
@@ -292,6 +322,7 @@ func TestLastTabClosesWorkspace(t *testing.T) {
 	st := a.st
 	first := a.ws
 	a.showWorkspace(a.st.newTestSpace())
+	a.newTab(testShell.dir)
 	second := a.ws
 	a.closeTab(a.tab())
 	if a.ws != first || !slices.Contains(st.workspaces, second) || len(a.tabs) != 1 {
@@ -789,7 +820,7 @@ func TestReopenShowsSpace(t *testing.T) {
 	for _, stale := range []bool{false, true} {
 		last := st.apps[0].ws
 		st.closed(st.apps[0])
-		made, err := other.Command(rex.LayoutCommand{Op: "space.create"})
+		made, err := other.Command(rex.LayoutCommand{Op: "project.create", Dir: t.TempDir()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -923,6 +954,7 @@ func TestPollServesEveryWindow(t *testing.T) {
 	a, _ := newTestApp(t)
 	st := a.st
 	b := st.openWindow(st.newTestSpace())
+	b.newTab(testShell.dir)
 	client, lists := countLists(t)
 	stop := make(chan struct{})
 	st.polling = stop

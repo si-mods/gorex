@@ -711,8 +711,9 @@ func (st *store) rehome(apps []*App, fresh bool) {
 		switch {
 		case w != nil:
 		case fresh:
-			w = st.freshWorkspace()
-		default:
+			w = st.freeWorkspace()
+		}
+		if w == nil {
 			if a.win != nil {
 				a.win.Close()
 			}
@@ -820,21 +821,20 @@ func (st *store) addWorkspace() *Workspace {
 	return w
 }
 
-// freshWorkspace is a workspace of this machine's no window shows, for a
-// window left with none: its tabs with no project, else, shown in another
-// window, a new workspace of tabs with no project.
-func (st *store) freshWorkspace() *Workspace {
-	w := st.addWorkspace()
-	if w.app == nil {
+// freeWorkspace is a workspace of this machine that no window shows: its tabs
+// with no project when free, else any other free local workspace, else nil
+// (every local workspace is already shown in another window, so the caller
+// closes the redundant window instead of creating a duplicate No Project).
+func (st *store) freeWorkspace() *Workspace {
+	if w := st.addWorkspace(); w.app == nil {
 		return w
 	}
-	w = &Workspace{ID: layout.NewSpaceID(), Name: layout.NoProjectName}
-	i := slices.IndexFunc(st.workspaces, func(o *Workspace) bool { return o.host != nil })
-	if i < 0 {
-		i = len(st.workspaces)
+	for _, o := range st.workspaces {
+		if o.host == nil && o.app == nil {
+			return o
+		}
 	}
-	st.workspaces = slices.Insert(st.workspaces, i, w)
-	return w
+	return nil
 }
 
 // remove forgets a workspace, and the window that shows it shows none.

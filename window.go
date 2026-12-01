@@ -409,7 +409,14 @@ func (a *App) closeWorkspace() {
 	st.remove(w)
 	a.detach()
 	if next == nil {
-		next = st.freshWorkspace()
+		next = st.freeWorkspace()
+	}
+	if next == nil {
+		if a.win != nil {
+			a.win.Close()
+		}
+		st.save()
+		return
 	}
 	a.show(next)
 	st.save()

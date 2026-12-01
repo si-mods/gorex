@@ -390,7 +390,7 @@ func (st *store) newTestSpace() *Workspace {
 	for i, w := range st.workspaces {
 		used[i] = w.Color
 	}
-	w := &Workspace{ID: layout.NewSpaceID(), Name: layout.SpaceName(taken), Color: layout.NextColor(used)}
+	w := &Workspace{ID: layout.NewSpaceID(), Name: layout.SpaceName(taken), Dir: testShell.dir, Color: layout.NextColor(used)}
 	i := slices.IndexFunc(st.workspaces, func(o *Workspace) bool { return o.host != nil })
 	if i < 0 {
 		i = len(st.workspaces)
@@ -1303,4 +1303,50 @@ func TestNoProjectCannotBeRenamed(t *testing.T) {
 		t.Errorf("a rename field replaced the label: %q", tt.Texts())
 	}
 	a.wsRenaming = false
+}
+
+// TestMoveToProjectDeduplicatesNoProject: even if a host has extra Dir == ""
+// workspaces in the store, Move to Project offers at most one "No Project"
+// item (the canonical noProjectOf) and none when already showing it.
+func TestMoveToProjectDeduplicatesNoProject(t *testing.T) {
+	a, tt, _, _ := projectsApp(t)
+	space := ""
+	res := clientCommand(a, rex.LayoutCommand{Op: "project.create", Dir: appTempDir(t, a), Name: "acme-api", SpaceName: &space})
+	caughtUp(t, a, tt)
+	proj := a.st.byID(res.Space)
+	loose := a.st.noProjectOf(nil)
+	if proj == nil || loose == nil {
+		t.Fatalf("missing project or no-project workspace: proj=%v loose=%v", proj, loose)
+	}
+	// Inject two duplicate Dir == "" workspaces on the same host.
+	dup1 := &Workspace{ID: layout.NewSpaceID(), Name: layout.NoProjectName}
+	dup2 := &Workspace{ID: layout.NewSpaceID(), Name: "scratch"}
+	a.st.workspaces = append(a.st.workspaces, dup1, dup2)
+
+	// From a project tab, Move to Project lists "No Project" exactly once.
+	a.showWorkspace(proj)
+	waitFor(t, tt, "project tab ready", func() bool { return a.ws == proj && len(a.tabs) == 1 && a.tab().Focus != nil })
+	name, detail := a.tab().label()
+	rightClick(t, tt, name+" "+detail)
+	if err := tt.ChooseMenuItem(locales.TabMoveSpace(), locales.ProjectsNoProject()); err != nil {
+		t.Fatalf("Move to Project missing %q: %v", locales.ProjectsNoProject(), err)
+	}
+	tt.Frame()
+	waitFor(t, tt, "tab moved to canonical no-project", func() bool {
+		return loose.tabCount() >= 2
+	})
+	if dup1.tabCount() != 0 || dup2.tabCount() != 0 {
+		t.Errorf("tab moved into duplicate workspace: dup1=%d dup2=%d", dup1.tabCount(), dup2.tabCount())
+	}
+
+	// From the canonical No Project workspace, Move to Project does not offer
+	// "No Project" at all despite the duplicate Dir == "" workspaces.
+	a.showWorkspace(loose)
+	waitFor(t, tt, "no-project tab ready", func() bool { return a.ws == loose && len(a.tabs) >= 1 && a.tab().Focus != nil })
+	name, detail = a.tab().label()
+	rightClick(t, tt, name+" "+detail)
+	if err := tt.ChooseMenuItem(locales.TabMoveSpace(), locales.ProjectsNoProject()); err == nil {
+		t.Errorf("Move to Project offered %q from canonical No Project workspace", locales.ProjectsNoProject())
+	}
+	tt.CloseMenu()
 }

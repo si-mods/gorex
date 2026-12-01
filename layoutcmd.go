@@ -695,7 +695,7 @@ func diffLayout(base, now savedStore) []rex.LayoutCommand {
 	}
 	for _, w := range now.Sessions {
 		if base.Space(w.ID) == nil {
-			out = append(out, rex.LayoutCommand{Op: "space.create", Space: w.ID, Name: w.Name, Color: colorArg(w.Color)})
+			out = append(out, rex.LayoutCommand{Op: "space.create", Space: w.ID, Name: w.Name, Dir: w.Dir, Color: colorArg(w.Color)})
 		}
 	}
 	for _, bw := range base.Sessions {

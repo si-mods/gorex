@@ -216,10 +216,8 @@ func TestMoveWindowOwners(t *testing.T) {
 		map[string]any{"window_label": "one", "layout": blockLayout()},
 		map[string]any{"window_label": "two", "layout": blockLayout()},
 	}})
-	b := callChecked(t, c, "session.create", map[string]any{"label": "b", "initial_windows": []any{
-		map[string]any{"window_label": "three", "layout": blockLayout()},
-	}})
-	sa, sb := a["session_id"].(string), b["session_id"].(string)
+	b := callChecked(t, c, "gorex.project.create", map[string]any{"name": "b", "dir": t.TempDir()})
+	sa, sb := a["session_id"].(string), b["project_id"].(string)
 	one := a["initial_windows"].([]any)[0].(map[string]any)
 	two := a["initial_windows"].([]any)[1].(map[string]any)
 	block := one["block_ids"].([]any)[0].(string)
@@ -277,10 +275,8 @@ func TestMoveWindowRestore(t *testing.T) {
 		map[string]any{"window_label": "one", "layout": blockLayout()},
 		map[string]any{"window_label": "two", "layout": blockLayout()},
 	}})
-	b := callChecked(t, c, "session.create", map[string]any{"label": "b", "initial_windows": []any{
-		map[string]any{"window_label": "three", "layout": blockLayout()},
-	}})
-	sa, sb := a["session_id"].(string), b["session_id"].(string)
+	b := callChecked(t, c, "gorex.project.create", map[string]any{"name": "b", "dir": t.TempDir()})
+	sa, sb := a["session_id"].(string), b["project_id"].(string)
 	one := a["initial_windows"].([]any)[0].(map[string]any)
 	block := one["block_ids"].([]any)[0].(string)
 	callChecked(t, c, "session.attach", map[string]any{"session_id": sa})

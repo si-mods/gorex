@@ -318,7 +318,7 @@ func TestLayoutReadWaitsForApply(t *testing.T) {
 	defer func() { applyHook = nil }()
 	done := make(chan LayoutCommand, 1)
 	go func() {
-		res, _ := c.Command(LayoutCommand{Op: "space.create", Name: "pending"})
+		res, _ := c.Command(LayoutCommand{Op: "space.create", Name: "pending", Dir: t.TempDir()})
 		done <- res
 	}()
 	select {
@@ -544,7 +544,7 @@ func TestTabSet(t *testing.T) {
 	}
 
 	// The tab goes to another space; a session that ended may go.
-	other := command(t, c, LayoutCommand{Op: "space.create", Space: "mine", Name: "other", Color: "teal"})
+	other := command(t, c, LayoutCommand{Op: "space.create", Space: "mine", Name: "other", Dir: t.TempDir(), Color: "teal"})
 	if other.Space != "mine" {
 		t.Errorf("space.create of an ID: %+v", other)
 	}
@@ -576,13 +576,28 @@ func TestTabSet(t *testing.T) {
 func TestWindowsSet(t *testing.T) {
 	_, c := applyFixture(t)
 	seed(t, c)
-	command(t, c, LayoutCommand{Op: "space.create", Space: "two"})
+	command(t, c, LayoutCommand{Op: "space.create", Space: "two", Dir: t.TempDir()})
 	command(t, c, LayoutCommand{Op: "windows.set", Spaces: []string{"two", "w", "two"}})
 	if st := storeOf(t, c); !slices.Equal(st.Windows, []string{"two", "w"}) {
 		t.Errorf("windows %v", st.Windows)
 	}
 	if res, _ := c.Command(LayoutCommand{Op: "windows.set", Spaces: []string{"nosuch"}}); res.Code != "space_not_found" {
 		t.Errorf("an unknown space: %+v", res)
+	}
+}
+
+// TestSpaceCreateReusesNoProject enforces that at most one workspace with no
+// project (Dir == "") exists on a host: a second space.create with no Dir
+// reuses the existing No Project workspace instead of creating a duplicate.
+func TestSpaceCreateReusesNoProject(t *testing.T) {
+	_, c := applyFixture(t)
+	first := command(t, c, LayoutCommand{Op: "space.create", Name: "one"}).Space
+	second := command(t, c, LayoutCommand{Op: "space.create", Name: "two"}).Space
+	if second != first {
+		t.Fatalf("second space.create returned %q, want existing no-project %q", second, first)
+	}
+	if st := storeOf(t, c); len(st.Sessions) != 1 {
+		t.Fatalf("sessions = %+v, want 1", st.Sessions)
 	}
 }
 

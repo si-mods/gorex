@@ -912,7 +912,11 @@ func (a *App) removeHost(h *hostConn) {
 	if st := a.st; st != nil {
 		for _, o := range slices.Clone(st.apps) {
 			if o.ws != nil && o.ws.host == h {
-				o.showWorkspace(st.freshWorkspace())
+				if next := st.freeWorkspace(); next != nil {
+					o.showWorkspace(next)
+				} else if o.win != nil {
+					o.win.Close()
+				}
 			}
 		}
 		st.reconcileOn(h, savedStore{})

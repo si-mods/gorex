@@ -671,7 +671,17 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 	}
 	switch c.Op {
 	case "space.create":
+		// A host has at most one workspace with no project (Dir == "",
+		// docs/MOD-002-projects.md): reuse it when one already exists instead
+		// of creating a duplicate "No Project" workspace.
+		if c.Dir == "" {
+			if w := st.NoProject(); w != nil {
+				res.Space = w.ID
+				return res
+			}
+		}
 		w := newSpace(st, c.Name)
+		w.Dir = c.Dir
 		if c.Space != "" && st.Space(c.Space) == nil {
 			w.ID = c.Space
 		}
