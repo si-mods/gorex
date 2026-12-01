@@ -158,9 +158,20 @@ func TestAddHostSSHStructuredForm(t *testing.T) {
 
 func TestHostsCommandAddAndRm(t *testing.T) {
 	t.Setenv("GOREX_DIR", t.TempDir())
+	dialed := make(chan struct{}, 1)
+	dialDone := make(chan struct{})
 	origDial := dialHost
 	dialHost = func(ctx context.Context, _ string) (*rex.Client, error) {
+		select {
+		case dialed <- struct{}{}:
+		default:
+		}
 		<-ctx.Done()
+		select {
+		case <-dialDone:
+		default:
+			close(dialDone)
+		}
 		return nil, ctx.Err()
 	}
 	t.Cleanup(func() { dialHost = origDial })
@@ -179,6 +190,11 @@ func TestHostsCommandAddAndRm(t *testing.T) {
 	if len(a.hosts) != 1 || a.hosts[0].Name != "Alice Laptop" || !a.hosts[0].ForwardAgent {
 		t.Fatalf("a.hosts = %+v", a.hosts)
 	}
+	select {
+	case <-dialed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("host dial did not start")
+	}
 
 	dup := a.command(rex.LayoutCommand{Op: "hosts.add", Name: "Alice Laptop", Host: "ssh://bob@bob-box"})
 	if dup.Code != "name_taken" {
@@ -188,6 +204,11 @@ func TestHostsCommandAddAndRm(t *testing.T) {
 	rm := a.command(rex.LayoutCommand{Op: "hosts.rm", Host: "Alice Laptop"})
 	if rm.Code != "" || rm.New != res.New {
 		t.Fatalf("hosts.rm failed: %+v", rm)
+	}
+	select {
+	case <-dialDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("host dial did not stop after hosts.rm")
 	}
 	if len(a.hosts) != 0 {
 		t.Fatalf("expected 0 hosts after hosts.rm, got %d", len(a.hosts))

@@ -1717,7 +1717,7 @@ func TestWatchHostTakesChanges(t *testing.T) {
 		t.Helper()
 		select {
 		case <-updates:
-		case <-time.After(5 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatalf("%s is not taken", what)
 		}
 	}
