@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.71.2
+
+### Features
+
+* **rex:** count PTY resizes in `SessionInfo` ([#1373](https://github.com/si-mods/gorex/pull/1373))
+
+### Performance Improvements
+
+* **desktop:** add opt-in loopback `GOREX_PPROF` / `GOREX_SERVER_PPROF` profiling, cache host theme sync pointers, limit per-frame `syncSizes` to the active tab, share one stream starvation watcher across panes, wake local and remote session polling from `Subscribe` events, gate hidden-window animations, and cap steady/battery ambient FPS ([#1378](https://github.com/si-mods/gorex/pull/1378))
+
+### Bug Fixes
+
+* **macos:** release CoreGraphics contexts and cache SF Symbol masks ([#1372](https://github.com/si-mods/gorex/pull/1372))
+* **theme:** detect macOS 26 before assuming system glass pills ([#1374](https://github.com/si-mods/gorex/pull/1374))
+* **home:** handle config folder edge cases after #1110 ([#1375](https://github.com/si-mods/gorex/pull/1375))
+* **rex:** resolve native `ping.exe` in `TestTeleportPackRefuses` on Windows ([#1376](https://github.com/si-mods/gorex/pull/1376))
+* **sidebar:** show quick launchers on empty project ([#1377](https://github.com/si-mods/gorex/pull/1377))
+
+### Chores
+
+* **test:** isolate test servers and default config dir across packages ([#1379](https://github.com/si-mods/gorex/pull/1379))
+
 ## 0.71.1
 
 ### Chores
