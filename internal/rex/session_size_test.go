@@ -569,3 +569,57 @@ func TestSizelessClientIsNoAuthority(t *testing.T) {
 	s.resizeFrom(deskVia, "", 110, 32)
 	waitApplied(t, s, 110, 32)
 }
+
+// TestSessionSizeResizesCounter: SessionInfo.Resizes counts actual PTY
+// resizes, ignoring same-size requests and non-authority client resizes.
+func TestSessionSizeResizesCounter(t *testing.T) {
+	settleFor(t, 30*time.Millisecond)
+	s := newResizeSession(t)
+	calls := watchResizes(t)
+	if got := s.info().Resizes; got != 0 {
+		t.Fatalf("initial resizes %d, want 0", got)
+	}
+	deskVia, phoneVia := net.Pipe()
+	defer deskVia.Close()
+	defer phoneVia.Close()
+	desk := addAttached(s, 1, deskVia, 80, 24)
+	// Same-size attach does not resize the PTY or increment Resizes.
+	s.resizeForAttach(80, 24)
+	if got := s.info().Resizes; got != 0 || len(calls()) != 0 {
+		t.Fatalf("same-size attach: resizes=%d calls=%v, want 0", got, calls())
+	}
+	s.admit(desk, []byte("ls\r"))
+	// Actual size change increments Resizes once.
+	s.resizeFrom(deskVia, "", 100, 30)
+	waitApplied(t, s, 100, 30)
+	if got := s.info().Resizes; got != 1 || len(calls()) != 1 {
+		t.Fatalf("after first resize: resizes=%d calls=%v, want 1", got, calls())
+	}
+	// Redundant same-size resize does not increment Resizes or call PTY resize.
+	s.resizeFrom(deskVia, "", 100, 30)
+	settled()
+	if got := s.info().Resizes; got != 1 || len(calls()) != 1 {
+		t.Fatalf("after same-size resize: resizes=%d calls=%v, want 1", got, calls())
+	}
+	// Non-authority/unfocused client attach and resize do not increment Resizes.
+	s.resizeForAttach(140, 50)
+	addAttached(s, 2, phoneVia, 140, 50)
+	s.resizeFrom(phoneVia, "", 150, 55)
+	settled()
+	if got := s.info().Resizes; got != 1 || len(calls()) != 1 {
+		t.Fatalf("after non-authority resize: resizes=%d calls=%v, want 1", got, calls())
+	}
+	// Dragging away and back to the current size before settle does not resize.
+	s.resizeFrom(deskVia, "", 120, 40)
+	s.resizeFrom(deskVia, "", 100, 30)
+	settled()
+	if got := s.info().Resizes; got != 1 || len(calls()) != 1 {
+		t.Fatalf("after cancelled drag: resizes=%d calls=%v, want 1", got, calls())
+	}
+	// A second real resize increments Resizes to 2.
+	s.resizeFrom(deskVia, "", 110, 32)
+	waitApplied(t, s, 110, 32)
+	if got := s.info().Resizes; got != 2 || len(calls()) != 2 {
+		t.Fatalf("after second resize: resizes=%d calls=%v, want 2", got, calls())
+	}
+}

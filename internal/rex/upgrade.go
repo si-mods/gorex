@@ -76,6 +76,7 @@ type sessionState struct {
 	Images     [][]byte  `json:"images,omitempty"`
 	Title      string    `json:"title,omitempty"`
 	Output     uint64    `json:"output"`
+	Resizes    int       `json:"resizes,omitempty"`
 	Bells      int64     `json:"bells"`
 	LastOutput time.Time `json:"lastOutput"`
 	LastInput  time.Time `json:"lastInput"`
@@ -233,7 +234,7 @@ func (s *session) state() sessionState {
 	st := sessionState{
 		ID: s.id, Shell: s.shell, Command: s.command, Created: s.created, PID: s.p.pid(), Dir: s.dir, Master: -1, Owner: s.owner,
 		Cols: s.cols, Rows: s.rows,
-		Output: s.output, Bells: s.bells.Load(), LastOutput: s.lastOutput, LastInput: s.lastInput,
+		Output: s.output, Resizes: s.resizes, Bells: s.bells.Load(), LastOutput: s.lastOutput, LastInput: s.lastInput,
 		Reaped: s.reaped, Exited: s.exited, Code: s.code,
 		Statuses: s.status.list(), StatusSeen: s.status.seen, ProgramIcon: s.icon.get(), Images: s.graphics.sequences(),
 		AgentActor: &AgentActor{
@@ -331,7 +332,7 @@ func resumeSession(st sessionState, changed func()) (*session, error) {
 		id: st.ID, shell: st.Shell, command: st.Command, created: st.Created, dir: st.Dir, owner: st.Owner, changed: changed,
 		createdBy: ActorHuman,
 		clients:   map[*attached]struct{}{},
-		output:    st.Output, lastOutput: st.LastOutput, lastInput: st.LastInput,
+		output:    st.Output, resizes: st.Resizes, lastOutput: st.LastOutput, lastInput: st.LastInput,
 		cols: clampSize(st.Cols), rows: clampSize(st.Rows), done: make(chan struct{}),
 		labels: labels,
 	}
