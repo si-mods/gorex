@@ -23,7 +23,7 @@ const (
 // need: Placeholder, Grow, AutoFocus, Label.
 func textField(c *ui.Context, k *colors, value *string, size fieldSize) ui.Element {
 	in := styledField(c, k, func(c *ui.Context) ui.Element { return ui.TextInputBase(c, value) })
-	in.Radius(k.radius(radiusS))
+	in.Radius(k.radius(radiusS)).PlaceholderColor(k.textMuted.Alpha(0.72))
 	applyFieldChrome(in, k, in.Focused())
 	switch size {
 	case fieldCompact:
@@ -52,7 +52,7 @@ func searchField(c *ui.Context, k *colors, value *string, size fieldSize, onClea
 	box = ui.Row(c).Height(h).Padding(0, padX).Gap(gap).AlignItems(ui.Center).Radius(k.capsule(h))
 	box.Children(func() {
 		glyphIcon(c.Key("icon"), "search", searchIconSize, k.iconMuted).Shrink(0)
-		in = borderlessField(c.Key("in"), k, value).FontSize(fontBody).HeightPercent(100).Padding(0).Grow(1).MinWidth(0)
+		in = borderlessField(c.Key("in"), k, value).FontSize(fontBody).PlaceholderColor(k.textMuted.Alpha(0.72)).HeightPercent(100).Padding(0).Grow(1).MinWidth(0)
 		if *value != "" {
 			if iconButton(c.Key("clear"), k, "x", locales.SearchClear(), clearBtnSize, clearIconSize).Tooltip(locales.SearchClear()).Clicked() {
 				*value = ""
@@ -72,7 +72,7 @@ func searchField(c *ui.Context, k *colors, value *string, size fieldSize, onClea
 
 // borderlessField is a transparent, borderless text input (such as the
 // command palette and project sheet search headers) that keeps GoRex's
-// text color, faint placeholder, accent caret, and accent selection theme.
+// text color, accent caret, and accent selection theme.
 func borderlessField(c *ui.Context, k *colors, value *string) ui.Element {
 	return styledField(c, k, func(c *ui.Context) ui.Element {
 		return ui.TextInputBase(c, value)
@@ -115,15 +115,13 @@ func renameKeys(in ui.Element, text string, focused *bool, done func(keep bool))
 }
 
 // styledField makes a text control with make, in the app's look: the
-// space's accent for its caret and selection, faint placeholder, and
-// k.text for entered text.
+// space's accent for its caret and selection, and k.text for entered text.
 func styledField(c *ui.Context, k *colors, make func(*ui.Context) ui.Element) ui.Element {
 	base := c.Theme()
 	c.SetTheme(base.WithAccent(k.accent))
 	in := make(c)
 	c.SetTheme(base)
 	return in.TextColor(k.text).
-		PlaceholderColor(k.textFaint).
 		SelectionColor(k.accent.Alpha(0.3)).
 		CaretColor(k.accent).
 		CaretWidth(1.5)
