@@ -98,6 +98,21 @@ func dialogShadow(e ui.Element, k *colors) ui.Element {
 	return k.lift(k.lift(e, 24, 60, -8, ui.RGBA(0, 0, 0, 0.28)), 2, 6, 0, ui.RGBA(0, 0, 0, 0.06))
 }
 
+// fieldBevelShadow is the subtle top inset shadow of a recessed macOS text
+// field well.
+func fieldBevelShadow(e ui.Element, k *colors) ui.Element {
+	if isDark(k.field) {
+		return e.InsetShadow(0, 1, 1.5, 0, ui.RGBA(0, 0, 0, 0.28))
+	}
+	return e.InsetShadow(0, 1, 1, 0, ui.RGBA(0, 0, 0, 0.06))
+}
+
+// fieldFocusRing is the soft outer accent halo of a focused macOS text or
+// search field.
+func fieldFocusRing(e ui.Element, k *colors) ui.Element {
+	return e.Shadow(0, 0, 0, 3, k.accent.Alpha(0.35))
+}
+
 // dialogPanel styles a frosted modal dialog panel of width w with the
 // standard padding, radius, border, and dialog shadow.
 func dialogPanel(panel ui.Element, k *colors, w float32) ui.Element {

@@ -236,7 +236,7 @@ var lightSeeds = seeds{
 
 	accent: ui.Hex("#2e6fd0"), accentHover: ui.Hex("#2a64bd"), accentPressed: ui.Hex("#2459a8"), accentText: ui.Hex("#ffffff"),
 
-	panel: ui.Hex("#fcfcfd"), field: ui.Hex("#f4f4f5"), fieldBorder: ui.Hex("#d9d9de"),
+	panel: ui.Hex("#fcfcfd"), field: ui.Hex("#ffffff"), fieldBorder: ui.Hex("#d1d1d6"),
 	surface: ui.Hex("#fcfcfd"), surfaceHover: ui.Hex("#efeff2"), surfacePressed: ui.Hex("#e3e3e8"),
 
 	card:          ui.RGBA(255, 255, 255, 0.66),
@@ -268,7 +268,7 @@ var darkSeeds = seeds{
 
 	accent: ui.Hex("#6cb2ff"), accentHover: ui.Hex("#82bfff"), accentPressed: ui.Hex("#5aa2f0"), accentText: ui.Hex("#10151c"),
 
-	panel: ui.Hex("#26262a"), field: ui.Hex("#2d2d32"), fieldBorder: ui.Hex("#3f3f46"),
+	panel: ui.Hex("#26262a"), field: ui.Hex("#1c1c20"), fieldBorder: ui.Hex("#36363c"),
 	surface: ui.Hex("#262629"), surfaceHover: ui.Hex("#303035"), surfacePressed: ui.Hex("#3a3a40"),
 
 	card:          ui.RGBA(20, 20, 24, 0.5),

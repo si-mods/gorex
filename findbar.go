@@ -22,8 +22,9 @@ func (a *App) findBar(c *ui.Context, k *colors, p *Pane) ui.Element {
 		row.Transition(ui.ElementTransition{Animation: anim, Colors: true, Enter: findOpen})
 	}
 	row.Children(func() {
-		in := textField(c.Key("query"), k, &a.findText, fieldCompact).Placeholder(locales.FindPlaceholder()).
-			Grow(1).MinWidth(0)
+		box, in := searchField(c.Key("query"), k, &a.findText, fieldCompact, a.findQuery)
+		box.Grow(1).MinWidth(0)
+		in.Placeholder(locales.FindPlaceholder())
 		if a.findFocus {
 			in.Focus()
 			a.findFocus = false

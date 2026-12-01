@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"gorex/locales"
 )
 
 // TestTextFieldFocusAccent checks that a text field holding the focus
@@ -60,4 +62,67 @@ func TestTextFieldFocusAccent(t *testing.T) {
 // rgba returns c as an image color.
 func rgba(c ui.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+// TestTextFieldFocusRing checks that a focused text field paints a soft
+// outer accent focus ring outside its border in both light and dark modes.
+func TestTextFieldFocusRing(t *testing.T) {
+	registerFonts()
+	for _, dark := range []bool{false, true} {
+		k := paletteOf(dark)
+		var value string
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Padding(12).Background(k.panel).Children(func() {
+				textField(c, k, &value, fieldRegular).Width(180).AutoFocus()
+			})
+		}, 240, 64)
+		tt.SetDark(dark)
+		for range 2 {
+			tt.Frame()
+		}
+		// 2 DIPs above the field's top border (y=10) sits inside the 3-DIP
+		// outer focus ring; it must shift toward k.accent relative to k.panel.
+		img := tt.Image()
+		bg := img.RGBAAt(4, 4)
+		ring := img.RGBAAt(100, 10)
+		if ring == bg {
+			t.Fatalf("dark=%v: expected outer focus ring at (100,10) to differ from panel %v", dark, bg)
+		}
+		if ring.B <= ring.R+10 {
+			t.Fatalf("dark=%v: expected blue accent tint in focus ring, got %v vs panel %v", dark, ring, bg)
+		}
+	}
+}
+
+// TestSearchFieldClear checks that searchField shows a clear button while
+// non-empty, clears the bound string, runs onClear, and keeps focus.
+func TestSearchFieldClear(t *testing.T) {
+	registerFonts()
+	k := &lightColors
+	query := "nord"
+	cleared := 0
+	var focused bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Padding(8).Background(k.panel).Children(func() {
+			box, in := searchField(c.Key("s"), k, &query, fieldRegular, func() { cleared++ })
+			box.Width(200)
+			in.Placeholder("Search")
+			focused = in.Focused()
+		})
+	}, 240, 60)
+	tt.Frame()
+	if query != "nord" {
+		t.Fatalf("initial query = %q, want nord", query)
+	}
+	tt.Click(locales.SearchClear())
+	tt.Frame()
+	if query != "" {
+		t.Fatalf("after clear click, query = %q, want empty", query)
+	}
+	if cleared != 1 {
+		t.Fatalf("onClear count = %d, want 1", cleared)
+	}
+	if !focused {
+		t.Fatalf("expected searchField input to keep focus after clearing")
+	}
 }

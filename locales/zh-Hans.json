@@ -748,5 +748,6 @@
 	"hostsSSHSocketInvalid": "套接字须为绝对路径，例如 /run/gorex/server.sock。",
 	"hostsSSHAuthLabel": "认证方式",
 	"hostsSSHAuthValue": "OpenSSH 配置与 ssh-agent",
-	"hostsSSHConfigFound": "来自 ~/.ssh/config"
+	"hostsSSHConfigFound": "来自 ~/.ssh/config",
+	"searchClear": "清除"
 }
