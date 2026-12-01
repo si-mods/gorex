@@ -2,6 +2,8 @@ package main
 
 import (
 	"runtime"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -207,10 +209,20 @@ func (f faceMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32
 	p.Fill(box, f.c, radii[0])
 }
 
-// systemGlassPills tells that the system draws the glass pills (macOS),
-// whose text keeps the ladder of what lies under them; elsewhere a pill
-// under the glass setting is its fallback face. A test sets it.
-var systemGlassPills = runtime.GOOS == "darwin"
+// systemGlassPills tells that the system draws the glass pills (macOS 26
+// and later), whose text keeps the ladder of what lies under them;
+// elsewhere (before macOS 26, on Windows and Linux) a pill under the
+// glass setting is its fallback face. A test sets it.
+var systemGlassPills = hasSystemGlassPills()
+
+// darwinHasGlassPills reports whether a Darwin kern.osrelease string
+// (such as "25.0.0" for macOS 26) is macOS 26 or later, where AppKit
+// has NSGlassEffectView.
+func darwinHasGlassPills(osrelease string) bool {
+	head, _, _ := strings.Cut(strings.TrimSpace(osrelease), ".")
+	major, err := strconv.Atoi(head)
+	return err == nil && major >= 25
+}
 
 // pillColors returns k with the ladder that reads on a glass pill's
 // fallback face, pill laid over layers (the faces under it, the lowest

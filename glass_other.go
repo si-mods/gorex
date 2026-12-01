@@ -13,3 +13,7 @@ func paintLens(p *ui.Painter, box ui.Rect, radii [4]float32) bool {
 	glass.Glass{}.PaintMaterial(p, box, radii)
 	return true
 }
+
+// hasSystemGlassPills reports whether the system draws Liquid Glass pills:
+// never off macOS.
+func hasSystemGlassPills() bool { return false }
