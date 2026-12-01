@@ -1068,13 +1068,37 @@
 			"title": {}
 		}
 	},
-	"settingsCancel": "Cancel",
-	"@settingsCancel": {
-		"description": "Button: stop recording the new keyboard shortcut."
+	"settingsResetAll": "Reset All",
+	"@settingsResetAll": {
+		"description": "Keyboard section button: restore every overridden keyboard shortcut to its default."
 	},
-	"settingsChange": "Change",
-	"@settingsChange": {
-		"description": "Keyboard section row button: record a new shortcut for the command."
+	"settingsShortcutsRecording": "Press shortcut…",
+	"@settingsShortcutsRecording": {
+		"description": "Shortcut pill label while recording a new keyboard shortcut."
+	},
+	"settingsShortcutsTabs": "Tabs",
+	"@settingsShortcutsTabs": {
+		"description": "Keyboard settings section header for tab shortcuts."
+	},
+	"settingsShortcutsPanes": "Panes",
+	"@settingsShortcutsPanes": {
+		"description": "Keyboard settings section header for pane shortcuts."
+	},
+	"settingsShortcutsProjects": "Projects",
+	"@settingsShortcutsProjects": {
+		"description": "Keyboard settings section header for project shortcuts."
+	},
+	"settingsShortcutsTerminal": "Terminal",
+	"@settingsShortcutsTerminal": {
+		"description": "Keyboard settings section header for terminal and view shortcuts."
+	},
+	"settingsShortcutsWindow": "Window",
+	"@settingsShortcutsWindow": {
+		"description": "Keyboard settings section header for window shortcuts."
+	},
+	"settingsShortcutsApp": "App",
+	"@settingsShortcutsApp": {
+		"description": "Keyboard settings section header for application shortcuts."
 	},
 	"settingsShowTabRange": "Show Tab 1…9",
 	"@settingsShowTabRange": {
