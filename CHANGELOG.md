@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.4
+
+### Bug Fixes
+
+* **windows:** bump `si-mods/mygo` to `18371892` to clamp maximized client rect to `MaxWidth` ([#1383](https://github.com/si-mods/gorex/pull/1383))
+* **ui:** default tab placement to left and improve segmented active contrast ([#1385](https://github.com/si-mods/gorex/pull/1385))
+
 ## 0.71.3
 
 ### Bug Fixes
