@@ -104,7 +104,7 @@ type paneStream struct {
 
 func newHostStream(h *hostConn, sid string, cols, rows int) *paneStream {
 	s := &paneStream{client: h.current, name: h.label(), sid: sid, cols: cols, rows: rows}
-	go s.watch()
+	registerStreamWatch(s)
 	return s
 }
 
@@ -114,7 +114,7 @@ func newHostStream(h *hostConn, sid string, cols, rows int) *paneStream {
 // takes what is typed again instead of showing a screen that goes on.
 func newLocalStream(c *rex.Client, sid string, cols, rows int) *paneStream {
 	s := &paneStream{client: func() *rex.Client { return c }, name: "local", sid: sid, cols: cols, rows: rows, made: time.Now(), asked: make(chan struct{})}
-	go s.watch()
+	registerStreamWatch(s)
 	return s
 }
 
@@ -452,6 +452,7 @@ func (s *paneStream) sendSize() {
 
 // Close detaches; the session goes on.
 func (s *paneStream) Close() error {
+	unregisterStreamWatch(s)
 	s.mu.Lock()
 	s.closed = true
 	st := s.cur
@@ -471,59 +472,180 @@ var (
 	// streamStarveLogEvery is the least time between the starvation
 	// report of a stream, and the goroutine dump with it.
 	streamStarveLogEvery = 10 * time.Minute
+
+	streamWatchMu      sync.Mutex
+	streamWatchSet     = map[*paneStream]struct{}{}
+	streamWatchRunning bool
+	streamWatchReset   chan struct{}
 )
 
-// watch drops a stream that starves: the session's output grows, its
-// reads bring nothing, and no error ever comes — a write the server
-// cannot finish, or a reader the pane does not run, is silent to it. It
-// closes the stream, whose next Read attaches again, the snapshot
-// replacing the screen; and it logs a goroutine dump once in a while, so
-// that a freeze like #1076 leaves where it wedged in the log.
-func (s *paneStream) watch() {
-	t := time.NewTicker(streamWatchEvery)
-	defer t.Stop()
-	for range t.C {
-		s.mu.Lock()
-		if s.closed {
-			s.mu.Unlock()
-			return
+func registerStreamWatch(s *paneStream) {
+	streamWatchMu.Lock()
+	streamWatchSet[s] = struct{}{}
+	if !streamWatchRunning {
+		streamWatchRunning = true
+		streamWatchReset = make(chan struct{}, 1)
+		go runStreamWatch(streamWatchReset)
+	} else if streamWatchReset != nil {
+		select {
+		case streamWatchReset <- struct{}{}:
+		default:
 		}
-		cur, detached, lastData, seen := s.cur, s.detached, s.lastData, s.seenOut
+	}
+	streamWatchMu.Unlock()
+}
+
+func unregisterStreamWatch(s *paneStream) {
+	streamWatchMu.Lock()
+	delete(streamWatchSet, s)
+	if len(streamWatchSet) == 0 && streamWatchReset != nil {
+		select {
+		case streamWatchReset <- struct{}{}:
+		default:
+		}
+	}
+	streamWatchMu.Unlock()
+}
+
+func setStreamWatchTiming(every, logEvery time.Duration) (oldEvery, oldLog time.Duration) {
+	streamWatchMu.Lock()
+	oldEvery, oldLog = streamWatchEvery, streamStarveLogEvery
+	streamWatchEvery, streamStarveLogEvery = every, logEvery
+	if streamWatchReset != nil {
+		select {
+		case streamWatchReset <- struct{}{}:
+		default:
+		}
+	}
+	streamWatchMu.Unlock()
+	return oldEvery, oldLog
+}
+
+// runStreamWatch runs one shared watchdog goroutine for all live paneStreams,
+// grouping streams by *rex.Client so each client issues at most one c.List()
+// call per streamWatchEvery instead of one per pane.
+func runStreamWatch(reset chan struct{}) {
+	streamWatchMu.Lock()
+	curEvery := streamWatchEvery
+	streamWatchMu.Unlock()
+	t := time.NewTicker(curEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-reset:
+			streamWatchMu.Lock()
+			empty := len(streamWatchSet) == 0
+			nextEvery := streamWatchEvery
+			if empty {
+				streamWatchRunning = false
+				streamWatchReset = nil
+			}
+			streamWatchMu.Unlock()
+			if empty {
+				return
+			}
+			if nextEvery != curEvery {
+				curEvery = nextEvery
+				t.Reset(curEvery)
+			}
+		case <-t.C:
+			streamWatchMu.Lock()
+			if len(streamWatchSet) == 0 {
+				streamWatchRunning = false
+				streamWatchReset = nil
+				streamWatchMu.Unlock()
+				return
+			}
+			streams := make([]*paneStream, 0, len(streamWatchSet))
+			for s := range streamWatchSet {
+				streams = append(streams, s)
+			}
+			nextEvery := streamWatchEvery
+			logEvery := streamStarveLogEvery
+			streamWatchMu.Unlock()
+			if nextEvery != curEvery {
+				curEvery = nextEvery
+				t.Reset(curEvery)
+			}
+			checkStreamsStarved(streams, curEvery, logEvery)
+		}
+	}
+}
+
+func checkStreamsStarved(streams []*paneStream, watchEvery, logEvery time.Duration) {
+	byClient := map[*rex.Client][]*paneStream{}
+	for _, s := range streams {
+		s.mu.Lock()
+		active := !s.closed && s.cur != nil && !s.detached && !s.lastData.IsZero()
 		s.mu.Unlock()
-		if cur == nil || detached || lastData.IsZero() {
+		if !active {
 			continue
 		}
 		c := s.client()
 		if c == nil {
 			continue
 		}
-		var out uint64
-		found := false
-		if infos, err := c.List(); err == nil {
-			for _, in := range infos {
-				if in.ID == s.sid {
-					out, found = in.Output, true
-					break
-				}
-			}
-		}
-		s.mu.Lock()
-		s.seenOut = out
-		silent := time.Since(lastData)
-		starved := found && out > seen && silent > streamWatchEvery
-		report := starved && time.Since(s.starved) > streamStarveLogEvery
-		if report {
-			s.starved = time.Now()
-		}
-		s.mu.Unlock()
-		if !starved {
-			continue
-		}
-		if report {
-			log.Printf("gorex: pane stream starved: host=%s sid=%s silent=%s out=%d reads=%d: it is closed to attach again", s.name, s.sid, silent.Round(time.Second), out, s.inRead.Load())
-			dump := make([]byte, 1<<20)
-			log.Printf("gorex: goroutines of the starved pane stream:\n%s", dump[:runtime.Stack(dump, true)])
-		}
-		cur.Close()
+		byClient[c] = append(byClient[c], s)
 	}
+	checkClient := func(c *rex.Client, group []*paneStream) {
+		infos, err := c.List()
+		if err != nil {
+			return
+		}
+		outByID := make(map[string]uint64, len(infos))
+		for _, in := range infos {
+			outByID[in.ID] = in.Output
+		}
+		for _, s := range group {
+			out, found := outByID[s.sid]
+			s.checkStarved(out, found, watchEvery, logEvery)
+		}
+	}
+	if len(byClient) <= 1 {
+		for c, group := range byClient {
+			checkClient(c, group)
+		}
+		return
+	}
+	var wg sync.WaitGroup
+	for c, group := range byClient {
+		wg.Add(1)
+		go func(c *rex.Client, group []*paneStream) {
+			defer wg.Done()
+			checkClient(c, group)
+		}(c, group)
+	}
+	wg.Wait()
+}
+
+// checkStarved drops a stream that starves: the session's output grows, its
+// reads bring nothing, and no error ever comes — a write the server
+// cannot finish, or a reader the pane does not run, is silent to it. It
+// closes the stream, whose next Read attaches again, the snapshot
+// replacing the screen; and it logs a goroutine dump once in a while, so
+// that a freeze like #1076 leaves where it wedged in the log.
+func (s *paneStream) checkStarved(out uint64, found bool, watchEvery, logEvery time.Duration) {
+	s.mu.Lock()
+	if s.closed || s.cur == nil || s.detached || s.lastData.IsZero() {
+		s.mu.Unlock()
+		return
+	}
+	cur, lastData, seen := s.cur, s.lastData, s.seenOut
+	s.seenOut = out
+	silent := time.Since(lastData)
+	starved := found && out > seen && silent > watchEvery
+	report := starved && time.Since(s.starved) > logEvery
+	if report {
+		s.starved = time.Now()
+	}
+	s.mu.Unlock()
+	if !starved {
+		return
+	}
+	if report {
+		log.Printf("gorex: pane stream starved: host=%s sid=%s silent=%s out=%d reads=%d: it is closed to attach again", s.name, s.sid, silent.Round(time.Second), out, s.inRead.Load())
+		dump := make([]byte, 1<<20)
+		log.Printf("gorex: goroutines of the starved pane stream:\n%s", dump[:runtime.Stack(dump, true)])
+	}
+	cur.Close()
 }

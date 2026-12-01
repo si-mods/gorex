@@ -59,6 +59,9 @@ func (a *App) syncHostTheme(dark bool) {
 	if src == nil {
 		return
 	}
+	if src == a.hostThemeSrc && a.client == a.hostThemeClient {
+		return
+	}
 	hex := func(c ui.Color) string {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
@@ -72,7 +75,10 @@ func (a *App) syncHostTheme(dark bool) {
 		th.Palette = append(th.Palette, fmt.Sprintf("%d=%s", i, hex(c)))
 	}
 	key := th.Foreground + "|" + th.Background + "|" + th.Cursor + "|" + strings.Join(th.Palette, ",")
-	if key == a.hostTheme {
+	sameClient := a.client == a.hostThemeClient
+	a.hostThemeSrc = src
+	a.hostThemeClient = a.client
+	if sameClient && key == a.hostTheme {
 		return
 	}
 	a.hostTheme = key
@@ -93,6 +99,9 @@ func (a *App) view(c *ui.Context) {
 		a.winR = a.win.CornerRadius()
 	}
 	unfocusedBreathing.Store(!a.focusedWin)
+	if a.win != nil {
+		onBattery.Store(shaderOnBattery())
+	}
 	if a.focusedWin {
 		a.syncHostItems()
 	}

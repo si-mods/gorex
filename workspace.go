@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -238,6 +240,12 @@ type store struct {
 	// (seenOf).
 	infos map[string]rex.SessionInfo
 	seen  map[string]time.Time
+	// pollPoke wakes st.poll immediately when the server's subscribe stream
+	// reports a session, takeover or port change; pollSubscribed lets poll
+	// relax its fallback timer while the event stream is active.
+	pollPokeMu     sync.Mutex
+	pollPoke       chan struct{}
+	pollSubscribed atomic.Int32
 	// shown close the notifications shown of each session, by notifyKey,
 	// till its pane is seen; clicked is the ID of the notification the
 	// user clicked last that found no pane yet, as of clickedAt.
@@ -420,6 +428,23 @@ func (st *store) use(c *rex.Client, update func(func())) {
 	st.out.use(c, update, st.takeLayout)
 }
 
+func (st *store) pollWakeChan() chan struct{} {
+	st.pollPokeMu.Lock()
+	defer st.pollPokeMu.Unlock()
+	if st.pollPoke == nil {
+		st.pollPoke = make(chan struct{}, 1)
+	}
+	return st.pollPoke
+}
+
+func (st *store) pokePoll() {
+	ch := st.pollWakeChan()
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
 // follow has the app follow the layout of c's server: on each change, the
 // app's own as the server made it and another client's alike, the
 // workspaces take it, and the windows show it (takeLayout).
@@ -428,11 +453,18 @@ func (st *store) follow(c *rex.Client) {
 		log.Printf("gorex: following the layout: %v", err)
 		return
 	}
+	st.pollSubscribed.Add(1)
+	defer func() {
+		st.pollSubscribed.Add(-1)
+		st.pokePoll()
+	}()
 	st.out.follow(c)
 	for ev := range c.Events() {
 		switch ev.Kind {
 		case "layout":
 			st.out.tell(c, ev.Revision)
+		case "sessions", "takeover", "ports":
+			st.pokePoll()
 		case "prompt":
 			if ev.Prompt == nil {
 				continue

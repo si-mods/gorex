@@ -26,12 +26,14 @@ type App struct {
 	pathStats map[string]pathStat
 	// st is the app's store of workspaces, ws the one the window shows,
 	// and slot the window's place among the windows.
-	st        *store
-	ws        *Workspace
-	slot      int
-	client    *rex.Client
-	hello     rex.Hello
-	hostTheme string
+	st              *store
+	ws              *Workspace
+	slot            int
+	client          *rex.Client
+	hello           rex.Hello
+	hostTheme       string
+	hostThemeSrc    *terminal.Theme
+	hostThemeClient *rex.Client
 	// keys matches key presses to actions; it runs before the terminal
 	// sees a key a binding takes. luaConfig owns the custom actions the
 	// keymap and palette use.

@@ -395,17 +395,24 @@ func (p *Pane) screenSize() (cols, rows int, theirs bool) {
 	return cols, rows, false
 }
 
-// syncSizes gives each pane's terminal the size the program in its session
+// syncSizes gives the active tab's panes the size the program in each session
 // draws for (screenSize). A terminal that lays the output out at another
 // size wraps the lines the program did not, and the program's next frame,
 // moving the cursor from where it thinks it is, lands elsewhere: what
 // agents' interfaces draw in place then covers rows with rows. It runs
-// each frame, on the main thread, and acts only as a size changes.
+// each frame on the main thread for the active tab only; inactive tabs sync
+// when selected (selectTab) or when the server reports a size change (take).
 func (a *App) syncSizes() {
-	for _, t := range a.tabs {
-		for _, p := range t.allPanes() {
-			a.syncSize(p)
-		}
+	a.syncTabSizes(a.tab())
+}
+
+// syncTabSizes runs syncSize for every pane of t.
+func (a *App) syncTabSizes(t *Tab) {
+	if t == nil {
+		return
+	}
+	for _, p := range t.allPanes() {
+		a.syncSize(p)
 	}
 }
 

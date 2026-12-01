@@ -22,13 +22,14 @@ const (
 	agentPulsePeriod     = 2400 * time.Millisecond
 	agentFadeDuration    = 3 * time.Second
 
-	agentGlowFPS     = 30
-	agentGlowSpeed1  = 300.0
-	agentGlowSpeed2  = -400.0
-	agentGlowStroke1 = float32(265)
-	agentGlowRadius1 = float32(198)
-	agentGlowStroke2 = float32(80)
-	agentGlowBlur2   = float32(20)
+	agentGlowFPS       = 30
+	agentGlowSteadyFPS = 15
+	agentGlowSpeed1    = 300.0
+	agentGlowSpeed2    = -400.0
+	agentGlowStroke1   = float32(265)
+	agentGlowRadius1   = float32(198)
+	agentGlowStroke2   = float32(80)
+	agentGlowBlur2     = float32(20)
 )
 
 var agentGlowEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -96,7 +97,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 	// Layer 1: wide ambient rounded-rect glow.
 	s1 := hardStroke(pos, size, Radius1, Stroke1)
-	a1 := s1 * fade * rampAlpha(y, tile, Scroll1)
+	a1 := 0.0
+	if s1 > 0.0 {
+		a1 = s1 * fade * rampAlpha(y, tile, Scroll1)
+	}
 
 	// Layer 2: tighter edge glow with 15-tap stochastic Poisson-disk blur.
 	// Skip the blur across the interior: ringDist is 1-Lipschitz and every tap
@@ -370,7 +374,7 @@ func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, car
 	if col.A == 0 {
 		col = k.accent
 	}
-	animates := !unfocusedBreathing.Load() && motion(c) != nil
+	animates := canAnimateFocused(c)
 	if !animates && rem > 0 {
 		c.After(rem + 20*time.Millisecond)
 	}
@@ -378,13 +382,17 @@ func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, car
 		if r.W <= 2 || r.H <= 2 {
 			return
 		}
-		if animates {
-			pt.AnimationFrameRate(agentGlowFPS)
-		}
 		now := pt.Now()
 		_, curFade, _, still := p.agentStateAt(now)
 		if !still {
 			return
+		}
+		if animates {
+			fps := float32(agentGlowSteadyFPS)
+			if curFade < 1 {
+				fps = float32(agentGlowFPS)
+			}
+			pt.AnimationFrameRate(ambientFPS(fps))
 		}
 		if pt.Accelerated() {
 			paintAgentBorderGlowShader(pt, r, col, cardR, curFade, now, animates)

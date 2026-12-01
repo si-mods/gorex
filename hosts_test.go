@@ -609,9 +609,8 @@ func TestLocalStreamReattaches(t *testing.T) {
 // it, so the next Read attaches again — the freeze of #1076, which a
 // window's reopen then healed by hand.
 func TestLocalStreamStarvedReattaches(t *testing.T) {
-	oldEvery, oldLog := streamWatchEvery, streamStarveLogEvery
-	streamWatchEvery, streamStarveLogEvery = 50*time.Millisecond, time.Second
-	t.Cleanup(func() { streamWatchEvery, streamStarveLogEvery = oldEvery, oldLog })
+	oldEvery, oldLog := setStreamWatchTiming(50*time.Millisecond, time.Second)
+	t.Cleanup(func() { setStreamWatchTiming(oldEvery, oldLog) })
 	sock, remote := startHostServer(t)
 	info, err := remote.Create(rex.CreateOptions{Cols: 80, Rows: 24})
 	if err != nil {

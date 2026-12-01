@@ -134,16 +134,37 @@ func statusTip(s *rex.ProgramStatus) string {
 // painting for nothing.
 var unfocusedBreathing atomic.Bool
 
+// onBattery caches whether the machine is on battery power, updated on real
+// window frames in App.view so headless ui.NewTester frames never call into
+// mygo.Power without a running event loop.
+var onBattery atomic.Bool
+
+// canAnimateFocused reports whether continuous ambient animations (working
+// dots, agent pane glow) should run in the window being built: only while
+// focused, visible, and with motion enabled.
+func canAnimateFocused(c *ui.Context) bool {
+	return !unfocusedBreathing.Load() && motion(c) != nil && !c.WindowHidden()
+}
+
+// ambientFPS caps continuous UI animations at 15 FPS while on battery power.
+func ambientFPS(base float32) float32 {
+	if base > 15 && onBattery.Load() {
+		return 15
+	}
+	return base
+}
+
 // workingDots draws three dots that pulse and hop left-to-right while a
-// program is working, or stand still when unfocused or animation is off.
+// program is working, or stand still when unfocused, hidden, or animation is off.
 func workingDots(c *ui.Context, col ui.Color) ui.Element {
 	const dotBase = float32(3.0)
 	const gap = float32(2.5)
 	e := ui.Box(c).Size(16, 10).Shrink(0)
-	animates := !unfocusedBreathing.Load() && motion(c) != nil
+	animates := canAnimateFocused(c)
+	fps := ambientFPS(30)
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		if animates {
-			p.AnimationFrameRate(30)
+			p.AnimationFrameRate(fps)
 		}
 		startX := r.X + (r.W-(3*dotBase+2*gap))/2 + dotBase/2
 		cy := r.Y + r.H/2
