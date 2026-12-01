@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.72.0
+
+### Refactoring
+
+* **ui:** apply `widgetTheme` to the main window, componentize buttons and text inputs (`fields.go`, `iconButton`, `linkButton`, `chipButton`), and add `TestComponentizedControls` AST lint ([#1387](https://github.com/si-mods/gorex/pull/1387))
+
 ## 0.71.4
 
 ### Bug Fixes
