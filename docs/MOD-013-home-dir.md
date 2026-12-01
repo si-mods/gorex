@@ -3,7 +3,7 @@ name: MOD-013
 description: "GoRex keeps one home directory, ~/.gorex, for its configuration and its data, on every desktop platform, and moves there on its own. Use when you change config.Path, rex.Dir, iconpack.Dir, theme.Dir, the server launch job, or anything that reads or writes a file of the app."
 metadata:
   created: "2026-11-24"
-  updated: "2026-11-25"
+  updated: "2026-12-01"
 ---
 
 # MOD-013: One home directory for configuration and data
@@ -71,9 +71,12 @@ Every process resolves the home the same way, in this order:
 The configuration file resolves in parallel:
 
 1. `GOREX_CONFIG`, when it is set.
-2. `~/.gorex/init.lua`, when the file exists.
-3. The legacy `init.lua` (`<XDG_CONFIG_HOME>/gorex/init.lua`, or the platform path), when the file exists.
-4. `init.lua` in the home the order above resolves: `GOREX_DIR`, `~/.gorex` when it exists, the legacy data directory when it exists, else `~/.gorex`. The configuration folder follows the data folder, so a theme or icon pack installed before the move goes to the legacy data directory (where the Windows app before MOD-013 kept its themes) and never makes `~/.gorex`, which would take every process away from the legacy data by rule 2 (#1090, fixed in the PR that added this step).
+2. `GOREX_DIR`, when it is set (`<GOREX_DIR>/init.lua`), so an isolated instance never reads or writes the real home.
+3. `~/.gorex/init.lua` (`~/.gorex-dev/init.lua` for a development build), when the file exists.
+4. The legacy `init.lua` (`<XDG_CONFIG_HOME>/gorex/init.lua`, or the platform path), when the file exists (installed builds only).
+5. `~/.gorex/init.lua` (`~/.gorex-dev/init.lua` for a development build), when that home directory exists.
+6. The legacy configuration directory's `init.lua`, when that directory exists (installed builds only), so existing `<legacy-config>/{themes,icon-packs}` without an `init.lua` remain visible before the move.
+7. `init.lua` in the home `DataDir` resolves: the legacy data directory when it exists, else `~/.gorex` (`~/.gorex-dev` for a development build). The configuration folder follows the data folder (and the existing legacy configuration folder before it), so a theme or icon pack installed before the move never makes `~/.gorex`, which would take every process away from the legacy data by rule 2 (#1090, #1110).
 
 `iconpack.Dir` and `theme.Dir` already derive from `config.Dir` and follow it. The socket path, the journal and the asset folders already derive from `rex.Dir` and follow it.
 

@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater/native"
 
 	"gorex/internal/cli"
+	"gorex/internal/homedir"
 	"gorex/internal/rex"
 	"gorex/internal/rexapi"
 	"gorex/internal/theme"
@@ -49,6 +50,7 @@ func main() {
 	// the installed app's, and on an error too.
 	ownDir := os.Getenv("GOREX_DIR") != ""
 	dev := mygo.IsDev()
+	homedir.Dev = dev
 	if !ownDir && dev {
 		rex.MigrateHome(true)
 		os.Setenv("GOREX_DIR", rex.DevDir())
@@ -78,12 +80,12 @@ func main() {
 	if code, handled := cli.Main(os.Args[1:], os.Stdout, os.Stderr, mygo.App.Version()); handled {
 		os.Exit(code)
 	}
-	// The app's data directory is set only now: a command takes the same
-	// one as rex.Dir(), and in a session the server that runs it
-	// (GOREX_SERVER), unless GOREX_DIR names another.
+	// The app connects to its own home directory rather than a GOREX_SERVER
+	// inherited from a terminal session, without pinning GOREX_DIR so
+	// pre-move config resolution still sees the legacy config folder.
 	if !ownDir && !dev {
 		rex.MigrateHome(false)
-		os.Setenv("GOREX_DIR", rex.Dir())
+		os.Unsetenv("GOREX_SERVER")
 	}
 	// mygo dev names its app "GoRex Dev", which tells it from the installed
 	// app only by a suffix. This build says what it is for instead: the
