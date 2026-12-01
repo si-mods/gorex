@@ -106,22 +106,16 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// Downward drag or flick on the bar dismisses the keyboard first if up,
     /// and closes Composer Mode on the next swipe.
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(draggedDown))
-    /// Horizontal swipes switch inline between the compose field and
-    /// the quick-keys strip without opening the `+` menu.
-    private lazy var swipeLeft: UISwipeGestureRecognizer = {
-        let g = UISwipeGestureRecognizer(target: self, action: #selector(swipedLeft))
-        g.direction = .left
+    /// Interactive horizontal pan that slides smoothly between the compose
+    /// field and the quick-keys strip (1:1 finger tracking with velocity flick).
+    private lazy var quickPan: UIPanGestureRecognizer = {
+        let g = UIPanGestureRecognizer(target: self, action: #selector(pannedQuickKeys))
         g.cancelsTouchesInView = false
         g.delegate = self
         return g
     }()
-    private lazy var swipeRight: UISwipeGestureRecognizer = {
-        let g = UISwipeGestureRecognizer(target: self, action: #selector(swipedRight))
-        g.direction = .right
-        g.cancelsTouchesInView = false
-        g.delegate = self
-        return g
-    }()
+    private var quickPanActive = false
+    private var quickPanStartExpanded = false
     private var isReduceMotion: Bool {
         UIAccessibility.isReduceMotionEnabled || UserDefaults.standard.bool(forKey: "reduceMotion")
     }
@@ -501,8 +495,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
         dismissPan.delegate = self
         addGestureRecognizer(dismissPan)
-        addGestureRecognizer(swipeLeft)
-        addGestureRecognizer(swipeRight)
+        addGestureRecognizer(quickPan)
         addSubview(pad)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
                                                name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
@@ -747,6 +740,13 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     func setVoice(active: Bool) {
         guard active != voiceActive else { return }
         voiceActive = active
+        if active, quickPanActive {
+            quickPanActive = false
+            quickPill.isHidden = true
+            quickPill.alpha = 0
+            quickPill.transform = .identity
+            quickPill.isUserInteractionEnabled = false
+        }
         if active, quickKeysExpanded {
             setQuickKeysExpanded(false, animated: false)
         }
@@ -1120,30 +1120,73 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         CATransaction.commit()
     }
 
+    private var quickTransitionTravel: CGFloat {
+        max(rowBox.bounds.width + Self.hPad * 2, 200)
+    }
+
+    private func setChromeInteractive(_ interactive: Bool) {
+        for v in [attach, micHolder, send] {
+            v.isUserInteractionEnabled = interactive
+        }
+        fieldClip.passthrough = !interactive && !multiLine
+    }
+
+    /// Applies horizontal paging progress (`0` = compose bar, `1` = quick keys)
+    /// for both interactive dragging and programmatic expand/collapse.
+    /// Under Reduce Motion (`still == true`), uses a pure cross-fade without
+    /// horizontal translation.
+    private func applyQuickTransition(progress: CGFloat, still: Bool) {
+        let p = max(0, min(1, progress))
+        let travel = quickTransitionTravel
+        let chromeAlpha = max(0, 1 - p * 1.15)
+        let quickAlpha = min(1, p * 1.15)
+        let chromeTx = still ? CGAffineTransform.identity : CGAffineTransform(translationX: -p * travel, y: 0)
+        let quickTx = still ? CGAffineTransform.identity : CGAffineTransform(translationX: (1 - p) * travel, y: 0)
+        for v in [attach, micHolder, send] {
+            v.alpha = chromeAlpha
+            v.transform = chromeTx
+        }
+        if !multiLine {
+            // Keep alpha > 0 so UIKit never auto-resigns field's first
+            // responder (which would dismiss an open software keyboard).
+            fieldClip.alpha = max(0.001, chromeAlpha)
+            fieldClip.transform = chromeTx
+        }
+        quickPill.alpha = quickAlpha
+        quickPill.transform = quickTx
+    }
+
     /// Smoothly expands or collapses the inline quick-keys pill with spring
     /// physics (or a plain fade under Reduce Motion).
     private func setQuickKeysExpanded(_ expanded: Bool, animated: Bool) {
         guard expanded != quickKeysExpanded else { return }
+        quickPanActive = false
         quickKeysExpanded = expanded
+        let still = isReduceMotion
         if expanded {
             layoutQuickKeys()
             quickPill.isHidden = false
             quickPill.isUserInteractionEnabled = false
+            if animated {
+                applyQuickTransition(progress: 0, still: still)
+            }
         } else {
             pressing?.cancel()
             repeating?.cancel()
             quickPill.isUserInteractionEnabled = false
         }
-        let still = isReduceMotion
-        if expanded {
-            quickPill.transform = still ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
-        }
         let apply = {
-            self.syncChromeVisibility(still: still)
-            self.quickPill.alpha = expanded ? 1 : 0
-            self.quickPill.transform = (expanded || still) ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
+            if self.voiceActive {
+                self.syncChromeVisibility(still: still)
+                self.quickPill.alpha = 0
+                self.quickPill.transform = .identity
+            } else {
+                self.applyQuickTransition(progress: expanded ? 1 : 0, still: still)
+                self.setChromeInteractive(!expanded)
+            }
         }
         let done: (Bool) -> Void = { _ in
+            guard !self.quickPanActive else { return }
             if self.quickKeysExpanded {
                 self.quickPill.isUserInteractionEnabled = true
                 if self.keysScroll.isScrollEnabled {
@@ -1151,6 +1194,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 }
             } else {
                 self.quickPill.isHidden = true
+                self.quickPill.transform = .identity
             }
         }
         guard animated else {
@@ -1161,7 +1205,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if still {
             UIView.animate(withDuration: 0.15, animations: apply, completion: done)
         } else {
-            UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.2, animations: apply, completion: done)
+            UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.2, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply, completion: done)
         }
     }
 
@@ -1170,28 +1214,105 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         for sub in root.subviews { cancelTrackedControls(in: sub) }
     }
 
-    @objc private func swipedLeft(_ g: UISwipeGestureRecognizer) {
-        guard g.state == .ended, !quickKeysExpanded else { return }
-        for v in [attach, micHolder, send] { cancelTrackedControls(in: v) }
-        tick.impactOccurred()
-        setQuickKeysExpanded(true, animated: true)
-    }
-
-    @objc private func swipedRight(_ g: UISwipeGestureRecognizer) {
-        guard g.state == .ended, quickKeysExpanded else { return }
-        cancelTrackedControls(in: quickPill)
-        tick.impactOccurred()
-        setQuickKeysExpanded(false, animated: true)
-        focus()
+    @objc private func pannedQuickKeys(_ g: UIPanGestureRecognizer) {
+        let still = isReduceMotion
+        let travel = quickTransitionTravel
+        switch g.state {
+        case .began:
+            quickPanActive = true
+            quickPanStartExpanded = quickKeysExpanded
+            if quickPanStartExpanded {
+                cancelTrackedControls(in: quickPill)
+                pressing?.cancel()
+                repeating?.cancel()
+                quickPill.isUserInteractionEnabled = false
+                if keysScroll.isScrollEnabled {
+                    keysScroll.contentOffset.x = 0
+                }
+            } else {
+                for v in [attach, micHolder, send] { cancelTrackedControls(in: v) }
+                layoutQuickKeys()
+                quickPill.isHidden = false
+                quickPill.isUserInteractionEnabled = false
+            }
+            let p = ComposerQuickKey.panProgress(
+                translationX: g.translation(in: self).x,
+                span: travel,
+                startExpanded: quickPanStartExpanded
+            )
+            applyQuickTransition(progress: p, still: still)
+        case .changed:
+            guard quickPanActive else { return }
+            if quickPanStartExpanded, keysScroll.isScrollEnabled {
+                keysScroll.contentOffset.x = 0
+            }
+            let p = ComposerQuickKey.panProgress(
+                translationX: g.translation(in: self).x,
+                span: travel,
+                startExpanded: quickPanStartExpanded
+            )
+            applyQuickTransition(progress: p, still: still)
+        case .ended, .cancelled, .failed:
+            guard quickPanActive else { return }
+            quickPanActive = false
+            let tx = g.translation(in: self).x
+            let vx = g.velocity(in: self).x
+            let p = ComposerQuickKey.panProgress(
+                translationX: tx,
+                span: travel,
+                startExpanded: quickPanStartExpanded
+            )
+            let target = g.state == .ended
+                ? ComposerQuickKey.shouldExpandAfterPan(progress: p, velocityX: vx, startExpanded: quickPanStartExpanded)
+                : quickPanStartExpanded
+            let changed = target != quickKeysExpanded
+            quickKeysExpanded = target
+            if changed {
+                tick.impactOccurred()
+            }
+            let remaining = max(24, abs((target ? 1 : 0) - p) * travel)
+            let springVelocity = min(3.0, abs(vx) / remaining)
+            let apply = {
+                self.applyQuickTransition(progress: target ? 1 : 0, still: still)
+                self.setChromeInteractive(!target)
+            }
+            let done: (Bool) -> Void = { _ in
+                guard !self.quickPanActive else { return }
+                if self.quickKeysExpanded {
+                    self.quickPill.isUserInteractionEnabled = true
+                    if self.keysScroll.isScrollEnabled {
+                        self.updateQuickKeysFade()
+                    }
+                } else {
+                    self.quickPill.isHidden = true
+                    self.quickPill.transform = .identity
+                }
+            }
+            if still {
+                UIView.animate(withDuration: 0.15, animations: apply, completion: done)
+            } else {
+                UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: springVelocity, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply, completion: done)
+            }
+            if changed, !target {
+                focus()
+            }
+        default:
+            break
+        }
     }
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        if g === swipeLeft || g === swipeRight {
+        if g === quickPan {
             guard !voiceActive, !sending, !holdingVoice else { return false }
-            if g === swipeLeft, quickKeysExpanded { return false }
-            if g === swipeRight, !quickKeysExpanded { return false }
             if dismissPan.state == .began || dismissPan.state == .changed { return false }
             if let stickDrag, stickDrag.state == .began || stickDrag.state == .changed { return false }
+            let v = quickPan.velocity(in: self)
+            guard abs(v.x) > abs(v.y) else { return false }
+            if quickKeysExpanded {
+                guard v.x > 0 else { return false }
+            } else {
+                guard v.x < 0 else { return false }
+            }
             let p = g.location(in: self)
             if !strip.isHidden, strip.frame.contains(convert(p, to: strip.superview)) {
                 return false
@@ -1204,9 +1325,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 // When overflow scrolling is active and scrolled away from the
                 // leading edge, let horizontal drags inside `keysScroll` scroll
                 // back first instead of collapsing (while `collapseBtn` still
-                // accepts a swipe or tap at any offset).
-                if g === swipeRight,
-                   keysScroll.isScrollEnabled,
+                // accepts a drag or tap at any offset).
+                if keysScroll.isScrollEnabled,
                    keysScroll.contentOffset.x > 2,
                    !collapseBtn.bounds.contains(convert(p, to: collapseBtn)),
                    keysFadeHost.bounds.contains(convert(p, to: keysFadeHost)) {
@@ -1221,6 +1341,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
         if g === dismissPan {
             guard !voiceActive, !sending, !holdingVoice else { return false }
+            if quickPan.state == .began || quickPan.state == .changed { return false }
             if let stickDrag, stickDrag.state == .began || stickDrag.state == .changed {
                 return false
             }
@@ -1243,6 +1364,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         guard g === holdVoice else { return super.gestureRecognizerShouldBegin(g) }
         guard !voiceActive, !sending else { return false }
         if dismissPan.state == .began || dismissPan.state == .changed { return false }
+        if quickPan.state == .began || quickPan.state == .changed { return false }
         let p = g.location(in: self)
         if !attach.isHidden, attach.alpha > 0, attach.frame.contains(convert(p, to: rowBox)) { return false }
         if !quickPill.isHidden, quickPill.frame.contains(convert(p, to: rowBox)) { return false }
@@ -1262,22 +1384,19 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if g === dismissPan, !multiLine || !field.isFirstResponder, !field.isScrollEnabled, other.view?.isDescendant(of: field) == true {
             return true
         }
-        if g === swipeLeft || g === swipeRight,
+        if g === quickPan,
            !(field.isFirstResponder && field.selectedRange.length > 0),
            other.view?.isDescendant(of: field) == true {
             return true
         }
-        if g === swipeRight, quickKeysExpanded, keysScroll.isScrollEnabled, keysScroll.contentOffset.x <= 2, other.view === keysScroll {
+        if g === quickPan, quickKeysExpanded, keysScroll.isScrollEnabled, keysScroll.contentOffset.x <= 2, other.view === keysScroll {
             return true
         }
         return false
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        if g === swipeRight, quickKeysExpanded, other.view?.isDescendant(of: self) != true {
-            return true
-        }
-        if g === swipeLeft, !quickKeysExpanded, other.view?.isDescendant(of: self) != true {
+        if g === quickPan, other.view?.isDescendant(of: self) != true {
             return true
         }
         return false

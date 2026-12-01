@@ -294,12 +294,19 @@ final class ComposerUITests: XCTestCase {
         XCTAssertTrue(addBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(sendBtn.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Tab"].exists)
-        // Open the keyboard first: swiping left into quick keys must keep the
-        // keyboard up and the bar steady in place instead of dismissing it.
+        // Open the keyboard first: dragging or swiping left into quick keys must
+        // keep the keyboard up and the bar steady in place instead of dismissing it.
         message.tap()
         let hadKeyboard = app.keyboards.element.waitForExistence(timeout: 5)
         let barMidYBeforeSwipe = bar.frame.midY
         shot("composer-swipe-before-dark")
+
+        // A tiny slow horizontal drag (~12%) peeks and bounces back to the compose bar.
+        let peekStart = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5))
+        let peekEnd = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.43, dy: 0.5))
+        peekStart.press(forDuration: 0.05, thenDragTo: peekEnd, withVelocity: .slow, thenHoldForDuration: 0.05)
+        XCTAssertTrue(addBtn.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["composer.keys.collapse"].exists)
 
         // Left swipe on the bar expands quick keys inline while keeping keyboard open.
         bar.swipeLeft()
