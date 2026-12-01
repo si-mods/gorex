@@ -242,7 +242,7 @@ func TestChineseSettings(t *testing.T) {
 	settingsUI.section, settingsUI.themes = "appearance", map[string]*terminal.Theme{}
 	tt := ui.NewTester(a.settingsView, 780, 680)
 	inChinese(t, tt)
-	for _, want := range []string{"设置", "外观", "终端", "主题", "键盘", "远程", "关于", "语言", "标签页位置", "文字大小", "跟随系统"} {
+	for _, want := range []string{"设置", "外观", "终端", "主题", "键盘", "远程", "关于", "语言", "工具栏布局", "文字大小", "跟随系统"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q in Chinese; texts %q", want, tt.Texts())
 		}
