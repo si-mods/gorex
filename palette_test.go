@@ -59,7 +59,7 @@ var wantLightColors = colors{
 	accent: ui.Hex("#2e6fd0"), accentHover: ui.Hex("#2a64bd"), accentPressed: ui.Hex("#2459a8"), accentText: ui.Hex("#ffffff"),
 	surface: ui.Hex("#fcfcfd"), surfaceHover: ui.Hex("#efeff2"), surfacePressed: ui.Hex("#e3e3e8"),
 
-	field: ui.Hex("#f4f4f5"), fieldBorder: ui.Hex("#d9d9de"),
+	field: ui.Hex("#ffffff"), fieldBorder: ui.Hex("#d1d1d6"),
 }
 
 var wantDarkColors = colors{
@@ -112,7 +112,7 @@ var wantDarkColors = colors{
 	accent: ui.Hex("#6cb2ff"), accentHover: ui.Hex("#82bfff"), accentPressed: ui.Hex("#5aa2f0"), accentText: ui.Hex("#10151c"),
 	surface: ui.Hex("#262629"), surfaceHover: ui.Hex("#303035"), surfacePressed: ui.Hex("#3a3a40"),
 
-	field: ui.Hex("#2d2d32"), fieldBorder: ui.Hex("#3f3f46"),
+	field: ui.Hex("#1c1c20"), fieldBorder: ui.Hex("#36363c"),
 }
 
 // TestDeriveKeepsPalettes checks that derive on the built-in seeds gives

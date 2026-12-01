@@ -969,7 +969,8 @@ const maxThemes = 60
 const themeColumns = 3
 
 func (a *App) themeSettings(c *ui.Context, k *colors) {
-	textField(c, k, &settingsUI.themeQuery, fieldRegular).Placeholder(locales.SettingsSearchThemes()).Label(locales.SettingsSearchThemes())
+	_, in := searchField(c, k, &settingsUI.themeQuery, fieldRegular, nil)
+	in.Placeholder(locales.SettingsSearchThemes()).Label(locales.SettingsSearchThemes())
 	// pick is a theme's card: a swatch of its colors, its name, and the
 	// ring of the chosen one.
 	pick := func(id, name, sub string, th *terminal.Theme, chosen bool, set string) {

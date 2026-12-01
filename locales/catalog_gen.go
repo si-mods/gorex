@@ -9445,3 +9445,17 @@ func HostsSSHConfigFound() string { return In(i18n.Locale()).HostsSSHConfigFound
 func (msgs Messages) HostsSSHConfigFound() string {
 	return Catalog.Format(msgs.locale, "hostsSSHConfigFound", nil)
 }
+
+// SearchClear says "Clear"
+// in the language the app shows.
+//
+// Tooltip and accessible label of the clear button inside a search field.
+func SearchClear() string { return In(i18n.Locale()).SearchClear() }
+
+// SearchClear says "Clear"
+// in the language of msgs.
+//
+// Tooltip and accessible label of the clear button inside a search field.
+func (msgs Messages) SearchClear() string {
+	return Catalog.Format(msgs.locale, "searchClear", nil)
+}

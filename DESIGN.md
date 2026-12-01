@@ -281,7 +281,8 @@ that exists.
 | Component | Built from | Code |
 |---|---|---|
 | Sidebar and tab rows | `sideRowH`, `pillRadius`, `glassPill`, `hoverFace`, `fontBody` | `sidebar.go`, `projects_sidebar.go`, `tabs.go` |
-| Text field | `field`, `fieldBorder`, `fontBody`, heights 22 and 28 | `fields.go` |
+| Text field | `field`, `fieldBorder`, `radiusS`, `fieldBevelShadow`, `fieldFocusRing`, `fontBody`, heights 22 and 28 | `fields.go` |
+| Search field | `field`, `fieldBorder`, `capsule`, `fieldBevelShadow`, `fieldFocusRing`, leading `search` icon and trailing clear `x`, heights 22 and 28 | `fields.go` |
 | Status dot | 7 or 8 square, `capsule`, `busy`, `attention`, `exited`, `danger` | `hostDot`, `view.go` |
 | Key cap | `fontSubhead`, `radiusS`; on glass (the palette), `k.textMuted` on `k.panel` in a 1px `k.panelBorder`; on an opaque card (Settings), on `k.hover` | `commands.go`, `settingsview.go` |
 | Icon tile | a square of `k.hover`, `radiusS`, `radiusM` or `radiusL` by size, an icon from `assets/icons/` | `host.go`, `settingsview.go` |
