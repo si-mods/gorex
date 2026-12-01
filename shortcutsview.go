@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -196,9 +198,167 @@ func (a *App) resetAllShortcuts() {
 	doReloadConfig(a)
 }
 
+// formatShortcutKeys renders a config key sequence (such as "cmd+shift+j")
+// in the same display form as built-in command keys ("⇧⌘J" on macOS,
+// "Ctrl+Shift+J" elsewhere). Invalid sequences are returned unchanged.
+func formatShortcutKeys(raw string) string {
+	seq, err := parseKeySequence(raw)
+	if err != nil || len(seq) == 0 {
+		return raw
+	}
+	out := make([]string, len(seq))
+	for i, ch := range seq {
+		out[i] = formatKeyChord(ch, runtime.GOOS == "darwin")
+	}
+	return strings.Join(out, " ")
+}
+
+func formatKeyChord(ch keyChord, mac bool) string {
+	if mac {
+		var b strings.Builder
+		if ch.Mods&ui.Ctrl != 0 {
+			b.WriteString("⌃")
+		}
+		if ch.Mods&ui.Alt != 0 {
+			b.WriteString("⌥")
+		}
+		if ch.Mods&ui.Shift != 0 {
+			b.WriteString("⇧")
+		}
+		if ch.Mods&ui.Super != 0 {
+			b.WriteString("⌘")
+		}
+		b.WriteString(macKeyLabel(ch.Key))
+		return b.String()
+	}
+	var parts []string
+	if ch.Mods&ui.Ctrl != 0 {
+		parts = append(parts, "Ctrl")
+	}
+	if ch.Mods&ui.Alt != 0 {
+		parts = append(parts, "Alt")
+	}
+	if ch.Mods&ui.Shift != 0 {
+		parts = append(parts, "Shift")
+	}
+	if ch.Mods&ui.Super != 0 {
+		parts = append(parts, "Super")
+	}
+	parts = append(parts, otherKeyLabel(ch.Key))
+	return strings.Join(parts, "+")
+}
+
+func macKeyLabel(k ui.Key) string {
+	switch k {
+	case ui.KeyEnter:
+		return "↩"
+	case ui.KeyTab:
+		return "⇥"
+	case ui.KeySpace:
+		return "␣"
+	case ui.KeyBackspace:
+		return "⌫"
+	case ui.KeyDelete:
+		return "⌦"
+	case ui.KeyLeft:
+		return "←"
+	case ui.KeyRight:
+		return "→"
+	case ui.KeyUp:
+		return "↑"
+	case ui.KeyDown:
+		return "↓"
+	case ui.KeyHome:
+		return "↖"
+	case ui.KeyEnd:
+		return "↘"
+	case ui.KeyPageUp:
+		return "⇞"
+	case ui.KeyPageDown:
+		return "⇟"
+	case ui.KeyEqual:
+		return "+"
+	case ui.KeyMinus:
+		return "−"
+	case ui.KeyComma:
+		return ","
+	case ui.KeyPeriod:
+		return "."
+	case ui.KeySlash:
+		return "/"
+	case ui.KeySemicolon:
+		return ";"
+	case ui.KeyQuote:
+		return "'"
+	case ui.KeyBackquote:
+		return "`"
+	case ui.KeyBracketLeft:
+		return "["
+	case ui.KeyBracketRight:
+		return "]"
+	case ui.KeyBackslash:
+		return "\\"
+	}
+	return strings.ToUpper(keyName(k))
+}
+
+func otherKeyLabel(k ui.Key) string {
+	switch k {
+	case ui.KeyEnter:
+		return "Enter"
+	case ui.KeyTab:
+		return "Tab"
+	case ui.KeySpace:
+		return "Space"
+	case ui.KeyBackspace:
+		return "Backspace"
+	case ui.KeyDelete:
+		return "Delete"
+	case ui.KeyLeft:
+		return "Left"
+	case ui.KeyRight:
+		return "Right"
+	case ui.KeyUp:
+		return "Up"
+	case ui.KeyDown:
+		return "Down"
+	case ui.KeyHome:
+		return "Home"
+	case ui.KeyEnd:
+		return "End"
+	case ui.KeyPageUp:
+		return "PageUp"
+	case ui.KeyPageDown:
+		return "PageDown"
+	case ui.KeyEqual:
+		return "="
+	case ui.KeyMinus:
+		return "-"
+	case ui.KeyComma:
+		return ","
+	case ui.KeyPeriod:
+		return "."
+	case ui.KeySlash:
+		return "/"
+	case ui.KeySemicolon:
+		return ";"
+	case ui.KeyQuote:
+		return "'"
+	case ui.KeyBackquote:
+		return "`"
+	case ui.KeyBracketLeft:
+		return "["
+	case ui.KeyBracketRight:
+		return "]"
+	case ui.KeyBackslash:
+		return "\\"
+	}
+	return strings.ToUpper(keyName(k))
+}
+
 // resetAllButton is the keyboard section's reset.
-func resetAllButton(a *App, c *ui.Context) {
-	if ui.Button(c, "Reset All").Clicked() {
+func resetAllButton(a *App, c *ui.Context, enabled bool) {
+	if ui.Button(c, locales.SettingsResetAll()).Disabled(!enabled).Clicked() {
 		a.resetAllShortcuts()
 	}
 }

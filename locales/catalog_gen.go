@@ -3126,32 +3126,118 @@ func (msgs Messages) SettingsPressShortcut(title string) string {
 	return Catalog.Format(msgs.locale, "settingsPressShortcut", map[string]any{"title": title})
 }
 
-// SettingsCancel says "Cancel"
+// SettingsResetAll says "Reset All"
 // in the language the app shows.
 //
-// Button: stop recording the new keyboard shortcut.
-func SettingsCancel() string { return In(i18n.Locale()).SettingsCancel() }
+// Keyboard section button: restore every overridden keyboard shortcut to
+// its default.
+func SettingsResetAll() string { return In(i18n.Locale()).SettingsResetAll() }
 
-// SettingsCancel says "Cancel"
+// SettingsResetAll says "Reset All"
 // in the language of msgs.
 //
-// Button: stop recording the new keyboard shortcut.
-func (msgs Messages) SettingsCancel() string {
-	return Catalog.Format(msgs.locale, "settingsCancel", nil)
+// Keyboard section button: restore every overridden keyboard shortcut to
+// its default.
+func (msgs Messages) SettingsResetAll() string {
+	return Catalog.Format(msgs.locale, "settingsResetAll", nil)
 }
 
-// SettingsChange says "Change"
+// SettingsShortcutsRecording says "Press shortcut…"
 // in the language the app shows.
 //
-// Keyboard section row button: record a new shortcut for the command.
-func SettingsChange() string { return In(i18n.Locale()).SettingsChange() }
+// Shortcut pill label while recording a new keyboard shortcut.
+func SettingsShortcutsRecording() string { return In(i18n.Locale()).SettingsShortcutsRecording() }
 
-// SettingsChange says "Change"
+// SettingsShortcutsRecording says "Press shortcut…"
 // in the language of msgs.
 //
-// Keyboard section row button: record a new shortcut for the command.
-func (msgs Messages) SettingsChange() string {
-	return Catalog.Format(msgs.locale, "settingsChange", nil)
+// Shortcut pill label while recording a new keyboard shortcut.
+func (msgs Messages) SettingsShortcutsRecording() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsRecording", nil)
+}
+
+// SettingsShortcutsTabs says "Tabs"
+// in the language the app shows.
+//
+// Keyboard settings section header for tab shortcuts.
+func SettingsShortcutsTabs() string { return In(i18n.Locale()).SettingsShortcutsTabs() }
+
+// SettingsShortcutsTabs says "Tabs"
+// in the language of msgs.
+//
+// Keyboard settings section header for tab shortcuts.
+func (msgs Messages) SettingsShortcutsTabs() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsTabs", nil)
+}
+
+// SettingsShortcutsPanes says "Panes"
+// in the language the app shows.
+//
+// Keyboard settings section header for pane shortcuts.
+func SettingsShortcutsPanes() string { return In(i18n.Locale()).SettingsShortcutsPanes() }
+
+// SettingsShortcutsPanes says "Panes"
+// in the language of msgs.
+//
+// Keyboard settings section header for pane shortcuts.
+func (msgs Messages) SettingsShortcutsPanes() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsPanes", nil)
+}
+
+// SettingsShortcutsProjects says "Projects"
+// in the language the app shows.
+//
+// Keyboard settings section header for project shortcuts.
+func SettingsShortcutsProjects() string { return In(i18n.Locale()).SettingsShortcutsProjects() }
+
+// SettingsShortcutsProjects says "Projects"
+// in the language of msgs.
+//
+// Keyboard settings section header for project shortcuts.
+func (msgs Messages) SettingsShortcutsProjects() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsProjects", nil)
+}
+
+// SettingsShortcutsTerminal says "Terminal"
+// in the language the app shows.
+//
+// Keyboard settings section header for terminal and view shortcuts.
+func SettingsShortcutsTerminal() string { return In(i18n.Locale()).SettingsShortcutsTerminal() }
+
+// SettingsShortcutsTerminal says "Terminal"
+// in the language of msgs.
+//
+// Keyboard settings section header for terminal and view shortcuts.
+func (msgs Messages) SettingsShortcutsTerminal() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsTerminal", nil)
+}
+
+// SettingsShortcutsWindow says "Window"
+// in the language the app shows.
+//
+// Keyboard settings section header for window shortcuts.
+func SettingsShortcutsWindow() string { return In(i18n.Locale()).SettingsShortcutsWindow() }
+
+// SettingsShortcutsWindow says "Window"
+// in the language of msgs.
+//
+// Keyboard settings section header for window shortcuts.
+func (msgs Messages) SettingsShortcutsWindow() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsWindow", nil)
+}
+
+// SettingsShortcutsApp says "App"
+// in the language the app shows.
+//
+// Keyboard settings section header for application shortcuts.
+func SettingsShortcutsApp() string { return In(i18n.Locale()).SettingsShortcutsApp() }
+
+// SettingsShortcutsApp says "App"
+// in the language of msgs.
+//
+// Keyboard settings section header for application shortcuts.
+func (msgs Messages) SettingsShortcutsApp() string {
+	return Catalog.Format(msgs.locale, "settingsShortcutsApp", nil)
 }
 
 // SettingsShowTabRange says "Show Tab 1…9"

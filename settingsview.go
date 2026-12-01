@@ -1058,73 +1058,175 @@ type shortcutRow struct {
 	Overridden  bool
 }
 
-// shortcutRows lists GoRex's shortcuts from the commands, with the keys of
-// this system, and the tab keys the commands lack.
-func shortcutRows() []shortcutRow {
+// shortcutGroup is a named section of keyboard shortcuts, rendered as one card.
+type shortcutGroup struct {
+	Title string
+	Rows  []shortcutRow
+}
+
+// shortcutCategory classifies a command ID into its keyboard settings section.
+func shortcutCategory(id string) string {
+	switch {
+	case strings.HasPrefix(id, "tab."):
+		return "tabs"
+	case strings.HasPrefix(id, "pane."), strings.HasPrefix(id, "float."):
+		return "panes"
+	case strings.HasPrefix(id, "project."), strings.HasPrefix(id, "session."):
+		return "projects"
+	case strings.HasPrefix(id, "find."), strings.HasPrefix(id, "screen."),
+		strings.HasPrefix(id, "font."), strings.HasPrefix(id, "sidebar."):
+		return "terminal"
+	case strings.HasPrefix(id, "window."):
+		return "window"
+	default:
+		return "app"
+	}
+}
+
+// shortcutGroups returns GoRex's shortcuts grouped by category, with any user
+// overrides formatted for display and the built-in tab/project range rows.
+func shortcutGroups() []shortcutGroup {
 	overrides := map[string]string{}
 	if b, err := loadShortcuts(); err == nil {
 		for _, o := range b {
 			overrides[o.Action] = o.Key
 		}
 	}
-	var rows []shortcutRow
+	buckets := map[string][]shortcutRow{}
 	for _, cmd := range commands {
-		if cmd.Keys != "" {
-			keys, over := cmd.Keys, false
-			if k, ok := overrides[cmd.ID]; ok {
-				keys, over = k, true
-			}
-			rows = append(rows, shortcutRow{cmd.Title(), keys, cmd, over})
+		if cmd.Keys == "" {
+			continue
 		}
+		keys, over := cmd.Keys, false
+		if raw, ok := overrides[cmd.ID]; ok {
+			keys, over = formatShortcutKeys(raw), true
+		}
+		cat := shortcutCategory(cmd.ID)
+		buckets[cat] = append(buckets[cat], shortcutRow{cmd.Title(), keys, cmd, over})
 	}
 	first, last, cycle := showTabKey(1).String(), showTabKey(9).String(), "Ctrl+Tab, Ctrl+Shift+Tab"
 	if runtime.GOOS == "darwin" {
 		first, last, cycle = "⌘1", "⌘9", "⌃Tab, ⇧⌃Tab"
 	}
-	return append(rows,
+	buckets["tabs"] = append(buckets["tabs"],
 		shortcutRow{Title: locales.SettingsShowTabRange(), Keys: first + " … " + last},
-		shortcutRow{Title: locales.SettingsShowSpaceRange(), Keys: showSpaceKeys(1) + " … " + showSpaceKeys(9)},
 		shortcutRow{Title: locales.SettingsNextPrevTab(), Keys: cycle})
+	buckets["projects"] = append(buckets["projects"],
+		shortcutRow{Title: locales.SettingsShowSpaceRange(), Keys: showSpaceKeys(1) + " … " + showSpaceKeys(9)})
+
+	order := []struct {
+		id, title string
+	}{
+		{"tabs", locales.SettingsShortcutsTabs()},
+		{"panes", locales.SettingsShortcutsPanes()},
+		{"projects", locales.SettingsShortcutsProjects()},
+		{"terminal", locales.SettingsShortcutsTerminal()},
+		{"window", locales.SettingsShortcutsWindow()},
+		{"app", locales.SettingsShortcutsApp()},
+	}
+	var groups []shortcutGroup
+	for _, o := range order {
+		if rows := buckets[o.id]; len(rows) > 0 {
+			groups = append(groups, shortcutGroup{Title: o.title, Rows: rows})
+		}
+	}
+	return groups
 }
+
+// shortcutRows lists GoRex's shortcuts from the commands, with the keys of
+// this system, and the tab keys the commands lack.
+func shortcutRows() []shortcutRow {
+	var rows []shortcutRow
+	for _, g := range shortcutGroups() {
+		rows = append(rows, g.Rows...)
+	}
+	return rows
+}
+
+const (
+	shortcutPillW = 160
+	shortcutPillH = 28
+)
 
 func (a *App) keyboardSettings(c *ui.Context, k *colors) {
 	a.recordShortcut(c)
+	groups := shortcutGroups()
+	hasOverrides := false
+	for _, g := range groups {
+		for _, r := range g.Rows {
+			if r.Overridden {
+				hasOverrides = true
+				break
+			}
+		}
+	}
 	ui.Row(c).Gap(16).AlignItems(ui.Center).Padding(0, 0, 0, 14).Children(func() {
 		ui.Text(c, locales.SettingsKeyboardNote()).FontSize(fontFootnote).TextColor(k.textFaint).LineHeight(1.4).Grow(1).MinWidth(0)
-		resetAllButton(a, c)
+		resetAllButton(a, c, hasOverrides)
 	})
-	if shortcutsUI.recording != nil {
-		settingsGroup(c, k, "", "", "", func() {
-			groupRow(c, k, nil).Children(func() {
-				rowLine(c, k, locales.SettingsPressShortcut(shortcutsUI.recording.Title()), func() {
-					if ui.Button(c, locales.SettingsCancel()).Clicked() {
-						a.stopRecording()
-					}
-				})
-				if shortcutsUI.err != "" {
-					ui.Text(c, shortcutsUI.err).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.4)
-				}
-			})
+	for _, g := range groups {
+		settingsGroup(c, k, g.Title, "", "", func() {
+			for i, r := range g.Rows {
+				a.shortcutSettingRow(c, k, i, r)
+			}
 		})
 	}
-	settingsGroup(c, k, "", "", "", func() {
-		for i, r := range shortcutRows() {
-			groupRow(c, k, i).MinHeight(40).Padding(8, 14).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, r.Title).FontSize(fontBody).FontWeight(500).TextColor(k.text).Grow(1).MinWidth(0)
-					ui.Text(c, r.Keys).FontSize(fontSubhead).TextColor(k.textMuted).Padding(2, 10).Radius(k.radius(radiusM)).Background(k.hover).Shrink(0)
-					if r.Command != nil {
-						if !blockedFromClient(r.Command.ID) && ui.Button(c.Key("change"), locales.SettingsChange()).Clicked() {
-							a.startRecording(r.Command)
-						}
-						reset := ui.Button(c.Key("reset"), locales.SettingsReset()).Disabled(!r.Overridden)
-						if reset.Clicked() {
-							a.resetShortcut(r.Command)
-						}
-					}
-				})
-			})
+}
+
+func (a *App) shortcutSettingRow(c *ui.Context, k *colors, key any, r shortcutRow) {
+	editable := r.Command != nil && !blockedFromClient(r.Command.ID)
+	recording := editable && shortcutsUI.recording == r.Command
+	groupRow(c, k, key).MinHeight(44).Padding(8, 14).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, r.Title).FontSize(fontBody).FontWeight(500).TextColor(k.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			if r.Command != nil && r.Overridden {
+				if iconButton(c.Key("reset"), k, "rotate-ccw", locales.SettingsReset()+" "+r.Title, shortcutPillH, 13).Tooltip(locales.SettingsReset()).Clicked() {
+					a.resetShortcut(r.Command)
+				}
+			}
+			a.shortcutPill(c, k, r, editable, recording)
+		})
+		if recording && shortcutsUI.err != "" {
+			ui.Text(c, shortcutsUI.err).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.4)
 		}
+	})
+}
+
+func (a *App) shortcutPill(c *ui.Context, k *colors, r shortcutRow, editable, recording bool) {
+	if !editable {
+		ui.Box(c.Key("pill")).Width(shortcutPillW).Height(shortcutPillH).Padding(0, 10).
+			Radius(k.radius(radiusS)).Center().Shrink(0).Background(k.hover).Children(func() {
+			ui.Text(c, r.Keys).FontSize(fontSubhead).FontWeight(500).TextColor(k.textMuted).SingleLine().Ellipsis("…")
+		})
+		return
+	}
+	label := r.Title + ", " + r.Keys
+	if recording {
+		label = locales.SettingsPressShortcut(r.Title)
+	}
+	pill := chipButton(c.Key("pill"), k, label, k.radius(radiusS), k.surfacePressed).
+		Width(shortcutPillW).Height(shortcutPillH).Padding(0, 10).Justify(ui.Center).Shrink(0)
+	if recording {
+		pill.Background(k.panelSel).Border(k.borderW(), k.accent)
+	} else {
+		pill.Border(0, ui.Transparent)
+		if pill.Hovered() {
+			pill.Background(k.fieldBorder)
+		}
+	}
+	if pill.Clicked() {
+		if recording {
+			a.stopRecording()
+		} else {
+			a.startRecording(r.Command)
+		}
+	}
+	pill.Children(func() {
+		if recording {
+			ui.Text(c, locales.SettingsShortcutsRecording()).FontSize(fontSubhead).FontWeight(600).TextColor(k.accent).SingleLine().Ellipsis("…")
+			return
+		}
+		ui.Text(c, r.Keys).FontSize(fontBody).FontWeight(600).TextColor(k.text).SingleLine().Ellipsis("…")
 	})
 }
 
