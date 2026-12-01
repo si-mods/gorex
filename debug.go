@@ -456,9 +456,9 @@ func (a *App) debug(dir, line string) {
 				a.sheet.step(map[string]int{"down": 1, "up": -1}[v])
 			}
 		})
-	case "tabs": // above, left or right: where the tabs go
+	case "tabs": // above, left, right or below: where the tabs go
 		win.Update(func() {
-			setTabPlacement(&prefs, map[string]string{"above": placementAbove, "left": placementLeft, "right": placementRight}[arg])
+			setTabPlacement(&prefs, map[string]string{"above": placementAbove, "left": placementLeft, "right": placementRight, "below": placementBelow}[arg])
 			a.syncSidebarItem()
 		})
 	case "canvas": // on or off: the Infinite canvas setting; pan DX DY or scale S: the active tab's canvas view; new terminal|browser|note X Y: a pane at X, Y of the room, as its menu puts it; space on|off: Space held over it

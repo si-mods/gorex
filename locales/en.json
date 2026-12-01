@@ -818,25 +818,33 @@
 	"@settingsWindowHint": {
 		"description": "Hint under the Window setting."
 	},
-	"settingsTabPlacement": "Tab placement",
-	"@settingsTabPlacement": {
-		"description": "Setting: where the tabs go."
+	"settingsToolbar": "Toolbar",
+	"@settingsToolbar": {
+		"description": "Settings › Appearance group heading for toolbar layout and pane header options."
 	},
-	"settingsTabPlacementHint": "Place tabs Above, on the Left Side, or on the Right Side of the window.",
+	"settingsTabPlacement": "Toolbar layout",
+	"@settingsTabPlacement": {
+		"description": "Setting: where the toolbar sits."
+	},
+	"settingsTabPlacementHint": "Place the toolbar Above, on the Left, on the Right, or Below the window.",
 	"@settingsTabPlacementHint": {
-		"description": "Hint under the Tab placement setting. Its options are the next three messages."
+		"description": "Hint under the Toolbar layout setting. Its options are the next four messages."
 	},
 	"settingsPlacementAbove": "Above",
 	"@settingsPlacementAbove": {
-		"description": "Tab placement option: tabs above the panes."
+		"description": "Toolbar layout option: horizontal bar above the panes."
 	},
-	"settingsPlacementLeft": "Left Side",
+	"settingsPlacementLeft": "Left",
 	"@settingsPlacementLeft": {
-		"description": "Tab placement option: tabs in a sidebar on the left."
+		"description": "Toolbar layout option: sidebar on the left."
 	},
-	"settingsPlacementRight": "Right Side",
+	"settingsPlacementRight": "Right",
 	"@settingsPlacementRight": {
-		"description": "Tab placement option: tabs in a sidebar on the right."
+		"description": "Toolbar layout option: sidebar on the right."
+	},
+	"settingsPlacementBelow": "Below",
+	"@settingsPlacementBelow": {
+		"description": "Toolbar layout option: horizontal bar below the panes."
 	},
 	"settingsPaneHeaders": "Show pane headers",
 	"@settingsPaneHeaders": {

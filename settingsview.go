@@ -531,8 +531,58 @@ func settingRow(c *ui.Context, k *colors, label, hint string, control func()) {
 // appearances are the values of the appearance control, in order.
 var appearances = []string{"", "light", "dark"}
 
+type segmentedOption struct {
+	icon  string
+	label string
+}
+
+// iconSegmented builds a segmented control whose segments pair an icon with
+// a label, styled identically to ui.Segmented via the active theme's
+// SegmentedStyle (including custom theme shaders).
+func iconSegmented(c *ui.Context, k *colors, selected *int, label string, opts ...segmentedOption) ui.Element {
+	t := c.Theme()
+	parts := ui.SegmentedBase(c, selected, len(opts))
+	track := parts.Track.AlignItems(ui.Stretch).Padding(2).Gap(2).Radius(t.Radius).Background(t.Surface).Border(k.borderW(), t.Border).Label(label)
+	if t.Segmented != nil && t.Segmented.Track != nil {
+		t.Segmented.Track(track)
+	}
+	segRadius := max(t.Radius-2, 0)
+	var customFG ui.Color
+	if k.segmentedFace.A > 0 {
+		flat := k.segmentedFace.Over(k.panel)
+		customFG = faceLadder(k, flat, ladderOf(k, isDark(flat))).text
+	}
+	track.Children(func() {
+		for i, opt := range opts {
+			chosen := i == *selected
+			s := parts.Segment(i).Padding(4, 10).Gap(4).Radius(segRadius).AlignItems(ui.Center).Label(opt.label)
+			if chosen {
+				s.Background(t.SurfacePressed)
+				raisedShadow(s, k)
+			} else if s.Hovered() {
+				s.Background(t.SurfaceHover)
+			}
+			if t.Segmented != nil && t.Segmented.Segment != nil {
+				t.Segmented.Segment(s, chosen)
+			}
+			fg := k.textMuted
+			if customFG.A > 0 {
+				fg = customFG
+			} else if chosen {
+				fg = k.text
+			}
+			s.Children(func() {
+				glyphIconWith(c, opt.icon, 15, fg, true).Shrink(0)
+				ui.Text(c, opt.label).SingleLine()
+			})
+		}
+	})
+	return track
+}
+
 func (a *App) appearanceSettings(c *ui.Context, k *colors) {
 	settingsGroup(c, k, "", "", "", func() { a.appearanceWindow(c, k) })
+	settingsGroup(c, k, locales.SettingsToolbar(), "", "", func() { a.appearanceToolbar(c, k) })
 	settingsGroup(c, k, "", "", "", func() { a.appearanceText(c, k) })
 	settingsGroup(c, k, "", "", "", func() { a.appearanceGlass(c, k) })
 	settingsGroup(c, k, locales.SettingsExperimental(), "", "", func() {
@@ -545,25 +595,13 @@ func (a *App) appearanceSettings(c *ui.Context, k *colors) {
 	})
 }
 
-// appearanceWindow is the Appearance page's first group: the window, the
-// tabs, the pane headers and the animations.
+// appearanceWindow is the Appearance page's first group: the window and the
+// animations.
 func (a *App) appearanceWindow(c *ui.Context, k *colors) {
 	i := max(slices.Index(appearances, prefs.Appearance), 0)
 	settingRow(c, k, locales.SettingsWindow(), locales.SettingsWindowHint(), func() {
 		if ui.Segmented(c, &i, locales.AppearanceSystem(), locales.AppearanceLight(), locales.AppearanceDark()).Label(locales.MenuAppearance()).Changed() {
 			a.setAppearance(appearances[i])
-		}
-	})
-	place := max(slices.Index(placements, tabPlacement()), 0)
-	settingRow(c, k, locales.SettingsTabPlacement(), locales.SettingsTabPlacementHint(), func() {
-		if ui.Segmented(c, &place, locales.SettingsPlacementAbove(), locales.SettingsPlacementLeft(), locales.SettingsPlacementRight()).Label(locales.SettingsTabPlacement()).Changed() {
-			a.setWindowPref(func(s *settings) { setTabPlacement(s, placements[place]) })
-		}
-	})
-	headers := !prefs.HidePaneHeaders
-	settingRow(c, k, locales.SettingsPaneHeaders(), locales.SettingsPaneHeadersHint(), func() {
-		if ui.Switch(c, &headers).Label(locales.SettingsPaneHeaders()).Changed() {
-			a.setWindowPref(func(s *settings) { s.HidePaneHeaders = !headers })
 		}
 	})
 	anim := max(slices.Index(animations, prefs.Animation), 0)
@@ -576,6 +614,28 @@ func (a *App) appearanceWindow(c *ui.Context, k *colors) {
 	settingRow(c, k, locales.SettingsIconMotion(), locales.SettingsIconMotionHint(), func() {
 		if ui.Switch(c, &iconMotion).Label(locales.SettingsIconMotion()).Changed() {
 			a.setWindowPref(func(s *settings) { s.NoIconMotion = !iconMotion })
+		}
+	})
+}
+
+// appearanceToolbar is the Appearance page's Toolbar group: where the
+// toolbar sits and whether panes show their headers.
+func (a *App) appearanceToolbar(c *ui.Context, k *colors) {
+	place := max(slices.Index(placements, tabPlacement()), 0)
+	settingRow(c, k, locales.SettingsTabPlacement(), locales.SettingsTabPlacementHint(), func() {
+		if iconSegmented(c, k, &place, locales.SettingsTabPlacement(),
+			segmentedOption{"panel-top", locales.SettingsPlacementAbove()},
+			segmentedOption{"panel-left", locales.SettingsPlacementLeft()},
+			segmentedOption{"panel-right", locales.SettingsPlacementRight()},
+			segmentedOption{"panel-bottom", locales.SettingsPlacementBelow()},
+		).Changed() {
+			a.setWindowPref(func(s *settings) { setTabPlacement(s, placements[place]) })
+		}
+	})
+	headers := !prefs.HidePaneHeaders
+	settingRow(c, k, locales.SettingsPaneHeaders(), locales.SettingsPaneHeadersHint(), func() {
+		if ui.Switch(c, &headers).Label(locales.SettingsPaneHeaders()).Changed() {
+			a.setWindowPref(func(s *settings) { s.HidePaneHeaders = !headers })
 		}
 	})
 }

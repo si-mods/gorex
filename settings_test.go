@@ -205,17 +205,25 @@ func TestTabPlacementSettings(t *testing.T) {
 	if prefs.TabPlacement != placementAbove || tabPlacement() != placementAbove {
 		t.Errorf("explicit above placement loaded %q (effective %q)", prefs.TabPlacement, tabPlacement())
 	}
+	os.WriteFile(settingsPath(), []byte(`{"tabPlacement": "below"}`), 0o600)
+	prefs = settings{}
+	loadSettings()
+	if prefs.TabPlacement != placementBelow || tabPlacement() != placementBelow {
+		t.Errorf("explicit below placement loaded %q (effective %q)", prefs.TabPlacement, tabPlacement())
+	}
 	os.WriteFile(settingsPath(), []byte(`{"tabPlacement": "bottom", "sidebarWidth": 9999, "sidebarView": "tree"}`), 0o600)
 	prefs = settings{}
 	loadSettings()
 	if prefs.TabPlacement != "" || tabPlacement() != placementLeft || prefs.SidebarWidth != 0 {
 		t.Errorf("kept placement %q (effective %q), width %v", prefs.TabPlacement, tabPlacement(), prefs.SidebarWidth)
 	}
-	// Coming back to a sidebar from above shows it; moving it does not.
-	prefs = settings{TabPlacement: placementAbove, SidebarHidden: true}
-	setTabPlacement(&prefs, "left")
-	if prefs.TabPlacement != "left" || prefs.SidebarHidden {
-		t.Errorf("from above to the left: %+v", prefs)
+	// Coming back to a sidebar from above or below shows it; moving it does not.
+	for _, from := range []string{placementAbove, placementBelow} {
+		prefs = settings{TabPlacement: from, SidebarHidden: true}
+		setTabPlacement(&prefs, "left")
+		if prefs.TabPlacement != "left" || prefs.SidebarHidden {
+			t.Errorf("from %s to the left: %+v", from, prefs)
+		}
 	}
 	prefs.SidebarHidden = true
 	setTabPlacement(&prefs, "right")
@@ -231,7 +239,7 @@ func TestTabPlacementSettings(t *testing.T) {
 		place  string
 		hidden bool
 		want   bool
-	}{{"above", false, true}, {"", false, false}, {"left", false, false}, {"left", true, true}, {"right", false, true}} {
+	}{{"above", false, true}, {"below", false, true}, {"", false, false}, {"left", false, false}, {"left", true, true}, {"right", false, true}} {
 		prefs = settings{TabPlacement: c.place, SidebarHidden: c.hidden, HidePaneHeaders: true}
 		if got := paneHeaders(); got != c.want {
 			t.Errorf("placement %q, sidebar hidden %v: headers %v, want %v", c.place, c.hidden, got, c.want)
@@ -275,6 +283,54 @@ func TestSegmentedStyleContrast(t *testing.T) {
 				t.Errorf("%s: active pill %v and inactive track %v are too close (channel sum diff %d < 30)", tc.name, ap, ip, diff)
 			}
 		})
+	}
+}
+
+// TestToolbarLayoutIconSegmented verifies that the Toolbar layout icon
+// segmented control renders all four options (Above, Left, Right, Below)
+// and updates prefs.TabPlacement when Below is clicked.
+func TestToolbarLayoutIconSegmented(t *testing.T) {
+	isolateSettings(t, "")
+	defer func() { prefs = settings{} }()
+	prefs = settings{TabPlacement: placementLeft, Animation: "off"}
+	a := &App{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		k := colorsOf(c)
+		c.SetTheme(settingsTheme(c.Theme(), k))
+		ui.Column(c).Fill().Background(k.panel).Padding(16).Children(func() {
+			a.appearanceToolbar(c, k)
+		})
+	}, 640, 200)
+	tt.Frame()
+	for _, label := range []string{"Above", "Left", "Right", "Below"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("toolbar layout segment %q not found", label)
+		}
+	}
+	tt.Click("Below")
+	tt.Frame()
+	if prefs.TabPlacement != placementBelow {
+		t.Fatalf("clicking Below set TabPlacement=%q, want %q", prefs.TabPlacement, placementBelow)
+	}
+}
+
+// TestBelowLayoutPlacesToolbarAtBottom verifies that TabPlacement="below"
+// renders the horizontal tab bar at the bottom of the window below the panes,
+// and keeps room for window controls at the top when present.
+func TestBelowLayoutPlacesToolbarAtBottom(t *testing.T) {
+	isolateSettings(t, "")
+	defer func() { prefs = settings{} }()
+	prefs = settings{TabPlacement: placementBelow, Animation: "off"}
+	_, tt := newTestApp(t)
+	tt.SetSize(900, 600)
+	tt.SetTitleBar(ui.TitleBar{Height: titleH, Left: 76})
+	tt.Frame()
+	newTabBtn, ok := tt.Find("New Tab")
+	if !ok {
+		t.Fatal("New Tab button not found in bottom bar")
+	}
+	if newTabBtn.Y < 600-titleH-2 {
+		t.Fatalf("New Tab button at Y=%v, expected inside bottom bar (Y >= %v)", newTabBtn.Y, 600-titleH-2)
 	}
 }
 

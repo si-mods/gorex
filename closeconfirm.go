@@ -128,7 +128,7 @@ func (a *App) closeConfirm(c *ui.Context, k *colors, anchor ui.Element, t *Tab, 
 	}
 	// A tab's row scrolled out of the sidebar's list leaves the question
 	// to the dialog: its button is clipped.
-	if r, list := anchor.Bounds(), a.sideList; p == nil && tabPlacement() != placementAbove && r.H > 0 && list.H > 0 &&
+	if r, list := anchor.Bounds(), a.sideList; p == nil && isSidebarPlacement(tabPlacement()) && r.H > 0 && list.H > 0 &&
 		(r.Y+r.H/2 < list.Y || r.Y+r.H/2 > list.Y+list.H) {
 		popoverIdle(c, anchor)
 		return

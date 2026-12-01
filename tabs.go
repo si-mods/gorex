@@ -448,7 +448,7 @@ func (a *App) tabMenu(m *ui.Menu, t *Tab) {
 	m.Separator()
 	i := slices.Index(a.tabs, t)
 	back, forth := locales.TabMoveLeft(), locales.TabMoveRight()
-	if tabPlacement() != placementAbove {
+	if isSidebarPlacement(tabPlacement()) {
 		back, forth = locales.TabMoveUp(), locales.TabMoveDown()
 	}
 	if m.Item(back).Disabled(i <= 0).Chosen() {
