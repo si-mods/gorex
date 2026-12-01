@@ -22,8 +22,7 @@ const (
 // caret and a soft outer focus ring when focused. Callers chain what they
 // need: Placeholder, Grow, AutoFocus, Label.
 func textField(c *ui.Context, k *colors, value *string, size fieldSize) ui.Element {
-	in := styledField(c, k, func(c *ui.Context) ui.Element { return ui.TextInputBase(c, value) })
-	in.Radius(k.radius(radiusS)).PlaceholderColor(k.textMuted.Alpha(0.72))
+	in := styledField(c, k, value).Radius(k.radius(radiusS)).PlaceholderColor(k.textMuted.Alpha(0.72))
 	applyFieldChrome(in, k, in.Focused())
 	switch size {
 	case fieldCompact:
@@ -74,9 +73,7 @@ func searchField(c *ui.Context, k *colors, value *string, size fieldSize, onClea
 // command palette and project sheet search headers) that keeps GoRex's
 // text color, accent caret, and accent selection theme.
 func borderlessField(c *ui.Context, k *colors, value *string) ui.Element {
-	return styledField(c, k, func(c *ui.Context) ui.Element {
-		return ui.TextInputBase(c, value)
-	}).Background(ui.Transparent).Border(0, ui.Transparent)
+	return styledField(c, k, value).Background(ui.Transparent).Border(0, ui.Transparent)
 }
 
 // applyFieldChrome styles the recessed bezel of a text or search field and
@@ -114,14 +111,11 @@ func renameKeys(in ui.Element, text string, focused *bool, done func(keep bool))
 	}
 }
 
-// styledField makes a text control with make, in the app's look: the
-// space's accent for its caret and selection, and k.text for entered text.
-func styledField(c *ui.Context, k *colors, make func(*ui.Context) ui.Element) ui.Element {
-	base := c.Theme()
-	c.SetTheme(base.WithAccent(k.accent))
-	in := make(c)
-	c.SetTheme(base)
-	return in.TextColor(k.text).
+// styledField makes a base text input in the app's look: the space's accent
+// for its caret and selection, and k.text for entered text.
+func styledField(c *ui.Context, k *colors, value *string) ui.Element {
+	return ui.TextInputBase(c, value).
+		TextColor(k.text).
 		SelectionColor(k.accent.Alpha(0.3)).
 		CaretColor(k.accent).
 		CaretWidth(1.5)
