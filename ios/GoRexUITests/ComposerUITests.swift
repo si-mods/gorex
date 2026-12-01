@@ -500,7 +500,7 @@ final class ComposerUITests: XCTestCase {
         shot("settings-layout-dragged-dark")
         resetQuickKeysIfNeeded()
 
-        for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.paste"] {
+        for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.paste", "composer.quickKeys.row.space"] {
             let row = app.buttons[id]
             for _ in 0..<3 where !row.isHittable { app.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: 5))
