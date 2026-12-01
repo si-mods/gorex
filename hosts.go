@@ -744,9 +744,8 @@ func (a *App) watchHost(h *hostConn, c *rex.Client, update func(func())) {
 			return
 		case <-h.stop:
 			return
-		case <-h.retry: // connected: the next list is taken all the same (a poke)
+		case <-h.retry: // connected: fetch the full list immediately
 			etag = ""
-			continue
 		case ev, ok := <-events:
 			if !ok {
 				events = nil

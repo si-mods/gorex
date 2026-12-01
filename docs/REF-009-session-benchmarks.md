@@ -3,7 +3,7 @@ name: REF-009
 description: "How the session server's hot paths are measured: emit benchmarks, an attach-stall measurement and a differential test for scan changes. Use when you change `session.emit`, its output scans or the attach snapshot."
 metadata:
   created: "2026-11-24"
-  updated: "2026-11-24"
+  updated: "2026-12-01"
 ---
 
 # REF-009: Benchmarks for the session server's hot path
@@ -91,6 +91,15 @@ The attach stall matches `BenchmarkSnapshotLocked`. Every client of the session 
 - `TestScanFeedsMatch` compares both scanners on input cut at each byte. Phase 3 is declined, so it is not built.
 - `TestAttachRendersOffLock` lands with phase 2. It compares the off-lock attach's snapshot and `snapshotLocked`'s byte for byte.
 - No item of `docs/invariants.md` applies.
+
+## Opt-in runtime profiling
+
+When investigating live CPU or memory behavior outside benchmarks, set a loopback `host:port` before starting the process:
+
+- `GOREX_PPROF=127.0.0.1:6060` for the desktop app.
+- `GOREX_SERVER_PPROF=127.0.0.1:6061` for `gorex -server`.
+
+Both expose standard `net/http/pprof` handlers under `/debug/pprof/` and a JSON `runtime.MemStats` summary at `/debug/memstats`. Non-loopback hosts (including `:port` and `0.0.0.0:port`) are rejected, and leaving the variable unset opens no listener.
 
 ## Phases
 

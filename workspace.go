@@ -245,7 +245,7 @@ type store struct {
 	// relax its fallback timer while the event stream is active.
 	pollPokeMu     sync.Mutex
 	pollPoke       chan struct{}
-	pollSubscribed atomic.Bool
+	pollSubscribed atomic.Int32
 	// shown close the notifications shown of each session, by notifyKey,
 	// till its pane is seen; clicked is the ID of the notification the
 	// user clicked last that found no pane yet, as of clickedAt.
@@ -453,8 +453,11 @@ func (st *store) follow(c *rex.Client) {
 		log.Printf("gorex: following the layout: %v", err)
 		return
 	}
-	st.pollSubscribed.Store(true)
-	defer st.pollSubscribed.Store(false)
+	st.pollSubscribed.Add(1)
+	defer func() {
+		st.pollSubscribed.Add(-1)
+		st.pokePoll()
+	}()
 	st.out.follow(c)
 	for ev := range c.Events() {
 		switch ev.Kind {

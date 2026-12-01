@@ -29,9 +29,12 @@ func TestAmbientFPSBatteryCap(t *testing.T) {
 }
 
 func TestSharedStreamWatchLifecycle(t *testing.T) {
-	oldEvery := streamWatchEvery
-	streamWatchEvery = 20 * time.Millisecond
-	t.Cleanup(func() { streamWatchEvery = oldEvery })
+	oldEvery, oldLog := setStreamWatchTiming(20*time.Millisecond, time.Second)
+	t.Cleanup(func() { setStreamWatchTiming(oldEvery, oldLog) })
+
+	streamWatchMu.Lock()
+	baseCount := len(streamWatchSet)
+	streamWatchMu.Unlock()
 
 	s1 := &paneStream{client: func() *rex.Client { return nil }, sid: "s1"}
 	s2 := &paneStream{client: func() *rex.Client { return nil }, sid: "s2"}
@@ -42,23 +45,32 @@ func TestSharedStreamWatchLifecycle(t *testing.T) {
 	running := streamWatchRunning
 	count := len(streamWatchSet)
 	streamWatchMu.Unlock()
-	if !running || count != 2 {
-		t.Fatalf("watch running=%v count=%d, want true and 2", running, count)
+	if !running || count != baseCount+2 {
+		t.Fatalf("watch running=%v count=%d, want true and %d", running, count, baseCount+2)
 	}
 
 	_ = s1.Close()
 	_ = s2.Close()
 
+	streamWatchMu.Lock()
+	afterClose := len(streamWatchSet)
+	streamWatchMu.Unlock()
+	if afterClose != baseCount {
+		t.Fatalf("count after close = %d, want %d", afterClose, baseCount)
+	}
+	if baseCount > 0 {
+		return
+	}
+
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		streamWatchMu.Lock()
 		running = streamWatchRunning
-		count = len(streamWatchSet)
 		streamWatchMu.Unlock()
-		if !running && count == 0 {
+		if !running {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("shared stream watcher did not stop after all streams closed (running=%v, count=%d)", running, count)
+	t.Fatalf("shared stream watcher did not stop after all streams closed")
 }

@@ -1231,7 +1231,7 @@ const (
 func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func())) {
 	poke := st.pollWakeChan()
 	curInterval := localPollFallback
-	if st.pollSubscribed.Load() {
+	if st.pollSubscribed.Load() > 0 {
 		curInterval = localPollIdle
 	}
 	tick := time.NewTicker(curInterval)
@@ -1240,7 +1240,7 @@ func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func()
 	var lastTailnet time.Time
 	for {
 		want := localPollFallback
-		if st.pollSubscribed.Load() {
+		if st.pollSubscribed.Load() > 0 {
 			want = localPollIdle
 		}
 		if want != curInterval {

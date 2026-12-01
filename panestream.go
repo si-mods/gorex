@@ -507,11 +507,27 @@ func unregisterStreamWatch(s *paneStream) {
 	streamWatchMu.Unlock()
 }
 
+func setStreamWatchTiming(every, logEvery time.Duration) (oldEvery, oldLog time.Duration) {
+	streamWatchMu.Lock()
+	oldEvery, oldLog = streamWatchEvery, streamStarveLogEvery
+	streamWatchEvery, streamStarveLogEvery = every, logEvery
+	if streamWatchReset != nil {
+		select {
+		case streamWatchReset <- struct{}{}:
+		default:
+		}
+	}
+	streamWatchMu.Unlock()
+	return oldEvery, oldLog
+}
+
 // runStreamWatch runs one shared watchdog goroutine for all live paneStreams,
 // grouping streams by *rex.Client so each client issues at most one c.List()
 // call per streamWatchEvery instead of one per pane.
 func runStreamWatch(reset chan struct{}) {
+	streamWatchMu.Lock()
 	curEvery := streamWatchEvery
+	streamWatchMu.Unlock()
 	t := time.NewTicker(curEvery)
 	defer t.Stop()
 	for {
@@ -545,17 +561,18 @@ func runStreamWatch(reset chan struct{}) {
 				streams = append(streams, s)
 			}
 			nextEvery := streamWatchEvery
+			logEvery := streamStarveLogEvery
 			streamWatchMu.Unlock()
 			if nextEvery != curEvery {
 				curEvery = nextEvery
 				t.Reset(curEvery)
 			}
-			checkStreamsStarved(streams)
+			checkStreamsStarved(streams, curEvery, logEvery)
 		}
 	}
 }
 
-func checkStreamsStarved(streams []*paneStream) {
+func checkStreamsStarved(streams []*paneStream, watchEvery, logEvery time.Duration) {
 	byClient := map[*rex.Client][]*paneStream{}
 	for _, s := range streams {
 		s.mu.Lock()
@@ -570,10 +587,10 @@ func checkStreamsStarved(streams []*paneStream) {
 		}
 		byClient[c] = append(byClient[c], s)
 	}
-	for c, group := range byClient {
+	checkClient := func(c *rex.Client, group []*paneStream) {
 		infos, err := c.List()
 		if err != nil {
-			continue
+			return
 		}
 		outByID := make(map[string]uint64, len(infos))
 		for _, in := range infos {
@@ -581,9 +598,24 @@ func checkStreamsStarved(streams []*paneStream) {
 		}
 		for _, s := range group {
 			out, found := outByID[s.sid]
-			s.checkStarved(out, found)
+			s.checkStarved(out, found, watchEvery, logEvery)
 		}
 	}
+	if len(byClient) <= 1 {
+		for c, group := range byClient {
+			checkClient(c, group)
+		}
+		return
+	}
+	var wg sync.WaitGroup
+	for c, group := range byClient {
+		wg.Add(1)
+		go func(c *rex.Client, group []*paneStream) {
+			defer wg.Done()
+			checkClient(c, group)
+		}(c, group)
+	}
+	wg.Wait()
 }
 
 // checkStarved drops a stream that starves: the session's output grows, its
@@ -592,7 +624,7 @@ func checkStreamsStarved(streams []*paneStream) {
 // closes the stream, whose next Read attaches again, the snapshot
 // replacing the screen; and it logs a goroutine dump once in a while, so
 // that a freeze like #1076 leaves where it wedged in the log.
-func (s *paneStream) checkStarved(out uint64, found bool) {
+func (s *paneStream) checkStarved(out uint64, found bool, watchEvery, logEvery time.Duration) {
 	s.mu.Lock()
 	if s.closed || s.cur == nil || s.detached || s.lastData.IsZero() {
 		s.mu.Unlock()
@@ -601,8 +633,8 @@ func (s *paneStream) checkStarved(out uint64, found bool) {
 	cur, lastData, seen := s.cur, s.lastData, s.seenOut
 	s.seenOut = out
 	silent := time.Since(lastData)
-	starved := found && out > seen && silent > streamWatchEvery
-	report := starved && time.Since(s.starved) > streamStarveLogEvery
+	starved := found && out > seen && silent > watchEvery
+	report := starved && time.Since(s.starved) > logEvery
 	if report {
 		s.starved = time.Now()
 	}

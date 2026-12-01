@@ -7,9 +7,15 @@ import (
 )
 
 func TestStartPprofLoopbackAndMemStats(t *testing.T) {
-	if _, _, err := startPprof("0.0.0.0:0"); err == nil {
-		t.Fatal("expected non-loopback address to be rejected")
+	for _, bad := range []string{"0.0.0.0:0", ":0", "[::]:0", "example.com:6060", "not-a-hostport"} {
+		if _, _, err := startPprof(bad); err == nil {
+			t.Fatalf("expected address %q to be rejected", bad)
+		}
 	}
+	if addr, closeFn, err := startPprof(""); err != nil || addr != "" || closeFn != nil {
+		t.Fatalf("empty addr = (%q, closeFn!=nil:%v, %v), want empty/false/nil", addr, closeFn != nil, err)
+	}
+
 	addr, closeFn, err := startPprof("127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("startPprof: %v", err)
@@ -39,5 +45,31 @@ func TestStartPprofLoopbackAndMemStats(t *testing.T) {
 	defer pprofResp.Body.Close()
 	if pprofResp.StatusCode != http.StatusOK {
 		t.Fatalf("pprof index status = %d, want 200", pprofResp.StatusCode)
+	}
+}
+
+func TestStartPprofFromEnvAndServerArgs(t *testing.T) {
+	t.Setenv("GOREX_PPROF_TEST_VAR", "0.0.0.0:0")
+	// Invalid/non-loopback env values must log and return without panicking.
+	startPprofFromEnv("GOREX_PPROF_TEST_VAR")
+
+	t.Setenv("GOREX_PPROF_TEST_VAR", "")
+	startPprofFromEnv("GOREX_PPROF_TEST_VAR")
+
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"ls"}, false},
+		{[]string{"-server"}, true},
+		{[]string{"-server", "-resume", "/tmp/handoff"}, true},
+		{[]string{"-server", "-handoff-version"}, false},
+		{[]string{"-server", "-protocol-version"}, false},
+	}
+	for _, tc := range cases {
+		if got := isServerServeArgs(tc.args); got != tc.want {
+			t.Errorf("isServerServeArgs(%v) = %v, want %v", tc.args, got, tc.want)
+		}
 	}
 }
