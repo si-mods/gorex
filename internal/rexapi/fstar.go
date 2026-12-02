@@ -131,7 +131,9 @@ func (p *tarPlan) walk(file, name string, root, recursive bool) *apiError {
 		if err != nil {
 			return fsReadError(file, err)
 		}
-		return p.add(tarEntry{path: file, name: name, info: info, link: target})
+		// A tar's names and links use forward slashes, whichever system
+		// reads it.
+		return p.add(tarEntry{path: file, name: name, info: info, link: filepath.ToSlash(target)})
 	default:
 		if root {
 			return errBadRequest("%s is not a file, directory or symbolic link", file)

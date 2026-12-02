@@ -192,7 +192,7 @@ func TestFSBlockUploadDownload(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(dir, "d", "a.txt")); err != nil || string(got) != "hello" {
 		t.Errorf("the file: %q %v", got, err)
 	}
-	if target, err := os.Readlink(filepath.Join(dir, "link")); err != nil || target != "d/a.txt" {
+	if target, err := os.Readlink(filepath.Join(dir, "link")); err != nil || filepath.Clean(target) != filepath.Clean(filepath.FromSlash("d/a.txt")) {
 		t.Errorf("the link: %q %v", target, err)
 	}
 
