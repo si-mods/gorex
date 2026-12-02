@@ -296,7 +296,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 				weight = 600
 			}
 			ui.Text(c, name).FontSize(sidebarFont(fontBody)).FontWeight(weight).TextColor(ck.text.Alpha(0.85)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			if s := a.st.status(w); hasTrailingStatusDot(s) {
+			if s := a.st.status(w); s != nil && s.State == "error" {
 				statusDot(c, ck, s, 7).Label(statusTip(s))
 			}
 		}

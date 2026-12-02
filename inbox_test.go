@@ -121,15 +121,6 @@ func TestGroupInbox(t *testing.T) {
 	}
 }
 
-func TestFormatInboxAgo(t *testing.T) {
-	if got := formatInboxAgo(10 * time.Second); got != locales.AgoNow() {
-		t.Errorf("formatInboxAgo(10s) = %q, want %q", got, locales.AgoNow())
-	}
-	if got := formatInboxAgo(5 * time.Minute); got == "" || got == locales.AgoNow() {
-		t.Errorf("formatInboxAgo(5m) = %q, want duration text", got)
-	}
-}
-
 func TestInboxItemsActiveAndHiddenWorkspaces(t *testing.T) {
 	now := time.Now()
 	pBlocked := &Pane{

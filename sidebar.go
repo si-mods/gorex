@@ -482,13 +482,18 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 		if picker && !unified {
 			ui.Row(c).Shrink(0).Padding(0, padR, 4, padL).Children(func() { a.spacePicker(c, k, true) })
 		}
+		var inboxItems []inboxItem
+		var inboxSum inboxSummary
+		if a.inboxMode {
+			inboxItems = a.inboxItems()
+			inboxSum = summarizeInbox(inboxItems)
+		}
 		reachR, reachL := listReach(right)
 		list := ui.Scroll(c).Grow(1).MinHeight(0).Margin(0, -reachR, 0, -reachL).Padding(2, padR+reachR, 6, padL+reachL)
 		a.sideList = list.Bounds()
 		list.Children(func() {
 			if a.inboxMode {
-				items := a.inboxItems()
-				a.inboxList(c, k, items, summarizeInbox(items), false)
+				a.inboxList(c, k, inboxItems, inboxSum, false)
 			} else {
 				ui.Column(c).Gap(2).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
 					a.projectsList(c, k)
@@ -504,7 +509,11 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 			if iconButton(c, k, "folder-plus", cmdNewProject.Title(), 30, 16).Tooltip(tip(cmdNewProject.Title(), &cmdNewProject)).Clicked() {
 				a.later(c, a.openNewProject)
 			}
-			a.inboxButton(c, k, false)
+			if a.inboxMode {
+				a.inboxButtonWith(c, k, false, inboxItems, inboxSum)
+			} else {
+				a.inboxButton(c, k, false)
+			}
 			ui.Spacer(c)
 			a.hostButton(c, k)
 		})

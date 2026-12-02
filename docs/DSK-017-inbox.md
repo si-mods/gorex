@@ -44,23 +44,22 @@ Three issues affect how GoRex Desktop surfaces program activity across tabs and 
 
 - `inbox.go` collects `inboxItem` records across all open windows (`st.apps`) and hidden workspaces (`st.workspaces` where `w.app == nil`) on this machine and all connected remote hosts.
 - Only panes/sessions with a `ProgramStatus` in `["blocked", "error", "done", "working"]` (after `seenOf` filtering via `rex.MostUrgent`) appear in the Inbox.
-- `inboxActionableStates` is `["blocked", "error", "done"]`. `inboxSummary` counts `attentionCount` (actionable items only; `working` does not increment the badge), `hasError`, and `workingCount`.
+- `inboxActionableStates` is `["blocked", "error", "done"]`. `summarizeInbox(items)` returns `inboxSummary` with `attentionCount` (actionable items only; `working` does not increment the badge), `hasError`, and `workingCount`.
 - `inboxBadgeText(count)` returns `""` for `0`, `"99+"` for `> 99`, and the decimal count otherwise.
-- `inboxSections(items)` splits items into `attention` (non-empty groups for `blocked`, `error`, `done` in that order, newest `Updated` first within each group) and `working` (newest `Updated` first).
+- `groupInbox(items)` splits items into `attention` (non-empty groups for `blocked`, `error`, `done` in that order, newest `Updated` first within each group) and `working` (newest `Updated` first).
 
 ### Desktop Inbox entry and presentation
 
 - **Sidebar mode** (`left` or `right` tab placement, sidebar visible): an Inbox icon button (`assets/icons/inbox.svg`) sits in the sidebar footer beside Settings and New Project, showing a capsule count badge when `attentionCount > 0` (`k.danger` with white text when `hasError`, else `k.attention` with dark ink). Toggling it sets `a.inboxMode` and swaps the sidebar's scrollable list between `projectsList` and `inboxList`.
 - **Horizontal tab bar or hidden sidebar** (`above`, `below`, or `prefs.SidebarHidden`): the same badged Inbox button appears beside `titleButtons` and opens an Inbox popover (`popoverBase` with `glassPanel`, `popoverShadow`, `radiusXL`, 340 DIP wide) rendering the same `inboxList`.
-- **Hierarchy inside `inboxList`**:
-  - Top header with "Needs You" title and a count pill when `attentionCount > 0`.
+- **Hierarchy inside `inboxList`** (flat two-tier layout inspired by T3 Code's inbox sidebar):
+  - Quiet top header with "Needs You" title and muted count when `attentionCount > 0`.
   - When no actionable items, no working items, and no away hosts exist: a centered "Nothing needs you" empty state with `circle-check`.
-  - When `attention` is empty and `working` is non-empty: a compact "Nothing needs you" banner card above the `working` section.
-  - Actionable groups (`blocked`, `error`, `done`) render first with a semantic 8x8 dot (`k.attention`, `k.danger`, `k.done`), section title, item count, and collapse chevron (`a.inboxCollapsed`). `blocked` and `error` rows carry a 35% opacity semantic border.
-  - Each row shows the program tile (with bounce or done dot), heading, optional detail line, relative timestamp (plus host name when multiple hosts exist), and trailing semantic status mark (`workingDots(c, k.accent)` for `working`, colored dot for actionable states).
+  - When `attention` is empty and `working` is non-empty: a quiet single-line "Nothing needs you" row above the `working` shelf.
+  - Actionable items (`blocked`, `error`, `done` in urgency order, newest first within each tier) render at the top as borderless two-line compact rows (hover highlight `hoverFace`, active row `sidebarChosen`). Line 1 shows the program tile (bouncing on `blocked`/`error`, blue corner dot on `done`), heading, and right-aligned status label (`Waiting` in `k.attention`, `Failed` in `k.danger`, or relative time via `ago` for `done`). Line 2 aligns under the title with the detail/host summary and right-aligned relative time.
   - Clicking a row focuses the target pane via `a.focusNeedy(item.target)` (switching workspace/window/tab/pane and marking seen) and closes the popover if open.
-  - Below a subtle divider, the `working` section renders with quieter typography.
-  - Disconnected or connecting remote hosts (`a.awayHosts()`) appear at the bottom so the user knows their panes are not covered.
+  - Below the active queue, a collapsible `Working` shelf (`inboxShelfHeader` with muted label, hairline rule, count, and chevron) holds receded `working` rows with `workingDots(c, k.accent)`.
+  - Disconnected or connecting remote hosts (`a.awayHosts()`) appear in a collapsible shelf at the bottom so the user knows their panes are not covered.
 
 ## Alternatives
 
@@ -69,7 +68,7 @@ Three issues affect how GoRex Desktop surfaces program activity across tabs and 
 
 ## Tests
 
-- Unit tests in `inbox_test.go` cover `inboxSummary`, `inboxBadgeText` (`0`, normal, `99+`), `inboxSections` ordering and newest-first sorting, and `inboxItems` collection across active and hidden workspaces.
+- Unit tests in `inbox_test.go` cover `summarizeInbox`, `inboxBadgeText` (`0`, normal, `99+`), `groupInbox` ordering and newest-first sorting, and `inboxItems` collection across active and hidden workspaces.
 - Headless UI tests (`ui.NewTester`) verify: `workingDots` draws with `k.accent`, `tabEnd` and `activityBadge` draw no orange dot for bell/`blocked`/`done` while keeping red dot for `error` and tile bounce for `blocked`, sidebar Inbox toggle switches the list and renders the badge, and clicking an Inbox row focuses the target pane.
 - Update `animation_test.go` to remove `TestAttentionPops` and keep `TestWorkingDotsAnimate` and `TestTileBounce`.
 - `go run ./tools/verify` passes.

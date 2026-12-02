@@ -13,7 +13,7 @@ import (
 )
 
 // inboxActionableStates are the program states that count toward the Inbox
-// badge and render in the actionable section, in display order.
+// badge and appear in the active queue, in urgency order.
 var inboxActionableStates = []string{"blocked", "error", "done"}
 
 // inboxItem is one program status entry shown in the desktop Inbox.
@@ -106,14 +106,6 @@ func groupInbox(items []inboxItem) (attention []inboxGroup, working []inboxItem)
 	return attention, working
 }
 
-// formatInboxAgo formats a non-negative age for an Inbox row.
-func formatInboxAgo(d time.Duration) string {
-	if d < time.Minute {
-		return locales.AgoNow()
-	}
-	return locales.Ago(roundDur(d))
-}
-
 // inboxItems collects active program status items across all open windows and
 // hidden workspaces on this machine and connected remote hosts.
 func (a *App) inboxItems() []inboxItem {
@@ -192,6 +184,7 @@ func (a *App) inboxItems() []inboxItem {
 func (a *App) toggleInbox() {
 	if isSidebarPlacement(tabPlacement()) && !prefs.SidebarHidden {
 		a.inboxMode = !a.inboxMode
+		a.inboxOpen = false
 		return
 	}
 	a.inboxOpen = !a.inboxOpen
@@ -207,11 +200,20 @@ func inboxBadgeColors(k *colors, hasError bool) (bg, fg ui.Color) {
 	return k.attention, ui.Hex("#10151c")
 }
 
-// inboxButton renders the badged Inbox toggle button. When popover is false it
-// toggles sidebar Inbox mode; when popover is true it opens the Inbox popover.
+// inboxButton renders the badged Inbox toggle button, scanning items on demand.
 func (a *App) inboxButton(c *ui.Context, k *colors, popover bool) {
 	items := a.inboxItems()
-	sum := summarizeInbox(items)
+	a.inboxButtonWith(c, k, popover, items, summarizeInbox(items))
+}
+
+// inboxButtonWith renders the badged Inbox toggle button using precomputed
+// items and summary. When popover is false it toggles sidebar Inbox mode and
+// clears any lingering popover state; when popover is true it opens the Inbox
+// popover.
+func (a *App) inboxButtonWith(c *ui.Context, k *colors, popover bool, items []inboxItem, sum inboxSummary) {
+	if !popover && a.inboxOpen {
+		a.inboxOpen = false
+	}
 	active := a.inboxMode
 	if popover {
 		active = a.inboxOpen
@@ -252,38 +254,11 @@ func (a *App) inboxPopover(c *ui.Context, k *colors, anchor ui.Element, items []
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(14).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
+		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(12).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
 		ui.Scroll(c).MinHeight(0).Children(func() {
 			a.inboxList(c, k, items, sum, true)
 		})
 	})
-}
-
-func inboxStateTitle(state string) string {
-	switch state {
-	case "blocked":
-		return locales.StatusBlocked()
-	case "error":
-		return locales.StatusError()
-	case "done":
-		return locales.StatusDone()
-	case "working":
-		return locales.StatusWorking()
-	}
-	return state
-}
-
-func inboxStateColor(k *colors, state string) ui.Color {
-	switch state {
-	case "blocked":
-		return k.attention
-	case "error":
-		return k.danger
-	case "done":
-		return k.done
-	default:
-		return k.accent
-	}
 }
 
 func (a *App) inboxSectionCollapsed(state string) bool {
@@ -297,90 +272,34 @@ func (a *App) toggleInboxSection(state string) {
 	a.inboxCollapsed[state] = !a.inboxCollapsed[state]
 }
 
-// inboxList renders the Inbox hierarchy: header with count pill, empty or
-// caught-up state, collapsible actionable groups, quieter working section, and
-// away/offline hosts footer.
-func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSummary, closePopover bool) {
-	attention, working := groupInbox(items)
-	away := a.awayHosts()
-	multiHost := len(a.hosts) > 0
-
-	ui.Column(c).Gap(8).Children(func() {
-		// Header with "Needs You" title and count pill.
-		ui.Row(c).Padding(2, 4).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.InboxTitle()).FontSize(fontSubhead).FontWeight(600).TextColor(k.text).SingleLine()
-			ui.Spacer(c)
-			if badge := inboxBadgeText(sum.attentionCount); badge != "" {
-				bg, fg := inboxBadgeColors(k, sum.hasError)
-				ui.Row(c).Height(16).MinWidth(16).Padding(0, 6).Radius(k.capsule(16)).Background(bg).
-					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, badge).FontSize(fontCaption).FontWeight(700).TextColor(fg).SingleLine()
-				})
-			}
-		})
-
-		if len(attention) == 0 && len(working) == 0 && len(away) == 0 {
-			ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				glyphIcon(c, "circle-check", 24, k.done)
-				ui.Text(c, locales.NeedsNothing()).FontSize(fontBody).FontWeight(500).TextColor(k.textMuted).SingleLine()
-			})
-			return
-		}
-
-		if len(attention) == 0 && len(working) > 0 {
-			ui.Row(c).Padding(8, 10).Gap(8).Radius(k.radius(radiusM)).Background(k.hover).AlignItems(ui.Center).Children(func() {
-				glyphIcon(c, "circle-check", 15, k.done).Shrink(0)
-				ui.Text(c, locales.NeedsNothing()).FontSize(fontSubhead).FontWeight(500).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			})
-		}
-
-		for _, g := range attention {
-			a.inboxGroupSection(c, k, g.state, g.items, multiHost, false, closePopover)
-		}
-
-		if len(working) > 0 {
-			if len(attention) > 0 {
-				ui.Box(c).Height(1).Margin(2, 0).Background(k.panelBorder)
-			}
-			a.inboxGroupSection(c, k, "working", working, multiHost, true, closePopover)
-		}
-
-		if len(away) > 0 {
-			ui.Box(c).Height(1).Margin(2, 0).Background(k.panelBorder)
-			ui.Column(c).Gap(4).Padding(2, 4).Children(func() {
-				ui.Text(c, locales.InboxAwayHosts()).FontSize(fontCaption).FontWeight(600).TextColor(k.textMuted).SingleLine()
-				for _, h := range away {
-					status, _, _ := hostStatus(h)
-					ui.Row(c.Key("inbox-away-"+h.ID)).Padding(4, 6).Gap(6).AlignItems(ui.Center).Children(func() {
-						glyphIcon(c, h.remoteGlyph(), 13, k.textMuted).Shrink(0)
-						ui.Text(c, a.hostName(h)).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-						ui.Text(c, status).FontSize(fontCaption).TextColor(k.textMuted).SingleLine().Shrink(0)
-					})
-				}
-			})
-		}
-	})
+// inboxStatusLabel returns the compact semantic status label and color for the
+// top-right slot of an Inbox row, matching T3 Code's thread status pills.
+func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, ui.Color) {
+	if s == nil {
+		return "", ui.Color{}
+	}
+	switch s.State {
+	case "blocked":
+		return locales.StatusBlocked(), k.attention
+	case "error":
+		return locales.StatusError(), k.danger
+	}
+	return "", ui.Color{}
 }
 
-func (a *App) inboxGroupSection(c *ui.Context, k *colors, state string, items []inboxItem, multiHost, quiet, closePopover bool) {
-	collapsed := a.inboxSectionCollapsed(state)
-	title := inboxStateTitle(state)
-	hdr := ui.Row(c.Key("inbox-sec-"+state)).Padding(4, 6).Gap(6).Radius(k.radius(radiusS)).
+// inboxShelfHeader renders a quiet collapsible shelf header (T3 Code style):
+// muted label, hairline rule, trailing count, and disclosure chevron.
+func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, count int) bool {
+	collapsed := a.inboxSectionCollapsed(key)
+	hdr := ui.Row(c.Key("inbox-sec-"+key)).Height(28).Padding(0, 6).Gap(6).Radius(k.radius(radiusS)).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
 	if hdr.Hovered() {
 		hdr.Background(k.hover)
 	}
 	hdr.Children(func() {
-		ui.Box(c).Size(8, 8).Radius(k.capsule(8)).Background(inboxStateColor(k, state)).Shrink(0)
-		titleSize := float32(fontSubhead)
-		titleCol := k.text
-		if quiet {
-			titleSize = fontCaption
-			titleCol = k.textMuted
-		}
-		ui.Text(c, title).FontSize(titleSize).FontWeight(600).TextColor(titleCol).SingleLine()
-		ui.Text(c, fmt.Sprint(len(items))).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
-		ui.Spacer(c)
+		ui.Text(c, title).FontSize(fontCaption).FontWeight(500).TextColor(k.textMuted).SingleLine()
+		ui.Box(c).Height(1).Grow(1).MinWidth(8).Background(k.panelBorder.Alpha(0.7))
+		ui.Text(c, fmt.Sprint(count)).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
 		chev := "chevron-down"
 		if collapsed {
 			chev = "chevron-right"
@@ -388,78 +307,171 @@ func (a *App) inboxGroupSection(c *ui.Context, k *colors, state string, items []
 		glyphIcon(c, chev, 12, k.textMuted).Shrink(0)
 	})
 	if hdr.Clicked() {
-		a.toggleInboxSection(state)
+		a.toggleInboxSection(key)
 	}
-	if collapsed {
-		return
+	return collapsed
+}
+
+// inboxList renders the desktop Inbox in a calm, flat two-tier layout inspired
+// by T3 Code's inbox sidebar: a flat active queue of actionable items (blocked,
+// error, unseen done) at the top, followed by collapsible Working and Away
+// shelves below.
+func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSummary, closePopover bool) {
+	attention, working := groupInbox(items)
+	away := a.awayHosts()
+	multiHost := len(a.hosts) > 0
+
+	var actionable []inboxItem
+	for _, g := range attention {
+		actionable = append(actionable, g.items...)
 	}
+
 	ui.Column(c).Gap(4).Children(func() {
-		for _, it := range items {
-			a.inboxRow(c, k, it, multiHost, quiet, closePopover)
+		// Quiet header row with title and muted count.
+		ui.Row(c).Height(24).Padding(0, 6).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.InboxTitle()).FontSize(fontCaption).FontWeight(600).TextColor(k.textMuted).SingleLine()
+			if sum.attentionCount > 0 {
+				ui.Text(c, fmt.Sprint(sum.attentionCount)).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
+			}
+			ui.Spacer(c)
+		})
+
+		if len(actionable) == 0 && len(working) == 0 && len(away) == 0 {
+			ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				glyphIcon(c, "circle-check", 20, k.textMuted)
+				ui.Text(c, locales.NeedsNothing()).FontSize(fontSubhead).FontWeight(500).TextColor(k.textMuted).SingleLine()
+			})
+			return
+		}
+
+		if len(actionable) == 0 && len(working) > 0 {
+			ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+				glyphIcon(c, "circle-check", 14, k.textMuted).Shrink(0)
+				ui.Text(c, locales.NeedsNothing()).FontSize(fontSubhead).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			})
+		}
+
+		if len(actionable) > 0 {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, it := range actionable {
+					a.inboxRow(c, k, it, multiHost, false, closePopover)
+				}
+			})
+		}
+
+		if len(working) > 0 {
+			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
+				if !a.inboxShelfHeader(c, k, "working", locales.StatusWorking(), len(working)) {
+					for _, it := range working {
+						a.inboxRow(c, k, it, multiHost, true, closePopover)
+					}
+				}
+			})
+		}
+
+		if len(away) > 0 {
+			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
+				if !a.inboxShelfHeader(c, k, "away", locales.InboxAwayHosts(), len(away)) {
+					for _, h := range away {
+						status, _, _ := hostStatus(h)
+						ui.Row(c.Key("inbox-away-"+h.ID)).Height(28).Padding(0, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+							glyphIcon(c, h.remoteGlyph(), 13, k.textMuted).Shrink(0)
+							ui.Text(c, a.hostName(h)).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+							ui.Text(c, status).FontSize(fontCaption).TextColor(k.textMuted).SingleLine().Shrink(0)
+						})
+					}
+				}
+			})
 		}
 	})
 }
 
 func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet, closePopover bool) {
-	row := ui.Row(c.Key("inbox-row-"+it.id)).Padding(8, 10).Gap(8).Radius(k.radius(radiusM)).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.heading)
-	if row.Hovered() {
+	active := !closePopover && it.target.app == a && it.target.tab != nil && it.target.tab == a.tab() &&
+		(it.target.pane == nil || it.target.pane == it.target.tab.Focus)
+	row := ui.Column(c.Key("inbox-row-"+it.id)).Padding(6, 8).Gap(2).Radius(k.radius(radiusM)).
+		Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.heading)
+	ck := k
+	if active {
+		row.Background(k.tabActive)
+	} else if row.Hovered() {
 		row.Background(k.hover)
 	}
-	switch it.state {
-	case "blocked":
-		row.Border(k.borderW(), k.attention.Alpha(0.35))
-	case "error":
-		row.Border(k.borderW(), k.danger.Alpha(0.35))
-	}
+
 	bounces := motion(c) != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
 	done := it.state == "done"
-	now := c.Now()
-	var meta string
+	var age string
 	if !it.updated.IsZero() {
-		d := max(now.Sub(it.updated), 0)
-		c.After(time.Minute - d%time.Minute)
-		meta = formatInboxAgo(d)
+		text, next := ago(it.updated, c.Now())
+		c.After(next)
+		age = text
 	}
+	statusText, statusCol := inboxStatusLabel(ck, it.status)
+	line1HasStatus := statusText != "" || it.state == "working"
+
+	subLeft := it.detail
 	if multiHost && it.hostName != "" {
-		if meta != "" {
-			meta += " · " + it.hostName
+		if subLeft != "" {
+			subLeft = it.hostName + " · " + subLeft
 		} else {
-			meta = it.hostName
+			subLeft = it.hostName
 		}
 	}
+	subRight := ""
+	if line1HasStatus {
+		subRight = age
+	}
+	hasLine2 := subLeft != "" || subRight != ""
+
 	row.Children(func() {
-		tile := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
-		tile.Draw(func(p *ui.Painter, r ui.Rect) {
-			fr := ui.Rect{X: r.X + 1, Y: r.Y + 2, W: tileW, H: tileH}
-			paintFront := func() {
-				drawTile(p, k, fr, it.prog, true)
-				if done {
-					drawDoneDotOffset(p, fr, k, 0)
+		// Line 1: program tile + title + right-aligned status pill / working dots / relative time.
+		ui.Row(c).Height(20).Gap(8).AlignItems(ui.Center).Children(func() {
+			tile := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
+			tile.Draw(func(p *ui.Painter, r ui.Rect) {
+				fr := ui.Rect{X: r.X + 1, Y: r.Y + 2, W: tileW, H: tileH}
+				paintFront := func() {
+					drawTile(p, ck, fr, it.prog, true)
+					if done {
+						drawDoneDotOffset(p, fr, ck, 0)
+					}
 				}
+				if !bounces {
+					paintFront()
+				} else {
+					p.AnimationFrameRate(ambientFPS(30))
+					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
+					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
+				}
+			})
+			headCol := ck.text
+			headWeight := 500
+			if quiet && !active && !row.Hovered() {
+				headCol = ck.textMuted
+				headWeight = 400
 			}
-			if !bounces {
-				paintFront()
-			} else {
-				p.AnimationFrameRate(ambientFPS(30))
-				dy, sx, sy := tileBounceAt(tileAttention, p.Now())
-				p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
+			ui.Text(c, it.heading).FontSize(fontBody).FontWeight(headWeight).TextColor(headCol).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			switch {
+			case it.state == "working":
+				workingDots(c, ck.accent).Tooltip(statusTip(it.status))
+			case statusText != "":
+				ui.Text(c, statusText).FontSize(fontCaption).FontWeight(500).TextColor(statusCol).SingleLine().Shrink(0)
+			case age != "":
+				ui.Text(c, age).FontSize(fontCaption).TextColor(ck.textMuted).SingleLine().Shrink(0)
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			headCol := k.text
-			if quiet {
-				headCol = k.textMuted
-			}
-			ui.Text(c, it.heading).FontSize(fontBody).FontWeight(500).TextColor(headCol).SingleLine().Ellipsis("…")
-			if it.detail != "" {
-				ui.Text(c, it.detail).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Ellipsis("…")
-			}
-			if meta != "" {
-				ui.Text(c, meta).FontSize(fontCaption).TextColor(k.textMuted).SingleLine().Ellipsis("…")
-			}
-		})
-		inboxStatusDot(c, k, it.status)
+		// Line 2: subtle subtitle/detail + right-aligned relative time, aligned under title.
+		if hasLine2 {
+			ui.Row(c).Height(16).Padding(0, 0, 0, tileSlot+8).Gap(8).AlignItems(ui.Center).Children(func() {
+				if subLeft != "" {
+					ui.Text(c, subLeft).FontSize(fontFootnote).TextColor(ck.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				} else {
+					ui.Spacer(c)
+				}
+				if subRight != "" {
+					ui.Text(c, subRight).FontSize(fontCaption).TextColor(ck.textMuted).SingleLine().Shrink(0)
+				}
+			})
+		}
 	})
 	if row.Clicked() {
 		target := it.target
