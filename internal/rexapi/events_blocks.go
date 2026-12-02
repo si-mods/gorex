@@ -26,6 +26,7 @@ type blockWatch struct {
 	generation uint64
 	exited     bool
 	code       int
+	resume     uint64
 }
 
 // watchBlocks tells of the events blocks of m send: a title, a bell, the
@@ -49,7 +50,7 @@ func (g *Gateway) watchBlocks(m *model) {
 			*w = blockWatch{seen: true, title: info.Title, bells: info.Bells, status: statusSignature(&info),
 				statusIDs: statusIDs(info.Statuses), agentActor: agentActorSignature(&info),
 				dir: info.Dir, foreground: info.Foreground, program: info.Program,
-				exited: info.Exited, code: info.ExitCode}
+				exited: info.Exited, code: info.ExitCode, resume: info.ResumeUpdates}
 			continue
 		}
 		if info.Title != w.title {
@@ -89,6 +90,13 @@ func (g *Gateway) watchBlocks(m *model) {
 			}
 			g.emitBlockEvent(b, "agent_actor_changed", map[string]any{"agentActor": act})
 			w.agentActor = sig
+		}
+		if info.ResumeUpdates != w.resume {
+			g.emitBlockEvent(b, "program_resume_changed", map[string]any{
+				"records": resumePayload(&info, false),
+				"reason":  info.ResumeReason,
+			})
+			w.resume = info.ResumeUpdates
 		}
 		if info.Exited && !w.exited {
 			g.emitBlockEvent(b, "child_exited", map[string]any{"exit_code": info.ExitCode})

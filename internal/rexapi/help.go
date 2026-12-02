@@ -67,6 +67,15 @@ var blockEventSchemas = map[string]any{
 		"type":        "object",
 		"description": "The TCP ports that the terminal's programs listen on, as com.superlogical.terminal.ports reports them.",
 	},
+	"program_resume_changed": map[string]any{
+		"type":        "object",
+		"description": "The terminal's Program Resume records changed, as com.superlogical.terminal.program_resume_records lists them, without commands: every client listening receives the event, and a command can hold a secret.",
+		"properties": map[string]any{
+			"records": map[string]any{"type": "array", "description": "The whole list, newest report first."},
+			"reason":  map[string]any{"type": "string", "description": "Why the list changed: report, clear, rejected, owner_exited or rules_changed."},
+		},
+		"required": []string{"records", "reason"},
+	},
 	"program_status_removed": map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -132,6 +141,9 @@ func blockCreatorAPI() map[string]any {
 	if _, creatorEntry := portsEntries(); creatorEntry != nil {
 		methods["ports"] = creatorEntry
 	}
+	if entry := programResumeEntry(); entry != nil {
+		methods["program_resume_records"] = entry
+	}
 	return map[string]any{"methods": methods, "events": blockEventSchemas}
 }
 
@@ -167,6 +179,36 @@ func portsEntries() (map[string]any, map[string]any) {
 		}
 	})
 	return portsMethodEntry, portsCreatorEntry
+}
+
+// programResumeMethodJSON is revision 24's program_resume_records, as Rex
+// describes it. The snapshot the help document comes from predates it.
+//
+//go:embed testdata/rex-program-resume-records.json
+var programResumeMethodJSON []byte
+
+var (
+	programResumeOnce sync.Once
+	programResumeDoc  map[string]any
+)
+
+func programResumeEntry() map[string]any {
+	programResumeOnce.Do(func() {
+		if json.Unmarshal(programResumeMethodJSON, &programResumeDoc) != nil {
+			return
+		}
+	})
+	if programResumeDoc == nil {
+		return nil
+	}
+	entry := map[string]any{"description": programResumeDoc["description"]}
+	if v, ok := programResumeDoc["args_schema"]; ok {
+		entry["input_schema"] = v
+	}
+	if v, ok := programResumeDoc["output_schema"]; ok {
+		entry["output_schema"] = v
+	}
+	return entry
 }
 
 // focusHistoryMethodJSON is revision 19's focus_history.reverse, as Rex
@@ -558,7 +600,11 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 			continue
 		}
 		if b.Creator == creatorName {
-			raw = withPortsMethod(raw)
+			raw = withCreatorMethod(raw, "ports", portsEntries, "")
+			raw = withCreatorMethod(raw, "program_resume_records", func() (map[string]any, map[string]any) {
+				programResumeEntry()
+				return programResumeDoc, nil
+			}, creatorName+".program_resume_records")
 		}
 		keptBlocks = append(keptBlocks, raw)
 	}
@@ -574,8 +620,16 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 // withPortsMethod adds revision 15's ports method to a terminal creator's
 // method list, which the snapshot the document comes from predates.
 func withPortsMethod(raw json.RawMessage) json.RawMessage {
-	methodEntry, _ := portsEntries()
-	if methodEntry == nil {
+	return withCreatorMethod(raw, "ports", portsEntries, "")
+}
+
+// withCreatorMethod adds a block method that postdates the snapshot the
+// help document comes from. full is the method as Rex describes it, or
+// entries is a function that provides description, input and output
+// schemas; invoke is the method's name when full doesn't carry it.
+func withCreatorMethod(raw json.RawMessage, name string, entries func() (map[string]any, map[string]any), invoke string) json.RawMessage {
+	full, _ := entries()
+	if full == nil {
 		return raw
 	}
 	var block map[string]any
@@ -584,15 +638,17 @@ func withPortsMethod(raw json.RawMessage) json.RawMessage {
 	}
 	methods, _ := block["methods"].([]any)
 	for _, m := range methods {
-		if entry, ok := m.(map[string]any); ok && entry["name"] == "ports" {
+		if entry, ok := m.(map[string]any); ok && entry["name"] == name {
 			return raw
 		}
 	}
-	entry := make(map[string]any, len(methodEntry))
-	for k, v := range methodEntry {
+	entry := make(map[string]any, len(full))
+	for k, v := range full {
 		entry[k] = v
 	}
-	entry["invoke"] = map[string]any{"method": creatorName + ".ports"}
+	if invoke != "" {
+		entry["invoke"] = map[string]any{"method": invoke}
+	}
 	block["methods"] = append(methods, entry)
 	out, err := json.Marshal(block)
 	if err != nil {

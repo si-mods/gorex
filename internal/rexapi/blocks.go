@@ -17,25 +17,26 @@ import (
 // blockMethods are the methods every GoRex block provides, by their short
 // names, under the creator com.superlogical.terminal.
 var blockMethods = map[string]func(*control, *mSession, *mBlock, args) (any, *apiError){
-	"format":         blockFormat,
-	"pwd":            blockPwd,
-	"title":          blockTitle,
-	"process":        blockProcess,
-	"ports":          blockPorts,
-	"program_status": blockProgramStatus,
-	"modes":          blockModes,
-	"clear":          blockClear,
-	"reset":          blockReset,
-	"input_mode":     blockInputMode,
-	"list_dir":       blockListDir,
-	"clipboard_read": blockClipboardRead,
-	"blob_read":      blockBlobRead,
-	"set_theme":      blockSetTheme,
-	"resize":         blockResize,
-	"size":           blockSize,
-	"write":          blockWrite,
-	"upload_begin":   blockUploadBegin,
-	"download_begin": blockDownloadBegin,
+	"format":                 blockFormat,
+	"pwd":                    blockPwd,
+	"title":                  blockTitle,
+	"process":                blockProcess,
+	"ports":                  blockPorts,
+	"program_status":         blockProgramStatus,
+	"program_resume_records": blockProgramResumeRecords,
+	"modes":                  blockModes,
+	"clear":                  blockClear,
+	"reset":                  blockReset,
+	"input_mode":             blockInputMode,
+	"list_dir":               blockListDir,
+	"clipboard_read":         blockClipboardRead,
+	"blob_read":              blockBlobRead,
+	"set_theme":              blockSetTheme,
+	"resize":                 blockResize,
+	"size":                   blockSize,
+	"write":                  blockWrite,
+	"upload_begin":           blockUploadBegin,
+	"download_begin":         blockDownloadBegin,
 }
 
 // callBlockMethod runs a block method by its full name, such as
@@ -515,6 +516,50 @@ func statusRecords(info *rex.SessionInfo) []statusRecord {
 	}
 	sort.SliceStable(records, func(i, j int) bool { return records[i].ID < records[j].ID })
 	return records
+}
+
+// resumeRecord is one record of program_resume_records.
+type resumeRecord struct {
+	Owner      processRef `json:"owner"`
+	Program    string     `json:"program"`
+	Cwd        string     `json:"cwd,omitempty"`
+	ReportedAt string     `json:"reported_at"`
+	Chosen     bool       `json:"chosen,omitempty"`
+	Command    []string   `json:"command,omitempty"`
+}
+
+// blockProgramResumeRecords lists the commands programs reported with
+// OSC 7577 for starting them again after a restart.
+func blockProgramResumeRecords(c *control, s *mSession, b *mBlock, a args) (any, *apiError) {
+	if aerr := a.reject(); aerr != nil {
+		return nil, aerr
+	}
+	info, aerr := c.g.blockInfo(b)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return map[string]any{"records": resumePayload(info, true)}, nil
+}
+
+// resumePayload is the records part of program_resume_records and the
+// program_resume_changed event. The event leaves commands out, because
+// every client listening receives it and a command can hold a secret.
+func resumePayload(info *rex.SessionInfo, withCommand bool) []resumeRecord {
+	out := make([]resumeRecord, 0, len(info.Resume))
+	for _, rec := range info.Resume {
+		r := resumeRecord{
+			Owner:      processRef{PID: rec.PID, Name: rec.Name},
+			Program:    rec.Program,
+			Cwd:        rec.Cwd,
+			ReportedAt: connectedAtString(rec.ReportedAt),
+			Chosen:     rec.Chosen,
+		}
+		if withCommand {
+			r.Command = rec.Command
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // effectiveApp returns the app of a record, or of its nearest ancestor

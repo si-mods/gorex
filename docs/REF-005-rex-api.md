@@ -129,6 +129,15 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Stream endings**: `ok` (1000), `policy` (1008), `resource_exhausted` (1013), `internal` (1011), `aborted` (1001); a download sends an empty binary message before its close, and an upload ends on the client's empty message.
 - **Help**: `/llms.txt` adds the revision 23 section; the creator appears in the help document's block types.
 
+### Program Resume (`program_resume_records`, revision 24 at revision 19)
+
+- **Protocol** (`internal/rex/resume.go`): every session sets `OSC7577_TOKEN` to a fresh 43-character token after the client's own variables, and verifies each OSC 7577 report's mac as SHA-256 of the body before its final `:mac=` plus `:` and the token. The grammar is strict: `pid`, `time`, `argv` or `clear`, optional `cwd` and `need`, unknown keys ignored unless `need` names one; the time must be within a minute, `argv` elements are base64 UTF-8 without control characters, the first names a bare program or an absolute path, and `cwd` is absolute. A wrong mac is ignored; a report that breaks a rule or names a process that is not running is rejected and takes that process's record.
+- **Records**: at most 8, newest report first. A report replaces its process's record, `clear` removes it, and a record stays about 2 seconds past its process. `chosen` marks the foreground program's record, or the newest one when the foreground has none.
+- **Method**: `com.superlogical.terminal.program_resume_records` takes no arguments and returns `{records: [{owner: {pid, name}, program, cwd?, reported_at, chosen?, command}]}`. Called on a block, it doesn't wake an idle terminal.
+- **Event**: `program_resume_changed` arrives inside `block_event` with `{records, reason}`; the records leave `command` out, because every client listening receives it and a command can hold a secret. Reasons are `report`, `clear`, `rejected`, `owner_exited` and `rules_changed` (GoRex sends the first four).
+- **Deviations**: GoRex has no trust rules yet, so `trusted`, `rule` and `untrusted_reason` are left out, and a client treats every record as one it would ask the user about. GoRex cannot read a process's parent, so `chosen` does not skip a record whose ancestor has one.
+- **Help**: the help document lists the method and the event; `/llms.txt` adds the revision 24 section.
+
 ### Two zooms (`tiled_zoomed_block_id`, revision 21 at revision 19)
 
 - **View**: every window of `session.view`, `session.attach` and `session.bootstrap` carries `tiled_zoomed_block_id` when its tiled layer is zoomed, beside `zoomed_block_id` (the focused block when it is zoomed). If they are equal the tiled zoom has focus and is drawn behind the floating layers; if `zoomed_block_id` differs it is a zoomed floating layer drawn in front; if only the tiled one is set, focus is in an unzoomed floating layer. GoRex serves it at revision 19; older Rex clients ignore the member, and `zoomed_block_id` keeps its old meaning while the tiled block has focus.

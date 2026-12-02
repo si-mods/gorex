@@ -1129,6 +1129,12 @@ type SessionInfo struct {
 	Status      *ProgramStatus  `json:"status,omitempty"`
 	StatusSeen  time.Time       `json:"statusSeen,omitzero"`
 	ProgramIcon *ProgramIcon    `json:"programIcon,omitempty"`
+	// Resume lists the terminal's Program Resume records (OSC 7577),
+	// newest first, and ResumeUpdates counts their changes; ResumeReason
+	// says why the last change happened.
+	Resume        []ProgramResumeRecord `json:"resume,omitempty"`
+	ResumeUpdates uint64                `json:"resumeUpdates,omitempty"`
+	ResumeReason  string                `json:"resumeReason,omitempty"`
 }
 
 // ProgramIcon is a custom icon reported by a program (OSC 7502).

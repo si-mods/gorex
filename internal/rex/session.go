@@ -65,6 +65,9 @@ type session struct {
 	parentSession  string
 	tookOverAt     time.Time
 	onTakeover     func(TakeoverEvent)
+	// resumeState keeps the Program Resume records programs reported with
+	// OSC 7577, and the token their reports are signed with.
+	resumeState *programResume
 	// changed tells the server's subscribers that what the list shows of
 	// the session changed; sampler looks, as the session prints, whether
 	// its title or foreground program did, from seen.
@@ -546,7 +549,8 @@ func newSession(id string, o CreateOptions, owner string, changed func(), sp spa
 	cols, rows = clampSize(cols), clampSize(rows)
 	home := sp.home()
 	dir := sessionDir(o.Dir, home)
-	env := sessionEnv(id, o.Env, owner == "", sp.user)
+	resume := newProgramResume()
+	env := sessionEnv(id, o.Env, owner == "", sp.user, resume.token)
 	env = applySSHAgentEnv(env, o.sshAgentUnset, o.sshAgentSock)
 	p, err := startPTY(sessionSpawn{path: path, argv: argv, dir: dir, env: env, cols: cols, rows: rows, user: sp.user, exe: sp.exe})
 	if err != nil {
@@ -581,7 +585,7 @@ func newSession(id string, o CreateOptions, owner string, changed func(), sp spa
 		parentSession:  parentSession,
 		clients:        map[*attached]struct{}{}, changed: changed,
 		cols: cols, rows: rows, done: make(chan struct{}),
-		labels: labels,
+		labels: labels, resumeState: resume,
 	}
 	s.graphics.home = home
 	if err := s.newVT(); err != nil {
@@ -642,6 +646,9 @@ func (s *session) run(wait func() int) {
 		s.clearSizeLockLocked()
 		s.status.drop()
 		s.icon.drop()
+		if s.resumeState != nil {
+			s.resumeState.reset()
+		}
 		for a := range s.clients {
 			a.finish()
 		}
@@ -760,7 +767,7 @@ func serverEnv() []string { return cleanEnv(os.Environ()) }
 // and neither does one of another user run (runAs): the server is not its
 // to reach either. Such a session's identity is the user's, not the
 // server's, which may run as root.
-func sessionEnv(id string, extra []string, local bool, runAs *sessionUser) []string {
+func sessionEnv(id string, extra []string, local bool, runAs *sessionUser, resumeToken string) []string {
 	if runAs != nil {
 		local = false
 	}
@@ -815,7 +822,13 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser) []str
 	if !hasLang {
 		env = append(env, "LANG=en_US.UTF-8")
 	}
-	return fillRegistryEnv(append(env, extra...), runAs != nil)
+	env = append(env, extra...)
+	// The token a Program Resume report is signed with goes after the
+	// session's own variables, so a program cannot pick its own.
+	if resumeToken != "" {
+		env = append(env, "OSC7577_TOKEN="+resumeToken)
+	}
+	return fillRegistryEnv(env, runAs != nil)
 }
 
 // applySSHAgentEnv enforces the remote client's SSH agent forwarding policy on
@@ -887,6 +900,12 @@ func (s *session) emit(data []byte, graphics []graphicsSeq, n int) {
 	beforeIcon := s.icon.updates
 	iconQueries := s.icon.feed(data)
 	iconChanged := s.icon.updates != beforeIcon
+	resumeChanged := false
+	if s.resumeState != nil {
+		beforeResume := s.resumeState.updates
+		s.resumeState.feed(data)
+		resumeChanged = s.resumeState.updates != beforeResume
+	}
 	if queries > 0 || iconQueries > 0 {
 		s.mu.Unlock()
 		// Answer before feeding the emulator or clients so the reply reaches
@@ -911,7 +930,7 @@ func (s *session) emit(data []byte, graphics []graphicsSeq, n int) {
 		a.send(data)
 	}
 	s.mu.Unlock()
-	if statusChanged || iconChanged {
+	if statusChanged || iconChanged || resumeChanged {
 		s.notify()
 	}
 }
@@ -1277,6 +1296,10 @@ func (s *session) info() SessionInfo {
 			Dir: in.Dir, AgentSession: in.AgentSession, AgentConfigDir: in.AgentConfigDir, agentFile: in.agentFile})
 	}
 	in.Statuses, in.StatusSeen, in.ProgramIcon = s.status.list(), s.status.seen, s.icon.get()
+	if s.resumeState != nil {
+		in.Resume = s.resumeState.list(in.Foreground, time.Now())
+		in.ResumeUpdates, in.ResumeReason = s.resumeState.updates, s.resumeState.reason
+	}
 	s.mu.Unlock()
 	in.Status = MostUrgent(in.Statuses, time.Time{})
 	return in
