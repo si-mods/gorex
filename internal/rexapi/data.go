@@ -127,6 +127,12 @@ func (g *Gateway) dataHello(ws *websocket.Conn, rest []byte, compressed bool) {
 	switch {
 	case reason == rejectUnavailable:
 		g.welcomeThenClose(ws, 1008, "data provider unavailable")
+	case t.fs != nil:
+		if ws.Subprotocol() != bytesProtocol {
+			g.welcomeThenClose(ws, 1008, "data provider unavailable")
+			return
+		}
+		g.startFSTransfer(ws, t)
 	case ws.Subprotocol() == bytesProtocol:
 		if t.subprotocol != bytesProtocol {
 			g.welcomeThenClose(ws, 1008, "no upload is reserved for this ticket")

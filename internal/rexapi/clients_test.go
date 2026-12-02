@@ -267,16 +267,20 @@ func TestBlockCreatorList(t *testing.T) {
 	c.hello(apiRevision)
 	res := callChecked(t, c, "block_creator.list", nil)
 	creators := res["creators"].([]any)
-	if len(creators) != 2 {
+	if len(creators) != 3 {
 		t.Fatalf("creators: %v", creators)
 	}
 	creator := creators[0].(map[string]any)
 	if creator["name"] != creatorName || creator["host_id"] == "" {
 		t.Errorf("creator: %v", creator)
 	}
-	tunnel := creators[1].(map[string]any)
+	tunnel := creators[2].(map[string]any)
 	if tunnel["name"] != tunnelCreatorName || tunnel["host_id"] == "" {
 		t.Errorf("tunnel creator: %v", tunnel)
+	}
+	fs := creators[1].(map[string]any)
+	if fs["name"] != fsCreatorName || fs["host_id"] == "" {
+		t.Errorf("filesystem creator: %v", fs)
 	}
 	flavor := creator["flavors"].([]any)[0].(map[string]any)
 	if flavor["flavor"] != flavorShell || flavor["name"] != "shell" {

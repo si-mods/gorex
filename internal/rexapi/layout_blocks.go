@@ -295,6 +295,10 @@ func methodBlockClose(c *control, a args) (any, *apiError) {
 				c.g.removeTunnel(blockID)
 				return map[string]any{"block_id": blockID, "revision": s.revision}, nil
 			}
+			if fb := c.g.fsBlockOf(blockID); fb != nil && fb.session == s.id {
+				c.g.closeFSBlock(blockID)
+				return map[string]any{"block_id": blockID, "revision": s.revision}, nil
+			}
 			return nil, errNotFound("no block %s in %s", blockID, s.id)
 		}
 	} else {

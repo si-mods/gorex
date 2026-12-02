@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"sync"
+
+	"gorex/internal/rex"
 )
 
 // blockEventSchemas are the events a GoRex block sends, as a
@@ -443,6 +445,9 @@ func methodBlockCreatorList(c *control, a args) (any, *apiError) {
 		}
 	}
 	creators := []any{creator}
+	if fs, ok := fsCreator(c.g.host); ok && c.g.hello.Can(rex.CapabilityFS) {
+		creators = append(creators, fs)
+	}
 	if c.rev >= 14 {
 		tc := make(map[string]any, len(tunnelCreatorEntry)+1)
 		for k, v := range tunnelCreatorEntry {
@@ -495,6 +500,11 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 		}
 		if json.Unmarshal(raw, &b) == nil && b.Creator == creatorName {
 			keptBlocks = append(keptBlocks, withPortsMethod(raw))
+		}
+	}
+	if fs, ok := fsHelpType(); ok {
+		if raw, err := json.Marshal(fs); err == nil {
+			keptBlocks = append(keptBlocks, raw)
 		}
 	}
 	doc["block_types"], _ = json.Marshal(keptBlocks)
@@ -551,6 +561,11 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 			raw = withPortsMethod(raw)
 		}
 		keptBlocks = append(keptBlocks, raw)
+	}
+	if fs, ok := fsHelpType(); ok {
+		if raw, err := json.Marshal(fs); err == nil {
+			keptBlocks = append(keptBlocks, raw)
+		}
 	}
 	doc["block_types"], _ = json.Marshal(keptBlocks)
 	return doc

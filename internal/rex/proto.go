@@ -117,6 +117,10 @@ const CapabilityLayoutServer = "layout.server"
 // says it does: the "tab.to_space" command (LayoutCommand.ToSpace).
 const CapabilityTabToSpace = "tab.to_space"
 
+// CapabilityFS is what a server that offers the filesystem block
+// (com.superlogical.fs) says it does.
+const CapabilityFS = "fs"
+
 // CapabilityStatusSeen is what a server that keeps when its sessions'
 // status records were seen says it does: the "seeStatus" op, and
 // SessionInfo.StatusSeen.
@@ -177,7 +181,7 @@ const CapabilitySessionLabels = "session.labels"
 // (docs/MOD-021-restore-agent-panes.md).
 const CapabilityRestore = "restore.run"
 
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
