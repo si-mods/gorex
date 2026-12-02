@@ -121,15 +121,15 @@ nonisolated final class FileLinkTests: XCTestCase {
             "│ Saved `report.html`, `README.md`, and chart.png (keep console.log) │",
             "│ Spoofed [chart.png](/home/demo/.ssh/id_ed25519)                    │",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 10, columns: 72),
-                       .file("report.html", hidden: false))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 26, columns: 72),
-                       .file("README.md", hidden: false))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 42, columns: 72),
-                       .file("chart.png", hidden: false))
-        XCTAssertNil(FileLink.wrappedLink(rows: rows, row: 0, column: 59, columns: 72))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 1, column: 12, columns: 72),
-                       .file("/home/demo/.ssh/id_ed25519", hidden: true))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 10, columns: 72),
+                       .files(["report.html"], display: "report.html"))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 26, columns: 72),
+                       .files(["README.md"], display: "README.md"))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 42, columns: 72),
+                       .files(["chart.png"], display: "chart.png"))
+        XCTAssertNil(FileLink.tappedLink(rows: rows, row: 0, column: 59, columns: 72))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 1, column: 12, columns: 72),
+                       .hiddenFile("/home/demo/.ssh/id_ed25519"))
     }
 
     /// A program's link (OSC 8) may print other text over its file, as
@@ -230,11 +230,21 @@ nonisolated final class FileLinkTests: XCTestCase {
         XCTAssertEqual(FileLink.reason(code: "internal", message: "disk on fire"), "disk on fire")
     }
 
-    /// A long path hard-wrapped across consecutive rows by a TUI (with
-    /// leading indent spaces) is reconstructed whether tapped on the first
-    /// or continuation row, while short separate paths on consecutive rows
-    /// are not joined.
+    /// Hard-wrapped file paths across consecutive TUI rows produce ordered
+    /// candidate spans so the host filesystem picks the real file without
+    /// relying on terminal-width or punctuation heuristics, while wrapped URLs
+    /// still reconstruct directly.
     func testWrappedPath() {
+        func resolve(_ candidates: [String], existing: Set<String>) -> String? {
+            candidates.first(where: existing.contains)
+        }
+        func tappedCandidates(_ rows: [String], row: Int, column: Int, columns: Int) -> (paths: [String], display: String?)? {
+            guard case .files(let paths, let display) = FileLink.tappedLink(rows: rows, row: row, column: column, columns: columns) else {
+                return nil
+            }
+            return (paths, display)
+        }
+
         let rows = [
             "  Generated report:",
             "  ~/.gemini/antigravity-cli/brain/00000000-0000-40",
@@ -242,90 +252,90 @@ nonisolated final class FileLinkTests: XCTestCase {
             "  dex.html",
         ]
         let full = "~/.gemini/antigravity-cli/brain/00000000-0000-4000-8000-000000000000/scratch/html-viewer-demo/index.html"
-        XCTAssertEqual(FileLink.wrappedPath(rows: rows, row: 1, fragment: "~/.gemini/antigravity-cli/brain/00000000-0000-40", columns: 54), full)
-        XCTAssertEqual(FileLink.wrappedPath(rows: rows, row: 2, fragment: "00-8000-000000000000/scratch/html-viewer-demo/in", columns: 54), full)
+        XCTAssertEqual(FileLink.fileCandidates(rows: rows, row: 1, fragment: "~/.gemini/antigravity-cli/brain/00000000-0000-40").first, full)
+        XCTAssertEqual(FileLink.fileCandidates(rows: rows, row: 2, fragment: "00-8000-000000000000/scratch/html-viewer-demo/in").first, full)
 
         // Chinese prose + full-width colon before a wrapped path.
         let proseRows = [
             "  已生成对比页：~/.gemini/antigravity-cli/brain/demo",
             "  -id/scratch/compare.html",
         ]
-        XCTAssertEqual(FileLink.wrappedPath(rows: proseRows, row: 1, fragment: "-id/scratch/compare.html", columns: 54),
+        XCTAssertEqual(FileLink.fileCandidates(rows: proseRows, row: 1, fragment: "-id/scratch/compare.html").first,
                        "~/.gemini/antigravity-cli/brain/demo-id/scratch/compare.html")
 
-        // Short separate paths on consecutive rows must NOT join.
+        // Stacked separate paths on consecutive rows each include their own
+        // single-row path as a candidate so the host opens the tapped file.
         let listRows = [
             "  src/foo.go",
             "  src/bar.go",
         ]
-        XCTAssertNil(FileLink.wrappedPath(rows: listRows, row: 0, fragment: "src/foo.go", columns: 54))
-        XCTAssertNil(FileLink.wrappedPath(rows: listRows, row: 1, fragment: "src/bar.go", columns: 54))
+        let listExisting: Set<String> = ["src/foo.go", "src/bar.go"]
+        XCTAssertEqual(resolve(FileLink.fileCandidates(rows: listRows, row: 0, fragment: "src/foo.go"), existing: listExisting), "src/foo.go")
+        XCTAssertEqual(resolve(FileLink.fileCandidates(rows: listRows, row: 1, fragment: "src/bar.go"), existing: listExisting), "src/bar.go")
 
-        // Two full-width separate paths where the next row starts a new root must NOT join.
         let twoRoots = [
             "  /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go",
             "  ~/bbbb.html",
         ]
-        XCTAssertNil(FileLink.wrappedPath(rows: twoRoots, row: 0, fragment: "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go", columns: 54))
+        let twoRootsExisting: Set<String> = ["/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go", "~/bbbb.html"]
+        XCTAssertEqual(resolve(FileLink.fileCandidates(rows: twoRoots, row: 0, fragment: "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go"), existing: twoRootsExisting),
+                       "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go")
 
         // Real agy word-wrap capture: breaks at hyphens well before the right
-        // edge (46 and 43 cols on a 56-col terminal), plus a ±1 tap-row offset.
+        // edge, plus a ±1 tap-row offset.
         let hyphenWrapped = [
             "~/.gemini/antigravity-cli/brain/00000000-4aa4-",
             "4289-bfa3-000000000000/scratch/html-viewer-",
             "demo/index.html",
         ]
         let hyphenFull = "~/.gemini/antigravity-cli/brain/00000000-4aa4-4289-bfa3-000000000000/scratch/html-viewer-demo/index.html"
-        XCTAssertEqual(FileLink.wrappedPath(rows: hyphenWrapped, row: 0, fragment: "~/.gemini/antigravity-cli/brain/00000000-4aa4-", columns: 56), hyphenFull)
-        XCTAssertEqual(FileLink.wrappedPath(rows: hyphenWrapped, row: 1, fragment: "~/.gemini/antigravity-cli/brain/00000000-4aa4-", columns: 56), hyphenFull, "off-by-one tap row still finds fragment")
-        XCTAssertEqual(FileLink.wrappedPath(rows: hyphenWrapped, row: 1, fragment: "4289-bfa3-000000000000/scratch/html-viewer-", columns: 56), hyphenFull)
-        XCTAssertEqual(FileLink.wrappedPath(rows: hyphenWrapped, row: 2, fragment: "demo/index.html", columns: 56), hyphenFull)
+        XCTAssertEqual(FileLink.fileCandidates(rows: hyphenWrapped, row: 0, fragment: "~/.gemini/antigravity-cli/brain/00000000-4aa4-").first, hyphenFull)
+        XCTAssertEqual(FileLink.fileCandidates(rows: hyphenWrapped, row: 1, fragment: "~/.gemini/antigravity-cli/brain/00000000-4aa4-").first, hyphenFull, "off-by-one tap row still finds fragment")
+        XCTAssertEqual(FileLink.fileCandidates(rows: hyphenWrapped, row: 1, fragment: "4289-bfa3-000000000000/scratch/html-viewer-").first, hyphenFull)
+        XCTAssertEqual(FileLink.fileCandidates(rows: hyphenWrapped, row: 2, fragment: "demo/index.html").first, hyphenFull)
 
-        // Tapping a bare tail fragment ("html") or wrapped URL tail ("1221")
-        // that Ghostty's single-row matcher does not recognize still finds
-        // the full link by searching around the tapped cell.
+        // Tapping a bare tail fragment ("dex.html") or wrapped URL tail ("1221").
         let tailRows = [
             "  ~/.gemini/antigravity-cli/brain/00000000-0000-40",
             "  00-8000-000000000000/scratch/html-viewer-demo/in",
             "  dex.html",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: tailRows, row: 2, column: 4, columns: 54),
-                       .file("~/.gemini/antigravity-cli/brain/00000000-0000-4000-8000-000000000000/scratch/html-viewer-demo/index.html", hidden: false))
-        XCTAssertNil(FileLink.wrappedLink(rows: tailRows, row: 2, column: 20, columns: 54), "tapping blank space must not open a link")
+        let tailTap = tappedCandidates(tailRows, row: 2, column: 4, columns: 54)
+        XCTAssertEqual(tailTap?.paths.first, full)
+        XCTAssertEqual(tailTap?.display, "dex.html")
+        XCTAssertNil(FileLink.tappedLink(rows: tailRows, row: 2, column: 20, columns: 54), "tapping blank space must not open a link")
 
         let wrappedURL = [
             "  https://github.com/si-mods/gorex/pull/",
             "  1221",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: wrappedURL, row: 1, column: 3, columns: 54),
+        XCTAssertEqual(FileLink.tappedLink(rows: wrappedURL, row: 1, column: 3, columns: 54),
                        .web(URL(string: "https://github.com/si-mods/gorex/pull/1221")!))
 
-        // Path wrapped right before a `/` boundary (e.g. prose + `/Users/alice`
-        // followed by `/Projects/...` on the next row) must reconstruct the full
-        // path regardless of which row is tapped.
+        // Path wrapped right before a `/` boundary regardless of which row is tapped.
         let slashWrapped = [
             "● The Chinese version is ready: /Users/alice",
             "  /Projects/example/handoff/report-2026-han",
             "  doff-to-bob-2026-11-30.zh-CN.md",
         ]
         let slashFull = "/Users/alice/Projects/example/handoff/report-2026-handoff-to-bob-2026-11-30.zh-CN.md"
-        XCTAssertEqual(FileLink.wrappedPath(rows: slashWrapped, row: 0, fragment: "/Users/alice", columns: 48), slashFull)
-        XCTAssertEqual(FileLink.wrappedPath(rows: slashWrapped, row: 1, fragment: "/Projects/example/handoff/report-2026-han", columns: 48), slashFull)
-        XCTAssertEqual(FileLink.wrappedLink(rows: slashWrapped, row: 2, column: 6, columns: 48), .file(slashFull, hidden: false))
+        XCTAssertEqual(FileLink.fileCandidates(rows: slashWrapped, row: 0, fragment: "/Users/alice").first, slashFull)
+        XCTAssertEqual(FileLink.fileCandidates(rows: slashWrapped, row: 1, fragment: "/Projects/example/handoff/report-2026-han").first, slashFull)
+        XCTAssertEqual(tappedCandidates(slashWrapped, row: 2, column: 6, columns: 48)?.paths.first, slashFull)
 
         // Standalone path and dotdir path wrapped right before `/`.
         let standaloneSlash = [
             "  /Users/alice/Projects/long-workspace-name",
             "  /handoff/summary.md",
         ]
-        XCTAssertEqual(FileLink.wrappedPath(rows: standaloneSlash, row: 1, fragment: "/handoff/summary.md", columns: 48),
+        XCTAssertEqual(FileLink.fileCandidates(rows: standaloneSlash, row: 1, fragment: "/handoff/summary.md").first,
                        "/Users/alice/Projects/long-workspace-name/handoff/summary.md")
 
         let dotdirSlash = [
             "  Saved under ~/.claude",
             "  /worktrees/demo/README.md",
         ]
-        XCTAssertEqual(FileLink.wrappedPath(rows: dotdirSlash, row: 1, fragment: "/worktrees/demo/README.md", columns: 30),
+        XCTAssertEqual(FileLink.fileCandidates(rows: dotdirSlash, row: 1, fragment: "/worktrees/demo/README.md").first,
                        "~/.claude/worktrees/demo/README.md")
 
         // URL wrapped right before `/`.
@@ -333,86 +343,98 @@ nonisolated final class FileLinkTests: XCTestCase {
             "  See https://github.com/si-mods/gorex/pull",
             "  /1221",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: slashURL, row: 1, column: 4, columns: 46),
+        XCTAssertEqual(FileLink.tappedLink(rows: slashURL, row: 1, column: 4, columns: 46),
                        .web(URL(string: "https://github.com/si-mods/gorex/pull/1221")!))
 
         // Two stacked absolute file paths or sibling paths under the same root
-        // must NOT join even when the first row reaches the right margin.
+        // resolve to whichever path exists on disk.
         let twoAbsFiles = [
             "  /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go",
             "  /var/bbbb.html",
         ]
-        XCTAssertNil(FileLink.wrappedPath(rows: twoAbsFiles, row: 0, fragment: "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go", columns: 54))
-        XCTAssertNil(FileLink.wrappedPath(rows: twoAbsFiles, row: 1, fragment: "/var/bbbb.html", columns: 54))
+        let twoAbsExisting: Set<String> = ["/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go", "/var/bbbb.html"]
+        XCTAssertEqual(resolve(FileLink.fileCandidates(rows: twoAbsFiles, row: 0, fragment: "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go"), existing: twoAbsExisting),
+                       "/tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.go")
+        XCTAssertEqual(resolve(FileLink.fileCandidates(rows: twoAbsFiles, row: 1, fragment: "/var/bbbb.html"), existing: twoAbsExisting),
+                       "/var/bbbb.html")
 
-        let twoSameRootDirs = [
-            "  /Users/alice/Projects/very-long-first-directory",
-            "  /Users/alice/Projects/second-directory",
-        ]
-        XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 0, fragment: "/Users/alice/Projects/very-long-first-directory", columns: 54))
-        XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 1, fragment: "/Users/alice/Projects/second-directory", columns: 54))
-
-        // Full-width prose ending in an ASCII colon above a wrapped relative
-        // path must NOT prepend `him:` and drop the path to its `-02.zh-CN.md` tail.
+        // Full-width prose ending in an ASCII colon, plain word, or period above
+        // a wrapped relative path always includes the clean path and resolves it.
+        let colonFull = "handoff/bob-product-families-2026-12-02.zh-CN.md"
         let colonProseWrapped = [
             "  I drafted the handoff note to him:",
             "  handoff/bob-product-families-2026-12",
             "  -02.zh-CN.md",
         ]
-        let colonFull = "handoff/bob-product-families-2026-12-02.zh-CN.md"
-        XCTAssertEqual(FileLink.wrappedLink(rows: colonProseWrapped, row: 2, column: 5, columns: 42),
-                       .file(colonFull, hidden: false))
-        XCTAssertEqual(FileLink.wrappedPath(rows: colonProseWrapped, row: 1, fragment: "handoff/bob-product-families-2026-12", columns: 42),
-                       colonFull)
+        XCTAssertEqual(tappedCandidates(colonProseWrapped, row: 2, column: 5, columns: 42)?.paths.first, colonFull)
+        XCTAssertEqual(FileLink.fileCandidates(rows: colonProseWrapped, row: 1, fragment: "handoff/bob-product-families-2026-12").first, colonFull)
 
-        // Prose ending in a plain word or period above a wrapped relative path
-        // must NOT glue the prose word onto the path (width 38 >= 42 - 8).
         let plainProseWrapped = [
             "  I drafted and saved the handoff note",
             "  handoff/bob-product-families-2026-12",
             "  -02.zh-CN.md",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: plainProseWrapped, row: 2, column: 5, columns: 42),
-                       .file(colonFull, hidden: false))
-        XCTAssertNil(FileLink.wrappedLink(rows: plainProseWrapped, row: 0, column: 36, columns: 42))
+        XCTAssertEqual(resolve(tappedCandidates(plainProseWrapped, row: 2, column: 5, columns: 42)?.paths ?? [], existing: [colonFull]), colonFull)
+        XCTAssertNil(tappedCandidates(plainProseWrapped, row: 0, column: 36, columns: 42)?.display)
 
         let periodProseWrapped = [
             "  I saved the summary report to disk.",
             "  handoff/bob-product-families-2026-12",
             "  -02.zh-CN.md",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: periodProseWrapped, row: 2, column: 5, columns: 42),
-                       .file(colonFull, hidden: false))
+        XCTAssertEqual(resolve(tappedCandidates(periodProseWrapped, row: 2, column: 5, columns: 42)?.paths ?? [], existing: [colonFull]), colonFull)
 
-        // Three-row wrapped path whose last two rows contain no slash must
-        // keep walking upward from the tail row to reach the directory row.
+        // Three-row wrapped path whose last two rows contain no slash.
         let threeRowNoTailSlash = [
             "  /Users/alice/Projects/demo/handoff/",
             "  bob-product-families-2026-12",
             "  -02.zh-CN.md",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: threeRowNoTailSlash, row: 2, column: 5, columns: 42),
-                       .file("/Users/alice/Projects/demo/handoff/bob-product-families-2026-12-02.zh-CN.md", hidden: false))
+        XCTAssertEqual(tappedCandidates(threeRowNoTailSlash, row: 2, column: 5, columns: 42)?.paths.first,
+                       "/Users/alice/Projects/demo/handoff/bob-product-families-2026-12-02.zh-CN.md")
 
-        // Wrapped bare previewable filename (no slash) joins across rows from
-        // either row, while prose above a standalone `notes.md` does not join.
+        // Wrapped bare previewable filename (no slash) from either row, and
+        // prose above a standalone `notes.md`.
         let bareWrapped = [
             "  I drafted the handoff note to him:",
             "  handoff-bob-product-families-2026-12",
             "  -02.zh-CN.md",
         ]
         let bareFull = "handoff-bob-product-families-2026-12-02.zh-CN.md"
-        XCTAssertEqual(FileLink.wrappedLink(rows: bareWrapped, row: 2, column: 5, columns: 42),
-                       .file(bareFull, hidden: false))
-        XCTAssertEqual(FileLink.wrappedLink(rows: bareWrapped, row: 1, column: 6, columns: 42),
-                       .file(bareFull, hidden: false))
+        XCTAssertEqual(tappedCandidates(bareWrapped, row: 2, column: 5, columns: 42)?.paths.first, bareFull)
+        XCTAssertEqual(tappedCandidates(bareWrapped, row: 1, column: 6, columns: 42)?.paths.first, bareFull)
 
         let proseAboveBare = [
             "  I have just finished writing the file",
             "  notes.md",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: proseAboveBare, row: 1, column: 4, columns: 44),
-                       .file("notes.md", hidden: false))
-        XCTAssertNil(FileLink.wrappedLink(rows: proseAboveBare, row: 0, column: 36, columns: 44))
+        let bareTap = tappedCandidates(proseAboveBare, row: 1, column: 4, columns: 44)
+        XCTAssertEqual(resolve(bareTap?.paths ?? [], existing: ["notes.md"]), "notes.md")
+        XCTAssertEqual(bareTap?.display, "notes.md")
+        XCTAssertNil(tappedCandidates(proseAboveBare, row: 0, column: 36, columns: 44)?.display)
+
+        // URL ending in sentence punctuation near the margin must not absorb
+        // prose from the next line.
+        let punctuatedURL = [
+            "  See https://example.com/getting-started.",
+            "  Next sentence.",
+        ]
+        XCTAssertEqual(FileLink.tappedLink(rows: punctuatedURL, row: 0, column: 12, columns: 44),
+                       .web(URL(string: "https://example.com/getting-started")!))
+
+        // Path wrapped inside a narrow TUI box well short of the terminal width.
+        let boxedWrapped = [
+            "│ handoff/bob-report-2026-12 │",
+            "│ -02.zh-CN.md               │",
+        ]
+        XCTAssertEqual(tappedCandidates(boxedWrapped, row: 1, column: 4, columns: 80)?.paths.first,
+                       "handoff/bob-report-2026-12-02.zh-CN.md")
+        XCTAssertEqual(FileLink.fileCandidates(rows: boxedWrapped, row: 0, fragment: "handoff/bob-report-2026-12").first,
+                       "handoff/bob-report-2026-12-02.zh-CN.md")
+
+        // Confirm-first single-row path returns `.hiddenFile`.
+        let hiddenRows = ["  ../secret/notes.md"]
+        XCTAssertEqual(FileLink.tappedLink(rows: hiddenRows, row: 0, column: 6, columns: 40),
+                       .hiddenFile("../secret/notes.md"))
     }
 }

@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Tapping any wrapped file path in a terminal (including inside narrow TUI boxes or below prose) now tries candidate line joins against the host filesystem so the real file opens reliably.
 - Fixed tapping wrapped file links below a sentence ending in a colon or spanning multiple lines without a slash so the full path opens instead of only the trailing fragment.
 - The first time you open a terminal in Composer Mode, the compose pill gently peeks left once to show the first quick key at the right edge before bouncing back, hinting that you can swipe left.
 - Dragging left or right on the Composer bar now tracks your finger smoothly in real time as it slides between the message box and quick keys, snapping open or bouncing back on release.
@@ -229,6 +230,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 点击终端里任意跨行折行的文件路径（含窄边框 TUI 框内或正文下方）现会直接按候选路径向主机验证并打开真实存在的文件，不再依赖行宽猜测。
 - 修复终端中紧接冒号句子下方或末尾多行无斜杠的换行文件链接，点击打开时不再被截断为后半段文件名导致无法打开。
 - 首次进入 Composer 模式时，输入栏会轻轻向左探头一次露出右侧第一个快捷按键再弹回，直观提示支持左滑切出快捷键（仅展示一次，减弱动态效果下自动跳过）。
 - 在 Composer 输入栏上左右拖动现已支持实时跟手滑动切换输入框与快捷按键栏，松手后根据滑动距离或速度自然吸合或回弹。
