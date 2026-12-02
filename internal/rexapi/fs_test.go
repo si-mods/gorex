@@ -20,6 +20,9 @@ import (
 // its own.
 func fsBlockFixture(t *testing.T) (*fixture, *testConn, string, string, string) {
 	t.Helper()
+	oldSpare := fsSpareBytes
+	fsSpareBytes = 0
+	t.Cleanup(func() { fsSpareBytes = oldSpare })
 	f := startFixture(t)
 	f.setLayout(emptyStore())
 	c := f.dialControl()
@@ -248,6 +251,22 @@ func TestFSBlockPolicies(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "dst")); !os.IsNotExist(err) {
 			t.Errorf("%s: something was written", name)
 		}
+	}
+}
+
+// TestFSBlockTooLarge: an upload that would not fit with the spare room
+// is refused before any bytes move.
+func TestFSBlockTooLarge(t *testing.T) {
+	_, c, sid, block, _ := fsBlockFixture(t)
+	old := fsSpareBytes
+	fsSpareBytes = ^uint64(0) / 2
+	t.Cleanup(func() { fsSpareBytes = old })
+	e := failure(t, c.request("big", "com.superlogical.fs.upload_begin", map[string]any{
+		"session_id": sid, "block_id": block,
+		"args": map[string]any{"ref": "upload:" + newUUIDv4(), "path": "big", "roots": 1, "entries": 1, "size": 10},
+	}))
+	if e["code"] != "too_large" {
+		t.Errorf("the upload: %v, want too_large", e)
 	}
 }
 

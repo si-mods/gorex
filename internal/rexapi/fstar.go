@@ -210,6 +210,11 @@ func writeTarPlan(w io.Writer, p *tarPlan) error {
 	return tw.Close()
 }
 
+// fsSpareBytes is the room an upload leaves free on the destination's
+// filesystem, as Rex asks for 2 GiB. Tests lower it where the filesystem
+// is small.
+var fsSpareBytes uint64 = 2 << 30
+
 // uploadPlan says where an upload goes, once its tar has checked out.
 type uploadPlan struct {
 	staging string // where the tar unpacks
@@ -259,8 +264,7 @@ func planUpload(rawPath, workingDir string, roots, entries int, size int64) (*up
 	}
 	// The destination's filesystem must hold the files with 2 GiB to spare.
 	if free, err := freeSpace(stagingParent); err == nil {
-		const spare = 2 << 30
-		if uint64(size)+spare > free {
+		if uint64(size)+fsSpareBytes > free {
 			return nil, errTooLarge("%s has %d bytes free, too few for %d bytes with 2 GiB to spare", stagingParent, free, size)
 		}
 	}
