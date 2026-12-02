@@ -49,6 +49,12 @@
 html {
   scroll-behavior: smooth;
   background: var(--night);
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
 }
 
 body {
@@ -255,8 +261,8 @@ pre {
 /* ---------- Hero ---------- */
 .hero {
   position: relative;
-  min-height: calc(100vh - 62px);
-  min-height: calc(100svh - 62px);
+  min-height: calc(100vh - 46px);
+  min-height: calc(100svh - 46px);
   display: flex;
   align-items: center;
   overflow: hidden;
