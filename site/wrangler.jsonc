@@ -1,0 +1,15 @@
+// GoRex product & download site on Cloudflare Workers: static assets only.
+// Deployed automatically by .github/workflows/site.yml on pushes to main
+// touching site/**, or manually with `npx wrangler deploy` from site/.
+{
+  "name": "gorex-site",
+  "compatibility_date": "2025-10-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "routes": [
+    { "pattern": "gorex.uk", "custom_domain": true },
+    { "pattern": "www.gorex.uk", "custom_domain": true }
+  ],
+  "workers_dev": true
+}
