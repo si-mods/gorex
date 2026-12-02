@@ -117,100 +117,33 @@
       </div>
     </section>
 
-    <!-- 2. INTERACTIVE DEMO: Warm Cream Parchment -->
+    <!-- 2. INTERACTIVE DEMO: Real Embedded GoRex Web (?demo=1) -->
     <section class="band band-cream edge-top" id="demo">
       <div class="container">
         <header class="section-head">
-          <p class="eyebrow"><span class="dab dab-forest" aria-hidden="true"></span><span data-i18n="demo.eyebrow">INTERACTIVE WORKSPACE</span></p>
+          <p class="eyebrow"><span class="dab dab-forest" aria-hidden="true"></span><span data-i18n="demo.eyebrow">LIVE GOREX WEB</span></p>
           <h2 class="section-title" data-i18n="demo.title">Not a screenshot.</h2>
-          <p class="section-lead" data-i18n="demo.lead">Go on — switch spaces, click a tab, toggle the floating note, or pop open the command palette.</p>
+          <p class="section-lead" data-i18n="demo.lead">This is the real GoRex Web client powered by Ghostty WASM. Click a pane and type <code>help</code> or <code>gorex ls</code>, drag the split divider, or switch spaces.</p>
         </header>
 
-        <div class="demo-frame" id="demo-app" data-theme="dark">
-          <!-- Window Chrome -->
-          <div class="demo-titlebar">
+        <div class="web-demo-shell">
+          <div class="web-demo-bar">
             <div class="demo-lights" aria-hidden="true">
               <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
             </div>
-            <div class="demo-spaces" role="tablist" aria-label="Spaces">
-              <button class="space-chip is-active" data-space="work" role="tab" aria-selected="true">
-                <span class="space-dot" style="--c:#3b82f6"></span>Work
-              </button>
-              <button class="space-chip" data-space="infra" role="tab" aria-selected="false">
-                <span class="space-dot" style="--c:#10b981"></span>Infra
-              </button>
-            </div>
-            <div class="demo-win-actions">
-              <button class="demo-mini-btn" id="demo-float-btn" type="button" title="Toggle floating note">
-                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 9h3.5"/></svg>
-                <span data-i18n="demo.noteBtn">Note</span>
-              </button>
-              <button class="demo-mini-btn" id="demo-palette-btn" type="button" title="Command palette">
-                <span>⇧⌘P</span>
-              </button>
-              <button class="demo-mini-btn" id="demo-theme-btn" type="button" title="Toggle light/dark">
-                <span id="demo-theme-label">Light</span>
-              </button>
-            </div>
+            <div class="web-demo-url">web.gorex.uk/?demo=1</div>
+            <a class="web-demo-open" href="https://web.gorex.uk/?demo=1" target="_blank" rel="noopener" data-i18n="demo.openFull">Open full screen ↗</a>
           </div>
-
-          <!-- App Body -->
-          <div class="demo-body">
-            <!-- Sidebar -->
-            <aside class="demo-sidebar" aria-label="Projects and tabs">
-              <div class="demo-sidebar-section" id="demo-sidebar-list">
-                <!-- Populated by app.js -->
-              </div>
-              <div class="demo-hosts">
-                <div class="demo-hosts-label" data-i18n="demo.hostsLabel">REMOTE HOSTS</div>
-                <div class="demo-host-row">
-                  <span class="host-led online"></span>
-                  <span>studio-mac</span>
-                  <span class="host-via">tailcat</span>
-                </div>
-                <div class="demo-host-row">
-                  <span class="host-led online"></span>
-                  <span>build-linux</span>
-                  <span class="host-via">WireGuard</span>
-                </div>
-              </div>
-            </aside>
-
-            <!-- Panes Area -->
-            <div class="demo-stage" id="demo-stage">
-              <!-- Populated by app.js -->
-            </div>
-
-            <!-- Floating Sticky Note -->
-            <div class="demo-float-note" id="demo-float-note" hidden>
-              <div class="float-note-head">
-                <span>release-checklist.md</span>
-                <button type="button" id="demo-float-close" aria-label="Close note">×</button>
-              </div>
-              <div class="float-note-body">
-                <p><strong>v0.74.0 ship list</strong></p>
-                <ul>
-                  <li>[x] <code>go run ./tools/verify</code></li>
-                  <li>[x] TestFlight upload on Mac mini</li>
-                  <li>[x] <code>gorex server upgrade</code> zero-drop</li>
-                </ul>
-              </div>
-            </div>
-
-            <!-- Mini Command Palette -->
-            <div class="demo-palette" id="demo-palette" hidden>
-              <div class="palette-box">
-                <div class="palette-input-row">
-                  <span class="palette-prompt">&gt;</span>
-                  <input type="text" id="demo-palette-input" placeholder="Type a command or pane name..." autocomplete="off">
-                  <button type="button" id="demo-palette-close">Esc</button>
-                </div>
-                <div class="palette-list" id="demo-palette-list"></div>
-              </div>
-            </div>
-          </div>
+          <iframe
+            class="web-demo-iframe"
+            id="web-demo-iframe"
+            src="https://web.gorex.uk/?demo=1"
+            title="GoRex Web Interactive Demo"
+            loading="lazy"
+            allow="clipboard-write"
+          ></iframe>
         </div>
-        <p class="demo-caption" id="demo-caption" data-i18n="demo.caption">Click any tab in the sidebar to see live pane cards, status dots, and remote host splits.</p>
+        <p class="demo-caption" data-i18n="demo.caption">Running live in your browser with libghostty-vt WebAssembly — zero account required.</p>
       </div>
     </section>
 
