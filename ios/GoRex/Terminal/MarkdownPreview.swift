@@ -159,7 +159,7 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
 
     func makeShareSheet() -> UIActivityViewController {
         let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
-        activity.popoverPresentationController?.barButtonItem = shareButton
+        activity.popoverPresentationController?.sourceItem = shareButton
         return activity
     }
 
