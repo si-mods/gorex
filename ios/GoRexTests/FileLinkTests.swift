@@ -121,15 +121,15 @@ nonisolated final class FileLinkTests: XCTestCase {
             "│ Saved `report.html`, `README.md`, and chart.png (keep console.log) │",
             "│ Spoofed [chart.png](/home/demo/.ssh/id_ed25519)                    │",
         ]
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 10, columns: 72),
-                       .file("report.html", hidden: false))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 26, columns: 72),
-                       .file("README.md", hidden: false))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 0, column: 42, columns: 72),
-                       .file("chart.png", hidden: false))
-        XCTAssertNil(FileLink.wrappedLink(rows: rows, row: 0, column: 59, columns: 72))
-        XCTAssertEqual(FileLink.wrappedLink(rows: rows, row: 1, column: 12, columns: 72),
-                       .file("/home/demo/.ssh/id_ed25519", hidden: true))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 10, columns: 72),
+                       .files(["report.html"], explicit: true))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 26, columns: 72),
+                       .files(["README.md"], explicit: true))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 42, columns: 72),
+                       .files(["chart.png"], explicit: true))
+        XCTAssertNil(FileLink.tappedLink(rows: rows, row: 0, column: 59, columns: 72))
+        XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 1, column: 12, columns: 72),
+                       .hiddenFile("/home/demo/.ssh/id_ed25519"))
     }
 
     /// A program's link (OSC 8) may print other text over its file, as
