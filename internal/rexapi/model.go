@@ -69,9 +69,12 @@ type mWindow struct {
 	tab     string
 	focused string
 	zoomed  string
-	layer   string
-	layout  *layoutView
-	tree    *fnode
+	// tiledZoomed names the zoomed block of the tiled layer, if any,
+	// which stays zoomed behind floating layers (revision 21).
+	tiledZoomed string
+	layer       string
+	layout      *layoutView
+	tree        *fnode
 	// blocks are the blocks of the tiled layer, in layout order; floats
 	// are the floating layers over it, back to front.
 	blocks []*mBlock
@@ -154,11 +157,12 @@ type view struct {
 }
 
 type windowView struct {
-	WindowID       string      `json:"window_id"`
-	Label          string      `json:"label,omitempty"`
-	FocusedBlockID string      `json:"focused_block_id,omitempty"`
-	ZoomedBlockID  string      `json:"zoomed_block_id,omitempty"`
-	Layers         []layerView `json:"layers"`
+	WindowID           string      `json:"window_id"`
+	Label              string      `json:"label,omitempty"`
+	FocusedBlockID     string      `json:"focused_block_id,omitempty"`
+	ZoomedBlockID      string      `json:"zoomed_block_id,omitempty"`
+	TiledZoomedBlockID string      `json:"tiled_zoomed_block_id,omitempty"`
+	Layers             []layerView `json:"layers"`
 }
 
 type layerView struct {
@@ -298,7 +302,12 @@ func (mp *mapper) build(raw json.RawMessage, host string, owners map[string]stri
 				w.focused = kept[leaves[tab.Focus]]
 			}
 			if tab.Zoom {
-				w.zoomed = w.focused
+				// The tiled zoom is the tiled layer's focused block,
+				// whichever layer has the focus.
+				if tab.Focus >= 0 && tab.Focus < len(leaves) {
+					w.tiledZoomed = kept[leaves[tab.Focus]]
+				}
+				w.zoomed = w.tiledZoomed
 			}
 			// GoRex's floating panes are Rex's floating layers, of one
 			// block each, lowest first as Rex lists layers back to front.
@@ -585,11 +594,12 @@ func (s *mSession) view(host string) view {
 	}
 	for _, w := range s.windows {
 		wv := windowView{
-			WindowID:       w.id,
-			Label:          w.label,
-			FocusedBlockID: w.focused,
-			ZoomedBlockID:  w.zoomed,
-			Layers:         []layerView{},
+			WindowID:           w.id,
+			Label:              w.label,
+			FocusedBlockID:     w.focused,
+			ZoomedBlockID:      w.zoomed,
+			TiledZoomedBlockID: w.tiledZoomed,
+			Layers:             []layerView{},
 		}
 		layer := layerView{
 			LayerID: w.layer,

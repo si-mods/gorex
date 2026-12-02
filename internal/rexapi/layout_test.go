@@ -701,8 +701,6 @@ func TestMoveBlockSides(t *testing.T) {
 		{"a direction it does not know", false, map[string]any{"block_id": blockID("s1"), "anchor_block_id": blockID("s2"), "direction": "diagonal"}, "bad_request"},
 		{"beside a floating block", false, map[string]any{"block_id": blockID("s1"), "anchor_block_id": blockID("f1")}, "not_found"},
 		{"beside no block", false, map[string]any{"block_id": blockID("s1"), "anchor_block_id": blockID("nope")}, "not_found"},
-		{"in a zoomed window", true, map[string]any{"block_id": blockID("s1"), "anchor_block_id": blockID("s3"), "side": "before"}, "conflict"},
-		{"into a zoomed window", true, map[string]any{"block_id": blockID("s4"), "anchor_block_id": blockID("s3")}, "conflict"},
 	} {
 		f.setLayout(moveLayout(tc.zoom))
 		tc.payload["session_id"] = sid

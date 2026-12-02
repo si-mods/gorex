@@ -83,6 +83,7 @@ var llmsDocs = [][]byte{
 	llmsRev12,
 	llmsTransferWindow,
 	llmsUndoClose,
+	llmsTiledZoom,
 	llmsGoRex,
 	llmsSeeBlock,
 	llmsSpacesApply,
@@ -166,6 +167,39 @@ unknown; a client of an older revision doesn't get it.
 Example:
 
     "listeners": [{"endpoint": "unix:///run/user/1000/rex/server.sock", "addresses": ["/run/user/1000/rex/server.sock"], "transport": "unix", "admission": "peer_credentials", "primary": true}, {"endpoint": "127.0.0.1:0", "addresses": ["127.0.0.1:52061"], "transport": "tcp", "admission": "anonymous"}]
+`)
+
+// llmsTiledZoom documents revision 21's two zooms. GoRex serves it at
+// revision 19.
+// llmsTiledZoom documents revision 21's two zooms. GoRex serves it at
+// revision 19.
+var llmsTiledZoom = []byte(`
+## Revision 21: Two Zooms
+
+A window has two zooms, one for its tiled layer and one for a floating layer, and both can be on at
+once. ` + "`" + `session.view` + "`" + `, ` + "`" + `session.attach` + "`" + ` and ` + "`" + `session.bootstrap` + "`" + ` name the tiled one in
+` + "`" + `tiled_zoomed_block_id` + "`" + `, beside the ` + "`" + `zoomed_block_id` + "`" + ` they already had. Read the two together:
+
+- If ` + "`" + `zoomed_block_id` + "`" + ` equals ` + "`" + `tiled_zoomed_block_id` + "`" + `, the tiled zoom has focus: draw it behind the
+  floating layers.
+- If ` + "`" + `zoomed_block_id` + "`" + ` is set and differs, it is a zoomed floating layer: draw it over the whole
+  window, in front of every layer.
+- If only ` + "`" + `tiled_zoomed_block_id` + "`" + ` is set, focus is in a floating layer that isn't zoomed: draw the
+  tiled zoom, then the floating layers over it.
+
+The layouts keep their normal sizes under both zooms. The tiled zoom stays while focus moves into a
+floating layer, and ends when focus lands on a different block of the tiled layer, or when its block
+closes or leaves the tiled layer. A floating zoom covers the whole window, so it ends when focus
+moves to any other block. ` + "`" + `session.zoom_block` + "`" + ` changes the zoom of the layer its target is in and
+leaves the other one alone; its request and result are unchanged.
+
+A layout change no longer ends a zoom by itself: a zoom follows its block. A new split ends the
+tiled zoom only when focus moves to the new pane, a floated block ends it when the zoomed block
+itself floats, and a swap moves the zoom with its block without giving it to the block that takes
+its place.
+
+An older server sends no ` + "`" + `tiled_zoomed_block_id` + "`" + `, and its ` + "`" + `zoomed_block_id` + "`" + ` may name a tiled block:
+draw that in front of every layer, as before.
 `)
 
 // llmsUndoClose documents revision 20's client.undo_close and the

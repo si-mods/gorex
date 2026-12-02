@@ -526,16 +526,37 @@ func focusOn(t *layout.Tab, sid string) bool {
 		return false
 	}
 	if i := layout.LeafIndex(t.Root, sid); i >= 0 {
+		// A tiled zoom follows its block: it ends when focus lands on a
+		// different block of the tiled layer.
+		if t.Zoom && t.Focus != i {
+			t.Zoom = false
+		}
 		t.Focus, t.FocusFloat = i, 0
+		endFloatZoom(t, 0)
 		return true
 	}
 	for fi, f := range t.Floats {
 		if layout.Find(f.Pane, sid) != nil {
+			// A floating zoom stays only on the block that has focus, and
+			// focus moving into a floating layer leaves a tiled zoom
+			// alone.
 			t.FocusFloat = fi + 1
+			endFloatZoom(t, fi+1)
 			return true
 		}
 	}
 	return false
+}
+
+// endFloatZoom ends every floating zoom but the one at keep (1 for the
+// first float; 0 ends them all): a window has one at most, on its focused
+// floating block.
+func endFloatZoom(t *layout.Tab, keep int) {
+	for i := range t.Floats {
+		if i+1 != keep && t.Floats[i].Zoom {
+			t.Floats[i].Zoom = false
+		}
+	}
 }
 
 // unlink takes pane p out of its tab, as closing it does, ending nothing:
@@ -875,7 +896,10 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 	case "pane.focus":
 		p.w.Active = p.ti
 		if p.fi >= 0 {
+			// reveal brings the float to the top, and gives it the focus:
+			// a floating zoom on another block ends there.
 			reveal(t, p.fi)
+			endFloatZoom(t, len(t.Floats))
 			break
 		}
 		focusOn(t, p.n.SID)
@@ -884,6 +908,7 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 			f := &t.Floats[p.fi]
 			f.Zoom = c.Mode == "on" || c.Mode != "off" && !f.Zoom
 			t.FocusFloat = p.fi + 1
+			endFloatZoom(t, p.fi+1)
 			res.Zoomed = f.Zoom
 			break
 		}
@@ -908,7 +933,20 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 		case q.fi >= 0 || p.fi >= 0:
 			res.Reason = "not_found"
 		default:
+			// The tiled zoom follows its block across the swap; the block
+			// that takes its place does not take the zoom.
+			var zsid string
+			if t.Zoom && t.FocusFloat == 0 {
+				if leaves := layout.Leaves(t.Root); t.Focus >= 0 && t.Focus < len(leaves) {
+					zsid = leaves[t.Focus].SID
+				}
+			}
 			*p.n, *q.n = *q.n, *p.n
+			if zsid != "" {
+				if i := layout.LeafIndex(t.Root, zsid); i >= 0 {
+					t.Focus = i
+				}
+			}
 			focusOn(t, c.SID)
 			res.Changed = true
 		}
@@ -1351,9 +1389,14 @@ func (s *Server) split(p spot, c LayoutCommand, a *applying) LayoutCommand {
 		t.Floats = append(t.Floats, layout.Float{Pane: n, X: min(0.15+d, 0.3), Y: min(0.12+d, 0.28), W: 0.7, H: 0.72})
 		t.FocusFloat = len(t.Floats)
 	default:
+		// Splitting the zoomed block leaves the zoom, and the focus, on
+		// it: the new pane is hidden behind it until focus moves there.
+		zoomedAnchor := t.Zoom && t.FocusFloat == 0 && layout.LeafIndex(t.Root, anchor.SID) == t.Focus
 		t.Replace(anchor, &layout.Node{Vertical: c.Vertical, Ratio: 0.5, A: anchor, B: n})
-		t.Zoom, t.FocusFloat = false, 0
-		t.Focus = indexOf(t.Root, n)
+		if !zoomedAnchor {
+			t.Zoom, t.FocusFloat = false, 0
+			t.Focus = indexOf(t.Root, n)
+		}
 	}
 	res.New = n.SID
 	return res
@@ -1478,12 +1521,16 @@ func moveTab(w *layout.Workspace, ti, index int) int {
 // side's share, as the window's movePaneBeside places a dropped pane.
 func movePane(p spot, c LayoutCommand, a *applying) LayoutCommand {
 	var res LayoutCommand
-	w, src := p.w, p.tab()
-	if src.Zoom {
-		res.Reason = "zoomed_tab"
-		return res
-	}
+	w := p.w
 	wasActive := w.Active == p.ti
+	// A tiled zoom follows its block when the block moves within the
+	// tiled layer, to another place or another window.
+	wasZoomed := false
+	if src := p.tab(); src.Zoom && src.FocusFloat == 0 {
+		if leaves := layout.Leaves(src.Root); src.Focus >= 0 && src.Focus < len(leaves) {
+			wasZoomed = leaves[src.Focus].SID == p.n.SID
+		}
+	}
 	leaf := *p.n
 	leaf.A, leaf.B = nil, nil
 	if c.NewTab {
@@ -1510,9 +1557,6 @@ func movePane(p spot, c LayoutCommand, a *applying) LayoutCommand {
 	case q.n == p.n:
 		res.Reason = "same_pane"
 		return res
-	case q.tab().Zoom:
-		res.Reason = "zoomed_tab"
-		return res
 	}
 	ratio := c.Ratio
 	if ratio <= 0 || ratio > 1 || math.IsNaN(float64(ratio)) {
@@ -1531,6 +1575,9 @@ func movePane(p spot, c LayoutCommand, a *applying) LayoutCommand {
 	dst.Replace(q.n, sp)
 	dst.Zoom, dst.FocusFloat = false, 0
 	dst.Focus = indexOf(dst.Root, &leaf)
+	if wasZoomed {
+		dst.Zoom = true
+	}
 	if empty {
 		at := q.ti
 		if at > p.ti {

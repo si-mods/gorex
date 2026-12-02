@@ -372,6 +372,49 @@ func withUndoable(name string, raw json.RawMessage) json.RawMessage {
 	return b
 }
 
+// tiledZoomedBlockSchema is revision 21's tiled zoom member of a window,
+// as Rex describes it.
+var tiledZoomedBlockSchema = map[string]any{
+	"type": []any{"string", "null"},
+	"description": "The block of the tiled layer zoomed to fill the window, if any. " +
+		"Focus can be on it or in a floating layer. Draw it over the whole window, " +
+		"behind the floating layers. Layouts keep their normal sizes.",
+}
+
+// withTiledZoom adds revision 21's tiled_zoomed_block_id beside every
+// zoomed_block_id in a method's schemas: the views of session.view,
+// session.attach and session.bootstrap. GoRex serves it at revision 19.
+func withTiledZoom(raw json.RawMessage) json.RawMessage {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return raw
+	}
+	addTiledZoom(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
+func addTiledZoom(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		if props, ok := x["properties"].(map[string]any); ok {
+			if _, ok := props["zoomed_block_id"]; ok {
+				props["tiled_zoomed_block_id"] = tiledZoomedBlockSchema
+			}
+		}
+		for _, e := range x {
+			addTiledZoom(e)
+		}
+	case []any:
+		for _, e := range x {
+			addTiledZoom(e)
+		}
+	}
+}
+
 // idempotencyKeyDescription is Rex's own description of the member.
 const idempotencyKeyDescription = "A key of up to 128 bytes, chosen by the caller, that makes the call safe to retry. A call that repeats the key of an earlier successful call to the same method by the same principal, a short time later, creates nothing and returns the earlier response."
 
@@ -433,7 +476,7 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 		if _, ok := methodTable()[m.Name]; !ok || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))))
+		kept = append(kept, withTiledZoom(withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
@@ -481,7 +524,7 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 		if json.Unmarshal(raw, &m) != nil || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))))
+		kept = append(kept, withTiledZoom(withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))))
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)

@@ -19,9 +19,10 @@
 // connections on. GoRex also takes revision 26's idempotency_key on its
 // create methods, at revision 19 (idempotency.go), keeping each result
 // for five minutes per principal and method, serves revision 22's
-// session.transfer_window at revision 19 (movewindow.go), and serves
+// session.transfer_window at revision 19 (movewindow.go), serves
 // revision 20's client.undo_close and the close methods' undoable at
-// revision 19 (undo.go).
+// revision 19 (undo.go), and serves revision 21's two zooms at revision
+// 19 (model.go, help.go).
 //
 // The server reads the layout from the GoRex server the app keeps
 // (internal/rex), maps it, and tells its clients of the changes it sees.
@@ -55,8 +56,9 @@
 // | session.list_clients | connected_at is when the client connected, not when it attached to this session |
 // | session.new_split | conflict when the anchor names a split (GoRex splits blocks), and when side is before and the layout holds more than one block |
 // | client.undo_close, block.close, session.close_window, session.destroy (undoable) | Rex's revision 20 is served at revision 19: a held close keeps its sessions running out of the layout for a minute and block_closed waits for the release, ending with 4000 as every GoRex close does; a block closed with the last pane of its window brings the window back with its ID; a held session sends no block_closed, and undoing it sends no session_moved; the caller owns what came back with reason take; a server stop, upgrade or gateway restart loses held closes; blocks that are only starting are not distinguished |
+// | session.view (tiled_zoomed_block_id), session.zoom_block | Rex's revision 21 two zooms are served at revision 19: a window reports its tiled zoom in tiled_zoomed_block_id beside zoomed_block_id, a tiled zoom stays while focus is in a floating layer, and a floating zoom ends when focus leaves it; zoom_block changes the layer of its target, and a layout change ends a zoom only through those focus rules, so moves and swaps of other blocks no longer fail with conflict; gorex.move_block_to_new_window still refuses a zoomed window, as the desktop's command does |
 // | session.transfer_window | Rex's revision 22 method is served at revision 19; an emptied source session is destroyed, as GoRex destroys an emptied space, so revision is its last revision plus one and connections hear session_destroyed, where Rex leaves the session with no windows; the source sends block_closed before window_closed, as GoRex closes a window; the calling client becomes an owner of the blocks it brought, with reason take; the blocks' data streams end with 4000 and are reopened through the destination; GoRex has no maximum number of windows |
-// | session.move_block | conflict when the block's window or the anchor's is zoomed, where Rex ends the zoom; an anchor in a floating layer fails with not_found; the moved block takes the focus of the anchor's window whether or not it had the focus, and that window becomes active only when the move closes the active window the block left; a window whose last tiled block moves away makes its topmost floating layer its tiled one; the new split's ratio is kept between 0.1 and 0.9; a split's ID names the blocks under it, so every split above the block's old and new places gets a new ID too |
+// | session.move_block | an anchor in a floating layer fails with not_found; the moved block takes the focus of the anchor's window whether or not it had the focus, and that window becomes active only when the move closes the active window the block left; a window whose last tiled block moves away makes its topmost floating layer its tiled one; the new split's ratio is kept between 0.1 and 0.9; a split's ID names the blocks under it, so every split above the block's old and new places gets a new ID too |
 // | session.swap_blocks | conflict across windows: GoRex swaps blocks of one tab |
 // | session.resize_pane | the app keeps a split's ratio between 0.1 and 0.9; the revision is unchanged when the ratio did not move; a border is moved from the block beside it, and one no block's edge reaches fails with conflict |
 // | session.create, session.new_window, session.new_split | a layout's splits are made by dividing the space of the block made before them, so nested splits come out right-nested; the blocks' order, labels and each pair's ratio are kept |
