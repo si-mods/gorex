@@ -296,13 +296,34 @@ nonisolated enum FileLink {
     /// suffix itself, not a host.
     private static let registryNames: Set<String> = ["ac", "co", "com", "edu", "go", "gob", "gov", "mil", "ne", "net", "nic", "or", "org"]
 
-    /// Reconstructs a long file path that a TUI (such as Claude Code or
-    /// Antigravity CLI) hard-wrapped across consecutive rows on a narrow
-    /// screen, given the visible `rows`, the tapped `row`, the `fragment`
-    /// Ghostty matched on that row, and the terminal width in `columns`.
-    /// Returns `nil` if the fragment does not span multiple wrapped rows.
-    static func wrappedPath(rows: [String], row: Int, fragment: String, columns: Int) -> String? {
-        guard columns > 0, !rows.isEmpty, !fragment.isEmpty else { return nil }
+    /// TUI box-drawing border characters that may appear in row margins.
+    private static let boxBorders = Set("│┃║╭╮╯╰┌┐└┘├┤┬┴┼─━═")
+
+    /// Result of inspecting a tapped cell `(row, column)` and its adjacent
+    /// rows when Ghostty's single-row matcher did not claim the tap.
+    enum TappedLink: Equatable {
+        /// Ordered, deduplicated file path candidates (most likely first) to
+        /// verify against the host filesystem. `explicit` is true when the
+        /// tapped single-row token itself looks like a file path or previewable
+        /// filename (so an all-miss alerts instead of falling through to a tap).
+        case files([String], explicit: Bool)
+        /// A confirm-first single-row file target (e.g. `../foo.md` or
+        /// `[label](target)`).
+        case hiddenFile(String)
+        case web(URL)
+    }
+
+    /// Maximum adjacent rows searched above or below the tapped row, and
+    /// maximum file candidates probed against the host filesystem.
+    private static let maxWrapSteps = 4
+    private static let maxFileCandidates = 8
+
+    /// Ordered, deduplicated candidate file paths spanning consecutive rows
+    /// around `row` that include `fragment` (for a link Ghostty matched on
+    /// `row`). Always ends with `fragment` as a fallback when not already
+    /// listed, letting the host filesystem decide which wrapped span exists.
+    static func fileCandidates(rows: [String], row: Int, fragment: String) -> [String] {
+        guard !rows.isEmpty, !fragment.isEmpty else { return fragment.isEmpty ? [] : [fragment] }
         let isDelimiter: (Character) -> Bool = { $0.isWhitespace || proseDelimiters.contains($0) }
 
         // Locate the row nearest to `row` that contains `fragment` so a 1–2
@@ -321,10 +342,9 @@ nonisolated enum FileLink {
             }
             if anchorRow != nil { break }
         }
-        guard let foundRow = anchorRow, let range = anchorRange else { return nil }
+        guard let foundRow = anchorRow, let range = anchorRange else { return [fragment] }
         let line = rows[foundRow]
 
-        // Expand within `line` to the enclosing non-delimiter token.
         var tokStart = range.lowerBound
         while tokStart > line.startIndex {
             let prev = line.index(before: tokStart)
@@ -336,20 +356,19 @@ nonisolated enum FileLink {
             tokEnd = line.index(after: tokEnd)
         }
 
-        guard let joined = wrappedToken(rows: rows, foundRow: foundRow, tokStart: tokStart, tokEnd: tokEnd, columns: columns) else {
-            return nil
+        let (above, below) = adjacentTokens(rows: rows, foundRow: foundRow, tokStart: tokStart, tokEnd: tokEnd)
+        var out = rankedFileCandidates(center: line[tokStart..<tokEnd], above: above, below: below)
+        if !out.contains(fragment) {
+            if out.count >= maxFileCandidates { out[out.count - 1] = fragment } else { out.append(fragment) }
         }
-        guard case .file(let full, let hidden) = target(joined, matched: true), !hidden, full != fragment else {
-            return nil
-        }
-        return full
+        return out
     }
 
-    /// Searches the token at `(row, column)` and its adjacent wrapped rows
-    /// for a file path or web URL (for example when the user taps the tail
-    /// fragment `html` or `1221` of a wrapped link that Ghostty's single-row
-    /// matcher did not recognize).
-    static func wrappedLink(rows: [String], row: Int, column: Int, columns: Int) -> Target? {
+    /// Inspects the token at `(row, column)` and its adjacent wrapped rows for
+    /// a web URL or ordered file path candidates (for example when the user
+    /// taps the tail fragment `-02.zh-CN.md`, `dex.html`, or `1221` of a
+    /// wrapped link that Ghostty's single-row matcher did not recognize).
+    static func tappedLink(rows: [String], row: Int, column: Int, columns: Int) -> TappedLink? {
         guard columns > 0, rows.indices.contains(row), column >= 0 else { return nil }
         let isDelimiter: (Character) -> Bool = { $0.isWhitespace || proseDelimiters.contains($0) }
         let line = rows[row]
@@ -357,7 +376,6 @@ nonisolated enum FileLink {
             return nil
         }
 
-        // Expand around `tapIndex` to the enclosing non-delimiter token.
         var tokStart = tapIndex
         while tokStart > line.startIndex {
             let prev = line.index(before: tokStart)
@@ -369,184 +387,184 @@ nonisolated enum FileLink {
             tokEnd = line.index(after: tokEnd)
         }
 
-        let token = String(line[tokStart..<tokEnd])
-        // Try expanding across wrapped rows using the same rules as `wrappedPath`,
-        // allowing web URLs as well as file paths.
-        if let full = wrappedToken(rows: rows, foundRow: row, tokStart: tokStart, tokEnd: tokEnd, columns: columns) {
-            if let url = WebLink.url(full, matched: true) { return .web(url) }
-            if let t = target(full, matched: true) {
-                switch t {
-                case .file(let p, let hidden) where !hidden && (p.contains("/") || isPreviewableFile(p)):
-                    return .file(p, hidden: false)
-                case .web(let u): return .web(u)
-                default: break
-                }
-            }
+        let center = line[tokStart..<tokEnd]
+        let token = String(center)
+        let (above, below) = adjacentTokens(rows: rows, foundRow: row, tokStart: tokStart, tokEnd: tokEnd)
+
+        if let url = wrappedWebURL(rows: rows, foundRow: row, center: center, above: above, below: below, columns: columns) {
+            return .web(url)
         }
-        // Single-row fallback if Ghostty missed a valid URL or path token.
         if let url = WebLink.url(token, matched: true) { return .web(url) }
+
+        var singleRowIsFile = false
         if let t = target(token, matched: true) {
             switch t {
-            case .file(let p, let hidden) where p.contains("/") || isPreviewableFile(p):
-                return .file(p, hidden: hidden)
             case .web(let u): return .web(u)
+            case .file(let p, true) where p.contains("/") || isPreviewableFile(p):
+                return .hiddenFile(p)
+            case .file(let p, false) where p.contains("/") || isPreviewableFile(p):
+                singleRowIsFile = true
             default: break
             }
         }
-        return nil
+
+        let candidates = rankedFileCandidates(center: center, above: above, below: below)
+        return candidates.isEmpty ? nil : .files(candidates, explicit: singleRowIsFile)
     }
 
-    private static func wrappedToken(rows: [String], foundRow: Int, tokStart: String.Index, tokEnd: String.Index, columns: Int) -> String? {
+    /// Collects the adjacent row-edge tokens that could structurally continue
+    /// `rows[foundRow][tokStart..<tokEnd]` across wrapped rows (ignoring
+    /// leading/trailing whitespace and TUI box-drawing borders).
+    private static func adjacentTokens(
+        rows: [String],
+        foundRow: Int,
+        tokStart: String.Index,
+        tokEnd: String.Index
+    ) -> (above: [Substring], below: [Substring]) {
         let isDelimiter: (Character) -> Bool = { $0.isWhitespace || proseDelimiters.contains($0) }
-        let isSentencePunctuation: (Character) -> Bool = { ",;:!?".contains($0) }
+        let isMargin: (Character) -> Bool = { $0.isWhitespace || boxBorders.contains($0) }
         let line = rows[foundRow]
-        let trimmedRightString: (String) -> String = { s in
-            String(s.reversed().drop(while: { $0.isWhitespace }).reversed())
-        }
-        // A row wrapped into `nextToken` when it ends on a mid-path separator
-        // (`-`, `/`, `_`), reaches near the right margin, or `nextToken` starts
-        // with a mid-path separator (`/`, `-`, `_`, `.`) and could not fit on
-        // `prevLine`. ASCII sentence punctuation (`,`, `;`, `:`, `!`, `?`)
-        // ends prose rather than a wrapped path (except `:` before `//`).
-        let looksWrapped: (String, Substring) -> Bool = { prevLine, nextToken in
-            let trimmed = trimmedRightString(prevLine)
-            guard let last = trimmed.last, !isDelimiter(last), !nextToken.isEmpty else { return false }
-            if isSentencePunctuation(last) {
-                return last == ":" && nextToken.hasPrefix("//")
-            }
-            if last == "-" || last == "/" || last == "_" { return true }
-            let w = displayWidth(trimmed)
-            if w >= max(columns - 8, 1) { return true }
-            if let first = nextToken.first, first == "/" || first == "-" || first == "_" || first == "." {
-                return w + displayWidth(String(nextToken)) > max(columns - 6, 1)
-            }
-            return false
-        }
 
-        // Whether `prev` (at the end of a row of display width `prevLineWidth`)
-        // and `next` (at the start of the following row) look like two halves of
-        // one wrapped path/URL rather than prose followed by a separate path or
-        // bare filename. Shared by both the upward and downward walks.
-        let canJoin: (Substring, Bool, Int, Substring) -> Bool = { prev, prevAtRowStart, prevLineWidth, next in
-            let prevHasLinkMarker = prev.contains("/") || prev.contains("://")
-                || prev.hasPrefix("~") || prev.hasPrefix(".")
-                || prev.last.map({ $0 == "-" || $0 == "_" }) == true
-            let nextIsContinuation = next.first.map({ $0 == "/" || $0 == "-" || $0 == "_" || $0 == "." }) == true
-            let prevEndsWithPeriod = prev.last == "."
-            if prevHasLinkMarker || prevAtRowStart || nextIsContinuation {
-                return !prevEndsWithPeriod || prevHasLinkMarker || prevAtRowStart
-            }
-            if next.contains("/") && !prevEndsWithPeriod {
-                // A plain prose word before a relative path (e.g. "sent the note" /
-                // "handoff/foo.md") only joins on a hard character wrap at the margin.
-                return prevLineWidth >= max(columns - 2, 1)
-            }
-            return false
-        }
-
-        var joined = String(line[tokStart..<tokEnd])
-        var startRow = foundRow
-        var endRow = foundRow
-        let maxSteps = 6
-
-        var atRowStart = line[..<tokStart].allSatisfy { $0.isWhitespace }
-        var startRowTok = line[tokStart..<tokEnd]
+        var above: [Substring] = []
+        var atRowStart = line[..<tokStart].allSatisfy(isMargin)
         var r = foundRow - 1
-        while atRowStart, r >= max(0, foundRow - maxSteps) {
+        while atRowStart, r >= max(0, foundRow - maxWrapSteps) {
             let prevLine = rows[r]
-            guard looksWrapped(prevLine, startRowTok) else { break }
-            let trimmedRight = trimmedRightString(prevLine)
-            guard !trimmedRight.isEmpty else { break }
-            var pStart = trimmedRight.endIndex
-            while pStart > trimmedRight.startIndex {
-                let before = trimmedRight.index(before: pStart)
-                if isDelimiter(trimmedRight[before]) { break }
-                pStart = before
+            var end = prevLine.endIndex
+            while end > prevLine.startIndex {
+                let before = prevLine.index(before: end)
+                if !isMargin(prevLine[before]) { break }
+                end = before
             }
-            let prevTok = trimmedRight[pStart..<trimmedRight.endIndex]
+            var start = end
+            while start > prevLine.startIndex {
+                let before = prevLine.index(before: start)
+                if isDelimiter(prevLine[before]) { break }
+                start = before
+            }
+            let prevTok = prevLine[start..<end]
             guard !prevTok.isEmpty else { break }
-            let prevAtRowStart = trimmedRight[..<pStart].allSatisfy { $0.isWhitespace }
-            if isSeparateRoot(prev: prevTok, prevAtRowStart: prevAtRowStart, next: Substring(joined)) { break }
-            guard canJoin(prevTok, prevAtRowStart, displayWidth(trimmedRight), Substring(joined)) else { break }
-            joined = String(prevTok) + joined
-            startRow = r
-            startRowTok = prevTok
-            atRowStart = prevAtRowStart
+            above.append(prevTok)
+            atRowStart = prevLine[..<start].allSatisfy(isMargin)
             r -= 1
         }
 
-        var atRowEnd = line[tokEnd...].allSatisfy { $0.isWhitespace }
-        var endRowAtRowStart = line[..<tokStart].allSatisfy { $0.isWhitespace }
+        var below: [Substring] = []
+        var atRowEnd = line[tokEnd...].allSatisfy(isMargin)
         r = foundRow + 1
-        while atRowEnd, r <= min(rows.count - 1, foundRow + maxSteps) {
+        while atRowEnd, r <= min(rows.count - 1, foundRow + maxWrapSteps) {
             let nextLine = rows[r]
-            let afterSpaces = nextLine.drop(while: { $0.isWhitespace })
-            guard let firstChar = afterSpaces.first, !isDelimiter(firstChar) else { break }
-            let nextTok = afterSpaces.prefix(while: { !isDelimiter($0) })
+            let afterMargin = nextLine.drop(while: isMargin)
+            let nextTok = afterMargin.prefix(while: { !isDelimiter($0) })
             guard !nextTok.isEmpty else { break }
-            if isSeparateRoot(prev: Substring(joined), prevAtRowStart: endRowAtRowStart, next: nextTok) { break }
-            guard looksWrapped(rows[endRow], nextTok) else { break }
-            let endRowWidth = displayWidth(trimmedRightString(rows[endRow]))
-            guard canJoin(Substring(joined), endRowAtRowStart, endRowWidth, nextTok) else { break }
-            joined += nextTok
-            endRow = r
-            endRowAtRowStart = true
-            let rest = afterSpaces.dropFirst(nextTok.count)
-            atRowEnd = rest.allSatisfy { $0.isWhitespace }
+            below.append(nextTok)
+            atRowEnd = afterMargin.dropFirst(nextTok.count).allSatisfy(isMargin)
             r += 1
         }
 
-        return startRow != endRow ? joined : nil
+        return (above, below)
     }
 
-    /// Returns true when `next` starts a separate path or URL root that should
-    /// not be joined onto `prev`. Explicit roots (`~/`, `./`, `../`, `http://`,
-    /// `https://`) never continue a token that does not end with `/`. A leading
-    /// `/` can be a genuine wrap point (e.g. `/Users/alice` wrapped before
-    /// `/Projects/...`), so it only blocks joining when `prev` already looks
-    /// like a complete file path (ends with a file extension) or when two
-    /// standalone absolute paths stacked on consecutive rows share the same
-    /// top-level directory (e.g. `/tmp/...` followed by `/tmp/...`).
-    private static func isSeparateRoot(prev: Substring, prevAtRowStart: Bool, next: Substring) -> Bool {
-        guard !prev.hasSuffix("/") else { return false }
-        if next.hasPrefix("~/") || next.hasPrefix("./") || next.hasPrefix("../")
-            || next.hasPrefix("http://") || next.hasPrefix("https://") {
-            return true
+    /// Generates, filters, ranks, and caps all valid file path candidates
+    /// formed by contiguous row spans containing `center`.
+    private static func rankedFileCandidates(
+        center: Substring,
+        above: [Substring],
+        below: [Substring]
+    ) -> [String] {
+        struct Entry {
+            let path: String
+            let hasSlash: Bool
+            let rowCount: Int
+            let explicitRoot: Bool
+            let up: Int
         }
-        guard next.hasPrefix("/") else { return false }
-        if hasFileExtension(prev) { return true }
-        if prevAtRowStart, let prevRoot = topLevelComponent(prev), prevRoot == topLevelComponent(next) {
-            return true
+
+        var entries: [Entry] = []
+        var singleRowPath: String?
+        for up in 0...above.count {
+            for down in 0...below.count {
+                var span = ""
+                if up > 0 {
+                    for tok in above[0..<up].reversed() { span += tok }
+                }
+                span += center
+                if down > 0 {
+                    for tok in below[0..<down] { span += tok }
+                }
+                guard case .file(let p, false) = target(span, matched: true),
+                      p.contains("/") || isPreviewableFile(p) else { continue }
+                if up == 0 && down == 0 { singleRowPath = p }
+                let root = p.hasPrefix("/") || p.hasPrefix("~/") || p.hasPrefix("./") || p.hasPrefix("../")
+                entries.append(Entry(path: p, hasSlash: p.contains("/"), rowCount: up + down + 1, explicitRoot: root, up: up))
+            }
         }
-        return false
+
+        entries.sort { a, b in
+            if a.hasSlash != b.hasSlash { return a.hasSlash }
+            if a.rowCount != b.rowCount { return a.rowCount > b.rowCount }
+            if a.explicitRoot != b.explicitRoot { return a.explicitRoot }
+            return a.up > b.up
+        }
+
+        var seen: Set<String> = []
+        var out: [String] = []
+        for e in entries where seen.insert(e.path).inserted {
+            out.append(e.path)
+            if out.count == maxFileCandidates { break }
+        }
+        if let single = singleRowPath, !out.contains(single) {
+            if out.count >= maxFileCandidates { out[out.count - 1] = single } else { out.append(single) }
+        }
+        return out
     }
 
-    /// Whether `path`'s final segment looks like a filename with an extension
-    /// (excluding dotfiles like `.gemini` and URL hosts like `https://host.com`).
-    private static func hasFileExtension(_ path: Substring) -> Bool {
-        var subject = path
-        if let schemeEnd = subject.range(of: "://") {
-            let afterScheme = subject[schemeEnd.upperBound...]
-            guard let firstSlash = afterScheme.firstIndex(of: "/") else { return false }
-            subject = afterScheme[firstSlash...]
+    /// Reconstructs a web URL wrapped across adjacent rows around `foundRow`.
+    /// Unlike file paths, URLs cannot be verified against the host filesystem,
+    /// so rows only join across a URL wrap boundary (trailing `/ - _`, leading
+    /// `/ ? & # -`, or near the right margin).
+    private static func wrappedWebURL(
+        rows: [String],
+        foundRow: Int,
+        center: Substring,
+        above: [Substring],
+        below: [Substring],
+        columns: Int
+    ) -> URL? {
+        let isMargin: (Character) -> Bool = { $0.isWhitespace || boxBorders.contains($0) }
+        let rowWrapped: (Int, Substring) -> Bool = { rowIdx, nextTok in
+            let trimmed = String(rows[rowIdx].reversed().drop(while: isMargin).reversed())
+            guard let last = trimmed.last, !nextTok.isEmpty else { return false }
+            if nextTok.hasPrefix("http://") || nextTok.hasPrefix("https://") { return false }
+            if last == "/" || last == "-" || last == "_" { return true }
+            if let first = nextTok.first, "/?&#-".contains(first) { return true }
+            return displayWidth(trimmed) >= max(columns - 4, 1)
         }
-        let lastSegment = subject.split(separator: "/").last ?? subject
-        guard let dot = lastSegment.lastIndex(of: "."), dot > lastSegment.startIndex else {
-            return false
-        }
-        let ext = lastSegment[lastSegment.index(after: dot)...]
-        guard !ext.isEmpty, ext.count <= 8 else { return false }
-        return ext.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-    }
 
-    /// The first directory component of an absolute path (e.g. `"Users"` for
-    /// `"/Users/alice"`), or `nil` if the path is not rooted with `/`.
-    private static func topLevelComponent(_ path: Substring) -> Substring? {
-        guard path.hasPrefix("/") else { return nil }
-        let rest = path.dropFirst()
-        guard let slash = rest.firstIndex(of: "/") else { return nil }
-        let comp = rest[..<slash]
-        return comp.isEmpty ? nil : comp
+        var joined = String(center)
+        var startRow = foundRow
+        var endRow = foundRow
+
+        var nextForUp = center
+        for tok in above {
+            let prevRow = startRow - 1
+            guard rowWrapped(prevRow, nextForUp) else { break }
+            joined = String(tok) + joined
+            startRow = prevRow
+            nextForUp = tok
+            if tok.contains("://") { break }
+        }
+
+        for tok in below {
+            guard rowWrapped(endRow, tok) else { break }
+            joined += tok
+            endRow += 1
+        }
+
+        guard startRow != endRow else { return nil }
+        if let url = WebLink.url(joined, matched: true) { return url }
+        if case .web(let url) = target(joined, matched: true) { return url }
+        return nil
     }
 
     private static func index(atDisplayColumn column: Int, in line: String) -> String.Index? {

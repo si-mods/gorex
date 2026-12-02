@@ -623,19 +623,26 @@ final class TerminalView: UIView, TerminalOutput {
                 readViewportRows { [weak self] rows in
                     DispatchQueue.main.async {
                         guard let self else { return }
-                        if let link = FileLink.wrappedLink(rows: rows, row: tapRow, column: tapCol, columns: columns) {
+                        let forwardTap = {
+                            if let s = self.surface, ghostty_surface_mouse_captured(s) {
+                                self.click(at: p)
+                            }
+                            if !self.keyboardUp { self.becomeFirstResponder() }
+                        }
+                        if let link = FileLink.tappedLink(rows: rows, row: tapRow, column: tapCol, columns: columns) {
                             self.typingBeforeLink = typing
                             self.lastTapRow = nil
                             switch link {
-                            case .file(let path, let hidden): self.openFile(path, hidden: hidden)
-                            case .web(let url): UIApplication.shared.open(url)
+                            case .files(let candidates, let explicit):
+                                self.openFileCandidates(candidates, explicit: explicit, onMiss: forwardTap)
+                            case .hiddenFile(let path):
+                                self.openFile(path, hidden: true)
+                            case .web(let url):
+                                UIApplication.shared.open(url)
                             }
                             return
                         }
-                        if let s = self.surface, ghostty_surface_mouse_captured(s) {
-                            self.click(at: p)
-                        }
-                        if !self.keyboardUp { self.becomeFirstResponder() }
+                        forwardTap()
                     }
                 }
                 return

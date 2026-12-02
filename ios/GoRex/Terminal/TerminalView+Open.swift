@@ -9,70 +9,92 @@ import UIKit
 /// shows, and a tap beside it cancels; a failure tells why in an alert.
 extension TerminalView {
     func openFile(_ path: String, hidden: Bool = false) {
-        let host = session.host, block = session.block, sid = session.session
         // On an older host a path is plain text, as before.
-        guard host.canDownload else { return }
+        guard session.host.canDownload else { return }
         if hidden {
-            ask(path) { [weak self] in self?.openFile(path) }
+            ask(path) { [weak self] in self?.openFileCandidates([path], explicit: true) }
             return
         }
-        // A second tap on the same path while it downloads does nothing.
-        let tapRow = hidden ? nil : lastTapRow
-        let key = [sid, block, path].joined(separator: "\n")
-        guard OpenedFiles.opening.insert(key).inserted else { return }
-        let download = Task { () -> (URL, String) in
-            let resolved = await self.resolveWrappedPath(fragment: path, tapRow: tapRow)
-            let chosen = resolved ?? path
-            do {
-                let r = try await host.download(chosen, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
-                let saved = try await OpenedFiles.save(r, path: chosen)
-                return (saved, chosen)
-            } catch let error as RexError where resolved != nil && (error.code == "no_file" || error.code == "not_found") {
-                let r = try await host.download(path, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
-                let saved = try await OpenedFiles.save(r, path: path)
-                return (saved, path)
+        let tapRow = lastTapRow
+        openFileCandidates(primary: path, explicit: true) { [weak self] in
+            guard let self, let tapRow, self.surface != nil else { return [path] }
+            let rows: [String] = await withCheckedContinuation { cont in
+                self.readViewportRows { lines in cont.resume(returning: lines) }
             }
+            return FileLink.fileCandidates(rows: rows, row: tapRow, fragment: path)
+        }
+    }
+
+    /// Tries an ordered list of wrapped file path candidates against the host
+    /// filesystem, opening the first one that exists. When `explicit` is false
+    /// and every candidate returns `no_file`/`not_found`, calls `onMiss`
+    /// instead of alerting so taps on prose fall through to normal behavior.
+    func openFileCandidates(_ candidates: [String], explicit: Bool, onMiss: (() -> Void)? = nil) {
+        guard let primary = candidates.first, session.host.canDownload else {
+            onMiss?()
+            return
+        }
+        openFileCandidates(primary: primary, explicit: explicit, onMiss: onMiss) { candidates }
+    }
+
+    private func openFileCandidates(
+        primary: String,
+        explicit: Bool,
+        onMiss: (() -> Void)? = nil,
+        resolve: @escaping () async -> [String]
+    ) {
+        let host = session.host, block = session.block, sid = session.session
+        // A second tap on the same path while it downloads does nothing.
+        let key = [sid, block, primary].joined(separator: "\n")
+        guard OpenedFiles.opening.insert(key).inserted else { return }
+        let download = Task { () -> (URL, String)? in
+            let candidates = await resolve()
+            var lastNotFound: Error?
+            for candidate in candidates {
+                try Task.checkCancellation()
+                do {
+                    let r = try await host.download(candidate, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
+                    let saved = try await OpenedFiles.save(r, path: candidate)
+                    return (saved, candidate)
+                } catch let error as RexError where error.code == "no_file" || error.code == "not_found" {
+                    lastNotFound = error
+                    continue
+                }
+            }
+            if !explicit { return nil }
+            throw lastNotFound ?? RexError(code: "not_found", message: primary)
         }
         let veil = OpenedFiles.Veil {
             download.cancel()
             OpenedFiles.opening.remove(key)
         }
-        let waits = Task {
+        let waits: Task<Void, any Error>? = explicit ? Task {
             try await Task.sleep(for: .milliseconds(300))
             // The result may have come in the same moment: a veil added
             // after it was taken off would stay.
             guard !Task.isCancelled, let v = shown?.view else { return }
             veil.frame = v.bounds
             v.addSubview(veil)
-        }
+        } : nil
         Task {
             let result = await download.result
-            waits.cancel()
+            waits?.cancel()
             veil.removeFromSuperview()
             if !download.isCancelled { OpenedFiles.opening.remove(key) }
             switch result {
-            case .success(let (url, _)) where download.isCancelled:
+            case .success(let (url, _)?) where download.isCancelled:
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-            case .success(let (url, openedPath)):
+            case .success(let (url, openedPath)?):
                 preview(url, path: openedPath)
+            case .success(nil):
+                guard !download.isCancelled else { return }
+                onMiss?()
             case .failure(let error):
                 guard !download.isCancelled, !(error is CancellationError) else { return }
                 let reason = (error as? RexError).map { FileLink.reason(code: $0.code, message: $0.message) } ?? error.localizedDescription
-                alert(String(localized: "Can't Open File"), reason + "\n" + path)
+                alert(String(localized: "Can't Open File"), reason + "\n" + primary)
             }
         }
-    }
-
-    /// Reads the visible rows to check whether `fragment` is one piece of a
-    /// long file path hard-wrapped across consecutive rows by a TUI.
-    private func resolveWrappedPath(fragment: String, tapRow: Int?) async -> String? {
-        guard let tapRow, let s = surface else { return nil }
-        let columns = Int(ghostty_surface_size(s).columns)
-        guard columns > 0 else { return nil }
-        let rows: [String] = await withCheckedContinuation { cont in
-            readViewportRows { lines in cont.resume(returning: lines) }
-        }
-        return FileLink.wrappedPath(rows: rows, row: tapRow, fragment: fragment, columns: columns)
     }
 
     /// Asks before a program's link (OSC 8) downloads a file: the text
