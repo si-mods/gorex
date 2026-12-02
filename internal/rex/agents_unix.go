@@ -5,6 +5,8 @@ package rex
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,4 +185,56 @@ func supportsLoginExec(shell string) bool {
 		return true
 	}
 	return false
+}
+
+// resolvePaneCommand resolves a pane's explicit command against the user's
+// login shell PATH and wraps non-shell executables with the login/interactive
+// shell (matching MOD-010 agentCommandWithArgs) so PATH, API keys, and
+// proxies from shell rc files reach the program. Commands already starting
+// with a shell (such as /bin/sh -c or agents.list wrappers) are left as-is.
+func resolvePaneCommand(command []string, dir, home, shell string) ([]string, error) {
+	if len(command) == 0 {
+		return nil, nil
+	}
+	prog := command[0]
+	if prog == "" {
+		return nil, errors.New("rex: empty command")
+	}
+	sh := resolveUserShell(shell)
+	// Already a shell invocation (e.g. /bin/sh -c ..., /bin/zsh -lic ...,
+	// or an agents.list quick-launcher command): keep as-is so we never
+	// double-wrap it. If it's a bare shell name off the server's PATH,
+	// resolve it from the user's shell search dirs.
+	if supportsLoginExec(prog) {
+		if !strings.Contains(prog, "/") {
+			if _, err := exec.LookPath(prog); err != nil {
+				if p, ok := findExecutableInDirs(agentSearchDirs(home, sh), prog); ok {
+					out := make([]string, len(command))
+					copy(out, command)
+					out[0] = p
+					return out, nil
+				}
+			}
+		}
+		return command, nil
+	}
+	var resolved string
+	if strings.Contains(prog, "/") {
+		cand := prog
+		if !filepath.IsAbs(cand) && dir != "" {
+			cand = filepath.Join(dir, cand)
+		}
+		p, err := exec.LookPath(cand)
+		if err != nil {
+			return nil, err
+		}
+		resolved = p
+	} else {
+		p, ok := findExecutableInDirs(agentSearchDirs(home, sh), prog)
+		if !ok {
+			return nil, fmt.Errorf("exec: %q: executable file not found in $PATH", prog)
+		}
+		resolved = p
+	}
+	return agentCommandWithArgs(sh, "", resolved, command[1:]), nil
 }

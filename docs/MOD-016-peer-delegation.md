@@ -3,7 +3,7 @@ name: MOD-016
 description: "Cross-host agent delegation over existing peer links: peer capability probing, gorex delegate over the MOD-010 quick launcher, visible layout tabs, and gorexGuide workflow rules. Use when adding or changing gorex hosts --probe, gorex -S HOST agents, or gorex delegate."
 metadata:
   created: "2026-11-26"
-  updated: "2026-11-28"
+  updated: "2026-12-02"
 ---
 
 # MOD-016: Peer delegation for coding agents
@@ -74,6 +74,7 @@ gorex -S build-linux delegate --resume <AGENT_SESSION> --dir ~/repos/app --json 
 - `--agent` accepts `auto` (default) or a known agent ID (`claude`, `codex`, `agy`, `omp`, `devin`). With `auto`, the server picks the first installed agent that supports delegation in display order (`knownAgents`).
 - `--dir` sets the working directory on the target host. When omitted, the target host uses its home directory.
 - `--mode` accepts `full` (default), `read-only`, or `yolo` (opt-in only, never default). `read-only` passes the agent's read-only flag (`--permission-mode plan` for `claude`, `--sandbox read-only` for `codex`). `yolo` passes the agent's auto-approve flag (`--permission-mode bypassPermissions` for `claude`, `--full-auto` for `codex`). Agents without the requested flag are refused.
+- `--model` passes a model identifier to the launched agent CLI (`--model <MODEL>` for `claude`, `codex`, `omp`, `agy`, and `devin`) as positional arguments via the `MOD-010` wrapper. It cannot be combined with `--session` (warm follow-up).
 - `--session` sends a follow-up prompt to a live delegated session without restarting the process (warm multi-turn, preserving prompt cache).
 - `--resume` starts a new session on the target host and continues a previous agent conversation by its `agentSession` ID (cold multi-turn after process exit).
 - `--timeout` bounds synchronous waits (default `10m`, `0` waits until exit).

@@ -13,7 +13,7 @@ import (
 // reporting, and result extraction behind four small methods
 // (docs/MOD-020-orthogonal-primitives.md).
 type AgentAdapter interface {
-	Launch(dir, mode, resumeID string) (cmd []string, env []string, err error)
+	Launch(dir, mode, model, resumeID string) (cmd []string, env []string, err error)
 	Deliver(d *delegatedRun, ss *session, prompt string) error
 	Status(d *delegatedRun, ss *session) string
 	ReadResult(d *delegatedRun, ss *session) (result, agentSession, rawCapture string)
@@ -23,6 +23,7 @@ type cliAgentAdapter struct {
 	id               string
 	supportsReadOnly bool
 	supportsYolo     bool
+	modelFlag        string
 	trustSessionInfo bool
 	transcript       agentTranscript
 	launchArgs       func(mode, resumeID, agentSession string) (args []string, env []string, err error)
@@ -34,6 +35,7 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		id:               "claude",
 		supportsReadOnly: true,
 		supportsYolo:     true,
+		modelFlag:        "--model",
 		trustSessionInfo: true,
 		transcript:       claudeTranscript{},
 		launchArgs: func(mode, resumeID, agentSession string) (args []string, env []string, err error) {
@@ -58,6 +60,7 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		id:               "codex",
 		supportsReadOnly: true,
 		supportsYolo:     true,
+		modelFlag:        "--model",
 		transcript:       codexTranscript{},
 		launchArgs: func(mode, resumeID, _ string) (args []string, env []string, err error) {
 			if resumeID != "" {
@@ -74,6 +77,7 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 	},
 	"omp": {
 		id:         "omp",
+		modelFlag:  "--model",
 		transcript: ompTranscript{},
 		launchArgs: func(_, resumeID, _ string) (args []string, env []string, err error) {
 			if resumeID != "" {
@@ -87,6 +91,7 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 	},
 	"agy": {
 		id:         "agy",
+		modelFlag:  "--model",
 		transcript: agyTranscript{},
 		launchArgs: func(_, _, _ string) ([]string, []string, error) {
 			return nil, nil, nil
@@ -94,6 +99,7 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 	},
 	"devin": {
 		id:         "devin",
+		modelFlag:  "--model",
 		transcript: devinTranscript{},
 		launchArgs: func(_, _, _ string) ([]string, []string, error) {
 			return nil, []string{"DEVIN_SESSION_STORE=files"}, nil
@@ -172,12 +178,12 @@ func detectSessionAgent(ss *session, explicitAgent string) string {
 	return ""
 }
 
-func (a *cliAgentAdapter) Launch(_ string, mode, resumeID string) ([]string, []string, error) {
+func (a *cliAgentAdapter) Launch(_ string, mode, model, resumeID string) ([]string, []string, error) {
 	agentSession := ""
 	if a.id == "claude" && resumeID == "" {
 		agentSession = newDelegateUUID()
 	}
-	args, env, err := a.launchWithSession(mode, resumeID, agentSession)
+	args, env, err := a.launchWithSession(mode, model, resumeID, agentSession)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -187,7 +193,7 @@ func (a *cliAgentAdapter) Launch(_ string, mode, resumeID string) ([]string, []s
 	return cmd, env, nil
 }
 
-func (a *cliAgentAdapter) launchWithSession(mode, resumeID, agentSession string) ([]string, []string, error) {
+func (a *cliAgentAdapter) launchWithSession(mode, model, resumeID, agentSession string) ([]string, []string, error) {
 	if mode == "" {
 		mode = "full"
 	}
@@ -197,10 +203,22 @@ func (a *cliAgentAdapter) launchWithSession(mode, resumeID, agentSession string)
 	if mode == "yolo" && !a.supportsYolo {
 		return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", a.id)
 	}
-	if a.launchArgs == nil {
-		return nil, nil, nil
+	model = strings.TrimSpace(model)
+	if model != "" && a.modelFlag == "" {
+		return nil, nil, fmt.Errorf("rex: agent %q has no model flag; refusing --model", a.id)
 	}
-	return a.launchArgs(mode, resumeID, agentSession)
+	var args, env []string
+	var err error
+	if a.launchArgs != nil {
+		args, env, err = a.launchArgs(mode, resumeID, agentSession)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if model != "" {
+		args = append(args, a.modelFlag, model)
+	}
+	return args, env, nil
 }
 
 func (a *cliAgentAdapter) Deliver(d *delegatedRun, ss *session, prompt string) error {

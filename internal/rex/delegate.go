@@ -189,7 +189,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 		return nil, fmt.Errorf("rex: unsupported delegate agent %q", agentID)
 	}
 
-	launchCmd, extraEnv, err := agentAdapter.Launch(dir, mode, opt.Resume)
+	launchCmd, extraEnv, err := agentAdapter.Launch(dir, mode, opt.Model, opt.Resume)
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +489,7 @@ func agentSupportsYolo(agentID string) bool {
 
 // buildDelegateLaunch returns the extra CLI arguments and environment
 // overrides for launching agentID in interactive TUI mode.
-func buildDelegateLaunch(agentID, mode, resume, agentSession string) (args []string, env []string, err error) {
+func buildDelegateLaunch(agentID, mode, model, resume, agentSession string) (args []string, env []string, err error) {
 	a := defaultAgentAdapters[canonicalAgentID(agentID)]
 	if a == nil {
 		if mode == "read-only" {
@@ -498,9 +498,12 @@ func buildDelegateLaunch(agentID, mode, resume, agentSession string) (args []str
 		if mode == "yolo" {
 			return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", agentID)
 		}
+		if strings.TrimSpace(model) != "" {
+			return nil, nil, fmt.Errorf("rex: agent %q has no model flag; refusing --model", agentID)
+		}
 		return nil, nil, nil
 	}
-	return a.launchWithSession(mode, resume, agentSession)
+	return a.launchWithSession(mode, model, resume, agentSession)
 }
 
 func delegateTabName(agentID, from, explicitName, prompt string) string {

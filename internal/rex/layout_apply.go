@@ -8,6 +8,7 @@ import (
 	"container/list"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"slices"
@@ -419,8 +420,35 @@ func (s *Server) startPaneWithActor(dir string, strict bool, cols, rows int, com
 	return s.startPaneWithAgent(dir, strict, cols, rows, command, nil, createdBy, agent, parentSession, stampInput, nil, false, "")
 }
 
+// paneStartCheckWait bounds how long startPaneWithAgent watches a newly
+// spawned explicit command for an immediate non-zero exit so startup failures
+// return create_failed instead of committing a tab that watchExit silently
+// discards.
+var paneStartCheckWait = 250 * time.Millisecond
+
+func paneExitError(prog string, code int, plain string) error {
+	msg := fmt.Sprintf("rex: command %q exited immediately with status %d", prog, code)
+	lines := strings.Split(strings.TrimSpace(plain), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			msg += ": " + line
+			break
+		}
+	}
+	return errors.New(msg)
+}
+
 func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, command, extraEnv []string, createdBy, agent, parentSession string, stampInput bool, labels map[string]string, sshAgentUnset bool, sshAgentSock string) (*layout.Node, error) {
 	<-s.hostDone
+	launchCmd := command
+	if len(command) > 0 {
+		home, _ := s.homeDir()
+		var err error
+		launchCmd, err = resolvePaneCommand(command, dir, home, s.spawner().shell())
+		if err != nil {
+			return nil, err
+		}
+	}
 	var env []string
 	if s.host.Name != "" {
 		env = []string{"GOREX_CLIENT=" + s.host.Name}
@@ -429,13 +457,26 @@ func (s *Server) startPaneWithAgent(dir string, strict bool, cols, rows int, com
 		env = append(env, extraEnv...)
 	}
 	ss, err := s.createHeld(CreateOptions{
-		Command: command, Dir: dir, DirStrict: strict, Cols: cols, Rows: rows, Env: env,
+		Command: launchCmd, Dir: dir, DirStrict: strict, Cols: cols, Rows: rows, Env: env,
 		CreatedBy: createdBy, Agent: agent, ParentSession: parentSession, StampInput: stampInput,
 		Labels:        labels,
 		sshAgentUnset: sshAgentUnset, sshAgentSock: sshAgentSock,
 	}, "")
 	if err != nil {
 		return nil, err
+	}
+	if len(command) > 0 && paneStartCheckWait > 0 {
+		timer := time.NewTimer(paneStartCheckWait)
+		select {
+		case <-ss.done:
+			timer.Stop()
+			in := ss.info()
+			if in.ExitCode != 0 {
+				s.end(ss)
+				return nil, paneExitError(command[0], in.ExitCode, sessionPlainText(ss))
+			}
+		case <-timer.C:
+		}
 	}
 	in := ss.info()
 	return &layout.Node{SID: ss.id, Dir: ss.dir, Cols: in.Cols, Rows: in.Rows}, nil

@@ -3,6 +3,8 @@
 package rex
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,6 +126,49 @@ func agentCommandWithArgs(shell, _, resolvedPath string, extra []string) []strin
 		return append([]string{resolvedPath}, extra...)
 	}
 	return cmd
+}
+
+// resolvePaneCommand is the Windows counterpart of agents_unix.go's helper:
+// resolves bare commands against PATH and common user tool directories, and
+// wraps non-shell executables through PowerShell/COMSPEC so profile env reaches
+// them.
+func resolvePaneCommand(command []string, dir, home, shell string) ([]string, error) {
+	if len(command) == 0 {
+		return nil, nil
+	}
+	prog := command[0]
+	if prog == "" {
+		return nil, errors.New("rex: empty command")
+	}
+	switch ShellName(prog) {
+	case "pwsh", "powershell", "cmd", "sh", "bash", "zsh":
+		return command, nil
+	}
+	var resolved string
+	if strings.ContainsAny(prog, `/\`) {
+		cand := prog
+		if !filepath.IsAbs(cand) && dir != "" {
+			cand = filepath.Join(dir, cand)
+		}
+		p, err := exec.LookPath(cand)
+		if err != nil {
+			return nil, err
+		}
+		resolved = p
+	} else if p, err := exec.LookPath(prog); err == nil {
+		resolved = p
+	} else if p, ok := findWindowsTool(windowsAgentDirs(home), prog); ok {
+		resolved = p
+	} else {
+		return nil, fmt.Errorf("exec: %q: executable file not found in $PATH", prog)
+	}
+	if wrapped, ok := windowsAgentCommandWithArgs(resolved, shell, command[1:]); ok {
+		return wrapped, nil
+	}
+	out := make([]string, len(command))
+	copy(out, command)
+	out[0] = resolved
+	return out, nil
 }
 
 func windowsAgentDirs(home string) []string {

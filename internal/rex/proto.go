@@ -368,6 +368,7 @@ type DelegateOptions struct {
 	Name            string            `json:"name,omitempty"`
 	Prompt          string            `json:"prompt"`
 	Mode            string            `json:"mode,omitempty"`
+	Model           string            `json:"model,omitempty"`
 	Resume          string            `json:"resume,omitempty"`
 	From            string            `json:"from,omitempty"`
 	Labels          map[string]string `json:"labels,omitempty"`
