@@ -49,6 +49,12 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
     case right
 
     static let storageKey = "composerQuickKeys"
+    /// One-time flag recording that the user has seen the quick-keys peek
+    /// nudge or already discovered the quick-keys strip on their own.
+    static let peekSeenKey = "composerQuickKeysPeekSeen"
+    /// Horizontal progress used by the one-time peek nudge (~14% of pill
+    /// width, enough to reveal the leading quick key cleanly at the right edge).
+    static let peekProgress: CGFloat = 0.14
     /// Default order: `Enter` sits on the right immediately before the pinned `✕`.
     static let defaultKeys: [ComposerQuickKey] = [.esc, .tab, .delete, .stick, .more, .enter]
     static let defaultRaw = defaultKeys.map(\.rawValue).joined(separator: ",")
@@ -209,5 +215,17 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         if velocityX >= flickThreshold { return false }
         let commitThreshold: CGFloat = startExpanded ? 0.65 : 0.35
         return progress >= commitThreshold
+    }
+
+    /// Whether the one-time quick-keys peek nudge should play on first
+    /// appearance. Suppressed once seen or when Reduce Motion is enabled.
+    static func shouldShowPeek(in defaults: UserDefaults = .standard, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) -> Bool {
+        !reduceMotion && !defaults.bool(forKey: peekSeenKey)
+    }
+
+    static func markPeekSeen(in defaults: UserDefaults = .standard) {
+        if !defaults.bool(forKey: peekSeenKey) {
+            defaults.set(true, forKey: peekSeenKey)
+        }
     }
 }

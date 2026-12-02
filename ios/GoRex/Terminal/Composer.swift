@@ -116,6 +116,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     }()
     private var quickPanActive = false
     private var quickPanStartExpanded = false
+    private var peekTask: Task<Void, Never>?
+    private var peeking = false
     private var isReduceMotion: Bool {
         UIAccessibility.isReduceMotionEnabled || UserDefaults.standard.bool(forKey: "reduceMotion")
     }
@@ -227,7 +229,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         })
         attach.menu = UIMenu(children: items)
         attach.showsMenuAsPrimaryAction = true
-        attach.addAction(UIAction { _ in Haptics.tapped() }, for: .touchDown)
+        attach.addAction(UIAction { [weak self] _ in
+            self?.cancelPeek(restore: true)
+            Haptics.tapped()
+        }, for: .touchDown)
 
         field.font = .systemFont(ofSize: 17)
         field.textColor = .label
@@ -514,6 +519,15 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            cancelPeek(restore: false)
+        } else {
+            schedulePeekIfNeeded()
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = rowBox.bounds.width
@@ -740,6 +754,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     func setVoice(active: Bool) {
         guard active != voiceActive else { return }
         voiceActive = active
+        if active {
+            cancelPeek(restore: false)
+        }
         if active, quickPanActive {
             quickPanActive = false
             quickPill.isHidden = true
@@ -797,6 +814,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     @objc private func draggedDown(_ g: UIPanGestureRecognizer) {
         switch g.state {
         case .began, .changed:
+            cancelPeek(restore: true)
             if holdingVoice {
                 holdVoice.isEnabled = false
                 holdVoice.isEnabled = true
@@ -1139,7 +1157,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         let p = max(0, min(1, progress))
         let travel = quickTransitionTravel
         let chromeAlpha = max(0, 1 - p * 1.15)
-        let quickAlpha = min(1, p * 1.15)
+        // Under sliding motion, `glass` already clips `quickPill` to the pill's
+        // rounded edge, so ramping alpha faster keeps the leading key crisp as
+        // soon as it peeks into view (both during the first-time nudge and drag).
+        let quickAlpha = still ? p : min(1, p * 6)
         let chromeTx = still ? CGAffineTransform.identity : CGAffineTransform(translationX: -p * travel, y: 0)
         let quickTx = still ? CGAffineTransform.identity : CGAffineTransform(translationX: (1 - p) * travel, y: 0)
         for v in [attach, micHolder, send] {
@@ -1156,15 +1177,104 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         quickPill.transform = quickTx
     }
 
+    /// Plays a one-time horizontal peek nudge on first appearance so users see
+    /// the leading quick key emerge at the right edge of the pill and learn
+    /// that the bar slides left for terminal keys. Skipped once seen or under
+    /// Reduce Motion, and cancelled immediately on any user interaction.
+    private func schedulePeekIfNeeded() {
+        guard ComposerQuickKey.shouldShowPeek(reduceMotion: isReduceMotion) else { return }
+        guard peekTask == nil, !peeking, !quickKeysExpanded, !voiceActive, !sending, !quickPanActive else { return }
+        peekTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(0.8))
+            guard let self, !Task.isCancelled else { return }
+            self.peekTask = nil
+            guard self.window != nil,
+                  !self.quickKeysExpanded,
+                  !self.voiceActive,
+                  !self.sending,
+                  !self.quickPanActive,
+                  !self.holdingVoice,
+                  !self.isReduceMotion,
+                  self.bounds.width >= 200,
+                  ComposerQuickKey.shouldShowPeek(reduceMotion: self.isReduceMotion) else { return }
+            ComposerQuickKey.markPeekSeen()
+            self.peeking = true
+            self.layoutQuickKeys()
+            self.quickPill.accessibilityElementsHidden = true
+            self.quickPill.isHidden = false
+            self.quickPill.isUserInteractionEnabled = false
+            self.applyQuickTransition(progress: 0, still: false)
+            UIView.animate(
+                withDuration: 0.38,
+                delay: 0,
+                usingSpringWithDamping: 0.84,
+                initialSpringVelocity: 0.2,
+                options: [.allowUserInteraction, .beginFromCurrentState]
+            ) {
+                self.applyQuickTransition(progress: ComposerQuickKey.peekProgress, still: false)
+            }
+            self.peekTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(0.80))
+                guard let self, !Task.isCancelled else { return }
+                self.peekTask = nil
+                guard self.peeking, !self.quickKeysExpanded, !self.quickPanActive, !self.voiceActive else { return }
+                UIView.animate(
+                    withDuration: 0.42,
+                    delay: 0,
+                    usingSpringWithDamping: 0.82,
+                    initialSpringVelocity: 0.1,
+                    options: [.allowUserInteraction, .beginFromCurrentState],
+                    animations: {
+                        self.applyQuickTransition(progress: 0, still: false)
+                    },
+                    completion: { _ in
+                        guard !self.quickKeysExpanded, !self.quickPanActive else { return }
+                        self.peeking = false
+                        self.quickPill.isHidden = true
+                        self.quickPill.transform = .identity
+                        self.quickPill.accessibilityElementsHidden = false
+                    }
+                )
+            }
+        }
+    }
+
+    private func cancelPeek(restore: Bool) {
+        peekTask?.cancel()
+        peekTask = nil
+        guard peeking else { return }
+        peeking = false
+        guard restore, !quickKeysExpanded, !quickPanActive, !voiceActive else { return }
+        UIView.animate(
+            withDuration: 0.22,
+            delay: 0,
+            usingSpringWithDamping: 0.88,
+            initialSpringVelocity: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState],
+            animations: {
+                self.applyQuickTransition(progress: 0, still: self.isReduceMotion)
+            },
+            completion: { _ in
+                guard !self.quickKeysExpanded, !self.quickPanActive else { return }
+                self.quickPill.isHidden = true
+                self.quickPill.transform = .identity
+                self.quickPill.accessibilityElementsHidden = false
+            }
+        )
+    }
+
     /// Smoothly expands or collapses the inline quick-keys pill with spring
     /// physics (or a plain fade under Reduce Motion).
     private func setQuickKeysExpanded(_ expanded: Bool, animated: Bool) {
         guard expanded != quickKeysExpanded else { return }
+        cancelPeek(restore: false)
         quickPanActive = false
         quickKeysExpanded = expanded
         let still = isReduceMotion
         if expanded {
+            ComposerQuickKey.markPeekSeen()
             layoutQuickKeys()
+            quickPill.accessibilityElementsHidden = false
             quickPill.isHidden = false
             quickPill.isUserInteractionEnabled = false
             if animated {
@@ -1219,8 +1329,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         let travel = quickTransitionTravel
         switch g.state {
         case .began:
+            cancelPeek(restore: false)
+            ComposerQuickKey.markPeekSeen()
             quickPanActive = true
             quickPanStartExpanded = quickKeysExpanded
+            quickPill.accessibilityElementsHidden = false
             if quickPanStartExpanded {
                 cancelTrackedControls(in: quickPill)
                 pressing?.cancel()
@@ -1405,6 +1518,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     @objc private func heldForVoice(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began:
+            cancelPeek(restore: true)
             holdingVoice = true
             Haptics.refreshed()
             onHoldVoiceStart? { [weak self] in self?.holdingVoice == true }
@@ -1444,6 +1558,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
         field.text += text
         textViewDidChange(field)
+    }
+
+    func textViewDidBeginEditing(_ t: UITextView) {
+        cancelPeek(restore: true)
     }
 
     func textViewDidChange(_ t: UITextView) {
