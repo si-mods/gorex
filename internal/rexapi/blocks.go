@@ -50,6 +50,9 @@ func callBlockMethod(c *control, method string, a args) (any, *apiError) {
 	if creator == tunnelCreatorName {
 		return runTunnelMethod(c, short, a)
 	}
+	if creator == fsCreatorName {
+		return runFSMethod(c, short, a)
+	}
 	if creator != creatorName {
 		return nil, errConflict("GoRex makes no blocks of %s", creator)
 	}
@@ -103,6 +106,16 @@ func runBlockMethod(c *control, short string, a args, requireBlock bool) (any, *
 				argMap = args{}
 			}
 			return callTunnelMethod(tb, short, argMap)
+		}
+		if fb := c.g.fsBlockOf(id); fb != nil && fb.session == s.id {
+			argMap, _, aerr := a.obj("args")
+			if aerr != nil {
+				return nil, aerr
+			}
+			if argMap == nil {
+				argMap = args{}
+			}
+			return runFSBlockMethod(c, fb, short, argMap)
 		}
 		return nil, errNotFound("no block %s in %s", id, s.id)
 	}

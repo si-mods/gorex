@@ -215,7 +215,8 @@ type Gateway struct {
 	byteDownloads map[string]*download
 
 	// tunnels are com.superlogical.tunnel blocks, keyed by block ID.
-	tunnels map[string]*tunnelBlock
+	tunnels  map[string]*tunnelBlock
+	fsBlocks map[string]*fsBlock
 
 	// actions is the configuration the gateway runs actions from;
 	// actionsMu guards it and runs its actions one at a time.
@@ -297,6 +298,7 @@ func New(opt Options) (*Gateway, error) {
 		downloads:      map[string]*download{},
 		byteDownloads:  map[string]*download{},
 		tunnels:        map[string]*tunnelBlock{},
+		fsBlocks:       map[string]*fsBlock{},
 		push:           push.NewSender(pushRelayURL, rex.Dir(), name, logf),
 		canLock:        hello.Keepalive > 0 && hello.Conn != "",
 		done:           make(chan struct{}),
@@ -1077,6 +1079,9 @@ type ticket struct {
 	dataRef     string
 	subprotocol string
 	expires     time.Time
+	// fs is the filesystem transfer a stream of a Rex revision 23 block
+	// carries (fs.go).
+	fs *fsTransfer
 }
 
 // issueTicket makes a ticket for a data connection.

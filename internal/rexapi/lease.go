@@ -35,6 +35,16 @@ func (g *Gateway) cleanupClientSession(rec *clientRecord, sid string) {
 // and tunnel when the gateway closes.
 func (g *Gateway) closeAllResources() {
 	g.mu.Lock()
+	var fsList []*fsBlock
+	for id, b := range g.fsBlocks {
+		delete(g.fsBlocks, id)
+		fsList = append(fsList, b)
+	}
+	g.mu.Unlock()
+	for _, b := range fsList {
+		b.close()
+	}
+	g.mu.Lock()
 	conns := make([]*control, 0, len(g.conns))
 	for c := range g.conns {
 		conns = append(conns, c)

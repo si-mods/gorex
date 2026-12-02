@@ -84,6 +84,7 @@ var llmsDocs = [][]byte{
 	llmsTransferWindow,
 	llmsUndoClose,
 	llmsTiledZoom,
+	llmsFS,
 	llmsGoRex,
 	llmsSeeBlock,
 	llmsSpacesApply,
@@ -171,8 +172,6 @@ Example:
 
 // llmsTiledZoom documents revision 21's two zooms. GoRex serves it at
 // revision 19.
-// llmsTiledZoom documents revision 21's two zooms. GoRex serves it at
-// revision 19.
 var llmsTiledZoom = []byte(`
 ## Revision 21: Two Zooms
 
@@ -200,6 +199,54 @@ its place.
 
 An older server sends no ` + "`" + `tiled_zoomed_block_id` + "`" + `, and its ` + "`" + `zoomed_block_id` + "`" + ` may name a tiled block:
 draw that in front of every layer, as before.
+`)
+
+// llmsFS documents revision 23's filesystem block. GoRex serves it at
+// revision 19.
+var llmsFS = []byte(`
+## Revision 23: The Filesystem Block
+
+A block made by ` + "`" + `com.superlogical.fs` + "`" + `, of the flavor ` + "`" + `com.superlogical.fs.fs` + "`" + `, copies trees of
+files between this machine and a client as tar streams. It has no view: create it detached with
+` + "`" + `session.new_block` + "`" + ` and close it with ` + "`" + `block.close` + "`" + `. Its one option, ` + "`" + `working_dir` + "`" + `, is the
+directory relative paths resolve against: an absolute path or one starting with ` + "`" + `~` + "`" + `, which must
+exist, and defaults to the home directory. It does not limit which files the block can reach.
+
+### ` + "`" + `com.superlogical.fs.upload_begin` + "`" + `
+
+Prepare to receive files and directories from the client as a tar, and return the ticket for the
+` + "`" + `rex.data.bytes.v1` + "`" + ` stream that carries it. Arguments under ` + "`" + `args` + "`" + `: ` + "`" + `ref` + "`" + ` (` + "`" + `upload:` + "`" + ` and a
+lower-case UUID), ` + "`" + `path` + "`" + ` where the files go, ` + "`" + `roots` + "`" + `, ` + "`" + `entries` + "`" + ` and ` + "`" + `size` + "`" + ` for the tar. The result
+adds the absolute ` + "`" + `path` + "`" + `.
+
+The client writes plain uncompressed PAX tar bytes on the stream and ends its input with an empty
+binary message. The block unpacks into a hidden directory beside the destination, and when the whole
+tar has checked out, moves each top-level entry into place: a file replaces a file, and a directory
+that already exists is merged into, leaving files not sent alone. The stream then ends with ` + "`" + `ok` + "`" + `
+(close 1000). ` + "`" + `policy` + "`" + ` (1008) is a malformed or cut-short tar, a path it will not write, a limit
+exceeded, or a file where a directory is; ` + "`" + `resource_exhausted` + "`" + ` (1013) is a full disk; ` + "`" + `internal` + "`" + `
+(1011) is another failure; ` + "`" + `aborted` + "`" + ` (1001) is a lost client. On any other code the destination is
+unchanged, except top-level entries renamed before a rename failed.
+
+### ` + "`" + `com.superlogical.fs.download_begin` + "`" + `
+
+Find files and directories to send, and return the ticket for the tar stream. Arguments under
+` + "`" + `args` + "`" + `: ` + "`" + `ref` + "`" + ` (` + "`" + `download:` + "`" + ` and a UUID), ` + "`" + `paths` + "`" + ` (each may be a pattern with ` + "`" + `*` + "`" + `, ` + "`" + `?` + "`" + ` and
+` + "`" + `[...]` + "`" + `, as Go's ` + "`" + `filepath.Match` + "`" + ` reads it; a path that is a symbolic link is followed) and
+` + "`" + `recursive` + "`" + ` for directories. The result adds ` + "`" + `roots` + "`" + `, ` + "`" + `entries` + "`" + ` and ` + "`" + `size` + "`" + `.
+
+The block sends the tar, then an empty binary message, then ends the stream with ` + "`" + `ok` + "`" + `. The tar holds
+regular files, directories and symbolic links, with permission bits and modification times;
+ownership is not kept, and setuid, setgid and sticky bits are dropped. Devices, FIFOs and sockets
+inside a tree are skipped, and a path that names one is refused.
+
+A tar is hostile input: the block refuses an absolute name, a ` + "`" + `..` + "`" + ` part, a name written through a
+symbolic link from earlier in the same tar, a duplicate, and a hard link. Whoever unpacks a download
+should do the same, and check the tar's end marker. A transfer whose stream has not opened when its
+ticket expires is given up; a block holds at most 16 waiting transfers.
+
+GoRex serves this block at revision 19. It has no ` + "`" + `--no-fs` + "`" + ` switch: a GoRex server always offers the
+block.
 `)
 
 // llmsUndoClose documents revision 20's client.undo_close and the

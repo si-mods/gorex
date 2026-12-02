@@ -185,6 +185,7 @@ func methodSessionDestroy(c *control, a args) (any, *apiError) {
 		return nil, aerr
 	}
 	c.g.removeSessionTunnels(s.id)
+	c.g.closeSessionFSBlocks(s.id)
 	return struct{}{}, nil
 }
 

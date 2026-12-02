@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"gorex/internal/rex"
 )
 
 const (
@@ -214,6 +216,11 @@ func methodSessionNewBlock(c *control, a args) (any, *apiError) {
 	}
 
 	switch flavor {
+	case fsFlavor:
+		if !c.g.hello.Can(rex.CapabilityFS) {
+			return nil, errNotFound("no creator provides flavor %q", flavor)
+		}
+		return c.g.newFSBlock(c, s, label, opts)
 	case tunnelFlavorDial, tunnelFlavorListen:
 		if c.rev < 14 {
 			return nil, errNotFound("no creator provides flavor %q", flavor)
