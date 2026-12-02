@@ -51,6 +51,8 @@ type App struct {
 	// banner's panel starts, 0 while none shows: the toast sits above it.
 	toast     toastSlot
 	bannerTop float32
+	// undo is the window's LIFO history of undoable closes (undo.go).
+	undo undoStack
 	// quitAsk tells that Quit and End All Sessions asks (quitConfirm).
 	quitAsk bool
 	// sheet is the New Project sheet, and the one that changes a

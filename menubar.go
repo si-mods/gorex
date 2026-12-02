@@ -173,6 +173,7 @@ func (st *store) menu() *mygo.Menu {
 				mygo.Separator(),
 				item(&cmdClosePane),
 				item(&cmdCloseTab),
+				item(&cmdUndoClose),
 				mygo.Separator(),
 				item(&cmdRestart),
 				mygo.Separator(),

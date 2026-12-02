@@ -205,3 +205,28 @@ func TestHoldPlaceGone(t *testing.T) {
 		t.Fatalf("the new tab has %v, want %q", got, sid)
 	}
 }
+
+// TestHoldFloat: an undoable pane.close on a floating pane keeps its session
+// running and hold.undo puts the float back into its tab.
+func TestHoldFloat(t *testing.T) {
+	_, c := holdLayout(t)
+	tab, _ := startSleepingTab(t, c, "w")
+	made := command(t, c, LayoutCommand{Op: "pane.split", Space: "w", Tab: tab, Float: true, Command: []string{"/bin/sh", "-c", "sleep 30"}})
+	fsid := made.New
+	res := command(t, c, LayoutCommand{Op: "pane.close", Space: "w", Tab: tab, SID: fsid, Undoable: true})
+	if res.Hold == "" || !running(c, fsid) {
+		t.Fatalf("undoable float pane.close: hold=%q running=%v", res.Hold, running(c, fsid))
+	}
+	w := holdSpaceOf(t, c)
+	if w == nil || len(w.Tabs) != 1 || len(w.Tabs[0].Floats) != 0 {
+		t.Fatalf("after float close, floats = %+v", w)
+	}
+	undone := command(t, c, LayoutCommand{Op: "hold.undo", Hold: res.Hold})
+	if undone.New != fsid || undone.Tab != tab {
+		t.Fatalf("hold.undo: %+v, want tab=%s sid=%s", undone, tab, fsid)
+	}
+	w = holdSpaceOf(t, c)
+	if w == nil || len(w.Tabs) != 1 || len(w.Tabs[0].Floats) != 1 || w.Tabs[0].Floats[0].Pane.SID != fsid {
+		t.Fatalf("after hold.undo, floats = %+v", w)
+	}
+}

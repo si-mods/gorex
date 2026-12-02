@@ -132,7 +132,7 @@ func (a *App) workspaceConfirm(c *ui.Context, k *colors) {
 				}
 				if dangerButton(c, k, cmdCloseSession.Title()).Clicked() {
 					a.wsConfirm = false
-					a.later(c, a.closeWorkspace)
+					a.later(c, a.userCloseWorkspace)
 				}
 			})
 		})

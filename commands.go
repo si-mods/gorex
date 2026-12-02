@@ -64,7 +64,7 @@ type command struct {
 // reach the action channel.
 var clientBlockedActions = map[string]bool{
 	"app.quit": true, "app.updates": true, "server.restart": true, "config.reload": true,
-	"session.close": true, "tab.close": true, "pane.close": true, "pane.restart": true,
+	"session.close": true, "tab.close": true, "pane.close": true, "close.undo": true, "pane.restart": true,
 	"screen.clear": true, "scrollback.clear": true,
 	"mode.enter": true, "mode.exit": true, "mode.exit_all": true,
 	"rex.import": true,
@@ -339,6 +339,7 @@ var (
 	cmdClosePane    = command{ID: "pane.close", Name: locales.Messages.CmdClosePane, Accel: "CmdOrCtrl+W", Keys: "⌘W", Other: ctrlShift(ui.KeyW), Run: func(a *App) { a.closeFocused() }}
 	cmdPaneToNewTab = command{ID: "pane.to_new_tab", Name: locales.Messages.CmdPaneToNewTab, Run: func(a *App) { a.paneToNewTab() }}
 	cmdCloseTab     = command{ID: "tab.close", Name: locales.Messages.CmdCloseTab, Accel: "CmdOrCtrl+Shift+W", Keys: "⇧⌘W", Run: func(a *App) { a.closeActiveTab() }}
+	cmdUndoClose    = command{ID: "close.undo", Name: locales.Messages.CmdUndoClose, Accel: "CmdOrCtrl+Shift+T", Keys: "⇧⌘T", Other: ctrlShift(ui.KeyZ), Run: func(a *App) { a.undoClose() }}
 	cmdZoom         = command{
 		ID: "pane.zoom", Name: locales.Messages.CmdZoomPane, Accel: "CmdOrCtrl+Shift+Enter", Keys: "⇧⌘↩", Other: ctrlShift(ui.KeyEnter),
 		Args:    []actionArg{{Name: "mode", Type: "string", Optional: true, Values: []string{"on", "off", "toggle"}}},
@@ -709,7 +710,7 @@ func (cmd *command) English() string { return cmd.Name(locales.In("en")) }
 
 // paletteCommands are those the command palette lists, before the tabs.
 var paletteCommands = []*command{
-	&cmdNewTab, &cmdSplitRight, &cmdSplitDown, &cmdZoom, &cmdEqualize, &cmdResetCanvas, &cmdPaneToNewTab, &cmdClosePane, &cmdCloseTab,
+	&cmdNewTab, &cmdSplitRight, &cmdSplitDown, &cmdZoom, &cmdEqualize, &cmdResetCanvas, &cmdPaneToNewTab, &cmdClosePane, &cmdCloseTab, &cmdUndoClose,
 	&cmdFloatPane, &cmdNewFloat, &cmdToggleFloat, &cmdHideFloats, &cmdFloatState, &cmdRaiseFloat, &cmdLowerFloat, &cmdCycleFloat,
 	&cmdFloatMove, &cmdFloatResize, &cmdMoveFloatLeft, &cmdMoveFloatRight, &cmdMoveFloatUp, &cmdMoveFloatDown,
 	&cmdNextTab, &cmdPrevTab, &cmdJumpNeedy, &cmdNeeds, &cmdInbox, &cmdRenameTab, &cmdSidebar,

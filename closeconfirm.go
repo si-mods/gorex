@@ -72,7 +72,7 @@ func (t *Tab) runningPane() *Pane {
 // askCloseTab closes the tab, or asks first while a program runs in it.
 func (a *App) askCloseTab(t *Tab) {
 	if t.runningPane() == nil {
-		a.closeTab(t)
+		a.userCloseTab(t)
 		return
 	}
 	a.closeAsk = closeAsk{tab: t, open: true}
@@ -81,7 +81,7 @@ func (a *App) askCloseTab(t *Tab) {
 // askClosePane closes the pane, or asks first while a program runs in it.
 func (a *App) askClosePane(p *Pane) {
 	if !p.running() {
-		a.closePane(p)
+		a.userClosePane(p)
 		return
 	}
 	a.closeAsk = closeAsk{tab: p.Tab, pane: p, open: true}
@@ -113,9 +113,9 @@ func (a *App) endAsked() {
 	ask := a.closeAsk
 	a.closeAsk = closeAsk{}
 	if ask.pane != nil {
-		a.closePane(ask.pane)
+		a.userClosePane(ask.pane)
 	} else {
-		a.closeTab(ask.tab)
+		a.userCloseTab(ask.tab)
 	}
 }
 

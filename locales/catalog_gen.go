@@ -152,6 +152,20 @@ func (msgs Messages) CmdCloseTab() string {
 	return Catalog.Format(msgs.locale, "cmdCloseTab", nil)
 }
 
+// CmdUndoClose says "Undo Close"
+// in the language the app shows.
+//
+// Command: reopen the most recently closed pane, tab, or project.
+func CmdUndoClose() string { return In(i18n.Locale()).CmdUndoClose() }
+
+// CmdUndoClose says "Undo Close"
+// in the language of msgs.
+//
+// Command: reopen the most recently closed pane, tab, or project.
+func (msgs Messages) CmdUndoClose() string {
+	return Catalog.Format(msgs.locale, "cmdUndoClose", nil)
+}
+
 // CmdZoomPane says "Zoom Pane"
 // in the language the app shows.
 //
@@ -8162,6 +8176,40 @@ func ToastActionFailed(action string, reason string) string {
 // reason the error.
 func (msgs Messages) ToastActionFailed(action string, reason string) string {
 	return Catalog.Format(msgs.locale, "toastActionFailed", map[string]any{"action": action, "reason": reason})
+}
+
+// ToastClosedUndo says "Closed {label} — {keys} to undo"
+// in the language the app shows.
+//
+// Status toast shown after an undoable close. label is what was closed,
+// keys is the Undo Close shortcut.
+func ToastClosedUndo(label string, keys string) string {
+	return In(i18n.Locale()).ToastClosedUndo(label, keys)
+}
+
+// ToastClosedUndo says "Closed {label} — {keys} to undo"
+// in the language of msgs.
+//
+// Status toast shown after an undoable close. label is what was closed,
+// keys is the Undo Close shortcut.
+func (msgs Messages) ToastClosedUndo(label string, keys string) string {
+	return Catalog.Format(msgs.locale, "toastClosedUndo", map[string]any{"label": label, "keys": keys})
+}
+
+// ToastClosed says "Closed {label}"
+// in the language the app shows.
+//
+// Status toast shown after an undoable close when Undo Close has no
+// shortcut.
+func ToastClosed(label string) string { return In(i18n.Locale()).ToastClosed(label) }
+
+// ToastClosed says "Closed {label}"
+// in the language of msgs.
+//
+// Status toast shown after an undoable close when Undo Close has no
+// shortcut.
+func (msgs Messages) ToastClosed(label string) string {
+	return Catalog.Format(msgs.locale, "toastClosed", map[string]any{"label": label})
 }
 
 // ToastShortcutResetFailed says "Couldn't reset the shortcut: {reason}."
