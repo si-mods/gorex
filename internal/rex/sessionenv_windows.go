@@ -87,10 +87,10 @@ func readRegistrySnapshot() registrySnapshot {
 	return snap
 }
 
-// expandWindowsEnv expands %VAR% references against lookup (keyed by
-// upper-cased variable name), matching Win32 ExpandEnvironmentStrings behavior
+// expandWindowsEnvWith expands %VAR% references by calling lookup on the
+// upper-cased variable name, matching Win32 ExpandEnvironmentStrings behavior
 // for unmatched names and empty %%.
-func expandWindowsEnv(s string, lookup map[string]string) string {
+func expandWindowsEnvWith(s string, lookup func(uk string) (string, bool)) string {
 	if !strings.Contains(s, "%") {
 		return s
 	}
@@ -112,7 +112,7 @@ func expandWindowsEnv(s string, lookup map[string]string) string {
 		j := i + 1 + nextRel
 		name := s[i+1 : j]
 		if name != "" {
-			if val, ok := lookup[strings.ToUpper(name)]; ok {
+			if val, ok := lookup(strings.ToUpper(name)); ok {
 				b.WriteString(val)
 				pos = j + 1
 				continue
@@ -128,8 +128,12 @@ func expandWindowsEnv(s string, lookup map[string]string) string {
 // (which supplies Windows logon-session variables like LOCALAPPDATA and
 // USERPROFILE) overlaid with snap's own latest variables so newly added
 // persistent variables expand immediately without living in this process.
+//
+// Expansion uses deterministic cycle-detecting DFS so self-referencing or
+// mutually cyclic variables (e.g. PATHEXT=%PATHEXT%;.PY or A=%B%, B=%A%)
+// never explode or depend on map iteration order.
 func expandRegistrySnapshot(snap registrySnapshot, base []string) (map[string]registryVar, []string, []string) {
-	lookup := make(map[string]string, len(base)+len(snap.vars))
+	rawLookup := make(map[string]string, len(base)+len(snap.vars))
 	for _, kv := range base {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
@@ -139,29 +143,49 @@ func expandRegistrySnapshot(snap registrySnapshot, base []string) (map[string]re
 		if uk == "" || uk == "PATH" {
 			continue
 		}
-		lookup[uk] = v
+		rawLookup[uk] = v
 	}
 	for _, rv := range snap.vars {
 		uk := strings.ToUpper(rv.name)
 		if uk == "" || uk == "PATH" {
 			continue
 		}
-		lookup[uk] = rv.value
+		rawLookup[uk] = rv.value
 	}
-	// Resolve chained %VAR% references (e.g. A=%USERPROFILE%\x, B=%A%\y)
-	// with a small bound so cycles cannot loop forever.
-	for range 4 {
-		changed := false
-		for uk, v := range lookup {
-			if next := expandWindowsEnv(v, lookup); next != v {
-				lookup[uk] = next
-				changed = true
+
+	resolved := make(map[string]string, len(rawLookup))
+	var resolveString func(s string, visiting map[string]bool) (string, bool)
+	resolveKey := func(uk string, visiting map[string]bool) (string, bool, bool) {
+		if v, ok := resolved[uk]; ok {
+			return v, true, false
+		}
+		raw, ok := rawLookup[uk]
+		if !ok {
+			return "", false, false
+		}
+		if visiting[uk] {
+			return "", false, true
+		}
+		visiting[uk] = true
+		val, hitCycle := resolveString(raw, visiting)
+		delete(visiting, uk)
+		if !hitCycle {
+			resolved[uk] = val
+		}
+		return val, true, hitCycle
+	}
+	resolveString = func(s string, visiting map[string]bool) (string, bool) {
+		hitCycle := false
+		out := expandWindowsEnvWith(s, func(uk string) (string, bool) {
+			val, ok, cyc := resolveKey(uk, visiting)
+			if cyc {
+				hitCycle = true
 			}
-		}
-		if !changed {
-			break
-		}
+			return val, ok
+		})
+		return out, hitCycle
 	}
+
 	vars := make(map[string]registryVar, len(snap.vars))
 	order := make([]string, 0, len(snap.vars))
 	for _, rv := range snap.vars {
@@ -169,21 +193,15 @@ func expandRegistrySnapshot(snap registrySnapshot, base []string) (map[string]re
 		if uk == "" || uk == "PATH" {
 			continue
 		}
-		vars[uk] = registryVar{name: rv.name, value: lookup[uk]}
+		val, _, _ := resolveKey(uk, make(map[string]bool))
+		vars[uk] = registryVar{name: rv.name, value: val}
 		order = append(order, uk)
 	}
 	expandPath := func(raw string) []string {
 		if raw == "" {
 			return nil
 		}
-		v := raw
-		for range 4 {
-			next := expandWindowsEnv(v, lookup)
-			if next == v {
-				break
-			}
-			v = next
-		}
+		v, _ := resolveString(raw, make(map[string]bool))
 		return splitWindowsPath(v)
 	}
 	var pathDirs []string

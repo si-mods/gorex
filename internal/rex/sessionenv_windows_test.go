@@ -59,10 +59,10 @@ func TestMergeRegistryEnvPathRemovedReorderedAndTransientKept(t *testing.T) {
 	// Server started from a dev shell with C:\dev\bin, plus a duplicate of
 	// C:\Users\alice\c with different casing and no trailing slash.
 	env := []string{
-		`Path=C:\dev\bin;C:\Windows\system32;C:\old\bin;C:\Users\alice\a;C:\Users\alice\b`,
+		`Path=C:\dev\bin;c:\users\alice\c;C:\Windows\system32;C:\old\bin;C:\Users\alice\a;C:\Users\alice\b`,
 	}
 	got := envMap(mergeRegistryEnv(slices.Clone(env), false))
-	want := `C:\dev\bin;C:\Windows\system32;C:\Users\alice\b;C:\Users\alice\a;C:\Users\alice\c\`
+	want := `C:\dev\bin;c:\users\alice\c;C:\Windows\system32;C:\Users\alice\b;C:\Users\alice\a`
 	if got["Path"] != want {
 		t.Errorf("Path = %q, want %q", got["Path"], want)
 	}
@@ -76,6 +76,7 @@ func TestMergeRegistryEnvExpandsNewRegistryVars(t *testing.T) {
 		vars: []registryVar{
 			{name: "AGY_HOME", value: `%LOCALAPPDATA%\agy`},
 			{name: "AGY_BIN", value: `%AGY_HOME%\bin`},
+			{name: "SELF_REF", value: `%SELF_REF%;.PY`},
 			{name: "CYCLE_A", value: `%CYCLE_B%`},
 			{name: "CYCLE_B", value: `%CYCLE_A%`},
 		},
@@ -94,6 +95,15 @@ func TestMergeRegistryEnvExpandsNewRegistryVars(t *testing.T) {
 	}
 	if got["AGY_BIN"] != `C:\Users\alice\AppData\Local\agy\bin` {
 		t.Errorf("AGY_BIN = %q", got["AGY_BIN"])
+	}
+	if got["SELF_REF"] != `%SELF_REF%;.PY` {
+		t.Errorf("SELF_REF = %q, want %q", got["SELF_REF"], `%SELF_REF%;.PY`)
+	}
+	if got["CYCLE_A"] != `%CYCLE_A%` {
+		t.Errorf("CYCLE_A = %q, want %q", got["CYCLE_A"], `%CYCLE_A%`)
+	}
+	if got["CYCLE_B"] != `%CYCLE_B%` {
+		t.Errorf("CYCLE_B = %q, want %q", got["CYCLE_B"], `%CYCLE_B%`)
 	}
 	wantPath := `C:\Windows\system32;C:\Users\alice\AppData\Local\agy\bin;%UNKNOWN_VAR%\bin`
 	if got["Path"] != wantPath {
@@ -227,8 +237,12 @@ func TestExpandWindowsEnv(t *testing.T) {
 		{`trailing%`, `trailing%`},
 	}
 	for _, tt := range tests {
-		if got := expandWindowsEnv(tt.in, lookup); got != tt.want {
-			t.Errorf("expandWindowsEnv(%q) = %q, want %q", tt.in, got, tt.want)
+		got := expandWindowsEnvWith(tt.in, func(uk string) (string, bool) {
+			v, ok := lookup[uk]
+			return v, ok
+		})
+		if got != tt.want {
+			t.Errorf("expandWindowsEnvWith(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
 }
