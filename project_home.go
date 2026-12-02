@@ -354,8 +354,12 @@ func (a *App) projectHomeHeader(c *ui.Context, k *colors, w *Workspace) {
 			if hex, ok := spaceColorHex(w.Color); ok {
 				col = ui.Hex(hex)
 			}
-			iconTile := chipButton(c.Key("home-icon-btn"), k, locales.ProjectIcon(), k.radius(radiusM), k.text.Alpha(folderTileAlpha)).
-				Size(44, 44).Justify(ui.Center).Shrink(0).Tooltip(locales.ProjectIcon())
+			rad := k.radius(radiusM)
+			iconTile := chipButton(c.Key("home-icon-btn"), k, locales.ProjectIcon(), rad, ui.Transparent).
+				Size(44, 44).Justify(ui.Center).Shrink(0).Tooltip(locales.ProjectIcon()).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					paintFolderTile(p, k, r, rad)
+				})
 			if a.homeIconPicker {
 				iconTile.Border(k.borderW(), k.accent)
 			} else if !iconTile.Hovered() {

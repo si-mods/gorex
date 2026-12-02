@@ -26,6 +26,11 @@
     --group-face: rgba(255, 255, 255, 0.05);
     --pill-lift: rgba(255, 255, 255, 0.24);
     --lift-shadow: rgba(0, 0, 0, 0.18);
+    /* The project folder tile's raised neutral surface (the desktop's folderTile*). */
+    --folder-tile-top: #36363c;
+    --folder-tile-bottom: #2a2a30;
+    --folder-tile-border: rgba(255, 255, 255, 0.12);
+    --folder-tile-shadow: rgba(0, 0, 0, 0.32);
     /* The tiles' outer rim, dark on a dark page and light on a light one; the dot of a program done. */
     --tile-rim: rgba(0, 0, 0, 0.7);
     --tile-rim-w: 0.5px;
@@ -162,6 +167,10 @@
     --group-face: rgba(0, 0, 0, 0.045);
     --pill-lift: rgba(255, 255, 255, 0.92);
     --lift-shadow: rgba(0, 0, 0, 0.06);
+    --folder-tile-top: #ffffff;
+    --folder-tile-bottom: #f3f3f5;
+    --folder-tile-border: rgba(0, 0, 0, 0.10);
+    --folder-tile-shadow: rgba(0, 0, 0, 0.10);
     --tile-rim: rgba(255, 255, 255, 0.95);
     --tile-rim-w: 1px;
     --dot-rim: rgba(255, 255, 255, 0.95);
@@ -341,7 +350,10 @@
   .folder-slot { position: relative; flex: none; height: 20px; }
   .folder-tile {
     position: absolute; left: 1px; top: 2px; display: flex; align-items: center; justify-content: center; width: 21px; height: 16px;
-    border-radius: 4.5px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--muted);
+    border-radius: 4.5px;
+    background: linear-gradient(180deg, var(--folder-tile-top), var(--folder-tile-bottom));
+    box-shadow: 0 1px 2px var(--folder-tile-shadow), inset 0 0 0 1px var(--folder-tile-border);
+    color: var(--muted);
   }
   .folder-tile .pane-icon { width: 11px; height: 11px; }
   /* The chevron at the row's end, before the count: right when shut, down when open. */

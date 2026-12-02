@@ -951,16 +951,40 @@ struct ProjectRow: View {
 }
 
 /// A project's mark, as the desktop's projectFolderTile: a tile of a
-/// program tile's size and corners, in a neutral face (the text color at
-/// 9%), with a folder in the project's color (muted with none). No white
-/// plate, no shadow.
+/// program tile's size and corners, in a raised neutral gradient face with
+/// a hairline rim and tight drop shadow, and a folder in the project's
+/// color (muted with none).
 struct FolderTile: View {
     let color: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var topColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0x36 / 255, green: 0x36 / 255, blue: 0x3C / 255)
+            : .white
+    }
+
+    private var bottomColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x30 / 255)
+            : Color(red: 0xF3 / 255, green: 0xF3 / 255, blue: 0xF5 / 255)
+    }
+
+    private var borderColor: Color {
+        colorScheme == .dark ? .white.opacity(0.12) : .black.opacity(0.10)
+    }
+
+    private var shadowColor: Color {
+        colorScheme == .dark ? .black.opacity(0.32) : .black.opacity(0.10)
+    }
 
     var body: some View {
         let k = ProgramTiles.scale
-        RoundedRectangle(cornerRadius: 4.5 * k, style: .continuous)
-            .fill(Color.primary.opacity(0.09))
+        let shape = RoundedRectangle(cornerRadius: 4.5 * k, style: .continuous)
+        shape
+            .fill(LinearGradient(colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: 1))
+            .shadow(color: shadowColor, radius: 1, x: 0, y: 1)
             .overlay {
                 Image(systemName: "folder.fill")
                     .font(.system(size: 9 * k))
