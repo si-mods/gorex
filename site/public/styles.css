@@ -30,9 +30,9 @@
   --rule: rgba(22, 19, 15, 0.14);
   --rule-dark: rgba(239, 232, 220, 0.16);
 
-  --font-sans: "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
-  --font-zh-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-zh-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-mono: "JetBrains Mono", "Noto Sans SC", "PingFang SC", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-sm: 10px;
   --radius-md: 16px;
