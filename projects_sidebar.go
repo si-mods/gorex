@@ -247,10 +247,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	key := openKey(w.host, w.ID)
 	shown := w == a.ws
 	open := rowOpen(key, shown || w.Dir == "")
-	name := w.Name
-	if w.Dir == "" {
-		name = locales.ProjectsNoProject()
-	}
+	name := projectDisplayName(w)
 	n := w.tabCount()
 	offline := w.offline()
 	agents := a.projectLaunchers(w)
@@ -366,10 +363,20 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	})
 }
 
-// projectLaunchers returns the installed agent CLIs to offer on project w's
-// New Tab row: only for the shown project when online and backed by a folder.
+// projectDisplayName returns w's sidebar display name, using the localized
+// No Project label when w is not backed by a folder.
+func projectDisplayName(w *Workspace) string {
+	if w.Dir == "" {
+		return locales.ProjectsNoProject()
+	}
+	return w.Name
+}
+
+// projectLaunchers returns the installed agent CLIs to offer on workspace
+// w's New Tab row: only for the shown workspace (project or No Project)
+// when online.
 func (a *App) projectLaunchers(w *Workspace) []rex.AgentInfo {
-	if w != a.ws || w.offline() || w.Dir == "" {
+	if w != a.ws || w.offline() {
 		return nil
 	}
 	return a.agentsOf(w.host)
@@ -604,6 +611,10 @@ func (a *App) projectMenu(m *ui.Menu, w *Workspace) {
 		a.laterService(func() { a.newTabIn(w) })
 	}
 	if w.Dir == "" {
+		if agents := a.agentsOf(w.host); len(agents) > 0 {
+			m.Separator()
+			m.Submenu(locales.ProjectQuickLaunchers(), func(sm *ui.Menu) { a.projectLaunchersMenu(sm, w, agents) })
+		}
 		return
 	}
 	m.Separator()
@@ -830,14 +841,15 @@ func (a *App) projectAgentMenu(c *ui.Context, m *ui.Menu, w *Workspace, agents [
 	m.Submenu(locales.ProjectQuickLaunchers(), func(sm *ui.Menu) { a.projectLaunchersMenu(sm, w, agents) })
 }
 
-// projectNewTabRow is the New Tab row under an open project's tabs, on a
-// host with agent CLIs (docs/MOD-010-agent-launchers.md): the + where the
-// tabs' tiles stand and the words where their titles are open a plain
-// shell tab in the project's folder. At the row's end a cluster holds the
-// first three of the project's pinned agents as monochrome brand glyphs at
-// the +'s and chevron's weight — the tiles' colors stay the tabs' — each
-// opening a tab that runs it, and the chevron of the menu of the remaining
-// installed ones. With none pinned the cluster is the chevron alone.
+// projectNewTabRow is the New Tab row under an open project's or No Project
+// group's tabs, on a host with agent CLIs (docs/MOD-010-agent-launchers.md):
+// the + where the tabs' tiles stand and the words where their titles are
+// open a plain shell tab in the project's folder (or the current directory for
+// No Project). At the row's end a cluster holds the first three of the
+// workspace's pinned agents as monochrome brand glyphs at the +'s and
+// chevron's weight — the tiles' colors stay the tabs' — each opening a tab
+// that runs it, and the chevron of the menu of the remaining installed ones.
+// With none pinned the cluster is the chevron alone.
 func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []rex.AgentInfo, reserve float32) {
 	row := ui.Row(c.Key("new-tab-"+openKey(w.host, w.ID))).Height(sidebarRowH()).Shrink(0).Padding(0, 4, 0, 0).Gap(sideGap).AlignItems(ui.Center)
 	row.Children(func() {
@@ -845,7 +857,7 @@ func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []
 		// capsule lines up with the tabs above and stays concentric with
 		// the project group, while the cluster's buttons keep their own
 		// hovers at its end.
-		label := locales.ProjectsNewTabIn(w.Name)
+		label := locales.ProjectsNewTabIn(projectDisplayName(w))
 		add := ui.Row(c.Key("add")).Grow(1).MinWidth(0).Height(sidebarRowH()).Padding(0, 6, 0, sidebarTabLead()).Gap(sideGap).AlignItems(ui.Center).
 			Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label)
 		hovered := add.Hovered()

@@ -289,3 +289,122 @@ func TestEmptyProjectAgentLaunchers(t *testing.T) {
 		t.Fatalf("disclosure chevron should not appear on empty project with zero agents")
 	}
 }
+
+// TestNoProjectAgentLaunchers verifies that the shown No Project group
+// renders its New Tab quick-launcher row when agents are detected (both with
+// open tabs and when empty), exposes Quick Launchers in its context menu,
+// folds/unfolds it, and omits the row and chevron when no agents are detected.
+func TestNoProjectAgentLaunchers(t *testing.T) {
+	a, tt := newTestApp(t)
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs = settings{TabPlacement: "left", Animation: "off"}
+
+	if a.ws == nil || a.ws.Dir != "" {
+		t.Fatalf("expected default workspace to be No Project (Dir == \"\"), got %+v", a.ws)
+	}
+	agentCmd := []string{"/bin/sh", "-c", "sleep 5"}
+	if runtime.GOOS == "windows" {
+		agentCmd = []string{"cmd.exe", "/c", "ping -n 6 127.0.0.1 >nul"}
+	}
+	a.st.agents = []rex.AgentInfo{
+		{ID: "claude", Name: "Claude Code", Command: agentCmd},
+		{ID: "codex", Name: "Codex", Command: agentCmd},
+		{ID: "agy", Name: "Antigravity", Command: agentCmd},
+		{ID: "omp", Name: "omp", Command: agentCmd},
+	}
+	tt.Frame()
+
+	// With a tab open, the New Tab row renders with the localized No Project
+	// label, pinned glyphs, and Quick Launchers.
+	for _, name := range []string{"Claude Code", "Codex", "Antigravity", "Quick Launchers"} {
+		if _, ok := tt.Find(name); !ok {
+			t.Fatalf("%s launcher not found under No Project; texts %q", name, tt.Texts())
+		}
+	}
+	claudeRect, _ := tt.Find("Claude Code")
+	if !slices.Contains(tt.Texts(), locales.CmdNewTab()) {
+		t.Fatalf("no New Tab text under No Project; texts %q", tt.Texts())
+	}
+	wantRowLabel := locales.ProjectsNewTabIn(locales.ProjectsNoProject())
+	hasRowLabel := false
+	for _, info := range tt.AccessAll() {
+		if info.Name == wantRowLabel && info.Bounds.H > 0 && info.Bounds.Y <= claudeRect.Y && claudeRect.Y <= info.Bounds.Y+info.Bounds.H {
+			hasRowLabel = true
+			break
+		}
+	}
+	if !hasRowLabel {
+		t.Fatalf("New Tab row missing label %q at Y=%.1f", wantRowLabel, claudeRect.Y)
+	}
+
+	// Clicking a pinned glyph opens a new tab in No Project.
+	before := len(a.tabs)
+	tt.Click("Claude Code")
+	tt.Frame()
+	if len(a.tabs) != before+1 || a.ws.Dir != "" {
+		t.Fatalf("clicking Claude Code opened %d tabs (was %d) in Dir=%q", len(a.tabs), before, a.ws.Dir)
+	}
+
+	// Closing all tabs so No Project is empty still renders the quick launcher
+	// row, and choosing omp from the chevron menu opens a tab.
+	for len(a.tabs) > 0 {
+		a.closeTab(a.tab())
+	}
+	tt.Frame()
+	if len(a.tabs) != 0 || a.ws.tabCount() != 0 {
+		t.Fatalf("expected empty No Project, got %d tabs (%d on workspace)", len(a.tabs), a.ws.tabCount())
+	}
+	for _, name := range []string{"Claude Code", "Codex", "Antigravity", "Quick Launchers"} {
+		if _, ok := tt.Find(name); !ok {
+			t.Fatalf("%s launcher not found under empty No Project; texts %q", name, tt.Texts())
+		}
+	}
+	click(t, tt, "Quick Launchers")
+	if m := tt.Menu(); !slices.Contains(m, "omp") || !slices.Contains(m, "Quick Launchers") {
+		t.Fatalf("No Project chevron menu %q", m)
+	}
+	if err := tt.ChooseMenuItem("omp"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.tabs) != 1 || a.ws.Dir != "" {
+		t.Fatalf("choosing omp from No Project menu opened %d tabs in Dir=%q; want 1", len(a.tabs), a.ws.Dir)
+	}
+
+	// Right-clicking No Project includes Quick Launchers in its context menu.
+	rightClick(t, tt, locales.ProjectsNoProject())
+	if m := tt.Menu(); !slices.Contains(m, locales.ProjectQuickLaunchers()) {
+		t.Fatalf("No Project context menu %q missing %q", m, locales.ProjectQuickLaunchers())
+	}
+	tt.CloseMenu()
+	tt.Frame()
+
+	// Collapsing and reopening No Project hides and restores the launcher row.
+	for len(a.tabs) > 0 {
+		a.closeTab(a.tab())
+	}
+	tt.Frame()
+	key := openKey(a.ws.host, a.ws.ID)
+	setRowOpen(key, false)
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); ok {
+		t.Fatalf("Claude Code launcher should hide when No Project is collapsed")
+	}
+	setRowOpen(key, true)
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); !ok {
+		t.Fatalf("Claude Code launcher should reappear when No Project is reopened")
+	}
+
+	// With zero detected agents and zero tabs, Quick Launchers and the
+	// disclosure chevron do not appear.
+	a.st.agents = nil
+	tt.Frame()
+	if _, ok := tt.Find("Quick Launchers"); ok {
+		t.Fatalf("Quick Launchers should not appear with zero agents")
+	}
+	if _, ok := tt.Find(locales.ProjectsTabsOf(locales.ProjectsNoProject())); ok {
+		t.Fatalf("disclosure chevron should not appear on empty No Project with zero agents")
+	}
+}
