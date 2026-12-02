@@ -295,6 +295,22 @@ func updateProject(st *layout.Store, c LayoutCommand) LayoutCommand {
 		}
 		w.Launchers = &cp
 	}
+	if c.Icon != nil {
+		icon := layout.NormalizeProjectIcon(*c.Icon)
+		if !layout.IsValidProjectIcon(icon) {
+			res.Code, res.Error = "invalid_icon", "unknown project icon"
+			return res
+		}
+		w.Icon = icon
+	}
+	if c.Prompts != nil {
+		validated, err := layout.ValidatePromptSnippets(*c.Prompts)
+		if err != nil {
+			res.Code, res.Error = "invalid_prompts", err.Error()
+			return res
+		}
+		w.Prompts = validated
+	}
 	res.Space = w.ID
 	return res
 }

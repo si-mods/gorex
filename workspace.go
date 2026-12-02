@@ -26,6 +26,8 @@ type Workspace struct {
 	// Color is the space's color: a preset id from layout.Palette, a custom
 	// "#rrggbb", or "" for the default look.
 	Color string
+	// Icon is an optional built-in glyph name for this project ("" = folder).
+	Icon string
 	// Dir is the project's folder on its host, "" for the host's tabs with
 	// no project (docs/MOD-002-projects.md). Space is the space the project shows
 	// in, "" for Default, and Used when a tab of it last took input or was
@@ -35,6 +37,8 @@ type Workspace struct {
 	// Launchers are the pinned agent CLI IDs for this project's quick
 	// launcher row (nil = all detected, non-nil empty = none).
 	Launchers *[]string
+	// Prompts are reusable prompt snippets saved on this project.
+	Prompts []layout.PromptSnippet
 	// host is the host whose layout keeps the workspace, nil for this
 	// machine's: its tabs and panes live there (hostlayout.go).
 	host *hostConn
@@ -299,7 +303,7 @@ func (st *store) saved() savedStore {
 			continue
 		}
 		l := w.savedLayout()
-		s.Sessions = append(s.Sessions, savedWorkspace{ID: w.ID, Name: w.Name, Color: w.Color, Dir: w.Dir, Space: w.Space, Used: w.Used, Launchers: cloneStringSlicePtr(w.Launchers), Layout: l})
+		s.Sessions = append(s.Sessions, savedWorkspace{ID: w.ID, Name: w.Name, Color: w.Color, Icon: w.Icon, Dir: w.Dir, Space: w.Space, Used: w.Used, Launchers: cloneStringSlicePtr(w.Launchers), Prompts: slices.Clone(w.Prompts), Layout: l})
 		if len(s.Windows) > 0 && w.ID == s.Windows[0] {
 			s.Layout = l
 		}
@@ -633,7 +637,7 @@ func (st *store) reconcileOn(h *hostConn, s savedStore) {
 		if w == nil {
 			w = &Workspace{ID: sw.ID, host: h}
 		}
-		w.Name, w.Color, w.Dir, w.Space, w.Used, w.Launchers = sw.Name, sw.Color, sw.Dir, sw.Space, sw.Used, cloneStringSlicePtr(sw.Launchers)
+		w.Name, w.Color, w.Icon, w.Dir, w.Space, w.Used, w.Launchers, w.Prompts = sw.Name, sw.Color, sw.Icon, sw.Dir, sw.Space, sw.Used, cloneStringSlicePtr(sw.Launchers), slices.Clone(sw.Prompts)
 		if a := w.app; a != nil {
 			if !a.reconcile(sw.Layout) {
 				// Emptied by another client: the space stays, as Rex
@@ -765,7 +769,7 @@ func (st *store) loaded(raw []byte) []*Workspace {
 	s := layout.Parse(raw)
 	var mine []*Workspace
 	for _, sw := range s.Sessions {
-		mine = append(mine, &Workspace{ID: sw.ID, Name: sw.Name, Color: sw.Color, Dir: sw.Dir, Space: sw.Space, Used: sw.Used, Launchers: cloneStringSlicePtr(sw.Launchers), layout: sw.Layout})
+		mine = append(mine, &Workspace{ID: sw.ID, Name: sw.Name, Color: sw.Color, Icon: sw.Icon, Dir: sw.Dir, Space: sw.Space, Used: sw.Used, Launchers: cloneStringSlicePtr(sw.Launchers), Prompts: slices.Clone(sw.Prompts), layout: sw.Layout})
 	}
 	// The hosts' workspaces stay, after this machine's.
 	st.workspaces = append(mine, slices.DeleteFunc(st.workspaces, func(w *Workspace) bool { return w.host == nil })...)

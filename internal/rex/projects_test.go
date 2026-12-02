@@ -521,3 +521,51 @@ func TestRepairHostPanesAtLoad(t *testing.T) {
 		t.Fatalf("a second load changed the layout:\n%s\n%s", raw, again)
 	}
 }
+
+func TestProjectUpdateIconAndPrompts(t *testing.T) {
+	_, c := applyFixture(t)
+	cmd, _ := testShell()
+	dir := t.TempDir()
+	created := command(t, c, LayoutCommand{Op: "project.create", Dir: dir, Name: "demo", Command: cmd})
+
+	icon := "terminal"
+	prompts := []layout.PromptSnippet{
+		{ID: "p1", Title: "Goal", Prompt: "/goal ship it", Agent: "claude"},
+		{Title: "Loop", Prompt: "/loop check ci"},
+	}
+	command(t, c, LayoutCommand{Op: "project.update", Space: created.Space, Icon: &icon, Prompts: &prompts})
+
+	st := storeOf(t, c)
+	w := st.Space(created.Space)
+	if w == nil {
+		t.Fatal("project missing after update")
+	}
+	if w.Icon != "terminal" {
+		t.Fatalf("w.Icon = %q, want terminal", w.Icon)
+	}
+	if len(w.Prompts) != 2 || w.Prompts[0].ID != "p1" || w.Prompts[1].ID == "" {
+		t.Fatalf("unexpected prompts: %+v", w.Prompts)
+	}
+
+	// Reset icon via "folder" and clear prompts via empty slice.
+	resetIcon := "folder"
+	emptyPrompts := []layout.PromptSnippet{}
+	command(t, c, LayoutCommand{Op: "project.update", Space: created.Space, Icon: &resetIcon, Prompts: &emptyPrompts})
+	st = storeOf(t, c)
+	w = st.Space(created.Space)
+	if w.Icon != "" || len(w.Prompts) != 0 {
+		t.Fatalf("expected cleared icon and prompts, got icon=%q prompts=%+v", w.Icon, w.Prompts)
+	}
+
+	// Reject unknown icon and invalid prompts.
+	badIcon := "not-valid-icon"
+	res, err := c.Command(LayoutCommand{Op: "project.update", Space: created.Space, Icon: &badIcon})
+	if err != nil || res.Code != "invalid_icon" {
+		t.Fatalf("bad icon: err=%v res=%+v, want invalid_icon", err, res)
+	}
+	badPrompts := []layout.PromptSnippet{{Title: "", Prompt: "/goal"}}
+	res, err = c.Command(LayoutCommand{Op: "project.update", Space: created.Space, Prompts: &badPrompts})
+	if err != nil || res.Code != "invalid_prompts" {
+		t.Fatalf("bad prompts: err=%v res=%+v, want invalid_prompts", err, res)
+	}
+}

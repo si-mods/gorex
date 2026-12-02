@@ -303,3 +303,40 @@ func TestSpaceRenameToDefault(t *testing.T) {
 		t.Errorf("spaces after the rename: %v", got)
 	}
 }
+
+func TestProjectUpdateIconAndPromptsAPI(t *testing.T) {
+	f := startFixture(t)
+	c := f.dialControl()
+	c.hello(apiRevision)
+	p := callChecked(t, c, "gorex.project.create", map[string]any{"dir": t.TempDir()})["project_id"].(string)
+
+	res := callChecked(t, c, "gorex.project.update", map[string]any{
+		"project_id": p,
+		"icon":       "globe",
+		"prompts": []map[string]any{
+			{"id": "snip-1", "title": "Goal", "prompt": "/goal build feature", "agent": "codex"},
+		},
+	})
+	proj := res["project"].(map[string]any)
+	if proj["icon"] != "globe" {
+		t.Fatalf("project icon = %v, want globe", proj["icon"])
+	}
+	prompts := proj["prompts"].([]any)
+	if len(prompts) != 1 {
+		t.Fatalf("prompts = %v, want 1 item", prompts)
+	}
+	first := prompts[0].(map[string]any)
+	if first["id"] != "snip-1" || first["title"] != "Goal" || first["agent"] != "codex" {
+		t.Fatalf("unexpected prompt item: %v", first)
+	}
+
+	if e := failure(t, c.request("bad-icon", "gorex.project.update", map[string]any{"project_id": p, "icon": "bogus"})); e["code"] != "bad_request" {
+		t.Errorf("bad icon error = %v, want bad_request", e)
+	}
+	if e := failure(t, c.request("bad-prompts", "gorex.project.update", map[string]any{
+		"project_id": p,
+		"prompts":    []map[string]any{{"title": "", "prompt": "/goal"}},
+	})); e["code"] != "bad_request" {
+		t.Errorf("bad prompts error = %v, want bad_request", e)
+	}
+}

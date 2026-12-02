@@ -188,6 +188,8 @@ func layoutError(g *Gateway, res rex.LayoutCommand) *apiError {
 		return errNotFound("%s", res.Error)
 	case "last_tab", "zoomed_tab", "same_tab", "same_pane", "cross_tab":
 		return errConflict("%s", res.Error)
+	case "invalid_icon", "invalid_prompts":
+		return errBadRequest("%s", res.Error)
 	case "create_failed":
 		return errInternal("%s", res.Error)
 	case rex.FolderMissing:

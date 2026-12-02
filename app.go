@@ -70,6 +70,13 @@ type App struct {
 	// tells that the title bar's menu of projects shows.
 	spaces     spaceUI
 	pickerOpen bool
+	// homeProject is the project whose Project Home page is shown in place of
+	// the active tab's panes (docs/MOD-022-project-home.md); nil when viewing tabs.
+	homeProject        *Workspace
+	homeIconPicker     bool
+	promptEdit         promptEditor
+	dispatchingPrompts map[string]bool
+	delegateFn         func(*hostConn, rex.DelegateOptions) (rex.DelegateResult, error)
 	// want is the host's project the window showed last, by openKey, to
 	// show once the host's layout has it (takeWanted); "" for none.
 	want string

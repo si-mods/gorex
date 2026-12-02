@@ -62,6 +62,9 @@ type Workspace struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color,omitempty"`
+	// Icon is an optional built-in glyph name for the project (docs/MOD-022-project-home.md).
+	// Empty means the default "folder" icon.
+	Icon string `json:"icon,omitempty"`
 	// Space is the name of the space the project shows in; "" is
 	// "Default". The workspace of tabs with no project has none.
 	Space string `json:"space,omitempty"`
@@ -75,6 +78,9 @@ type Workspace struct {
 	// launcher bar (docs/MOD-010-agent-launchers.md). nil means all detected
 	// agent CLIs; a non-nil empty slice means none (plain New Tab).
 	Launchers *[]string `json:"launchers,omitempty"`
+	// Prompts are reusable prompt snippets saved on the project for one-click
+	// agent dispatch (docs/MOD-022-project-home.md).
+	Prompts []PromptSnippet `json:"prompts,omitempty"`
 	Layout
 }
 

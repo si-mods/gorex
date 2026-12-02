@@ -286,7 +286,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	row.Children(func() {
 		// The project's folder tile stands over its tabs' tiles, and its name
 		// over their titles.
-		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, ck, w.Color) })
+		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, ck, w.Color, w.Icon) })
 		renaming := shown && a.wsRenaming && w.Dir != ""
 		if renaming {
 			a.workspaceRenameField(c, ck, w.Name)
@@ -311,6 +311,13 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 		}
 		if renaming {
 			return
+		}
+		homeActive := a.homeProject == w && w.Dir != ""
+		if !offline && w.Dir != "" && (hovered || shown || homeActive) {
+			homeLabel := locales.ProjectHome()
+			if drawIconButton(c.Key("home"), ck, "house", homeLabel, 20, 12, homeActive, false, nil).Tooltip(homeLabel).Clicked() {
+				a.later(c, func() { a.openProjectHome(w) })
+			}
 		}
 		if !offline && (hovered || shown) {
 			label := locales.ProjectsNewTabIn(name)
@@ -445,19 +452,20 @@ const (
 // (drawTile), in a neutral face, with a folder in it in the project's color
 // (muted with none), so that a project and its tabs are marks of one kind,
 // told apart by the folder and the colors of the programs.
-func projectFolderTile(c *ui.Context, k *colors, color string) {
+func projectFolderTile(c *ui.Context, k *colors, color, iconName string) {
 	col := k.textMuted
 	if hex, ok := spaceColorHex(color); ok {
 		col = ui.Hex(hex)
 	}
+	glyph := projectIconGlyph(iconName)
 	ui.Row(c).Width(tileSlot).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 		// sidebar.icons "text" draws the glyph alone, no tile face.
 		if sidebarIconsText() {
-			glyphIcon(c, "folder", 11, col).Shrink(0)
+			glyphIcon(c, glyph, 11, col).Shrink(0)
 			return
 		}
 		ui.Row(c).Size(tileW, tileH).Radius(k.radius(radiusTile)).Background(k.text.Alpha(folderTileAlpha)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			glyphIcon(c, "folder", 11, col).Shrink(0)
+			glyphIcon(c, glyph, 11, col).Shrink(0)
 		})
 	})
 }
@@ -597,7 +605,7 @@ func (a *App) waitingRow(c *ui.Context, k *colors, h *hostConn, ad layout.Adopti
 		Role(ui.RoleText).Label(name + ", " + note).Tooltip(tipText)
 	row.Children(func() {
 		// A project or No Project, the folder tile and name of a project's row.
-		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, k, "") })
+		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, k, "", "") })
 		ui.Text(c, name).FontSize(sidebarFont(fontBody)).TextColor(k.text.Alpha(0.85)).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
 		ui.Text(c, note).FontSize(sidebarFont(fontCaption)).TextColor(k.textFaint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Padding(0, 0, 0, 6)
 	})
@@ -618,6 +626,10 @@ func (a *App) projectMenu(m *ui.Menu, w *Workspace) {
 		return
 	}
 	m.Separator()
+	if m.Item(locales.ProjectHomeOpen()).Icon(menuIcon("house")).Chosen() {
+		a.laterService(func() { a.openProjectHome(w) })
+	}
+	m.Separator()
 	if m.Item(cmdRenameSession.Title()).Chosen() {
 		a.laterService(func() {
 			a.showWorkspace(w)
@@ -632,6 +644,9 @@ func (a *App) projectMenu(m *ui.Menu, w *Workspace) {
 				a.laterService(func() { a.setProjectColor(w, ch.id) })
 			}
 		}
+	})
+	m.Submenu(locales.ProjectIcon(), func(sm *ui.Menu) {
+		a.projectIconMenu(sm, w)
 	})
 	m.Submenu(locales.ProjectMoveToSpace(), func(sm *ui.Menu) {
 		for _, n := range a.st.spaceNames() {
@@ -909,6 +924,7 @@ func (a *App) newTabInWithCommand(w *Workspace, command []string) {
 	if w == nil || w.offline() {
 		return
 	}
+	a.closeProjectHome()
 	if w != a.ws {
 		a.showWorkspace(w)
 		if w.app != a {

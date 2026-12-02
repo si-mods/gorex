@@ -9575,3 +9575,317 @@ func SearchClear() string { return In(i18n.Locale()).SearchClear() }
 func (msgs Messages) SearchClear() string {
 	return Catalog.Format(msgs.locale, "searchClear", nil)
 }
+
+// ProjectHome says "Project Home"
+// in the language the app shows.
+//
+// Title and tooltip for a project's home page.
+func ProjectHome() string { return In(i18n.Locale()).ProjectHome() }
+
+// ProjectHome says "Project Home"
+// in the language of msgs.
+//
+// Title and tooltip for a project's home page.
+func (msgs Messages) ProjectHome() string {
+	return Catalog.Format(msgs.locale, "projectHome", nil)
+}
+
+// ProjectHomeOpen says "Open Project Home"
+// in the language the app shows.
+//
+// Context menu item to open a project's home page.
+func ProjectHomeOpen() string { return In(i18n.Locale()).ProjectHomeOpen() }
+
+// ProjectHomeOpen says "Open Project Home"
+// in the language of msgs.
+//
+// Context menu item to open a project's home page.
+func (msgs Messages) ProjectHomeOpen() string {
+	return Catalog.Format(msgs.locale, "projectHomeOpen", nil)
+}
+
+// ProjectIcon says "Icon"
+// in the language the app shows.
+//
+// Menu and picker label for changing a project's icon.
+func ProjectIcon() string { return In(i18n.Locale()).ProjectIcon() }
+
+// ProjectIcon says "Icon"
+// in the language of msgs.
+//
+// Menu and picker label for changing a project's icon.
+func (msgs Messages) ProjectIcon() string {
+	return Catalog.Format(msgs.locale, "projectIcon", nil)
+}
+
+// ProjectIconDefault says "Default (Folder)"
+// in the language the app shows.
+//
+// Menu item to reset a project's icon to the default folder.
+func ProjectIconDefault() string { return In(i18n.Locale()).ProjectIconDefault() }
+
+// ProjectIconDefault says "Default (Folder)"
+// in the language of msgs.
+//
+// Menu item to reset a project's icon to the default folder.
+func (msgs Messages) ProjectIconDefault() string {
+	return Catalog.Format(msgs.locale, "projectIconDefault", nil)
+}
+
+// ProjectPromptsHeading says "Prompt Snippets"
+// in the language the app shows.
+//
+// Section heading for saved prompt snippets on the Project Home page.
+func ProjectPromptsHeading() string { return In(i18n.Locale()).ProjectPromptsHeading() }
+
+// ProjectPromptsHeading says "Prompt Snippets"
+// in the language of msgs.
+//
+// Section heading for saved prompt snippets on the Project Home page.
+func (msgs Messages) ProjectPromptsHeading() string {
+	return Catalog.Format(msgs.locale, "projectPromptsHeading", nil)
+}
+
+// ProjectPromptsEmpty says "No prompt snippets yet"
+// in the language the app shows.
+//
+// Empty state heading when a project has no saved prompt snippets.
+func ProjectPromptsEmpty() string { return In(i18n.Locale()).ProjectPromptsEmpty() }
+
+// ProjectPromptsEmpty says "No prompt snippets yet"
+// in the language of msgs.
+//
+// Empty state heading when a project has no saved prompt snippets.
+func (msgs Messages) ProjectPromptsEmpty() string {
+	return Catalog.Format(msgs.locale, "projectPromptsEmpty", nil)
+}
+
+// ProjectPromptsEmptyNote says "Save reusable prompts like /goal or /loop to dispatch an agent in one click."
+// in the language the app shows.
+//
+// Empty state description when a project has no saved prompt snippets.
+func ProjectPromptsEmptyNote() string { return In(i18n.Locale()).ProjectPromptsEmptyNote() }
+
+// ProjectPromptsEmptyNote says "Save reusable prompts like /goal or /loop to dispatch an agent in one click."
+// in the language of msgs.
+//
+// Empty state description when a project has no saved prompt snippets.
+func (msgs Messages) ProjectPromptsEmptyNote() string {
+	return Catalog.Format(msgs.locale, "projectPromptsEmptyNote", nil)
+}
+
+// ProjectPromptAdd says "New Snippet"
+// in the language the app shows.
+//
+// Button label to create a new prompt snippet.
+func ProjectPromptAdd() string { return In(i18n.Locale()).ProjectPromptAdd() }
+
+// ProjectPromptAdd says "New Snippet"
+// in the language of msgs.
+//
+// Button label to create a new prompt snippet.
+func (msgs Messages) ProjectPromptAdd() string {
+	return Catalog.Format(msgs.locale, "projectPromptAdd", nil)
+}
+
+// ProjectPromptEdit says "Edit"
+// in the language the app shows.
+//
+// Button label to edit a prompt snippet.
+func ProjectPromptEdit() string { return In(i18n.Locale()).ProjectPromptEdit() }
+
+// ProjectPromptEdit says "Edit"
+// in the language of msgs.
+//
+// Button label to edit a prompt snippet.
+func (msgs Messages) ProjectPromptEdit() string {
+	return Catalog.Format(msgs.locale, "projectPromptEdit", nil)
+}
+
+// ProjectPromptDelete says "Delete"
+// in the language the app shows.
+//
+// Button label to delete a prompt snippet.
+func ProjectPromptDelete() string { return In(i18n.Locale()).ProjectPromptDelete() }
+
+// ProjectPromptDelete says "Delete"
+// in the language of msgs.
+//
+// Button label to delete a prompt snippet.
+func (msgs Messages) ProjectPromptDelete() string {
+	return Catalog.Format(msgs.locale, "projectPromptDelete", nil)
+}
+
+// ProjectPromptDispatch says "Dispatch"
+// in the language the app shows.
+//
+// Primary action button to launch an agent tab and send a prompt snippet.
+func ProjectPromptDispatch() string { return In(i18n.Locale()).ProjectPromptDispatch() }
+
+// ProjectPromptDispatch says "Dispatch"
+// in the language of msgs.
+//
+// Primary action button to launch an agent tab and send a prompt snippet.
+func (msgs Messages) ProjectPromptDispatch() string {
+	return Catalog.Format(msgs.locale, "projectPromptDispatch", nil)
+}
+
+// ProjectPromptTitleLabel says "Title"
+// in the language the app shows.
+//
+// Field label for a prompt snippet's title.
+func ProjectPromptTitleLabel() string { return In(i18n.Locale()).ProjectPromptTitleLabel() }
+
+// ProjectPromptTitleLabel says "Title"
+// in the language of msgs.
+//
+// Field label for a prompt snippet's title.
+func (msgs Messages) ProjectPromptTitleLabel() string {
+	return Catalog.Format(msgs.locale, "projectPromptTitleLabel", nil)
+}
+
+// ProjectPromptTitlePlaceholder says "e.g. Overnight Goal"
+// in the language the app shows.
+//
+// Placeholder for a prompt snippet's title field.
+func ProjectPromptTitlePlaceholder() string { return In(i18n.Locale()).ProjectPromptTitlePlaceholder() }
+
+// ProjectPromptTitlePlaceholder says "e.g. Overnight Goal"
+// in the language of msgs.
+//
+// Placeholder for a prompt snippet's title field.
+func (msgs Messages) ProjectPromptTitlePlaceholder() string {
+	return Catalog.Format(msgs.locale, "projectPromptTitlePlaceholder", nil)
+}
+
+// ProjectPromptBodyLabel says "Prompt"
+// in the language the app shows.
+//
+// Field label for a prompt snippet's body text.
+func ProjectPromptBodyLabel() string { return In(i18n.Locale()).ProjectPromptBodyLabel() }
+
+// ProjectPromptBodyLabel says "Prompt"
+// in the language of msgs.
+//
+// Field label for a prompt snippet's body text.
+func (msgs Messages) ProjectPromptBodyLabel() string {
+	return Catalog.Format(msgs.locale, "projectPromptBodyLabel", nil)
+}
+
+// ProjectPromptBodyPlaceholder says "/goal …"
+// in the language the app shows.
+//
+// Placeholder for a prompt snippet's body field.
+func ProjectPromptBodyPlaceholder() string { return In(i18n.Locale()).ProjectPromptBodyPlaceholder() }
+
+// ProjectPromptBodyPlaceholder says "/goal …"
+// in the language of msgs.
+//
+// Placeholder for a prompt snippet's body field.
+func (msgs Messages) ProjectPromptBodyPlaceholder() string {
+	return Catalog.Format(msgs.locale, "projectPromptBodyPlaceholder", nil)
+}
+
+// ProjectPromptAgentLabel says "Agent"
+// in the language the app shows.
+//
+// Field label for choosing a prompt snippet's target agent CLI.
+func ProjectPromptAgentLabel() string { return In(i18n.Locale()).ProjectPromptAgentLabel() }
+
+// ProjectPromptAgentLabel says "Agent"
+// in the language of msgs.
+//
+// Field label for choosing a prompt snippet's target agent CLI.
+func (msgs Messages) ProjectPromptAgentLabel() string {
+	return Catalog.Format(msgs.locale, "projectPromptAgentLabel", nil)
+}
+
+// ProjectPromptAgentDefault says "Default"
+// in the language the app shows.
+//
+// Option meaning use the project's default installed agent.
+func ProjectPromptAgentDefault() string { return In(i18n.Locale()).ProjectPromptAgentDefault() }
+
+// ProjectPromptAgentDefault says "Default"
+// in the language of msgs.
+//
+// Option meaning use the project's default installed agent.
+func (msgs Messages) ProjectPromptAgentDefault() string {
+	return Catalog.Format(msgs.locale, "projectPromptAgentDefault", nil)
+}
+
+// ProjectPromptSave says "Save"
+// in the language the app shows.
+//
+// Button label to save a prompt snippet.
+func ProjectPromptSave() string { return In(i18n.Locale()).ProjectPromptSave() }
+
+// ProjectPromptSave says "Save"
+// in the language of msgs.
+//
+// Button label to save a prompt snippet.
+func (msgs Messages) ProjectPromptSave() string {
+	return Catalog.Format(msgs.locale, "projectPromptSave", nil)
+}
+
+// ProjectPromptCancel says "Cancel"
+// in the language the app shows.
+//
+// Button label to cancel editing a prompt snippet.
+func ProjectPromptCancel() string { return In(i18n.Locale()).ProjectPromptCancel() }
+
+// ProjectPromptCancel says "Cancel"
+// in the language of msgs.
+//
+// Button label to cancel editing a prompt snippet.
+func (msgs Messages) ProjectPromptCancel() string {
+	return Catalog.Format(msgs.locale, "projectPromptCancel", nil)
+}
+
+// ProjectPromptNoAgent says "No agent CLI installed on this host."
+// in the language the app shows.
+//
+// Error toast when dispatching a snippet on a host with no installed agent
+// CLIs.
+func ProjectPromptNoAgent() string { return In(i18n.Locale()).ProjectPromptNoAgent() }
+
+// ProjectPromptNoAgent says "No agent CLI installed on this host."
+// in the language of msgs.
+//
+// Error toast when dispatching a snippet on a host with no installed agent
+// CLIs.
+func (msgs Messages) ProjectPromptNoAgent() string {
+	return Catalog.Format(msgs.locale, "projectPromptNoAgent", nil)
+}
+
+// ProjectPromptDispatched says "Dispatched {title}"
+// in the language the app shows.
+//
+// Toast shown after dispatching a prompt snippet.
+func ProjectPromptDispatched(title string) string {
+	return In(i18n.Locale()).ProjectPromptDispatched(title)
+}
+
+// ProjectPromptDispatched says "Dispatched {title}"
+// in the language of msgs.
+//
+// Toast shown after dispatching a prompt snippet.
+func (msgs Messages) ProjectPromptDispatched(title string) string {
+	return Catalog.Format(msgs.locale, "projectPromptDispatched", map[string]any{"title": title})
+}
+
+// ProjectQuickLaunch says "Quick Launch"
+// in the language the app shows.
+//
+// Section label for shell and agent launcher buttons on the Project Home
+// page.
+func ProjectQuickLaunch() string { return In(i18n.Locale()).ProjectQuickLaunch() }
+
+// ProjectQuickLaunch says "Quick Launch"
+// in the language of msgs.
+//
+// Section label for shell and agent launcher buttons on the Project Home
+// page.
+func (msgs Messages) ProjectQuickLaunch() string {
+	return Catalog.Format(msgs.locale, "projectQuickLaunch", nil)
+}

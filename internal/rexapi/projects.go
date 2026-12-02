@@ -39,12 +39,14 @@ const desktopSpace = "gorex-desktop-terminals"
 // as a client of v0.38.0 to v0.40.x reads it. Deprecated: a project is
 // always of its host.
 type projectInfo struct {
-	Dir         string    `json:"dir,omitempty"`
-	Space       string    `json:"space,omitempty"`
-	Used        string    `json:"used,omitempty"`
-	Color       string    `json:"color,omitempty"`
-	HomeMachine string    `json:"home_machine,omitempty"`
-	Launchers   *[]string `json:"launchers,omitempty"`
+	Dir         string                 `json:"dir,omitempty"`
+	Space       string                 `json:"space,omitempty"`
+	Used        string                 `json:"used,omitempty"`
+	Color       string                 `json:"color,omitempty"`
+	Icon        string                 `json:"icon,omitempty"`
+	HomeMachine string                 `json:"home_machine,omitempty"`
+	Launchers   *[]string              `json:"launchers,omitempty"`
+	Prompts     []layout.PromptSnippet `json:"prompts,omitempty"`
 }
 
 // projectOf is the project of workspace ws as a client reads it.
@@ -52,13 +54,16 @@ func (m *model) projectOf(ws *layout.Workspace) *projectInfo {
 	if ws.Dir == "" {
 		return &projectInfo{}
 	}
-	p := &projectInfo{Dir: ws.Dir, Space: ws.Space, Color: ws.Color, HomeMachine: m.self}
+	p := &projectInfo{Dir: ws.Dir, Space: ws.Space, Color: ws.Color, Icon: ws.Icon, HomeMachine: m.self}
 	if ws.Launchers != nil {
 		cp := slices.Clone(*ws.Launchers)
 		if cp == nil {
 			cp = []string{}
 		}
 		p.Launchers = &cp
+	}
+	if len(ws.Prompts) > 0 {
+		p.Prompts = slices.Clone(ws.Prompts)
 	}
 	if !ws.Used.IsZero() {
 		p.Used = ws.Used.UTC().Format(time.RFC3339)
@@ -346,7 +351,7 @@ func methodGorexProjectUpdate(c *control, a args) (any, *apiError) {
 	if aerr := c.projectsCan(); aerr != nil {
 		return nil, aerr
 	}
-	if aerr := a.only("project_id", "name", "color", "space", "launchers"); aerr != nil {
+	if aerr := a.only("project_id", "name", "color", "icon", "space", "launchers", "prompts"); aerr != nil {
 		return nil, aerr
 	}
 	p, aerr := c.projectArg(a, false)
@@ -361,11 +366,18 @@ func methodGorexProjectUpdate(c *control, a args) (any, *apiError) {
 	if aerr != nil {
 		return nil, aerr
 	}
+	icon, hasIcon, aerr := a.str("icon")
+	if aerr != nil {
+		return nil, aerr
+	}
 	space, hasSpace, aerr := a.str("space")
 	if aerr != nil {
 		return nil, aerr
 	}
 	cmd := rex.LayoutCommand{Op: "project.update", Space: p.space, Name: name, Color: color}
+	if hasIcon {
+		cmd.Icon = &icon
+	}
 	if hasSpace {
 		cmd.SpaceName = &space
 	}
@@ -385,6 +397,18 @@ func methodGorexProjectUpdate(c *control, a args) (any, *apiError) {
 			}
 			cmd.Launchers = &list
 		}
+	}
+	if raw, hasPrompts := a["prompts"]; hasPrompts {
+		var list []layout.PromptSnippet
+		if strings.TrimSpace(string(raw)) != "null" {
+			if err := json.Unmarshal(raw, &list); err != nil {
+				return nil, errBadRequest("prompts must be an array of prompt snippets")
+			}
+		}
+		if list == nil {
+			list = []layout.PromptSnippet{}
+		}
+		cmd.Prompts = &list
 	}
 	if _, aerr := c.g.command(cmd); aerr != nil {
 		return nil, aerr
@@ -496,8 +520,24 @@ var projectSchema = map[string]any{
 		"space":        map[string]any{"type": "string"},
 		"used":         map[string]any{"type": "string"},
 		"color":        map[string]any{"type": "string"},
+		"icon":         map[string]any{"type": "string"},
 		"home_machine": map[string]any{"type": "string"},
 		"launchers":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"prompts": map[string]any{
+			"type": "array",
+			"items": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"id":     map[string]any{"type": "string"},
+					"title":  map[string]any{"type": "string"},
+					"prompt": map[string]any{"type": "string"},
+					"agent":  map[string]any{"type": "string"},
+					"mode":   map[string]any{"type": "string"},
+				},
+				"required":             []any{"id", "title", "prompt"},
+				"additionalProperties": false,
+			},
+		},
 	},
 	"additionalProperties": false,
 }
@@ -600,13 +640,15 @@ var projectEntries = []map[string]any{
 		"{\n  \"project_id\": \"session:<uuid>\",\n  \"tab_id\": \"window:<uuid>\"\n}",
 		"The project the tab leaves stays, with no tab perhaps.",
 	),
-	projectEntry("gorex.project.update", "Rename a project, color it, move it to another space, or configure its pinned quick launchers. Its folder does not change.",
+	projectEntry("gorex.project.update", "Rename a project, color it, pick its icon, move it to another space, or configure its quick launchers and prompt snippets. Its folder does not change.",
 		map[string]any{
 			"project_id": strProp("The project, a session."),
 			"name":       strProp("Its new name; empty keeps it."),
 			"color":      strProp("A preset color, a #rrggbb, or default; empty keeps it."),
+			"icon":       strProp("A built-in project icon name, or empty/folder for default."),
 			"space":      strProp("Its space; empty for Default, left out to keep it."),
 			"launchers":  map[string]any{"type": []any{"array", "null"}, "items": map[string]any{"type": "string"}, "description": "Pinned agent CLI IDs; null resets to all detected CLIs, [] hides all."},
+			"prompts":    map[string]any{"type": []any{"array", "null"}, "items": map[string]any{"type": "object"}, "description": "Saved prompt snippets for one-click agent dispatch; null or [] clears all."},
 		},
 		[]any{"project_id"},
 		map[string]any{"type": "object", "properties": map[string]any{"project_id": strProp(""), "project": projectSchema}, "required": []any{"project_id"}, "additionalProperties": false},
