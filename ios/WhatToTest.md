@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- On iPad, the sidebar now works like Safari Vertical Tabs: collapse it to a compact icon rail with live status dots for more terminal width, expand it back, or hide it with ⌘\.
 - Markdown previews now include a Share button in the top bar so you can share or save the opened .md file on iPhone, iPhone Duo, and iPad.
 - Project folder icons in the sidebar now sit on a softly shaded raised tile with a hairline border and subtle shadow in both light and dark appearances.
 - QR scanner error notices, terminal status banners, voice input overlays, and program icon tiles now use continuous rounded corners matching the rest of iOS.
@@ -235,6 +236,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- iPad 端现已改用类似 Safari 垂直标签页的三态侧边栏：可收起为带状态点的图标窄栏以留出更多终端宽度，也可随时展开或按 ⌘\ 全屏隐藏。
 - Markdown 预览页顶栏新增分享按钮，可在 iPhone、iPhone Duo 和 iPad 上直接分享或保存打开的 .md 文件。
 - 侧边栏的项目文件夹图标现采用带柔和纵向渐变、细描边与轻微阴影的微浮底片，在浅色与深色外观下更有立体质感。
 - 二维码扫描提示、终端状态横幅、语音输入浮层与程序图标磁贴现已统一使用连续圆角，与 iOS 其余界面圆角曲线保持一致。

@@ -10,6 +10,8 @@ struct TerminalScreen: View {
     /// Opens another terminal in place of this one, or goes back to the
     /// list, for ⌘T and ⌘W.
     let go: (TerminalTarget?) -> Void
+    /// Restores the iPad vertical sidebar when hidden (docs/IOS-040-ipad-vertical-sidebar.md).
+    let showSidebar: (() -> Void)?
     /// Made once, as the screen appears: SwiftUI makes the screen again
     /// on each update of the list, and keeps the first State.
     @State private var session: TerminalSession?
@@ -92,10 +94,11 @@ struct TerminalScreen: View {
     /// over the header (docs/IOS-034-toasts.md).
     @State private var toastSlot = UUID()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
+        self.showSidebar = showSidebar
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
         // From the first frame, so the bar does not show and then go.
         _sideBar = State(initialValue: Self.sideStatusBar(Self.windowInsets))
@@ -234,12 +237,24 @@ struct TerminalScreen: View {
                             backButton
                         }
                         .axisBehavior(.horizontalOnly)
+                    } else if let showSidebar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
+                                .accessibilityIdentifier("ipad-sidebar-show")
+                        }
+                        .axisBehavior(.horizontalOnly)
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
                     }
                     .axisBehavior(.horizontalOnly)
                 } else {
+                    if let showSidebar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
+                                .accessibilityIdentifier("ipad-sidebar-show")
+                        }
+                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
                     }

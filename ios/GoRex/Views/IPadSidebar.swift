@@ -1,0 +1,769 @@
+import SwiftUI
+
+/// Safari-style iPad vertical sidebar supporting expanded (252 pt) and compact icon rail (64 pt) states.
+struct IPadVerticalSidebar<SpacePickerContent: View>: View {
+    let mode: IPadSidebarMode
+    let hosts: [Host]
+    let currentSpace: String
+    let spaces: [String]
+    let hasSpaces: Bool
+    @Binding var inbox: Bool
+    @Binding var query: String
+    @Binding var collapsed: Set<String>
+    @Binding var expanded: Set<String>
+    let current: TerminalTarget?
+    let zoom: Namespace.ID
+    let places: Namespace.ID
+    let onSelect: (TerminalTarget) -> Void
+    let onHide: () -> Void
+    let onToggleCompact: () -> Void
+    let onOpenSettings: () -> Void
+    let onAddHost: () -> Void
+    let onNewProject: (Host) -> Void
+    let onExitDemo: () -> Void
+    @ViewBuilder let spacePicker: () -> SpacePickerContent
+
+    @Environment(HostStore.self) private var store
+    @Environment(SpaceBook.self) private var book
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
+    @State private var opening: Set<String> = []
+    @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
+    @State private var renameText = ""
+
+    private static var buttonSize: CGFloat { 38 }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Group {
+                if mode == .rail {
+                    railContent
+                } else {
+                    expandedContent
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { sidebarBackground }
+
+            // Subtle Safari-style vertical hairline separating sidebar from terminal canvas.
+            Rectangle()
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.12))
+                .frame(width: 0.5)
+                .ignoresSafeArea()
+        }
+        .alert("Rename Tab", isPresented: Binding { renamingTab != nil } set: { if !$0 { renamingTab = nil } }, presenting: renamingTab) { r in
+            TextField(r.title, text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let h = r.host
+                let s = r.session
+                let w = r.window
+                let next = renameText
+                Task {
+                    do { try await h.renameWindow(w, in: s, to: next) } catch {
+                        Toasts.shared.fail("Can't Rename the Tab", error)
+                    }
+                }
+            }
+        }
+    }
+
+    private var sidebarBackground: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .overlay {
+                Color.page.opacity(colorScheme == .dark ? 0.55 : 0.45)
+            }
+            .ignoresSafeArea()
+    }
+
+    // MARK: - Expanded Sidebar (252 pt)
+
+    private var expandedContent: some View {
+        VStack(spacing: 0) {
+            expandedHeader
+            if searching || !query.isEmpty {
+                searchField
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if store.demo != nil {
+                compactDemoBanner
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
+            expandedBody
+            expandedFooter
+        }
+    }
+
+    private var expandedHeader: some View {
+        HStack(spacing: 8) {
+            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
+                .accessibilityIdentifier("ipad-sidebar-hide")
+
+            if inbox {
+                Text("Needs You")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .padding(.leading, 4)
+            } else if hasSpaces {
+                spacePicker()
+            }
+
+            Spacer(minLength: 4)
+
+            if !store.hosts.isEmpty {
+                glassCircleButton(
+                    systemImage: searching || !query.isEmpty ? "xmark" : "magnifyingglass",
+                    label: searching || !query.isEmpty ? String(localized: "Close") : String(localized: "Search tabs"),
+                    size: 34
+                ) {
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        if searching || !query.isEmpty {
+                            query = ""
+                            searching = false
+                            searchFocused = false
+                        } else {
+                            searching = true
+                            searchFocused = true
+                        }
+                    }
+                }
+                .accessibilityIdentifier("ipad-sidebar-search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+            TextField("Search tabs", text: $query)
+                .font(.subheadline)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($searchFocused)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.fill.tertiary, in: Capsule())
+    }
+
+    private var compactDemoBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text("Demo Mode")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Button("Exit Demo", action: onExitDemo)
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.fill.quaternary, in: Capsule())
+    }
+
+    @ViewBuilder private var expandedBody: some View {
+        if store.hosts.isEmpty {
+            NoHostsView(zoom: zoom, tryDemo: { store.enterDemo() }, addHost: onAddHost)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if inbox {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    StatusInbox(query: query, collapsed: $collapsed, places: places, open: onSelect)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .all)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(hosts) { host in
+                        expandedHostSection(host)
+                    }
+                }
+                .animation(reduceMotion ? nil : .snappy, value: query)
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .all)
+        }
+    }
+
+    @ViewBuilder private func expandedHostSection(_ host: Host) -> some View {
+        let hostKey = host.id.uuidString
+        let isCollapsed = collapsed.contains(hostKey)
+        VStack(alignment: .leading, spacing: 4) {
+            // Minimal host header row
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        if isCollapsed { collapsed.remove(hostKey) } else { collapsed.insert(hostKey) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(host.status == .online ? Color.green : Color.secondary.opacity(0.6))
+                            .frame(width: 6, height: 6)
+                        Text(verbatim: host.config.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 4)
+
+                if host.status == .online && host.hasProjects {
+                    Button { onNewProject(host) } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel("New Project")
+                    .matchedTransitionSource(id: ZoomSource.newProject(host.id), in: zoom)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+
+            if !isCollapsed {
+                if host.status == .online {
+                    if host.hasProjects {
+                        expandedProjects(for: host)
+                    } else {
+                        expandedSessions(for: host)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "wifi.slash")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(host.status == .connecting ? "Connecting…" : "Offline")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func expandedProjects(for host: Host) -> some View {
+        let hostKey = host.id.uuidString
+        let mine = host.sessions.filter { s in
+            s.project.map { book.space($0.space, on: hostKey) == currentSpace } ?? false
+        }.filter { matches(session: $0, on: host) }
+        let (recent, older) = ProjectOrder.split(mine, used: { $0.project?.used }, name: \.label)
+        let loose = host.sessions.filter { $0.project == nil }
+        let looseWindows = loose.flatMap { s in
+            (s.view?.windows ?? []).compactMap { w -> (Host.Session, SessionView.Window, String)? in
+                guard let b = w.block, matches(window: w, on: host) else { return nil }
+                return (s, w, b)
+            }
+        }
+
+        ForEach(recent) { s in
+            expandedProjectGroup(host: host, session: s)
+        }
+
+        if !older.isEmpty {
+            let olderKey = HostSection.key(host, "older")
+            let olderOpen = expanded.contains(olderKey) || !query.isEmpty
+            VStack(alignment: .leading, spacing: 2) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        if expanded.contains(olderKey) { expanded.remove(olderKey) } else { expanded.insert(olderKey) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Older")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        Text(verbatim: "\(older.count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(olderOpen ? 90 : 0))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                if olderOpen {
+                    ForEach(older) { s in
+                        expandedProjectGroup(host: host, session: s)
+                    }
+                }
+            }
+        }
+
+        if query.isEmpty || !looseWindows.isEmpty {
+            let looseKey = HostSection.key(host, "loose")
+            let isOpen = looseWindows.isEmpty || !collapsed.contains(looseKey) || !query.isEmpty
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy) {
+                            if collapsed.contains(looseKey) { collapsed.remove(looseKey) } else { collapsed.insert(looseKey) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "terminal")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 14)
+                            Text("No Project")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            if !looseWindows.isEmpty {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.tertiary)
+                                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                            }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(looseWindows.isEmpty)
+
+                    Button { newLooseTab(on: host) } label: {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel("New Tab")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+
+                if isOpen {
+                    ForEach(looseWindows, id: \.1.window_id) { s, w, b in
+                        verticalTabRow(host: host, session: s, window: w, block: b)
+                    }
+                }
+            }
+        }
+    }
+
+    private func expandedProjectGroup(host: Host, session s: Host.Session) -> some View {
+        let key = HostSection.key(host, s.id)
+        let isOpen = expanded.contains(key) || !query.isEmpty
+        let windows = (s.view?.windows ?? []).compactMap { w -> (SessionView.Window, String)? in
+            guard let b = w.block, matches(window: w, on: host) else { return nil }
+            return (w, b)
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color(project: s.project?.color) ?? Color.secondary)
+                            .frame(width: 14)
+                        Text(verbatim: s.label)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if opening.contains(s.id) {
+                            ProgressView().controlSize(.mini)
+                        } else if !windows.isEmpty {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                Button { newProjectTab(s, on: host) } label: {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .disabled(opening.contains(s.id))
+                .accessibilityLabel("New Tab")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+
+            if isOpen {
+                ForEach(windows, id: \.0.window_id) { w, b in
+                    verticalTabRow(host: host, session: s, window: w, block: b)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func expandedSessions(for host: Host) -> some View {
+        ForEach(host.sessions) { s in
+            let windows = (s.view?.windows ?? []).compactMap { w -> (SessionView.Window, String)? in
+                guard let b = w.block, matches(window: w, on: host) else { return nil }
+                return (w, b)
+            }
+            ForEach(windows, id: \.0.window_id) { w, b in
+                verticalTabRow(host: host, session: s, window: w, block: b)
+            }
+        }
+    }
+
+    /// A Safari-style vertical tab row: leading icon, single-line title, trailing status mark,
+    /// highlighted in a full-width Liquid Glass capsule when selected.
+    private func verticalTabRow(host: Host, session: Host.Session, window: SessionView.Window, block: String) -> some View {
+        let selected = isSelected(host: host, session: session, window: window)
+        let title = host.title(window)
+        let status = host.status([block] + window.panes)
+        let agentActive = host.windowAgentState(window) != nil
+
+        return Button {
+            onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
+        } label: {
+            HStack(spacing: 10) {
+                ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.1, plate: false)
+                    .frame(width: 23, height: 18)
+                    .overlay(alignment: .topTrailing) {
+                        if status?.state == "done" {
+                            Circle()
+                                .fill(Color.done)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+
+                Text(title.isEmpty ? " " : title.asText)
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.84))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+
+                ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .contentShape(Capsule())
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(Color.clear)
+                        .glassEffect(.regular, in: .capsule)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: title.asText, active: agentActive)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu { tabContextMenu(host: host, session: session, window: window, title: title) }
+    }
+
+    private var expandedFooter: some View {
+        HStack(spacing: 10) {
+            glassCircleButton(
+                systemImage: "arrow.down.right.and.arrow.up.left",
+                label: String(localized: "Collapse Sidebar"),
+                action: onToggleCompact
+            )
+            .accessibilityIdentifier("ipad-sidebar-collapse")
+
+            Spacer()
+
+            InboxToolbarButton(inbox: inbox) {
+                withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
+            }
+            .frame(width: Self.buttonSize, height: Self.buttonSize)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityIdentifier("ipad-sidebar-inbox")
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: Self.buttonSize, height: Self.buttonSize)
+                    .contentShape(.circle)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+            .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
+            .accessibilityIdentifier("ipad-sidebar-settings")
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: - Compact Icon Rail (64 pt)
+
+    private var railContent: some View {
+        let items = inbox
+            ? IPadRailBuilder.inboxItems(hosts: store.hosts)
+            : IPadRailBuilder.items(hosts: hosts, space: currentSpace, book: book, expanded: expanded, collapsed: collapsed, current: current)
+
+        return VStack(spacing: 0) {
+            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
+                .accessibilityIdentifier("ipad-sidebar-hide")
+                .padding(.top, 10)
+                .padding(.bottom, 10)
+
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 6) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        if i > 0 && items[i - 1].groupKey != item.groupKey {
+                            Rectangle()
+                                .fill(Color.primary.opacity(0.14))
+                                .frame(width: 24, height: 0.5)
+                                .padding(.vertical, 3)
+                        }
+                        railItemButton(item)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+
+            VStack(spacing: 10) {
+                InboxToolbarButton(inbox: inbox) {
+                    withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
+                }
+                .frame(width: Self.buttonSize, height: Self.buttonSize)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityIdentifier("ipad-sidebar-inbox")
+
+                Button(action: onOpenSettings) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: Self.buttonSize, height: Self.buttonSize)
+                        .contentShape(.circle)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
+                .accessibilityIdentifier("ipad-sidebar-settings")
+
+                glassCircleButton(
+                    systemImage: "arrow.up.left.and.arrow.down.right",
+                    label: String(localized: "Expand Sidebar"),
+                    action: onToggleCompact
+                )
+                .accessibilityIdentifier("ipad-sidebar-expand")
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func railItemButton(_ item: IPadRailItem) -> some View {
+        let selected = item.matches(current)
+        return Button {
+            onSelect(item.target)
+        } label: {
+            ZStack {
+                if selected {
+                    Circle()
+                        .fill(Color.clear)
+                        .glassEffect(.regular, in: .circle)
+                }
+                ProgramTile(program: .of(item.program), scale: 1.22, plate: false)
+                    .frame(width: 26, height: 20)
+                    .overlay(alignment: .topTrailing) {
+                        railStatusBadge(state: item.state, agent: item.agent)
+                            .offset(x: 4, y: -4)
+                    }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .help(item.title)
+        .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: item.title.asText, active: item.agent)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu {
+            if let host = store.host(item.hostID),
+               let session = host.sessions.first(where: { $0.id == item.sessionID }),
+               let window = session.view?.windows?.first(where: { $0.window_id == item.windowID }) {
+                tabContextMenu(host: host, session: session, window: window, title: item.title)
+            }
+        }
+    }
+
+    @ViewBuilder private func railStatusBadge(state: String?, agent: Bool) -> some View {
+        let dotColor: Color? = switch state {
+        case "blocked": Color.attention
+        case "error": Color.red
+        case "done": Color.done
+        case "working": Color.accentColor
+        default: nil
+        }
+
+        if let dotColor {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 7, height: 7)
+                .padding(1)
+                .background(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95)))
+        } else if agent {
+            Image(systemName: AgentHighlight.badgeSymbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(AgentHighlight.color(for: colorScheme))
+                .padding(1)
+                .background(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.8) : Color.white.opacity(0.9)))
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func glassCircleButton(systemImage: String, label: String, size: CGFloat = IPadVerticalSidebar.buttonSize, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: size >= 38 ? 16 : 14, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: size, height: size)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func isSelected(host: Host, session: Host.Session, window: SessionView.Window) -> Bool {
+        guard let current else { return false }
+        return current.host == host.id && current.session == session.id && window.holds(current.block)
+    }
+
+    private func matches(window: SessionView.Window, on host: Host) -> Bool {
+        query.isEmpty || host.title(window).localizedCaseInsensitiveContains(query)
+    }
+
+    private func matches(session: Host.Session, on host: Host) -> Bool {
+        query.isEmpty
+            || session.label.localizedCaseInsensitiveContains(query)
+            || (session.view?.windows ?? []).contains { matches(window: $0, on: host) }
+    }
+
+    @ViewBuilder private func tabContextMenu(host: Host, session: Host.Session, window: SessionView.Window, title: String) -> some View {
+        let id = window.window_id
+        Button("Rename Tab…", systemImage: "pencil") {
+            renameText = window.name ?? ""
+            renamingTab = (host, session.id, id, title)
+        }
+        if window.name != nil {
+            Button("Reset Name", systemImage: "arrow.uturn.backward") {
+                Task {
+                    do { try await host.renameWindow(id, in: session.id, to: "") } catch {
+                        Toasts.shared.fail("Can't Rename the Tab", error)
+                    }
+                }
+            }
+        }
+        Divider()
+        Button("New Tab", systemImage: "plus") {
+            if host.hasProjects, session.project != nil {
+                newProjectTab(session, on: host)
+            } else {
+                newLooseTab(on: host)
+            }
+        }
+        Button("Close Tab", systemImage: "xmark", role: .destructive) {
+            Task {
+                do { try await host.closeWindow(id, in: session.id) } catch {
+                    Toasts.shared.fail("Can't Close the Tab", error)
+                }
+            }
+        }
+    }
+
+    private func newProjectTab(_ s: Host.Session, on host: Host) {
+        guard let dir = s.project?.dir else { return }
+        opening.insert(s.id)
+        Task {
+            defer { opening.remove(s.id) }
+            do {
+                if host.listsFolders { try await ProjectFolder.ensure(dir) { try await host.folders($0) } }
+                if let b = try await host.newWindow(in: s.id, cwd: dir) {
+                    expanded.insert(HostSection.key(host, s.id))
+                    onSelect(TerminalTarget(host: host.id, session: s.id, block: b, title: ""))
+                }
+            } catch {
+                Toasts.shared.fail("Can't Open a New Tab", error)
+            }
+        }
+    }
+
+    private func newLooseTab(on host: Host) {
+        Task {
+            do {
+                if let (s, b) = try await host.newLooseTab() {
+                    onSelect(TerminalTarget(host: host.id, session: s, block: b, title: ""))
+                }
+            } catch {
+                Toasts.shared.fail("Can't Open a New Tab", error)
+            }
+        }
+    }
+}
