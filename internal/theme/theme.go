@@ -200,6 +200,9 @@ func ColorFor(raw json.RawMessage, dark bool) (ui.Color, bool) {
 // manifest has none.
 type Manifest struct {
 	Name string
+	// Version is the theme's own version string, "" for none
+	// (docs/DSK-012-theme-shaders.md).
+	Version string
 	// Description is a line about the theme that the Extensions page shows
 	// under its name, "" for none (docs/DSK-012-theme-shaders.md).
 	Description string
@@ -257,6 +260,9 @@ const maxManifestBytes = 64 << 10
 // maxDescription is the most characters the description key keeps.
 const maxDescription = 160
 
+// maxVersion is the most characters the version key keeps.
+const maxVersion = 32
+
 // Parse reads a manifest. It drops each bad color, unknown seed, unknown
 // role and unknown key, with a warning for each; it fails only on input
 // that is not a JSON object of the manifest's shape.
@@ -274,7 +280,7 @@ func Parse(b []byte) (*Manifest, []string, error) {
 		Roles map[string]json.RawMessage            `json:"roles"`
 		Term  map[string]json.RawMessage            `json:"terminal"`
 	}
-	known := []string{"name", "seeds", "roles", "terminal", "sidebar", "assets", "metrics", "glass", "spaceTint", "shaders", "description"}
+	known := []string{"name", "version", "seeds", "roles", "terminal", "sidebar", "assets", "metrics", "glass", "spaceTint", "shaders", "description"}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return nil, nil, err
 	}
@@ -356,6 +362,17 @@ func Parse(b []byte) (*Manifest, []string, error) {
 	}
 	if raw, ok := top["spaceTint"]; ok {
 		m.SpaceTint = parseBool("spaceTint", raw, &w)
+	}
+	if raw, ok := top["version"]; ok {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			w.add("version: not a string")
+		} else {
+			var changed bool
+			if m.Version, changed = cleanText(s, maxVersion); changed {
+				w.add("version: control characters removed or cut to %d characters", maxVersion)
+			}
+		}
 	}
 	if raw, ok := top["description"]; ok {
 		var s string
@@ -504,8 +521,9 @@ func Install(srcDir, dir, name string) ([]string, error) {
 
 // Summary is an installed theme as a list shows it.
 type Summary struct {
-	ID   string // the file's name, which appearance.theme takes
-	Name string // the manifest's name, or "" when it has none
+	ID      string // the file's name, which appearance.theme takes
+	Name    string // the manifest's name, or "" when it has none
+	Version string // the manifest's version, or "" when it has none
 	// Description is the manifest's description, or "".
 	Description string
 	Error       string // why it does not load, or ""
@@ -524,7 +542,7 @@ func List(dir string) []Summary {
 		if m, _, err := Load(filepath.Join(dir, de.Name())); err != nil {
 			s.Error = err.Error()
 		} else {
-			s.Name, s.Description = m.Name, m.Description
+			s.Name, s.Version, s.Description = m.Name, m.Version, m.Description
 		}
 		out = append(out, s)
 	}

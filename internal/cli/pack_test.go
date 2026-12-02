@@ -106,7 +106,7 @@ func TestPackInstallTheme(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"name":"Slate","seeds":{"dark":{"accent":"#5b8def"}},"roles":{"sideBar.tabActiveBackground":"#5b8def33"},` +
+	manifest := `{"name":"Slate","version":"0.2.0","seeds":{"dark":{"accent":"#5b8def"}},"roles":{"sideBar.tabActiveBackground":"#5b8def33"},` +
 		`"assets":{"bg":"bg.kage"},"shaders":{"api":1,"background":{"source":"bg"}}}`
 	if err := os.WriteFile(filepath.Join(sub, "theme.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
@@ -207,11 +207,12 @@ func TestPackInstallTheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(listed) != 2 || listed[0].ID != "local" || listed[1].ID != "slate" ||
-		listed[0].Kind != iconpack.KindTheme || listed[1].Name != "Slate" {
+		listed[0].Kind != iconpack.KindTheme || listed[0].Version != "0.2.0" ||
+		listed[1].Name != "Slate" || listed[1].Version != "0.2.0" {
 		t.Fatalf("ls got %+v", listed)
 	}
 	out.Reset()
-	if code, _ := Main([]string{"pack", "ls"}, &out, &errOut, ""); code != ExitOK || !strings.Contains(out.String(), "slate	Slate			theme") {
+	if code, _ := Main([]string{"pack", "ls"}, &out, &errOut, ""); code != ExitOK || !strings.Contains(out.String(), "slate	Slate	0.2.0		theme") {
 		t.Errorf("ls text %q", out.String())
 	}
 	if code, _ := Main([]string{"pack", "rm", "local"}, &out, &errOut, ""); code != ExitOK {
