@@ -3,10 +3,10 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /styles.css
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=60
 
 /app.js
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=60
 
 /
-  Cache-Control: public, max-age=300
+  Cache-Control: public, max-age=60

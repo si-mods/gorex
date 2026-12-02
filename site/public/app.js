@@ -24,9 +24,9 @@ const I18N = {
     "hero.ctaLinux": "Install on Linux",
     "hero.tryDemo": "Try interactive demo",
     "hero.noteDefault":
-      "Signed installer. No Electron, no account wall, no cloud lock-in.",
+      "No Electron, no account wall, no cloud lock-in.",
     "hero.noteMac":
-      "Apple Silicon (macOS 13.0+). Signed & notarized .dmg.",
+      "Apple Silicon (macOS 13.0+). No Electron, no account wall.",
     "hero.noteWin":
       "Windows 10 1809+ (x64 & ARM64). No Electron, no account wall.",
     "hero.noteLinux":
@@ -40,7 +40,7 @@ const I18N = {
       "Running live in your browser with libghostty-vt WebAssembly — zero account required.",
     "dl.eyebrow": "GET GOREX",
     "dl.title": "Download & install.",
-    "dl.lead": "Signed binaries for desktop and headless servers.",
+    "dl.lead": "Native binaries for desktop and headless servers.",
     "dl.macosBadge": "Desktop & Server",
     "dl.winBadge": "Desktop & Server",
     "dl.linuxBadge": "Desktop & Headless Server",
@@ -146,9 +146,9 @@ const I18N = {
     "hero.ctaLinux": "安装 Linux 版",
     "hero.tryDemo": "体验交互演示",
     "hero.noteDefault":
-      "签名安装包。无 Electron，无账号门槛，无云端锁定。",
+      "无 Electron，无账号门槛，无云端锁定。",
     "hero.noteMac":
-      "Apple Silicon（macOS 13.0+），已签名并公证。",
+      "Apple Silicon（macOS 13.0+）。无 Electron，无账号门槛。",
     "hero.noteWin":
       "Windows 10 1809+（x64 与 ARM64）。无 Electron，无账号门槛。",
     "hero.noteLinux":
@@ -162,7 +162,7 @@ const I18N = {
       "由 libghostty-vt WebAssembly 在浏览器内实时驱动，无需登录或配置主机。",
     "dl.eyebrow": "获取 GOREX",
     "dl.title": "下载与安装。",
-    "dl.lead": "面向桌面端与无头服务器的签名安装包。",
+    "dl.lead": "面向桌面端与无头服务器的原生安装包。",
     "dl.macosBadge": "桌面端与服务端",
     "dl.winBadge": "桌面端与服务端",
     "dl.linuxBadge": "桌面端与无头服务端",
