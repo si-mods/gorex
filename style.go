@@ -41,6 +41,10 @@ type colors struct {
 	// tabs; pillLift the active tab's pill on it, lighter than pillFace,
 	// and liftShadow its shadow, so that it stands over the group's face.
 	groupFace, pillLift, liftShadow ui.Color
+	// folderTileTop and folderTileBottom form the vertical gradient of a
+	// project's folder tile; folderTileBorder its hairline rim and
+	// folderTileShadow its tight downward shadow.
+	folderTileTop, folderTileBottom, folderTileBorder, folderTileShadow ui.Color
 
 	busy, attention, done, exited, danger, agent ui.Color
 
@@ -135,6 +139,7 @@ type seeds struct {
 	// picks the ink steps.
 	panel, field, fieldBorder             ui.Color
 	surface, surfaceHover, surfacePressed ui.Color
+	folderTileTop, folderTileBottom       ui.Color
 
 	// Tinted, not black or white ink: the light palette's shadows, backdrop
 	// and pill tint, and the dark palette's cards.
@@ -146,26 +151,26 @@ type seeds struct {
 // panel and accent. A step of 0 is ui.Transparent.
 type inkSteps struct {
 	// Contrast ink.
-	hover, pressed, tabHover, tabSep, groupFace, panelBorder float32
+	hover, pressed, tabHover, tabSep, groupFace, panelBorder, folderTileBorder float32
 	// White ink.
 	cardBorder, cardBorderFocused, track, trackBorder, tabActive, pillFace, pillShadow, pillLift float32
 	// Black ink.
-	liftShadow float32
+	liftShadow, folderTileShadow float32
 	// panel and accent at an alpha.
 	panelGlass, panelSel float32
 }
 
 var lightInk = inkSteps{
-	hover: 0.055, pressed: 0.1, tabHover: 0.05, tabSep: 0.13, groupFace: 0.045, panelBorder: 0.08,
+	hover: 0.055, pressed: 0.1, tabHover: 0.05, tabSep: 0.13, groupFace: 0.045, panelBorder: 0.08, folderTileBorder: 0.10,
 	cardBorder: 0.72, cardBorderFocused: 1, track: 0.34, trackBorder: 0.45, tabActive: 0.97, pillFace: 0.45, pillShadow: 0.06, pillLift: 0.92,
-	liftShadow: 0.06,
+	liftShadow: 0.06, folderTileShadow: 0.10,
 	panelGlass: 0.80, panelSel: 0.12,
 }
 
 var darkInk = inkSteps{
-	hover: 0.08, pressed: 0.14, tabHover: 0.10, tabSep: 0.14, groupFace: 0.05, panelBorder: 0.1,
+	hover: 0.08, pressed: 0.14, tabHover: 0.10, tabSep: 0.14, groupFace: 0.05, panelBorder: 0.1, folderTileBorder: 0.12,
 	cardBorder: 0.05, cardBorderFocused: 0.14, track: 0.06, trackBorder: 0.06, tabActive: 0.14, pillFace: 0.14, pillShadow: 0, pillLift: 0.24,
-	liftShadow: 0.18,
+	liftShadow: 0.18, folderTileShadow: 0.32,
 	panelGlass: 0.78, panelSel: 0.18,
 }
 
@@ -201,6 +206,8 @@ func derive(s seeds) colors {
 		pillFace: ink(white, st.pillFace), pillShadow: ink(white, st.pillShadow),
 		tabHover: ink(contrast, st.tabHover), pillTint: s.pillTint,
 		groupFace: ink(contrast, st.groupFace), pillLift: ink(white, st.pillLift), liftShadow: ink(black, st.liftShadow),
+		folderTileTop: s.folderTileTop, folderTileBottom: s.folderTileBottom,
+		folderTileBorder: ink(contrast, st.folderTileBorder), folderTileShadow: ink(black, st.folderTileShadow),
 
 		busy: s.busy, attention: s.attention, done: s.done, exited: s.exited, danger: s.danger, agent: agent,
 
@@ -238,6 +245,7 @@ var lightSeeds = seeds{
 
 	panel: ui.Hex("#fcfcfd"), field: ui.Hex("#ffffff"), fieldBorder: ui.Hex("#d1d1d6"),
 	surface: ui.Hex("#fcfcfd"), surfaceHover: ui.Hex("#efeff2"), surfacePressed: ui.Hex("#e3e3e8"),
+	folderTileTop: ui.Hex("#ffffff"), folderTileBottom: ui.Hex("#f3f3f5"),
 
 	card:          ui.RGBA(255, 255, 255, 0.66),
 	cardFocused:   ui.RGBA(255, 255, 255, 0.95),
@@ -270,6 +278,7 @@ var darkSeeds = seeds{
 
 	panel: ui.Hex("#26262a"), field: ui.Hex("#1c1c20"), fieldBorder: ui.Hex("#36363c"),
 	surface: ui.Hex("#262629"), surfaceHover: ui.Hex("#303035"), surfacePressed: ui.Hex("#3a3a40"),
+	folderTileTop: ui.Hex("#36363c"), folderTileBottom: ui.Hex("#2a2a30"),
 
 	card:          ui.RGBA(20, 20, 24, 0.5),
 	cardFocused:   ui.RGBA(36, 36, 41, 0.94),

@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Project folder icons in the sidebar now sit on a softly shaded raised tile with a hairline border and subtle shadow in both light and dark appearances.
 - QR scanner error notices, terminal status banners, voice input overlays, and program icon tiles now use continuous rounded corners matching the rest of iOS.
 - The app now speaks Rex API revision 24, so undoable closes, per-window zoom, moving tabs between sessions, file copy and Program Resume records work with the GoRex server.
 - The pane bar now sits beside the key or compose bar on wide screens and as a right-edge rail on narrow screens, freeing vertical space; drag a finger across it to switch panes.
@@ -233,6 +234,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 侧边栏的项目文件夹图标现采用带柔和纵向渐变、细描边与轻微阴影的微浮底片，在浅色与深色外观下更有立体质感。
 - 二维码扫描提示、终端状态横幅、语音输入浮层与程序图标磁贴现已统一使用连续圆角，与 iOS 其余界面圆角曲线保持一致。
 - App 现在使用 Rex API revision 24，GoRex 服务器支持的可撤销关闭、窗口独立缩放、跨会话移动标签、文件复制与程序恢复记录随之可用。
 - 分屏窗格栏现已在宽屏（iPhone Duo、横屏、iPad）并入底部栏右侧同行、窄屏移至右侧竖排，不再占用额外纵向高度，并支持单指在胶囊上滑动切换窗格。

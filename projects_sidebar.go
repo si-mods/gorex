@@ -448,10 +448,23 @@ const (
 	foldRowH        = 26
 )
 
+// paintFolderTile paints a project's folder tile surface: a tight downward
+// shadow, a vertical neutral gradient, and a hairline rim.
+func paintFolderTile(p *ui.Painter, k *colors, r ui.Rect, rad float32) {
+	y, blur := k.shadowAt(1, 2)
+	p.Shadow(r, rad, 0, y, blur, 0, k.folderTileShadow)
+	p.FillGradient(r, ui.LinearGradient{
+		From:  k.folderTileTop,
+		To:    k.folderTileBottom,
+		Angle: 180,
+	}, rad)
+	p.Stroke(r, k.folderTileBorder, rad, 1)
+}
+
 // projectFolderTile is a project's mark: a tile of a tab's size and corners
-// (drawTile), in a neutral face, with a folder in it in the project's color
-// (muted with none), so that a project and its tabs are marks of one kind,
-// told apart by the folder and the colors of the programs.
+// (drawTile), in a raised neutral gradient face, with a folder in it in the
+// project's color (muted with none), so that a project and its tabs are marks
+// of one kind, told apart by the folder and the colors of the programs.
 func projectFolderTile(c *ui.Context, k *colors, color, iconName string) {
 	col := k.textMuted
 	if hex, ok := spaceColorHex(color); ok {
@@ -464,7 +477,10 @@ func projectFolderTile(c *ui.Context, k *colors, color, iconName string) {
 			glyphIcon(c, glyph, 11, col).Shrink(0)
 			return
 		}
-		ui.Row(c).Size(tileW, tileH).Radius(k.radius(radiusTile)).Background(k.text.Alpha(folderTileAlpha)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		rad := k.radius(radiusTile)
+		ui.Row(c).Size(tileW, tileH).Radius(rad).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintFolderTile(p, k, r, rad)
+		}).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			glyphIcon(c, glyph, 11, col).Shrink(0)
 		})
 	})
