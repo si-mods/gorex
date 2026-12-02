@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.75.0
+
+### Features
+
+* **desktop:** add T3 Code-inspired Inbox mode, switch working dots to theme `accent`, remove orange attention dots from tabs and pane headers, and bounce program tiles on `blocked` ([#1421](https://github.com/si-mods/gorex/pull/1421))
+* **site, web:** add gorex.uk product and download page with WebGL2 oil-paint smear and live GoRex Web demo ([#1420](https://github.com/si-mods/gorex/pull/1420), [#1424](https://github.com/si-mods/gorex/pull/1424), [#1425](https://github.com/si-mods/gorex/pull/1425), [#1426](https://github.com/si-mods/gorex/pull/1426))
+
+### Bug Fixes
+
+* **rex:** sync Windows session environment and `PATH` from the registry ([#1418](https://github.com/si-mods/gorex/pull/1418))
+* **projects:** use `ui.TextAreaBase` for multiline prompt editor ([#1415](https://github.com/si-mods/gorex/pull/1415))
+* **ios, web:** unify concentric corner radii and use continuous corners on glass overlays and tiles ([#1416](https://github.com/si-mods/gorex/pull/1416), [#1417](https://github.com/si-mods/gorex/pull/1417))
+
 ## 0.74.0
 
 ### Features
