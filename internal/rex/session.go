@@ -773,12 +773,14 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser, resum
 	}
 	var env []string
 	hasLang := false
+	var basePath string
 	// The server's environment is clean already (serverEnv). cleanEnv here
 	// only guards a server run by hand with AGENT=1 or a marker.
-	for _, kv := range cleanEnv(os.Environ()) {
-		k, _, _ := strings.Cut(kv, "=")
+	for _, kv := range mergeRegistryEnv(cleanEnv(os.Environ()), runAs != nil) {
+		k, v, _ := strings.Cut(kv, "=")
 		switch {
 		case foldName(k) == "PATH" && local:
+			basePath = v
 			continue // added below, with the gorex directory first; Windows's is Path
 		case runAs != nil && (foldName(k) == "HOME" || foldName(k) == "USER" ||
 			foldName(k) == "USERNAME" || foldName(k) == "LOGNAME" || foldName(k) == "SHELL" || k == "MAIL"):
@@ -814,8 +816,8 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser, resum
 	if local {
 		bin := CLIDir()
 		path := bin
-		if p := os.Getenv("PATH"); p != "" {
-			path += string(os.PathListSeparator) + p
+		if basePath != "" {
+			path += string(os.PathListSeparator) + basePath
 		}
 		env = append(env, "GOREX_BIN_DIR="+bin, "GOREX_SERVER="+SocketPath(), "PATH="+path)
 	}
@@ -828,7 +830,7 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser, resum
 	if resumeToken != "" {
 		env = append(env, "OSC7577_TOKEN="+resumeToken)
 	}
-	return fillRegistryEnv(env, runAs != nil)
+	return env
 }
 
 // applySSHAgentEnv enforces the remote client's SSH agent forwarding policy on
