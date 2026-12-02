@@ -21,6 +21,14 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
     private let sourceView = UITextView()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let mode = UISegmentedControl(items: [String(localized: "Rendered"), String(localized: "Source")])
+    private(set) lazy var shareButton: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in
+            self?.share()
+        })
+        item.accessibilityLabel = String(localized: "Share")
+        item.hidesSharedBackground = true
+        return item
+    }()
 
     init(fileURL: URL,
          hostPath: String,
@@ -57,11 +65,11 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         done.accessibilityLabel = String(localized: "Done")
         let modeItem = UIBarButtonItem(customView: mode)
         // iOS 26 draws a glass background behind each bar item. The switch
-        // paints its own capsule, and Done reads as a bare glyph, so the
-        // bar adds no second layer around either.
+        // paints its own capsule, and Share and Done read as bare glyphs,
+        // so the bar adds no second layer around any of them.
         done.hidesSharedBackground = true
         modeItem.hidesSharedBackground = true
-        navigationItem.rightBarButtonItems = [modeItem, done]
+        navigationItem.rightBarButtonItems = [done, shareButton, modeItem]
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -147,6 +155,16 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         sourceView.isHidden = !source
         webView.isHidden = source
         if source { sourceView.flashScrollIndicators() }
+    }
+
+    func makeShareSheet() -> UIActivityViewController {
+        let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        activity.popoverPresentationController?.sourceItem = shareButton
+        return activity
+    }
+
+    private func share() {
+        present(makeShareSheet(), animated: true)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

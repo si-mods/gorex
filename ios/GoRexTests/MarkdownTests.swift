@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 
 /// The page a tapped Markdown file shows, and where its links go
@@ -144,5 +145,30 @@ nonisolated final class MarkdownTests: XCTestCase {
         let link = URL(string: "file:///home/alice/project/Readme.md")!
         XCTAssertEqual(MarkdownLink.destination(of: link, hostPath: "~/project/Readme.md", localFile: local), .sameFile)
         XCTAssertEqual(MarkdownLink.destination(of: link, hostPath: "~/project/Other.md", localFile: local), .ignore)
+    }
+
+    @MainActor
+    func testPreviewControllerHasShareButtonAndAnchorsPopover() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("md-share-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("notes.md")
+        try Data("# Hello\n".utf8).write(to: file)
+
+        let vc = MarkdownPreviewController(fileURL: file, hostPath: "/tmp/notes.md", closed: {})
+        vc.loadViewIfNeeded()
+
+        let items = try XCTUnwrap(vc.navigationItem.rightBarButtonItems)
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items[0].accessibilityLabel, String(localized: "Done"))
+        XCTAssertTrue(items[1] === vc.shareButton)
+        XCTAssertEqual(items[1].accessibilityLabel, String(localized: "Share"))
+        XCTAssertTrue(items[2].customView is UISegmentedControl)
+        for item in items {
+            XCTAssertTrue(item.hidesSharedBackground)
+        }
+
+        XCTAssertEqual(vc.navigationItem.title, "notes.md")
+        _ = vc.makeShareSheet()
     }
 }
