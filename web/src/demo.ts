@@ -36,7 +36,10 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
 
 export function isDemoMode(): boolean {
   try {
-    return new URLSearchParams(location.search).has("demo");
+    return (
+      new URLSearchParams(location.search).has("demo") ||
+      location.pathname.endsWith("/demo.html")
+    );
   } catch {
     return false;
   }
@@ -417,9 +420,12 @@ export function demoTransport(): Transport {
         return reply({ seen_at: new Date().toISOString(), records: [] });
       case "com.superlogical.terminal.write": {
         const b = blocks.get(p.block_id);
-        const b64 = p.args?.data_base64 ?? p.args?.data;
-        if (b && typeof b64 === "string") {
-          handleInput(b, decodeB64(b64));
+        if (b) {
+          if (typeof p.args?.data === "string") {
+            handleInput(b, enc.encode(p.args.data));
+          } else if (typeof p.args?.data_base64 === "string") {
+            handleInput(b, decodeB64(p.args.data_base64));
+          }
         }
         return reply({});
       }
@@ -497,12 +503,15 @@ export function demoTransport(): Transport {
             dv.setUint32(20, 30000, true);
             dv.setBigUint64(24, 1n, true);
             sock.emitBytes(welcome);
-            if (boundBlock) {
-              boundBlock.sockets.add(sock);
-              sock.emitBytes(concatBytes(blankSnap, enc.encode(boundBlock.banner + boundBlock.prompt)));
-            } else {
-              sock.emitBytes(blankSnap);
-            }
+            const initial = boundBlock
+              ? concatBytes(blankSnap, enc.encode(boundBlock.banner + boundBlock.prompt))
+              : blankSnap;
+            if (boundBlock) boundBlock.sockets.add(sock);
+            // Deliver initial snapshot + banner in a macrotask so DataStream.open()
+            // resolves and pane.ts creates TerminalStream before bytes arrive.
+            setTimeout(() => {
+              if (!sock.closed) sock.emitBytes(initial);
+            }, 0);
           }
         },
         (sock) => {

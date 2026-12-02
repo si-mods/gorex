@@ -441,7 +441,7 @@ function filesOf(dir, at = dir) {
  */
 export function writeWorker(dir) {
   const files = filesOf(dir)
-    .filter((f) => !["index.html", "_headers", "sw.js"].includes(f) && !f.startsWith("assets/lazy/"))
+    .filter((f) => !["index.html", "demo.html", "_headers", "sw.js"].includes(f) && !f.startsWith("assets/lazy/"))
     .sort();
   let sw = readFileSync(join(web, "sw.js"), "utf8");
   const h = createHash("sha256").update(sw);
@@ -519,7 +519,9 @@ async function main() {
   const appName = await buildApp(manifest);
   const page = readFileSync(join(web, "index.html"), "utf8");
   if (!page.includes('src="app.js"')) throw new Error('index.html has no <script src="app.js">');
-  writeFileSync(join(dist, "index.html"), page.replace('src="app.js"', `src="${appName}"`));
+  const builtPage = page.replace('src="app.js"', `src="${appName}"`);
+  writeFileSync(join(dist, "index.html"), builtPage);
+  writeFileSync(join(dist, "demo.html"), builtPage);
   // Cloudflare's headers for the files (cache, CSP); see docs/REF-007-web-client.md.
   copyFileSync(join(web, "_headers"), join(dist, "_headers"));
   // The desktop's terminal font, which GoRex embeds too, with its licence.
