@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.75.1
+
+### Features
+
+* **ui:** give project folder tiles a raised gradient surface ([#1419](https://github.com/si-mods/gorex/pull/1419))
+
+### Bug Fixes
+
+* **web, site:** deliver demo snapshot after open, decode UTF-8 writes, and route demo iframe to `/demo?demo=1` ([#1428](https://github.com/si-mods/gorex/pull/1428), [#1430](https://github.com/si-mods/gorex/pull/1430))
+
 ## 0.75.0
 
 ### Features
