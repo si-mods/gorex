@@ -7,8 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"golang.org/x/sys/windows/registry"
 )
 
 // detectAgents finds which knownAgents are executable on Windows: first via
@@ -185,31 +183,7 @@ func windowsAgentDirs(home string) []string {
 }
 
 func windowsRegistryPath() []string {
-	var dirs []string
-	for _, k := range []struct {
-		root registry.Key
-		path string
-	}{
-		{registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`},
-		{registry.CURRENT_USER, `Environment`},
-	} {
-		key, err := registry.OpenKey(k.root, k.path, registry.QUERY_VALUE)
-		if err != nil {
-			continue
-		}
-		if v, _, err := key.GetStringValue("Path"); err == nil {
-			if x, err := registry.ExpandString(v); err == nil {
-				v = x
-			}
-			for _, d := range strings.Split(v, ";") {
-				if d = strings.TrimSpace(d); d != "" {
-					dirs = append(dirs, d)
-				}
-			}
-		}
-		key.Close()
-	}
-	return dirs
+	return windowsRegistryPathDirs(os.Environ())
 }
 
 func findWindowsTool(dirs []string, name string) (string, bool) {

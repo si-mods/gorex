@@ -87,8 +87,18 @@ func TestSessionEnvDropsStarterMarkers(t *testing.T) {
 	if _, ok := remote["GOREX_SERVER"]; ok {
 		t.Error("a remote session got the local server socket")
 	}
-	if remote["PATH"] != os.Getenv("PATH") {
-		t.Errorf("remote PATH = %q, want the server's", remote["PATH"])
+	if runtime.GOOS != "windows" {
+		if remote["PATH"] != os.Getenv("PATH") {
+			t.Errorf("remote PATH = %q, want the server's", remote["PATH"])
+		}
+	} else {
+		remotePath := remote["PATH"]
+		if remotePath == "" {
+			remotePath = remote["Path"]
+		}
+		if strings.HasPrefix(remotePath, CLIDir()+string(os.PathListSeparator)) {
+			t.Errorf("remote PATH %q starts with the gorex directory", remotePath)
+		}
 	}
 }
 

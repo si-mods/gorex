@@ -2,6 +2,6 @@
 
 package rex
 
-// fillRegistryEnv is a Windows affair (sessionenv_windows.go); a session
+// mergeRegistryEnv is a Windows affair (sessionenv_windows.go); a session
 // elsewhere gets the server's environment alone.
-func fillRegistryEnv(env []string, _ bool) []string { return env }
+func mergeRegistryEnv(env []string, _ bool) []string { return env }

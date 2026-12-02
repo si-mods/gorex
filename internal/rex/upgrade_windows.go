@@ -71,7 +71,7 @@ func (s *Server) handOver(exe string, h *handoff) error {
 	// tries again.
 	s.ln.Close()
 	cmd := exec.Command(exe, "-server", "-resume", path)
-	cmd.Env = serverEnv()
+	cmd.Env = mergeRegistryEnv(serverEnv(), false)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.SysProcAttr = detached()
 	cmd.SysProcAttr.AdditionalInheritedHandles = append(inherit, syscall.Handle(ready))
