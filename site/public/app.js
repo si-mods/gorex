@@ -31,14 +31,13 @@ const I18N = {
       "Windows 10 1809+ (x64 & ARM64). No Electron, no account wall.",
     "hero.noteLinux":
       "Desktop & headless server (amd64 & arm64). One-line script, .deb, .rpm, or tarball.",
-    "demo.eyebrow": "INTERACTIVE WORKSPACE",
+    "demo.eyebrow": "LIVE GOREX WEB",
     "demo.title": "Not a screenshot.",
     "demo.lead":
-      "Go on — switch spaces, click a tab, toggle the floating note, or pop open the command palette.",
-    "demo.noteBtn": "Note",
-    "demo.hostsLabel": "REMOTE HOSTS",
+      "This is the real GoRex Web client powered by Ghostty WASM. Click a pane and type help or gorex ls, drag the split divider, or switch spaces.",
+    "demo.openFull": "Open full screen ↗",
     "demo.caption":
-      "Click any tab in the sidebar to see live pane cards, status dots, and remote host splits.",
+      "Running live in your browser with libghostty-vt WebAssembly — zero account required.",
     "dl.eyebrow": "GET GOREX",
     "dl.title": "Download & install.",
     "dl.lead": "Signed binaries for desktop and headless servers.",
@@ -154,14 +153,13 @@ const I18N = {
       "Windows 10 1809+（x64 与 ARM64）。无 Electron，无账号门槛。",
     "hero.noteLinux":
       "支持桌面端与无头服务器（amd64 / arm64），提供一键脚本、.deb、.rpm 与压缩包。",
-    "demo.eyebrow": "交互式工作区",
+    "demo.eyebrow": "真实 GOREX WEB",
     "demo.title": "不是静态截图。",
     "demo.lead":
-      "试试切换工作空间、点击侧边栏标签页、打开悬浮便签，或呼出命令面板。",
-    "demo.noteBtn": "便签",
-    "demo.hostsLabel": "远程主机",
+      "下方直接运行真实 GoRex Web 与 Ghostty WASM 终端。点击窗格输入 help 或 gorex ls，拖拽分屏线，或切换工作空间。",
+    "demo.openFull": "全屏体验 ↗",
     "demo.caption":
-      "点击侧边栏任意标签页，查看分屏卡片、程序状态点与远程主机视图。",
+      "由 libghostty-vt WebAssembly 在浏览器内实时驱动，无需登录或配置主机。",
     "dl.eyebrow": "获取 GOREX",
     "dl.title": "下载与安装。",
     "dl.lead": "面向桌面端与无头服务器的签名安装包。",
@@ -252,113 +250,7 @@ const I18N = {
   },
 };
 
-const SPACES = {
-  work: {
-    projects: [
-      {
-        name: "gorex",
-        tabs: [
-          {
-            id: "dev",
-            title: "dev server + agent",
-            status: "run",
-            panes: [
-              {
-                prog: "claude",
-                dir: "~/src/gorex",
-                agent: true,
-                badge: "agent · active",
-                body: `● Running go test ./internal/rexapi -run TestGateway\n\n=== RUN   TestGatewayWebTransport\n--- PASS: TestGatewayWebTransport (0.14s)\n=== RUN   TestGatewayPairingApproval\n--- PASS: TestGatewayPairingApproval (0.09s)\nPASS\nok  \tgithub.com/si-mods/gorex/internal/rexapi\t0.41s\n\n✓ Ready for verify. Handing pane back to you.`,
-              },
-              {
-                prog: "nvim",
-                dir: "~/src/gorex/site",
-                agent: false,
-                badge: "saved",
-                body: ` 1  // gorex-site · Cloudflare Workers\n 2  {\n 3    "name": "gorex-site",\n 4    "assets": { "directory": "./public" },\n 5    "routes": [{ "pattern": "gorex.uk", "custom_domain": true }]\n 6  }\n\n-- NORMAL --  wrangler.jsonc  6L, 214B`,
-              },
-            ],
-          },
-          {
-            id: "verify",
-            title: "tools/verify",
-            status: "done",
-            panes: [
-              {
-                prog: "go",
-                dir: "~/src/gorex",
-                agent: false,
-                badge: "exit 0",
-                body: `$ go run ./tools/verify\n✓ gofmt (0 files)\n✓ go vet (linux, windows, darwin)\n✓ cross-build (linux/amd64, linux/arm64, windows/amd64, darwin/arm64)\n✓ golangci-lint\n✓ actionlint\n\nVerified: gofmt, vet, cross-builds, lint, actionlint.`,
-              },
-            ],
-          },
-        ],
-      },
-      {
-        name: "studio-mac (remote)",
-        tabs: [
-          {
-            id: "ios-build",
-            title: "xcodebuild · iOS",
-            status: "bell",
-            panes: [
-              {
-                prog: "xcodebuild",
-                dir: "studio-mac:~/gorex/ios",
-                agent: false,
-                badge: "tailcat · 14ms",
-                body: `$ ./ios/scripts/upload\n▸ Archiving Rex Go (0.74.0)\n▸ Signing with Distribution Certificate\n▸ Uploading to App Store Connect...\n✓ Uploaded Rex Go 0.74 (412)\n\n[bell] Build finished in background — notification sent.`,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  infra: {
-    projects: [
-      {
-        name: "build-linux (remote)",
-        tabs: [
-          {
-            id: "tailcat",
-            title: "tailcat + upgrade",
-            status: "done",
-            panes: [
-              {
-                prog: "gorex",
-                dir: "build-linux:/opt/gorex",
-                agent: false,
-                badge: "WireGuard",
-                body: `$ gorex remote status\nHost:      build-linux\nTailcat:   connected (direct UDP, 9ms)\nRelay:     derp.gorex.uk (standby)\nSessions:  6 running (uptime 19d 4h)\n\n$ gorex server upgrade\nupgraded in place; terminal sessions kept`,
-              },
-              {
-                prog: "htop",
-                dir: "build-linux:~",
-                agent: false,
-                badge: "15.2 MB RSS",
-                body: `  CPU[|||||                   14.2%]\n  Mem[||||||||                1.4G/16G]\n\n  PID USER    RES  CPU%  COMMAND\n 1402 deploy  15M   0.4  gorex -server\n 1409 deploy  42M   1.1  go tool mygo build\n 1891 deploy  18M   0.0  zsh (session s_8a2f)`,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-};
-
-const PALETTE_COMMANDS = [
-  { label: "Switch to Work space", key: "⌘1", run: () => selectSpace("work") },
-  { label: "Switch to Infra space (remote)", key: "⌘2", run: () => selectSpace("infra") },
-  { label: "Toggle floating Markdown note", key: "⌥N", run: () => toggleFloatNote() },
-  { label: "Toggle Light / Dark appearance", key: "⌘T", run: () => toggleDemoTheme() },
-  { label: "Jump to Download & Install", key: "⌘D", run: () => document.getElementById("download")?.scrollIntoView({ behavior: "smooth" }) },
-];
-
 let currentLang = "en";
-let currentSpace = "work";
-let currentTabId = "dev";
 let latestVersion = FALLBACK_VERSION;
 let detectedOS = detectOS();
 
@@ -527,126 +419,465 @@ async function hydrateGitHub() {
   }
 }
 
-/* ---------- Interactive Demo ---------- */
-function renderDemo() {
-  const space = SPACES[currentSpace];
-  if (!space) return;
+/* ==========================================================================
+ * WebGL2 Oil-Paint Smear & Spring Displacement-Field Engine
+ * Inspired by ardia.dev's uSmear + spring-damped vector field:
+ * Moving the cursor physically pushes, swirls, and ripples the impasto oil
+ * painting pixels, catches directional brushstroke relief light, and springs
+ * back smoothly. Clicking sends a radial wave + painterly petal burst.
+ * ========================================================================== */
 
-  const sidebar = document.getElementById("demo-sidebar-list");
-  const stage = document.getElementById("demo-stage");
-  if (!sidebar || !stage) return;
+const PAINT_VS = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
 
-  let activeTab = null;
-  sidebar.innerHTML = "";
+const PAINT_FS = `#version 300 es
+precision highp float;
 
-  space.projects.forEach((proj) => {
-    const label = document.createElement("div");
-    label.className = "demo-proj-name";
-    label.textContent = proj.name;
-    sidebar.appendChild(label);
+uniform sampler2D uImage;
+uniform sampler2D uField;
+uniform vec2 uRes;
+uniform vec2 uImgSize;
+uniform vec2 uFocus;
+uniform vec2 uParallax;
+uniform float uTime;
+uniform float uMode; // 0.0 = morning, 1.0 = twilight
 
-    proj.tabs.forEach((tab) => {
-      if (tab.id === currentTabId) activeTab = tab;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `demo-tab-btn${tab.id === currentTabId ? " is-active" : ""}`;
-      btn.innerHTML = `
-        <span class="tab-left">
-          <span class="status-dot ${tab.status}"></span>
-          <span class="tab-title">${escapeHtml(tab.title)}</span>
-        </span>
-      `;
-      btn.addEventListener("click", () => {
-        currentTabId = tab.id;
-        renderDemo();
+in vec2 vUv;
+out vec4 outColor;
+
+vec2 coverUv(vec2 uv) {
+  float winAspect = uRes.x / max(1.0, uRes.y);
+  float imgAspect = uImgSize.x / max(1.0, uImgSize.y);
+  vec2 scale = vec2(1.0);
+  if (winAspect > imgAspect) {
+    scale.y = imgAspect / winAspect;
+  } else {
+    scale.x = winAspect / imgAspect;
+  }
+  // Slight overscan (0.95) so parallax & smear never expose edges.
+  scale *= 0.95;
+  vec2 centered = (uv - uFocus) * scale + uFocus + uParallax;
+  return clamp(vec2(centered.x, 1.0 - centered.y), 0.001, 0.999);
+}
+
+void main() {
+  // Sample spring-damped smear field (encoded in 0..1 around 0.5)
+  vec4 f = texture(uField, vUv);
+  vec2 smear = (f.xy - 0.5) * 2.0;
+  float wake = f.z;
+  float speed = length(smear);
+
+  // Subtle organic wind breath in the lower meadow
+  float meadowMask = smoothstep(0.55, 0.05, vUv.y);
+  vec2 wind = vec2(
+    sin(uTime * 0.85 + vUv.x * 7.5 + vUv.y * 3.0),
+    cos(uTime * 0.65 + vUv.x * 5.0) * 0.45
+  ) * 0.0018 * meadowMask;
+
+  // Displace the actual oil painting pixels along the wet-paint smear vector
+  vec2 disp = smear * 0.048 + wind;
+  vec2 uvBase = coverUv(vUv - disp);
+
+  // Chromatic prism edge dispersion proportional to smear energy
+  float chroma = speed * 0.0065 + wake * 0.003;
+  vec2 chromaDir = speed > 0.001 ? normalize(smear) : vec2(1.0, 0.0);
+  float r = texture(uImage, clamp(uvBase + chromaDir * chroma, 0.001, 0.999)).r;
+  float g = texture(uImage, uvBase).g;
+  float b = texture(uImage, clamp(uvBase - chromaDir * chroma, 0.001, 0.999)).b;
+  vec3 col = vec3(r, g, b);
+
+  // Impasto paint-ridge relief specular from field gradient
+  vec2 texel = vec2(1.0 / 64.0, 1.0 / 36.0);
+  float hL = length(texture(uField, vUv - vec2(texel.x, 0.0)).xy - 0.5);
+  float hR = length(texture(uField, vUv + vec2(texel.x, 0.0)).xy - 0.5);
+  float hD = length(texture(uField, vUv - vec2(0.0, texel.y)).xy - 0.5);
+  float hU = length(texture(uField, vUv + vec2(0.0, texel.y)).xy - 0.5);
+  vec3 nrm = normalize(vec3((hL - hR) * 5.5, (hD - hU) * 5.5, 0.45));
+  vec3 lightDir = normalize(vec3(0.45, 0.65, 0.6));
+  float ridge = max(0.0, dot(nrm, lightDir)) * smoothstep(0.02, 0.35, speed);
+
+  vec3 glossColor = uMode < 0.5
+    ? vec3(1.0, 0.93, 0.76)   // warm sunlight sheen
+    : vec3(0.98, 0.85, 0.52); // golden moonlight sheen
+  col += glossColor * ridge * 0.14;
+  col += glossColor * wake * 0.045;
+
+  outColor = vec4(col, 1.0);
+}
+`;
+
+function compileShader(gl, type, src) {
+  const sh = gl.createShader(type);
+  if (!sh) return null;
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    gl.deleteShader(sh);
+    return null;
+  }
+  return sh;
+}
+
+function initOilPaintScene({ sectionId, canvasId, backdropSel, mode, focus }) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const section = document.getElementById(sectionId);
+  const fxCanvas = document.getElementById(canvasId);
+  const backdrop = section?.querySelector(backdropSel);
+  const img = backdrop?.querySelector("img");
+  if (!section || !fxCanvas || !backdrop || !img) return;
+
+  // Create WebGL2 canvas behind the text & petal overlay
+  const glCanvas = document.createElement("canvas");
+  glCanvas.className = "scene-gl";
+  glCanvas.setAttribute("aria-hidden", "true");
+  backdrop.insertBefore(glCanvas, img);
+
+  const gl = glCanvas.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false });
+  const fxCtx = fxCanvas.getContext("2d");
+  if (!gl) {
+    glCanvas.remove();
+    return;
+  }
+
+  const vs = compileShader(gl, gl.VERTEX_SHADER, PAINT_VS);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, PAINT_FS);
+  if (!vs || !fs) {
+    glCanvas.remove();
+    return;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    glCanvas.remove();
+    return;
+  }
+
+  // Fullscreen quad
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  // Image texture
+  const imgTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, imgTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  // Spring-damped smear field (64x36 grid, RGBA8 with hardware LINEAR filtering)
+  const COLS = 64;
+  const ROWS = 36;
+  const field = new Float32Array(COLS * ROWS * 3); // dx, dy, wake
+  const vel = new Float32Array(COLS * ROWS * 2);   // vx, vy
+  const hold = new Float32Array(COLS * ROWS);
+  const fieldBytes = new Uint8Array(COLS * ROWS * 4);
+  for (let i = 0; i < COLS * ROWS; i++) {
+    fieldBytes[i * 4] = 128;
+    fieldBytes[i * 4 + 1] = 128;
+    fieldBytes[i * 4 + 2] = 0;
+    fieldBytes[i * 4 + 3] = 255;
+  }
+
+  const fieldTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, COLS, ROWS, 0, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
+
+  const uImage = gl.getUniformLocation(prog, "uImage");
+  const uField = gl.getUniformLocation(prog, "uField");
+  const uRes = gl.getUniformLocation(prog, "uRes");
+  const uImgSize = gl.getUniformLocation(prog, "uImgSize");
+  const uFocus = gl.getUniformLocation(prog, "uFocus");
+  const uParallax = gl.getUniformLocation(prog, "uParallax");
+  const uTime = gl.getUniformLocation(prog, "uTime");
+  const uMode = gl.getUniformLocation(prog, "uMode");
+
+  const isMorning = mode === "morning";
+  const PETAL_COLORS = isMorning
+    ? ["#f4b942", "#e87e52", "#7f96d6", "#f7e3b5", "#d98276"]
+    : ["#ffd56b", "#f4976c", "#9eb8ff", "#efe8dc"];
+
+  let imgReady = false;
+  let imgW = 1376;
+  let imgH = 768;
+  let width = 1;
+  let height = 1;
+  let visible = false;
+  let rafId = 0;
+  let lastTs = 0;
+
+  const ptr = { u: 0.5, v: 0.5, prevU: 0.5, prevV: 0.5, active: false, down: false };
+  const par = { x: 0, y: 0, tx: 0, ty: 0 };
+  const petals = [];
+
+  function uploadImage() {
+    if (!img.complete || img.naturalWidth === 0) return;
+    imgW = img.naturalWidth;
+    imgH = img.naturalHeight;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    imgReady = true;
+    backdrop.classList.add("has-gl");
+  }
+  if (img.complete && img.naturalWidth > 0) uploadImage();
+  else img.addEventListener("load", uploadImage, { once: true });
+
+  function resize() {
+    const r = section.getBoundingClientRect();
+    width = Math.max(1, Math.round(r.width));
+    height = Math.max(1, Math.round(r.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    glCanvas.width = Math.round(width * dpr);
+    glCanvas.height = Math.round(height * dpr);
+    fxCanvas.width = Math.round(width * dpr);
+    fxCanvas.height = Math.round(height * dpr);
+    if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+
+  function stepField(dt) {
+    let du = 0;
+    let dv = 0;
+    if (ptr.active && dt > 0) {
+      du = ((ptr.u - ptr.prevU) * width) / dt;
+      dv = ((ptr.v - ptr.prevV) * height) / dt;
+    }
+    ptr.prevU = ptr.u;
+    ptr.prevV = ptr.v;
+
+    const spd = Math.min(Math.hypot(du, dv), 2800);
+    const dragScale = spd > 1 ? Math.min(spd / 520, 2.2) / spd : 0;
+    const baseRadius = Math.min(width, height) * 0.22;
+    const radius = baseRadius * (1 + Math.min(spd / 2200, 0.55));
+    const wakeDecay = Math.exp(-dt / 2.2);
+
+    for (let row = 0; row < ROWS; row++) {
+      const cv = (row + 0.5) / ROWS;
+      for (let col = 0; col < COLS; col++) {
+        const idx = row * COLS + col;
+        const fi = idx * 3;
+        const vi = idx * 2;
+
+        let targetX = 0;
+        let targetY = 0;
+        let w = 0;
+        if (ptr.active) {
+          const dx = ((col + 0.5) / COLS - ptr.u) * width;
+          const dy = (cv - ptr.v) * height;
+          const dist = Math.hypot(dx, dy);
+          if (dist < radius) {
+            const k = 1 - dist / radius;
+            w = k * k * (3 - 2 * k);
+            const core = Math.min(1, dist / (radius * 0.14));
+            const push = (ptr.down ? 1.35 : 0.95) * Math.min(1, w * 1.65) * core;
+            targetX = (dx / (dist || 1)) * push;
+            targetY = (dy / (dist || 1)) * push;
+          }
+        }
+
+        const hit = w > 0.02;
+        hold[idx] = hit ? Math.max(hold[idx], 0.72 * Math.min(1, w * 2)) : Math.max(0, hold[idx] - dt);
+        const omega = 6.4 - 4.8 * Math.min(1, hold[idx] / 0.14);
+        const kSpring = hit ? 240 * w + omega * omega : omega * omega;
+        const cDamp = hit ? 28 * Math.sqrt(w) + 2 * omega : 2 * omega;
+
+        const left = col > 0 ? fi - 3 : fi;
+        const right = col < COLS - 1 ? fi + 3 : fi;
+        const down = row > 0 ? fi - COLS * 3 : fi;
+        const up = row < ROWS - 1 ? fi + COLS * 3 : fi;
+
+        for (let axis = 0; axis < 2; axis++) {
+          const cur = field[fi + axis];
+          const avg = (field[left + axis] + field[right + axis] + field[down + axis] + field[up + axis]) * 0.25;
+          const tgt = axis === 0 ? targetX : targetY;
+          const swipe = (axis === 0 ? du : dv) * dragScale * w;
+          const acc = kSpring * (tgt - cur) - cDamp * vel[vi + axis] + 5.5 * (avg - cur);
+          vel[vi + axis] += acc * dt + swipe * 16 * dt;
+          const next = Math.max(-1.0, Math.min(1.0, cur + vel[vi + axis] * dt));
+          field[fi + axis] = next;
+        }
+
+        const wake = Math.max(field[fi + 2] * wakeDecay, w * w * Math.min(1, 0.35 + spd / 900));
+        field[fi + 2] = wake < 0.004 ? 0 : Math.min(1, wake);
+
+        const bi = idx * 4;
+        fieldBytes[bi] = Math.round((field[fi] * 0.5 + 0.5) * 255);
+        fieldBytes[bi + 1] = Math.round((field[fi + 1] * 0.5 + 0.5) * 255);
+        fieldBytes[bi + 2] = Math.round(field[fi + 2] * 255);
+      }
+    }
+  }
+
+  function rippleAndBurst(px, py) {
+    const u = px / Math.max(1, width);
+    const v = 1 - py / Math.max(1, height);
+    const rad = Math.min(width, height) * 0.28;
+    for (let row = 0; row < ROWS; row++) {
+      const cv = (row + 0.5) / ROWS;
+      for (let col = 0; col < COLS; col++) {
+        const dx = ((col + 0.5) / COLS - u) * width;
+        const dy = (cv - v) * height;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < rad) {
+          const k = 1 - dist / rad;
+          const idx = row * COLS + col;
+          const impulse = k * k * 9.5;
+          vel[idx * 2] += (dx / dist) * impulse;
+          vel[idx * 2 + 1] += (dy / dist) * impulse;
+          field[idx * 3 + 2] = Math.min(1, field[idx * 3 + 2] + k * 0.85);
+        }
+      }
+    }
+
+    for (let i = 0; i < 16; i++) {
+      if (petals.length > 72) petals.shift();
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+      const s = 110 + Math.random() * 210;
+      petals.push({
+        x: px,
+        y: py,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        age: 0,
+        life: 1.4 + Math.random() * 1.1,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 7,
+        size: 5 + Math.random() * 5,
+        color: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)],
       });
-      sidebar.appendChild(btn);
-    });
-  });
-
-  if (!activeTab) {
-    activeTab = space.projects[0].tabs[0];
-    currentTabId = activeTab.id;
+    }
   }
 
-  stage.innerHTML = "";
-  activeTab.panes.forEach((pane) => {
-    const card = document.createElement("div");
-    card.className = `pane-card${pane.agent ? " is-agent" : ""}`;
-    card.innerHTML = `
-      <div class="pane-head">
-        <span class="pane-prog">${escapeHtml(pane.prog)} <span class="pane-dir">${escapeHtml(pane.dir)}</span></span>
-        <span class="pane-badge">${escapeHtml(pane.badge)}</span>
-      </div>
-      <pre class="pane-pre">${escapeHtml(pane.body)}</pre>
-    `;
-    stage.appendChild(card);
+  section.addEventListener("pointermove", (e) => {
+    const r = section.getBoundingClientRect();
+    const nx = e.clientX - r.left;
+    const ny = e.clientY - r.top;
+    ptr.u = nx / Math.max(1, r.width);
+    ptr.v = 1 - ny / Math.max(1, r.height);
+    if (!ptr.active) {
+      ptr.prevU = ptr.u;
+      ptr.prevV = ptr.v;
+    }
+    ptr.active = true;
+    par.tx = (ptr.u - 0.5) * -0.012;
+    par.ty = (ptr.v - 0.5) * -0.009;
   });
 
-  document.querySelectorAll(".space-chip").forEach((chip) => {
-    const isSel = chip.getAttribute("data-space") === currentSpace;
-    chip.classList.toggle("is-active", isSel);
-    chip.setAttribute("aria-selected", String(isSel));
+  section.addEventListener("pointerleave", () => {
+    ptr.active = false;
+    ptr.down = false;
+    par.tx = 0;
+    par.ty = 0;
   });
-}
 
-function selectSpace(spaceId) {
-  if (!SPACES[spaceId]) return;
-  currentSpace = spaceId;
-  currentTabId = SPACES[spaceId].projects[0].tabs[0].id;
-  renderDemo();
-}
+  section.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("a, button, input, summary")) return;
+    ptr.down = true;
+    const r = section.getBoundingClientRect();
+    rippleAndBurst(e.clientX - r.left, e.clientY - r.top);
+  });
 
-function toggleFloatNote(force) {
-  const note = document.getElementById("demo-float-note");
-  if (!note) return;
-  note.hidden = typeof force === "boolean" ? !force : !note.hidden;
-}
+  window.addEventListener("pointerup", () => {
+    ptr.down = false;
+  });
 
-function toggleDemoTheme() {
-  const frame = document.getElementById("demo-app");
-  const label = document.getElementById("demo-theme-label");
-  if (!frame || !label) return;
-  const next = frame.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  frame.setAttribute("data-theme", next);
-  label.textContent = next === "dark" ? "Light" : "Dark";
-}
+  function render(ts) {
+    if (!visible) {
+      rafId = 0;
+      return;
+    }
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
 
-function openPalette(open) {
-  const el = document.getElementById("demo-palette");
-  const input = document.getElementById("demo-palette-input");
-  if (!el) return;
-  el.hidden = !open;
-  if (open && input) {
-    input.value = "";
-    renderPaletteList("");
-    input.focus();
+    stepField(dt);
+    par.x += (par.tx - par.x) * Math.min(1, dt * 6);
+    par.y += (par.ty - par.y) * Math.min(1, dt * 6);
+
+    if (imgReady) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COLS, ROWS, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
+
+      gl.useProgram(prog);
+      gl.bindVertexArray(vao);
+      gl.uniform1i(uImage, 0);
+      gl.uniform1i(uField, 1);
+      gl.uniform2f(uRes, width, height);
+      gl.uniform2f(uImgSize, imgW, imgH);
+      gl.uniform2f(uFocus, focus[0], focus[1]);
+      gl.uniform2f(uParallax, par.x, par.y);
+      gl.uniform1f(uTime, ts * 0.001);
+      gl.uniform1f(uMode, isMorning ? 0.0 : 1.0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    if (fxCtx) {
+      fxCtx.clearRect(0, 0, width, height);
+      const damp = Math.exp(-dt * 2.1);
+      for (let i = petals.length - 1; i >= 0; i--) {
+        const p = petals[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          petals.splice(i, 1);
+          continue;
+        }
+        p.vx = p.vx * damp + Math.sin(p.age * 5 + p.rot) * 48 * dt;
+        p.vy = p.vy * damp + 190 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.spin * dt;
+
+        const fade = Math.min(1, (p.life - p.age) / 0.5) * Math.min(1, p.age / 0.06);
+        fxCtx.save();
+        fxCtx.globalAlpha = fade * 0.92;
+        fxCtx.translate(p.x, p.y);
+        fxCtx.rotate(p.rot);
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+        fxCtx.fill();
+        fxCtx.restore();
+      }
+      fxCtx.globalAlpha = 1;
+    }
+
+    rafId = requestAnimationFrame(render);
   }
-}
 
-function renderPaletteList(query) {
-  const list = document.getElementById("demo-palette-list");
-  if (!list) return;
-  const q = query.trim().toLowerCase();
-  list.innerHTML = "";
-  PALETTE_COMMANDS.filter((c) => !q || c.label.toLowerCase().includes(q)).forEach((cmd) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "palette-item";
-    btn.innerHTML = `<span>${escapeHtml(cmd.label)}</span><kbd>${escapeHtml(cmd.key)}</kbd>`;
-    btn.addEventListener("click", () => {
-      openPalette(false);
-      cmd.run();
-    });
-    list.appendChild(btn);
-  });
-}
+  resize();
+  window.addEventListener("resize", resize, { passive: true });
 
-function escapeHtml(str) {
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+  const io = new IntersectionObserver(
+    (entries) => {
+      visible = Boolean(entries[0]?.isIntersecting);
+      if (visible && !rafId) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(render);
+      }
+    },
+    { threshold: 0.02 },
+  );
+  io.observe(section);
 }
 
 /* ---------- Event Wiring ---------- */
@@ -658,7 +889,6 @@ function init() {
     currentLang = "zh";
   }
   applyI18n();
-  renderDemo();
   hydrateGitHub();
 
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
@@ -682,28 +912,6 @@ function init() {
       mobileMenu.hidden = true;
       menuBtn?.setAttribute("aria-expanded", "false");
     });
-  });
-
-  // Demo controls
-  document.querySelectorAll(".space-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const s = chip.getAttribute("data-space");
-      if (s) selectSpace(s);
-    });
-  });
-  document.getElementById("demo-float-btn")?.addEventListener("click", () => toggleFloatNote());
-  document.getElementById("demo-float-close")?.addEventListener("click", () => toggleFloatNote(false));
-  document.getElementById("demo-theme-btn")?.addEventListener("click", () => toggleDemoTheme());
-  document.getElementById("demo-palette-btn")?.addEventListener("click", () => openPalette(true));
-  document.getElementById("demo-palette-close")?.addEventListener("click", () => openPalette(false));
-  document.getElementById("demo-palette")?.addEventListener("click", (e) => {
-    if (e.target === e.currentTarget) openPalette(false);
-  });
-  document.getElementById("demo-palette-input")?.addEventListener("input", (e) => {
-    renderPaletteList(e.target.value);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") openPalette(false);
   });
 
   // Linux install tabs
@@ -742,7 +950,7 @@ function init() {
     });
   });
 
-  // Platform jump links highlight the target group briefly
+  // Platform jump links
   document.querySelectorAll("[data-platform-jump]").forEach((link) => {
     link.addEventListener("click", (e) => {
       const plat = link.getAttribute("data-platform-jump");
@@ -754,293 +962,21 @@ function init() {
     });
   });
 
-  // Painterly interactive mouse effects for Hero & Twilight sections
-  initSceneFX({
+  // WebGL2 interactive wet-paint smear on Hero and Twilight paintings
+  initOilPaintScene({
     sectionId: "top",
     canvasId: "hero-fx",
-    backdropSel: ".hero-backdrop img",
+    backdropSel: ".hero-backdrop",
     mode: "morning",
+    focus: [0.62, 0.42],
   });
-  initSceneFX({
+  initOilPaintScene({
     sectionId: "ready",
     canvasId: "closing-fx",
-    backdropSel: ".closing-backdrop img",
+    backdropSel: ".closing-backdrop",
     mode: "twilight",
+    focus: [0.68, 0.48],
   });
-}
-
-function initSceneFX({ sectionId, canvasId, backdropSel, mode }) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const section = document.getElementById(sectionId);
-  const canvas = document.getElementById(canvasId);
-  const img = section?.querySelector(backdropSel);
-  if (!section || !canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const isMorning = mode === "morning";
-  const PETAL_COLORS = isMorning
-    ? ["#f4b942", "#e87e52", "#7f96d6", "#f7e3b5", "#d98276"]
-    : ["#ffd56b", "#f4976c", "#9eb8ff", "#efe8dc"];
-
-  let width = 1;
-  let height = 1;
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let visible = false;
-  let rafId = 0;
-  let lastTs = 0;
-
-  const pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, down: false };
-  const motes = [];
-  const petals = [];
-  const sparks = [];
-
-  function resize() {
-    const r = section.getBoundingClientRect();
-    width = Math.max(1, Math.round(r.width));
-    height = Math.max(1, Math.round(r.height));
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    if (motes.length === 0) {
-      const count = isMorning ? 26 : 34;
-      for (let i = 0; i < count; i++) {
-        motes.push({
-          x: Math.random() * width,
-          y: height * (isMorning ? 0.35 + Math.random() * 0.6 : 0.15 + Math.random() * 0.78),
-          vx: 0,
-          vy: 0,
-          r: isMorning ? 2.2 + Math.random() * 2.6 : 1.8 + Math.random() * 2.8,
-          phase: Math.random() * Math.PI * 2,
-          speed: 0.5 + Math.random() * 0.9,
-          hue: isMorning ? (Math.random() < 0.7 ? "255, 224, 130" : "248, 175, 132") : "255, 225, 132",
-        });
-      }
-    }
-  }
-
-  function spawnTrail(x, y, speed) {
-    const count = Math.min(3, 1 + Math.floor(speed / 600));
-    for (let i = 0; i < count; i++) {
-      if (sparks.length > 90) sparks.shift();
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 4 + Math.random() * 18;
-      sparks.push({
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist,
-        vx: (Math.random() - 0.5) * 34 + pointer.vx * 0.08,
-        vy: -14 - Math.random() * 28 + pointer.vy * 0.06,
-        age: 0,
-        life: 0.55 + Math.random() * 0.5,
-        size: 2.2 + Math.random() * 3.4,
-        color: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)],
-      });
-    }
-  }
-
-  function burst(x, y) {
-    for (const m of motes) {
-      const dx = m.x - x;
-      const dy = m.y - y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d < 240) {
-        const push = (1 - d / 240) * 320;
-        m.vx += (dx / d) * push;
-        m.vy += (dy / d) * push - 60;
-      }
-    }
-    for (let i = 0; i < 16; i++) {
-      if (petals.length > 80) petals.shift();
-      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
-      const spd = 120 + Math.random() * 220;
-      petals.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        age: 0,
-        life: 1.5 + Math.random() * 1.2,
-        rot: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 7,
-        size: 5 + Math.random() * 5,
-        color: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)],
-      });
-    }
-  }
-
-  section.addEventListener("pointermove", (e) => {
-    const r = section.getBoundingClientRect();
-    const nx = e.clientX - r.left;
-    const ny = e.clientY - r.top;
-    if (pointer.active) {
-      pointer.vx = (nx - pointer.x) * 30;
-      pointer.vy = (ny - pointer.y) * 30;
-    }
-    pointer.x = nx;
-    pointer.y = ny;
-    pointer.active = true;
-
-    const spd = Math.hypot(pointer.vx, pointer.vy);
-    if (spd > 80) spawnTrail(nx, ny, spd);
-
-    if (img) {
-      const rx = (nx / Math.max(1, r.width) - 0.5) * -14;
-      const ry = (ny / Math.max(1, r.height) - 0.5) * -10;
-      img.style.setProperty("--px", `${rx.toFixed(1)}px`);
-      img.style.setProperty("--py", `${ry.toFixed(1)}px`);
-    }
-  });
-
-  section.addEventListener("pointerleave", () => {
-    pointer.active = false;
-    pointer.vx = 0;
-    pointer.vy = 0;
-    if (img) {
-      img.style.setProperty("--px", "0px");
-      img.style.setProperty("--py", "0px");
-    }
-  });
-
-  section.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("a, button, input, summary")) return;
-    const r = section.getBoundingClientRect();
-    burst(e.clientX - r.left, e.clientY - r.top);
-  });
-
-  function frame(ts) {
-    if (!visible) {
-      rafId = 0;
-      return;
-    }
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-    lastTs = ts;
-    const t = ts * 0.001;
-
-    ctx.clearRect(0, 0, width, height);
-
-    // Subtle warm prismatic light aura following cursor
-    if (pointer.active) {
-      const grad = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 130);
-      if (isMorning) {
-        grad.addColorStop(0, "rgba(255, 224, 138, 0.20)");
-        grad.addColorStop(0.5, "rgba(244, 158, 118, 0.08)");
-        grad.addColorStop(1, "rgba(255, 224, 138, 0)");
-      } else {
-        grad.addColorStop(0, "rgba(255, 215, 110, 0.16)");
-        grad.addColorStop(0.5, "rgba(130, 170, 255, 0.07)");
-        grad.addColorStop(1, "rgba(255, 215, 110, 0)");
-      }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(pointer.x, pointer.y, 130, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Floating sunlight motes / twilight fireflies
-    const damp = Math.exp(-dt * 2.2);
-    for (const m of motes) {
-      const o = t * m.speed + m.phase;
-      m.vx += (Math.sin(o * 1.2) * 16 + Math.cos(o * 0.6) * 10) * dt;
-      m.vy += (Math.cos(o * 1.1) * 12 - 6) * dt;
-
-      if (pointer.active) {
-        const dx = m.x - pointer.x;
-        const dy = m.y - pointer.y;
-        const d = Math.hypot(dx, dy) || 1;
-        if (d < 135) {
-          const f = (1 - d / 135) * 260 * dt;
-          m.vx += (dx / d) * f;
-          m.vy += (dy / d) * f;
-        }
-      }
-
-      m.vx *= damp;
-      m.vy *= damp;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-
-      if (m.x < -16) m.x = width + 16;
-      if (m.x > width + 16) m.x = -16;
-      if (m.y < height * 0.1) m.y = height * 0.94;
-      if (m.y > height + 16) m.y = height * 0.25;
-
-      const glow = 0.25 + 0.75 * Math.pow(Math.max(0, Math.sin(t * 1.6 * m.speed + m.phase)), 2);
-      const rad = m.r * (1.8 + glow * 1.4);
-      const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, rad);
-      g.addColorStop(0, `rgba(${m.hue}, ${(0.75 * glow).toFixed(3)})`);
-      g.addColorStop(1, `rgba(${m.hue}, 0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Cursor trail sparks
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const s = sparks[i];
-      s.age += dt;
-      if (s.age >= s.life) {
-        sparks.splice(i, 1);
-        continue;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      const p = s.age / s.life;
-      const alpha = Math.min(1, p / 0.15) * (1 - p) * (1 - p) * 0.85;
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = s.color;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.size * (0.6 + 0.5 * (1 - p)), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Click burst painterly petals
-    const pDamp = Math.exp(-dt * 2.1);
-    for (let i = petals.length - 1; i >= 0; i--) {
-      const p = petals[i];
-      p.age += dt;
-      if (p.age >= p.life) {
-        petals.splice(i, 1);
-        continue;
-      }
-      p.vx = p.vx * pDamp + Math.sin(p.age * 5 + p.rot) * 48 * dt;
-      p.vy = p.vy * pDamp + 190 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.spin * dt;
-
-      const fade = Math.min(1, (p.life - p.age) / 0.5) * Math.min(1, p.age / 0.06);
-      ctx.save();
-      ctx.globalAlpha = fade * 0.92;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-
-    rafId = requestAnimationFrame(frame);
-  }
-
-  resize();
-  window.addEventListener("resize", resize, { passive: true });
-
-  const io = new IntersectionObserver(
-    (entries) => {
-      visible = Boolean(entries[0]?.isIntersecting);
-      if (visible && !rafId) {
-        lastTs = 0;
-        rafId = requestAnimationFrame(frame);
-      }
-    },
-    { threshold: 0.02 }
-  );
-  io.observe(section);
 }
 
 init();

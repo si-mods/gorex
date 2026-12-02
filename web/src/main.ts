@@ -12,6 +12,7 @@ import { Host, loadHosts, mixedContent, parsePairingLink, Problem, problem as ne
 import { HostLink, HostList } from "./hosts";
 import { commandBox, icon } from "./ui";
 import { HostConn, HostEvents, Session } from "./hostconn";
+import { demoHost, demoTransport, isDemoMode } from "./demo";
 import { localize, Msg, msg, onLanguageChange, PlainKey, t } from "./i18n";
 import { commandTitle, keysOf, shortcut } from "./keys";
 import { CommandPalette, PaletteItem } from "./palette";
@@ -60,6 +61,7 @@ const settingsCode = new Chunk("settings", () => t("chunkSettings"), () => impor
 const guideCode = new Chunk("guide", () => t("chunkGuide"), () => import("./guide"));
 const welcomeCode = new Chunk("welcome", () => t("chunkWelcome"), () => import("./welcome"));
 
+const isDemo = isDemoMode();
 const $ = (id: string) => document.getElementById(id)!;
 const stage = $("stage");
 const shell = { flavor: "com.superlogical.terminal.shell" };
@@ -352,7 +354,7 @@ async function main() {
       tailnet.dispose();
       tailcat.dispose();
     });
-    if (prefs.tailscalePersist && prefs.tailscaleOn) void tailnet.turnOn();
+    if (!isDemo && prefs.tailscalePersist && prefs.tailscaleOn) void tailnet.turnOn();
     $("open-settings").onclick = () => withSettings((s) => s.toggle());
     mountCorner($("corner"), () => withSettings((s) => s.toggle()));
     // A change of language says the page's words again in it: the dialogs say theirs themselves.
@@ -367,6 +369,16 @@ async function main() {
   } catch (e) {
     status(() => t("statusLoadFailed", { error: describe(e) }));
     boot.fail(() => t("bootFailedText", { error: describe(e) }));
+    return;
+  }
+  if (isDemo) {
+    const h = demoHost();
+    const c = new HostConn(h, demoTransport(), hostEvents, tailnet, tailcat);
+    conns.set(h.id, c);
+    c.start();
+    pending = { host: h.id };
+    select(h);
+    sidebar();
     return;
   }
   // A quick link: ?host=URL or #host=URL&wt=sha256-... adds the host, or chooses it, and leaves the address bar.
@@ -797,6 +809,10 @@ function elsewhere() {
 
 /** The hosts in the sidebar's order: the host list's, then the tailnet's by name, connected or found. */
 function sidebarHosts(): Host[] {
+  if (isDemo) {
+    const c = conns.get("demo");
+    return c ? [c.host] : [];
+  }
   const ts = new Map<string, Host>();
   for (const c of conns.values()) if (c.host.kind === "tailnet") ts.set(c.host.id, c.host);
   if (tailnet.status() === "running") for (const h of tailnet.hosts) if (!ts.has(h.id)) ts.set(h.id, h);
@@ -1411,7 +1427,7 @@ document.fonts.addEventListener("loadingdone", () => {
 /** The place kept, after gorex.host of a page from before moved into it (place.ts). */
 const startAt = startPlace(loadHosts().map((h) => h.id));
 // No saved host: the first screen has the whole window from the first frame, as before main() has run.
-document.body.classList.toggle("onboarding", !loadHosts().length && !startAt);
+document.body.classList.toggle("onboarding", !isDemo && !loadHosts().length && !startAt);
 // The tabs' place from the first frame too.
 document.body.dataset.tabs = prefs.tabPlacement;
 initTooltips();
