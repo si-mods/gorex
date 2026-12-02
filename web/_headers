@@ -13,7 +13,7 @@
 # sw.js, the Service Worker, and the manifest are revalidated on every load
 # too, so that a new build is found.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src http: https:; connect-src 'self' http: https: ws: wss: https://controlplane.tailscale.com wss://controlplane.tailscale.com wss://*.tailscale.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://gorex.uk https://www.gorex.uk
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src http: https:; connect-src 'self' http: https: ws: wss: https://controlplane.tailscale.com wss://controlplane.tailscale.com wss://*.tailscale.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://gorex.uk https://www.gorex.uk http://gorex.uk http://www.gorex.uk
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
 
