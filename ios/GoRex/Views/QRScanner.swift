@@ -26,7 +26,7 @@ struct QRScanner: View {
             .overlay(alignment: .bottom) {
                 if let problem {
                     Text(problem).multilineTextAlignment(.center).padding(16)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                        .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
                         .padding(20)
                 }
             }
