@@ -33,10 +33,15 @@ func textField(c *ui.Context, k *colors, value *string, size fieldSize) ui.Eleme
 	return in
 }
 
-// multilineField returns a macOS-styled multiline text input of height DIPs,
+// multilineField returns a macOS-styled multiline textarea of height DIPs,
 // matching textField's chrome and accent focus ring.
 func multilineField(c *ui.Context, k *colors, value *string, height float32) ui.Element {
-	in := styledField(c, k, value).Multiline(true).Height(height).FontSize(fontBody).Padding(8).
+	in := ui.TextAreaBase(c, value).
+		TextColor(k.text).
+		SelectionColor(k.accent.Alpha(0.3)).
+		CaretColor(k.accent).
+		CaretWidth(1.5).
+		Height(height).FontSize(fontBody).Padding(8).
 		Radius(k.radius(radiusS)).PlaceholderColor(k.textMuted.Alpha(0.72))
 	applyFieldChrome(in, k, in.Focused())
 	return in

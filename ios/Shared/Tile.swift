@@ -18,7 +18,7 @@ struct ProgramTile: View {
 
     var body: some View {
         let k = scale
-        let card = RoundedRectangle(cornerRadius: 4.5 * k)
+        let card = RoundedRectangle(cornerRadius: 4.5 * k, style: .continuous)
         Group {
             if let grad = program.tileBgGradient {
                 card.fill(grad.gradient)
@@ -47,7 +47,7 @@ struct ProgramTile: View {
             .background {
                 // A dark rim on a dark page, a light one on a light page.
                 if scheme == .dark || plate {
-                    RoundedRectangle(cornerRadius: 4.5 * k + 0.75).fill(scheme == .dark ? .black.opacity(0.7) : .white.opacity(0.95))
+                    RoundedRectangle(cornerRadius: 4.5 * k + 0.75, style: .continuous).fill(scheme == .dark ? .black.opacity(0.7) : .white.opacity(0.95))
                         .padding(scheme == .dark ? -0.75 : -k)
                 }
             }

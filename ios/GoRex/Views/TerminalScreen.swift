@@ -1175,7 +1175,7 @@ struct TerminalScreen: View {
     }
 
     private func label(_ s: String) -> some View {
-        Text(s).font(.callout).padding(12).glassEffect(.regular, in: .rect(cornerRadius: 14))
+        Text(s).font(.callout).padding(12).glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -1201,7 +1201,7 @@ private struct Reconnecting: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
         .allowsHitTesting(false)
@@ -1356,7 +1356,7 @@ private struct Heard: View {
             .accessibilityLabel("Cancel")
         }
         .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
         .padding([.horizontal, .bottom], 12)
     }
 }
