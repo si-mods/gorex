@@ -376,7 +376,8 @@ nonisolated enum FileLink {
             if let url = WebLink.url(full, matched: true) { return .web(url) }
             if let t = target(full, matched: true) {
                 switch t {
-                case .file(let p, let hidden) where !hidden && p.contains("/"): return .file(p, hidden: false)
+                case .file(let p, let hidden) where !hidden && (p.contains("/") || isPreviewableFile(p)):
+                    return .file(p, hidden: false)
                 case .web(let u): return .web(u)
                 default: break
                 }
@@ -397,17 +398,29 @@ nonisolated enum FileLink {
 
     private static func wrappedToken(rows: [String], foundRow: Int, tokStart: String.Index, tokEnd: String.Index, columns: Int) -> String? {
         let isDelimiter: (Character) -> Bool = { $0.isWhitespace || proseDelimiters.contains($0) }
+        let isSentencePunctuation: (Character) -> Bool = { ",;:!?".contains($0) }
         let line = rows[foundRow]
         let trimmedRightString: (String) -> String = { s in
-            String(s.reversed().drop(while: { $0 == " " }).reversed())
+            String(s.reversed().drop(while: { $0.isWhitespace }).reversed())
         }
+        // A row wrapped into `nextToken` when it ends on a mid-path separator
+        // (`-`, `/`, `_`), reaches near the right margin, or `nextToken` starts
+        // with a mid-path separator (`/`, `-`, `_`, `.`) and could not fit on
+        // `prevLine`. ASCII sentence punctuation (`,`, `;`, `:`, `!`, `?`)
+        // ends prose rather than a wrapped path (except `:` before `//`).
         let looksWrapped: (String, Substring) -> Bool = { prevLine, nextToken in
             let trimmed = trimmedRightString(prevLine)
             guard let last = trimmed.last, !isDelimiter(last), !nextToken.isEmpty else { return false }
+            if isSentencePunctuation(last) {
+                return last == ":" && nextToken.hasPrefix("//")
+            }
             if last == "-" || last == "/" || last == "_" { return true }
             let w = displayWidth(trimmed)
             if w >= max(columns - 8, 1) { return true }
-            return w + displayWidth(String(nextToken)) > max(columns - 6, 1)
+            if let first = nextToken.first, first == "/" || first == "-" || first == "_" || first == "." {
+                return w + displayWidth(String(nextToken)) > max(columns - 6, 1)
+            }
+            return false
         }
 
         var joined = String(line[tokStart..<tokEnd])
@@ -415,12 +428,12 @@ nonisolated enum FileLink {
         var endRow = foundRow
         let maxSteps = 6
 
-        var atRowStart = line[..<tokStart].allSatisfy { $0 == " " }
+        var atRowStart = line[..<tokStart].allSatisfy { $0.isWhitespace }
+        var startRowTok = line[tokStart..<tokEnd]
         var r = foundRow - 1
         while atRowStart, r >= max(0, foundRow - maxSteps) {
             let prevLine = rows[r]
-            let currentFirst = Substring(joined.prefix(while: { !isDelimiter($0) }))
-            guard looksWrapped(prevLine, currentFirst) else { break }
+            guard looksWrapped(prevLine, startRowTok) else { break }
             let trimmedRight = trimmedRightString(prevLine)
             guard !trimmedRight.isEmpty else { break }
             var pStart = trimmedRight.endIndex
@@ -431,22 +444,37 @@ nonisolated enum FileLink {
             }
             let prevTok = trimmedRight[pStart..<trimmedRight.endIndex]
             guard !prevTok.isEmpty else { break }
-            let prevAtRowStart = trimmedRight[..<pStart].allSatisfy { $0 == " " }
+            let prevAtRowStart = trimmedRight[..<pStart].allSatisfy { $0.isWhitespace }
             if isSeparateRoot(prev: prevTok, prevAtRowStart: prevAtRowStart, next: Substring(joined)) { break }
-            let looksLikeLink = prevTok.contains("/") || prevTok.contains("://") || prevTok.hasPrefix("~") || prevTok.hasPrefix(".") || joined.contains("/")
+            let prevHasLinkMarker = prevTok.contains("/") || prevTok.contains("://")
+                || prevTok.hasPrefix("~") || prevTok.hasPrefix(".")
+                || prevTok.last.map({ $0 == "-" || $0 == "_" }) == true
+            let nextIsContinuation = joined.first.map({ $0 == "/" || $0 == "-" || $0 == "_" || $0 == "." }) == true
+            let prevEndsWithPeriod = prevTok.last == "."
+            let looksLikeLink: Bool
+            if prevHasLinkMarker || prevAtRowStart || nextIsContinuation {
+                looksLikeLink = !prevEndsWithPeriod || prevHasLinkMarker || prevAtRowStart
+            } else if joined.contains("/") && !prevEndsWithPeriod {
+                // A plain prose word before a relative path (e.g. "sent the note" /
+                // "handoff/foo.md") only joins on a hard character wrap at the margin.
+                looksLikeLink = displayWidth(trimmedRight) >= max(columns - 2, 1)
+            } else {
+                looksLikeLink = false
+            }
             guard looksLikeLink else { break }
             joined = String(prevTok) + joined
             startRow = r
+            startRowTok = prevTok
             atRowStart = prevAtRowStart
             r -= 1
         }
 
-        var atRowEnd = line[tokEnd...].allSatisfy { $0 == " " }
-        var endRowAtRowStart = line[..<tokStart].allSatisfy { $0 == " " }
+        var atRowEnd = line[tokEnd...].allSatisfy { $0.isWhitespace }
+        var endRowAtRowStart = line[..<tokStart].allSatisfy { $0.isWhitespace }
         r = foundRow + 1
         while atRowEnd, r <= min(rows.count - 1, foundRow + maxSteps) {
             let nextLine = rows[r]
-            let afterSpaces = nextLine.drop(while: { $0 == " " })
+            let afterSpaces = nextLine.drop(while: { $0.isWhitespace })
             guard let firstChar = afterSpaces.first, !isDelimiter(firstChar) else { break }
             let nextTok = afterSpaces.prefix(while: { !isDelimiter($0) })
             guard !nextTok.isEmpty else { break }
@@ -456,7 +484,7 @@ nonisolated enum FileLink {
             endRow = r
             endRowAtRowStart = true
             let rest = afterSpaces.dropFirst(nextTok.count)
-            atRowEnd = rest.allSatisfy { $0 == " " }
+            atRowEnd = rest.allSatisfy { $0.isWhitespace }
             r += 1
         }
 

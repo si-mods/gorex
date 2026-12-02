@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed tapping wrapped file links below a sentence ending in a colon or spanning multiple lines without a slash so the full path opens instead of only the trailing fragment.
 - The first time you open a terminal in Composer Mode, the compose pill gently peeks left once to show the first quick key at the right edge before bouncing back, hinting that you can swipe left.
 - Dragging left or right on the Composer bar now tracks your finger smoothly in real time as it slides between the message box and quick keys, snapping open or bouncing back on release.
 - Added a Space key to Composer Mode's quick-keys layout in Settings > Terminal > Layout so you can enable Space on the quick-keys bar for TUI checkboxes and paging.
@@ -228,6 +229,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复终端中紧接冒号句子下方或末尾多行无斜杠的换行文件链接，点击打开时不再被截断为后半段文件名导致无法打开。
 - 首次进入 Composer 模式时，输入栏会轻轻向左探头一次露出右侧第一个快捷按键再弹回，直观提示支持左滑切出快捷键（仅展示一次，减弱动态效果下自动跳过）。
 - 在 Composer 输入栏上左右拖动现已支持实时跟手滑动切换输入框与快捷按键栏，松手后根据滑动距离或速度自然吸合或回弹。
 - 在「设置 › 终端 › 布局」的 Composer 模式快捷按键中新增了「空格」键，开启后可在快捷按键栏直接发送空格，方便在终端菜单勾选或翻页。
