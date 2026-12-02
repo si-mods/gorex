@@ -64,21 +64,16 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(hideButton.exists)
 
-        // Let the terminal settle for a crisp screenshot.
-        sleep(2)
-        attachAndSave("ipad-sidebar-expanded")
-
         // 1) Collapse to 64 pt compact icon rail.
+        attachAndSave("ipad-sidebar-expanded")
         collapseButton.tap()
         XCTAssertTrue(expandButton.waitForExistence(timeout: 10))
-        sleep(1)
         attachAndSave("ipad-sidebar-rail")
 
         // Switch tabs directly from the compact icon rail.
         let dashboardRail = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dashboard'")).firstMatch
         if dashboardRail.waitForExistence(timeout: 5) {
             dashboardRail.tap()
-            sleep(1)
             attachAndSave("ipad-sidebar-rail-switched")
         }
 
@@ -86,7 +81,6 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5))
         hideButton.tap()
         XCTAssertTrue(showButton.waitForExistence(timeout: 10))
-        sleep(1)
         attachAndSave("ipad-sidebar-hidden")
 
         // 3) Restore sidebar: must return to last visible state (compact rail).
