@@ -389,17 +389,25 @@ pre {
 .btn-primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   text-decoration: none;
   background: #23201b;
   color: var(--ink-on);
   font-weight: 700;
   font-size: 15.5px;
-  padding: 13px 22px;
+  line-height: 1;
+  padding: 14px 22px;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 10px 24px rgba(22, 19, 15, 0.22);
   transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-primary > span {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .btn-primary:hover {
@@ -1213,8 +1221,9 @@ pre {
 
 .ext-tag {
   font-family: var(--font-mono);
-  font-size: 12px;
-  opacity: 0.76;
+  font-size: 12.5px;
+  line-height: 1;
+  opacity: 0.78;
 }
 
 .cmd-row {

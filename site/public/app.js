@@ -24,11 +24,11 @@ const I18N = {
     "hero.ctaLinux": "Install on Linux",
     "hero.tryDemo": "Try interactive demo",
     "hero.noteDefault":
-      "Signed installer & self-updating. No Electron, no account wall, no cloud lock-in.",
+      "Signed installer. No Electron, no account wall, no cloud lock-in.",
     "hero.noteMac":
-      "Apple Silicon (macOS 13.0+). Signed & notarized .dmg — updates itself in place.",
+      "Apple Silicon (macOS 13.0+). Signed & notarized .dmg.",
     "hero.noteWin":
-      "Windows 10 1809+ (x64 & ARM64). Self-updating installer — sessions keep running.",
+      "Windows 10 1809+ (x64 & ARM64). No Electron, no account wall.",
     "hero.noteLinux":
       "Desktop & headless server (amd64 & arm64). One-line script, .deb, .rpm, or tarball.",
     "demo.eyebrow": "INTERACTIVE WORKSPACE",
@@ -98,7 +98,7 @@ const I18N = {
     "closing.eyebrow": "SAME SHELLS, EVERY MACHINE",
     "closing.title": "Better<br>home.",
     "closing.lead":
-      "Make GoRex your daily terminal. Installs in seconds, updates itself, and never drops a running session.",
+      "Make GoRex your daily terminal. Installs in seconds and never drops a running session.",
     "closing.whatsNew": "What’s new in",
     "faq.title": "Fair questions.",
     "faq.q1": "What does GoRex cost?",
@@ -147,11 +147,11 @@ const I18N = {
     "hero.ctaLinux": "安装 Linux 版",
     "hero.tryDemo": "体验交互演示",
     "hero.noteDefault":
-      "签名安装包，支持原地自更新。无 Electron，无账号门槛，无云端锁定。",
+      "签名安装包。无 Electron，无账号门槛，无云端锁定。",
     "hero.noteMac":
-      "Apple Silicon（macOS 13.0+）。已签名公证 .dmg，支持原地无缝更新。",
+      "Apple Silicon（macOS 13.0+），已签名并公证。",
     "hero.noteWin":
-      "Windows 10 1809+（x64 与 ARM64）。自带更新器，更新不中断后台会话。",
+      "Windows 10 1809+（x64 与 ARM64）。无 Electron，无账号门槛。",
     "hero.noteLinux":
       "支持桌面端与无头服务器（amd64 / arm64），提供一键脚本、.deb、.rpm 与压缩包。",
     "demo.eyebrow": "交互式工作区",
@@ -221,7 +221,7 @@ const I18N = {
     "closing.eyebrow": "同一套终端，跨越每台设备",
     "closing.title": "更好的<br>终端归宿。",
     "closing.lead":
-      "把 GoRex 设为你的主力终端。秒级安装、自动更新、永不丢失运行中的会话。",
+      "把 GoRex 设为你的主力终端。秒级安装，永不丢失运行中的会话。",
     "closing.whatsNew": "查看更新内容",
     "faq.title": "常见问题。",
     "faq.q1": "GoRex 如何收费？",
