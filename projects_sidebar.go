@@ -296,7 +296,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 				weight = 600
 			}
 			ui.Text(c, name).FontSize(sidebarFont(fontBody)).FontWeight(weight).TextColor(ck.text.Alpha(0.85)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			if s := a.st.status(w); needsUser(s) {
+			if s := a.st.status(w); hasTrailingStatusDot(s) {
 				statusDot(c, ck, s, 7).Label(statusTip(s))
 			}
 		}
@@ -521,6 +521,7 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 		name, detail, prog := savedTabFace(t, infos)
 		s := a.st.savedTabStatus(t, id, infos)
 		ag, _, rem, agOK := savedTabAgentBadgeAt(now, t, id, infos)
+		bounces := motion(c) != nil && !c.WindowHidden() && s != nil && (s.State == "blocked" || s.State == "error")
 		if spaceTabWithAgent(c, k, cmp.Or(t.ID, fmt.Sprint(i)), name, detail, ag, rem, s, reserve, func() {
 			box := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
 			if agOK {
@@ -528,17 +529,26 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 			}
 			box.Draw(func(p *ui.Painter, r ui.Rect) {
 				fr := ui.Rect{X: r.X + 1, Y: r.Y + 2, W: tileW, H: tileH}
-				drawTile(p, k, fr, prog, true)
 				_, curFade, _, stillAgent := savedTabAgentBadgeAt(p.Now(), t, id, infos)
-				if s != nil && s.State == "done" {
-					dx := float32(0)
-					if stillAgent {
-						dx = -8.5
+				paintFront := func() {
+					drawTile(p, k, fr, prog, true)
+					if s != nil && s.State == "done" {
+						dx := float32(0)
+						if stillAgent {
+							dx = -8.5
+						}
+						drawDoneDotOffset(p, fr, k, dx)
 					}
-					drawDoneDotOffset(p, fr, k, dx)
+					if stillAgent {
+						drawAgentTileMark(p, fr, k, curFade)
+					}
 				}
-				if stillAgent {
-					drawAgentTileMark(p, fr, k, curFade)
+				if !bounces {
+					paintFront()
+				} else {
+					p.AnimationFrameRate(ambientFPS(30))
+					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
+					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
 				}
 			})
 		}) {

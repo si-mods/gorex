@@ -380,7 +380,7 @@ func (a *App) palette(c *ui.Context, k *colors) {
 						ui.Text(c, aside).FontSize(fontSubhead).TextColor(k.textMuted).SingleLine().Shrink(0)
 					}
 					if s := it.status; s != nil && s.State != "idle" {
-						statusDot(c, k, s, 6)
+						inboxStatusDot(c, k, s)
 					}
 					if it.keys != "" {
 						ui.Text(c, it.keys).FontSize(fontSubhead).TextColor(k.textMuted).Padding(2, 8).Radius(k.radius(radiusS)).Background(k.panel).Border(k.borderW(), k.panelBorder).Shrink(0)

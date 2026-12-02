@@ -90,12 +90,8 @@ type Pane struct {
 	// title is the last title the program set.
 	title string
 	// attention marks a pane that rang the bell or whose program finished
-	// while it was out of sight; seen clears it. asked counts the times it
-	// came to ask for attention (askAttention), and popped is the last of
-	// those its dots popped for, at popAt.
-	attention     bool
-	asked, popped uint64
-	popAt         time.Time
+	// while it was out of sight; seen clears it.
+	attention bool
 	// seen is when the program's last done or error record the user saw
 	// in this pane was updated: those till then, or till the server's
 	// info.StatusSeen, which every client's panes raise, no longer ask

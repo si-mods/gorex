@@ -398,6 +398,9 @@ func (a *App) paneBar(c *ui.Context, k *colors, right, shown bool) {
 		ui.Spacer(c)
 		if !shown || unified {
 			a.titleButtons(c, k, func() {
+				if !shown {
+					a.inboxButton(c, k, true)
+				}
 				if right {
 					a.sidebarButton(c, k, true)
 				}
@@ -483,9 +486,14 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 		list := ui.Scroll(c).Grow(1).MinHeight(0).Margin(0, -reachR, 0, -reachL).Padding(2, padR+reachR, 6, padL+reachL)
 		a.sideList = list.Bounds()
 		list.Children(func() {
-			ui.Column(c).Gap(2).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
-				a.projectsList(c, k)
-			})
+			if a.inboxMode {
+				items := a.inboxItems()
+				a.inboxList(c, k, items, summarizeInbox(items), false)
+			} else {
+				ui.Column(c).Gap(2).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
+					a.projectsList(c, k)
+				})
+			}
 		})
 		ui.Row(c).Shrink(0).Padding(4, padR, 8, padL).Gap(2).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
@@ -496,6 +504,7 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 			if iconButton(c, k, "folder-plus", cmdNewProject.Title(), 30, 16).Tooltip(tip(cmdNewProject.Title(), &cmdNewProject)).Clicked() {
 				a.later(c, a.openNewProject)
 			}
+			a.inboxButton(c, k, false)
 			ui.Spacer(c)
 			a.hostButton(c, k)
 		})
@@ -677,7 +686,7 @@ func spaceTabWithAgent(c *ui.Context, k *colors, key, name, detail, agent string
 		ui.Box(c).Grow(1).MinWidth(0).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
 			fadeText(p, r, tabLabel(name, detail, k.textMuted, k.textFaint))
 		})
-		if needsUser(s) || s != nil && s.State == "working" {
+		if hasTrailingStatusDot(s) {
 			statusDot(c, k, s, 5.5).Label(statusTip(s))
 		}
 	})

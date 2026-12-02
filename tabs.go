@@ -370,7 +370,7 @@ func tabsCanMerge(src, dst *Tab) bool {
 }
 
 // tabEnd draws the end of a tab: its close button while hovered, else the
-// dot of its record, or of its attention.
+// working dots or error dot of its record.
 func (a *App) tabEnd(c *ui.Context, k *colors, t *Tab, hovered bool) {
 	// The button stays while it asks before closing, which it anchors.
 	if asking := a.asking(t, nil); hovered && len(a.tabs) > 1 || asking {
@@ -379,12 +379,11 @@ func (a *App) tabEnd(c *ui.Context, k *colors, t *Tab, hovered bool) {
 			a.later(c, func() { a.askCloseTab(t) })
 		}
 		a.closeConfirm(c, k, x, t, nil)
-	} else if s := t.status(); needsUser(s) {
-		statusDot(c, k, s, 5.5).Margin(0, 6, 0, 0)
-	} else if t.attention() {
-		attentionDot(c, k, t.allPanes()...).Margin(0, 6, 0, 0)
-	} else if s != nil && s.State == "working" {
-		statusDot(c, k, s, 5.5)
+	} else if s := t.status(); hasTrailingStatusDot(s) {
+		dot := statusDot(c, k, s, 5.5)
+		if s.State == "error" {
+			dot.Margin(0, 6, 0, 0)
+		}
 	}
 }
 
@@ -401,15 +400,6 @@ func (a *App) renameField(c *ui.Context, k *colors, t *Tab, name string) {
 		a.focusReq = t.Focus
 	}
 	renameKeys(in, a.renameText, &a.renameFocus, done)
-}
-
-func (t *Tab) attention() bool {
-	for _, p := range t.allPanes() {
-		if p.attention {
-			return true
-		}
-	}
-	return false
 }
 
 // status is the record of its panes' programs that most needs the user,

@@ -13,55 +13,12 @@ import (
 	"gorex/locales"
 )
 
-// activityBadge shows what a pane does: the dots of its record, or the
-// dot of a pane asking for attention.
+// activityBadge shows what a pane does: the working dots or error dot of
+// its record.
 func (a *App) activityBadge(c *ui.Context, k *colors, p *Pane) {
-	if s := p.status(); needsUser(s) || s != nil && s.State == "working" && !p.attention {
+	if s := p.status(); hasTrailingStatusDot(s) {
 		statusDot(c, k, s, 6).Margin(0, 0, 0, 2)
-		return
 	}
-	if p.attention {
-		attentionDot(c, k, p).Margin(0, 0, 0, 2).Tooltip(locales.PaneNeedsAttention())
-	}
-}
-
-// attentionPop is how a dot of attention pops as a pane comes to ask for
-// it: up to half again its size and back.
-var attentionPop = []ui.Keyframe{
-	{At: 0, Value: 1},
-	{At: 140 * time.Millisecond, Value: 1.5, Ease: ui.EaseOut},
-	{At: 350 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
-}
-
-// attentionDot is the dot of a pane, or of a tab of panes, asking for
-// attention. With a style of animation it pops as one of them comes to
-// ask, from when a frame first shows that: every dot of the pane, as its
-// tab's and its header's, at the same point of the pop, whenever it is
-// built, and none once it is over.
-func attentionDot(c *ui.Context, k *colors, panes ...*Pane) ui.Element {
-	dot := ui.Box(c).Size(7, 7).Radius(k.capsule(7)).Background(k.attention)
-	now := c.Now()
-	var at time.Time
-	for _, p := range panes {
-		if !p.attention {
-			continue
-		}
-		if p.popped != p.asked {
-			p.popped, p.popAt = p.asked, now
-		}
-		if p.popAt.After(at) {
-			at = p.popAt
-		}
-	}
-	if motion(c) == nil || at.IsZero() {
-		return dot
-	}
-	if since := now.Sub(at); since < attentionPop[len(attentionPop)-1].At {
-		s := keyframeAt(attentionPop, since)
-		dot.Scale(s, s)
-		c.AnimationFrame()
-	}
-	return dot
 }
 
 // keyframeAt is the value of frames at d from their start, held at the
@@ -87,15 +44,49 @@ func needsUser(s *rex.ProgramStatus) bool {
 	return s != nil && rex.StatusRank(s.State) >= rex.StatusRank("done")
 }
 
-// statusDot shows a record a program reported: three animated dots while
-// working, else the dot of attention, red for an error.
+// hasTrailingStatusDot reports whether s draws a trailing status mark on a
+// tab, pane header, or regular sidebar row: working dots or an error dot.
+// blocked and done use the program tile (bounce or blue corner dot) instead.
+func hasTrailingStatusDot(s *rex.ProgramStatus) bool {
+	return s != nil && (s.State == "working" || s.State == "error")
+}
+
+// statusDot shows a record a program reported on a tab, pane header, or
+// regular sidebar row: three animated accent dots while working, or a red
+// dot for an error.
 func statusDot(c *ui.Context, k *colors, s *rex.ProgramStatus, size float32) ui.Element {
-	if s.State == "working" {
-		return workingDots(c, k.textMuted).Tooltip(statusTip(s))
+	if s == nil {
+		return ui.Box(c).Size(0, 0)
 	}
-	col := k.attention
+	if s.State == "working" {
+		return workingDots(c, k.accent).Tooltip(statusTip(s))
+	}
 	if s.State == "error" {
+		return ui.Box(c).Size(7, 7).Radius(k.capsule(7)).Background(k.danger).Shrink(0).Tooltip(statusTip(s))
+	}
+	return ui.Box(c).Size(0, 0)
+}
+
+// inboxStatusDot shows a program status in the Inbox and Needs palette using
+// semantic colors: accent working dots, orange for blocked, red for error,
+// and blue for done.
+func inboxStatusDot(c *ui.Context, k *colors, s *rex.ProgramStatus) ui.Element {
+	if s == nil {
+		return ui.Box(c).Size(0, 0)
+	}
+	if s.State == "working" {
+		return workingDots(c, k.accent).Tooltip(statusTip(s))
+	}
+	var col ui.Color
+	switch s.State {
+	case "blocked":
+		col = k.attention
+	case "error":
 		col = k.danger
+	case "done":
+		col = k.done
+	default:
+		return ui.Box(c).Size(0, 0)
 	}
 	return ui.Box(c).Size(7, 7).Radius(k.capsule(7)).Background(col).Shrink(0).Tooltip(statusTip(s))
 }
