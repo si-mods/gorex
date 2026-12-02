@@ -73,6 +73,17 @@ var revisionChanges = []revisionChange{
 	// Revision 12 adds the listeners server.status lists, which
 	// session.bootstrap's server_status has too.
 	{at: 12, kind: "hide", method: "server.status", paths: []string{"/listeners"}},
+	// Revision 20 adds undoable closes, and client.undo_close.
+	{at: 20, kind: "hide", method: "block.close", paths: []string{"/undoable"}},
+	{at: 20, kind: "hide", method: "session.close_window", paths: []string{"/undoable"}},
+	{at: 20, kind: "hide", method: "session.destroy", paths: []string{"/undoable"}},
+	// Revision 21 adds a window's tiled zoom beside its focused one.
+	{at: 21, kind: "hide", method: "session.attach", paths: []string{"/view/windows/-/tiled_zoomed_block_id"}},
+	{at: 21, kind: "hide", method: "session.bootstrap", paths: []string{
+		"/attached_sessions/-/view/windows/-/tiled_zoomed_block_id",
+		"/selected_session/view/windows/-/tiled_zoomed_block_id",
+	}},
+	{at: 21, kind: "hide", method: "session.view", paths: []string{"/windows/-/tiled_zoomed_block_id"}},
 	{at: 12, kind: "hide", method: "session.bootstrap", paths: []string{"/server_status/listeners"}},
 }
 
@@ -81,6 +92,7 @@ var revisionChanges = []revisionChange{
 var creatorSince = map[string]int{
 	"com.superlogical.onboarding": 7,
 	"com.superlogical.tunnel":     14,
+	"com.superlogical.fs":         23,
 }
 
 // methodSince is when a method first appeared. A client that speaks an
@@ -101,6 +113,15 @@ var methodSince = map[string]int{
 	"com.superlogical.terminal.ports": 15,
 	// Revision 19 adds the focus history walk.
 	"focus_history.reverse": 19,
+	// Revision 20 adds undoable closes.
+	"client.undo_close": 20,
+	// Revision 22 moves a window to another session.
+	"session.transfer_window": 22,
+	// Revision 23 adds the filesystem block's methods.
+	"com.superlogical.fs.upload_begin":   23,
+	"com.superlogical.fs.download_begin": 23,
+	// Revision 24 adds Program Resume records.
+	"com.superlogical.terminal.program_resume_records": 24,
 }
 
 // eventSince is when an event first appeared. A client at an older

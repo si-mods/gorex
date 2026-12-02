@@ -293,7 +293,7 @@ func TestFSBlockCreator(t *testing.T) {
 	if !found {
 		t.Fatal("block_creator.list has no filesystem creator")
 	}
-	doc := helpDocument(0, false)
+	doc := helpDocument(23, false)
 	var types []struct {
 		Creator string `json:"creator"`
 		Methods []struct {

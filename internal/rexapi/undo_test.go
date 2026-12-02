@@ -210,8 +210,8 @@ func TestUndoCloseDetachReleases(t *testing.T) {
 // undoable member of the closes, and /llms.txt describes them.
 func TestUndoCloseHelp(t *testing.T) {
 	for name, doc := range map[string]map[string]json.RawMessage{
-		"session.help": helpDocument(0, true),
-		"help.all":     helpAllDocument(0),
+		"session.help": helpDocument(20, true),
+		"help.all":     helpAllDocument(20),
 	} {
 		var methods []struct {
 			Name  string `json:"name"`
@@ -232,7 +232,7 @@ func TestUndoCloseHelp(t *testing.T) {
 			}
 		}
 		if !found["client.undo_close"] {
-			t.Errorf("%s has no client.undo_close at revision 0", name)
+			t.Errorf("%s has no client.undo_close at revision 20", name)
 		}
 	}
 	if !strings.Contains(string(llmsUndoClose), "client.undo_close") {

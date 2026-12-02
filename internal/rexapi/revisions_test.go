@@ -212,3 +212,42 @@ func TestHelpListenersFollowRevision(t *testing.T) {
 		t.Error("revision 12 is not told of listeners")
 	}
 }
+
+// TestRevisionGates20To24: the methods and members revisions 20 through
+// 24 add are hidden from a client that predates them.
+func TestRevisionGates20To24(t *testing.T) {
+	for _, tc := range []struct {
+		rev    int
+		method string
+		want   bool
+	}{
+		{19, "client.undo_close", false},
+		{20, "client.undo_close", true},
+		{21, "session.transfer_window", false},
+		{22, "session.transfer_window", true},
+		{22, "com.superlogical.fs.upload_begin", false},
+		{23, "com.superlogical.fs.upload_begin", true},
+		{23, "com.superlogical.terminal.program_resume_records", false},
+		{24, "com.superlogical.terminal.program_resume_records", true},
+	} {
+		if got := methodAvailable(tc.rev, tc.method); got != tc.want {
+			t.Errorf("revision %d: %s available = %v, want %v", tc.rev, tc.method, got, tc.want)
+		}
+	}
+	view := map[string]any{"windows": []any{map[string]any{
+		"zoomed_block_id": "block:a", "tiled_zoomed_block_id": "block:b",
+	}}}
+	got := transformResult(20, "session.view", view).(map[string]any)
+	w := got["windows"].([]any)[0].(map[string]any)
+	if _, ok := w["tiled_zoomed_block_id"]; ok {
+		t.Errorf("revision 20 view keeps tiled_zoomed_block_id: %v", w)
+	}
+	req := transformRequest(19, "block.close", json.RawMessage(`{"session_id":"s","block_id":"b","undoable":true}`))
+	var reqMap map[string]any
+	if err := json.Unmarshal(req, &reqMap); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reqMap["undoable"]; ok {
+		t.Errorf("revision 19 close keeps undoable: %v", reqMap)
+	}
+}
