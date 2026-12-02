@@ -157,10 +157,14 @@ final class MarkdownPreviewController: UIViewController, WKNavigationDelegate {
         if source { sourceView.flashScrollIndicators() }
     }
 
-    func share() {
+    func makeShareSheet() -> UIActivityViewController {
         let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
         activity.popoverPresentationController?.barButtonItem = shareButton
-        present(activity, animated: true)
+        return activity
+    }
+
+    private func share() {
+        present(makeShareSheet(), animated: true)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

@@ -168,14 +168,7 @@ nonisolated final class MarkdownTests: XCTestCase {
             XCTAssertTrue(item.hidesSharedBackground)
         }
 
-        let nav = UINavigationController(rootViewController: vc)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
-        window.rootViewController = nav
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-
-        vc.share()
-        let presented = try XCTUnwrap(vc.presentedViewController as? UIActivityViewController)
-        XCTAssertTrue(presented.popoverPresentationController?.barButtonItem === vc.shareButton)
+        let activity = vc.makeShareSheet()
+        XCTAssertTrue(activity.popoverPresentationController?.barButtonItem === vc.shareButton)
     }
 }
