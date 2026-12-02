@@ -397,7 +397,7 @@ func (a *App) paneBar(c *ui.Context, k *colors, right, shown bool) {
 		}
 		ui.Spacer(c)
 		if !shown || unified {
-			a.titleButtons(c, k, func() {
+			a.titleButtons(c, k, true, func() {
 				if !shown {
 					a.inboxButton(c, k, true)
 				}
@@ -473,7 +473,7 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 				return
 			}
 			ui.Spacer(c)
-			a.titleButtons(c, k, nil)
+			a.titleButtons(c, k, false, nil)
 			if right {
 				a.windowControls(c, k)
 			}
@@ -501,8 +501,10 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 			}
 		})
 		ui.Row(c).Shrink(0).Padding(4, padR, 8, padL).Gap(2).AlignItems(ui.Center).Children(func() {
-			if iconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
-				a.openSettings()
+			if !unified {
+				if iconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
+					a.openSettings()
+				}
 			}
 			// New Project is an icon as the settings' is, its name in its
 			// tooltip: a host's header has its + too, and ⇧⌘N.

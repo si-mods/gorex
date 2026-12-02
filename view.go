@@ -212,7 +212,7 @@ func (a *App) titleBar(c *ui.Context, k *colors) {
 		// The title bar between the tabs and the buttons, which drags the
 		// window, and a double click on which zooms it.
 		ui.Spacer(c).MinWidth(titleFree - 14)
-		a.titleButtons(c, k, func() {
+		a.titleButtons(c, k, true, func() {
 			a.inboxButton(c, k, true)
 		})
 		a.windowControls(c, k)
@@ -220,9 +220,14 @@ func (a *App) titleBar(c *ui.Context, k *colors) {
 }
 
 // titleButtons draws the buttons of the command palette and a new tab,
-// then more's.
-func (a *App) titleButtons(c *ui.Context, k *colors, more func()) {
+// with the settings button before them when withSettings is true, then more's.
+func (a *App) titleButtons(c *ui.Context, k *colors, withSettings bool, more func()) {
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
+		if withSettings {
+			if naturalIconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 18).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
+				a.openSettings()
+			}
+		}
 		if naturalIconButton(c, k, "command", locales.PaletteTitle(), 30, 18).Tooltip(tip(locales.PaletteTitle(), &cmdPalette)).Clicked() {
 			a.openPalette()
 		}
@@ -269,7 +274,7 @@ func (a *App) bottomBar(c *ui.Context, k *colors) {
 		a.projectPicker(c, k)
 		a.tabStrip(c, k)
 		ui.Spacer(c).MinWidth(titleFree - 14)
-		a.titleButtons(c, k, func() {
+		a.titleButtons(c, k, true, func() {
 			a.inboxButton(c, k, true)
 		})
 	})
