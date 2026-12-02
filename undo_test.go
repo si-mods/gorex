@@ -299,3 +299,28 @@ func TestUndoCloseStackCapsAt8(t *testing.T) {
 		t.Fatalf("newest closed pane %s not restored", sids[8])
 	}
 }
+
+// TestUndoCloseThenShellExitClosesOtherPane checks that after an undoable
+// close syncs the layout immediately, a shell exiting in another pane still
+// reconciles and closes its pane cleanly.
+func TestUndoCloseThenShellExitClosesOtherPane(t *testing.T) {
+	a, tt := newTestApp(t)
+	tab := a.tab()
+	a.split(false)
+	right := tab.Focus
+	waitFor(t, tt, "right shell", func() bool { return right.term != nil })
+
+	a.newTab(testShell.dir)
+	if len(a.tabs) != 2 {
+		t.Fatalf("tabs = %d, want 2", len(a.tabs))
+	}
+	a.closeFocused()
+	if len(a.tabs) != 1 || len(a.undo.entries) != 1 {
+		t.Fatalf("after undoable close: tabs=%d holds=%d", len(a.tabs), len(a.undo.entries))
+	}
+
+	a.selectTab(0)
+	tab.setFocus(right)
+	right.term.Send([]byte("exit\r"))
+	waitFor(t, tt, "exited pane to close", func() bool { return len(tab.panes()) == 1 })
+}
