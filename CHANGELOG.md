@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.76.0
+
+### Features
+
+* **desktop:** integrate undo-close for panes, tabs, and projects ([#1429](https://github.com/si-mods/gorex/pull/1429))
+
+### Bug Fixes
+
+* **terminal:** dedent subsequent lines of indented multi-line selections on Desktop and Web ([#1433](https://github.com/si-mods/gorex/pull/1433))
+* **ios:** add Share button to Markdown preview bar ([#1432](https://github.com/si-mods/gorex/pull/1432))
+
 ## 0.75.1
 
 ### Features
