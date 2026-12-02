@@ -3,7 +3,7 @@ name: IOS-037
 description: "Rex Go opens a tapped Markdown file as a rendered document in an app-built web page with no script, with a Rendered/Source switch, instead of Quick Look. Use when you change Markdown viewing, MarkdownHTML, MarkdownPreviewController, or the url.open file decision."
 metadata:
   created: "2026-11-29"
-  updated: "2026-11-29"
+  updated: "2026-12-02"
 ---
 
 # IOS-037: Rex Go iOS: Markdown files as documents
@@ -36,8 +36,8 @@ A tap on a file path in a terminal downloads the file and shows it in Quick Look
 
 - `TerminalView.openFile` downloads the tapped file exactly as before, with the same spinner and the same cancel. `TerminalView.preview` checks `MarkdownHTML.isMarkdown` on the saved file's name.
 - A Markdown file opens `MarkdownPreviewController` in a full-screen `UINavigationController`, in the terminal's light or dark appearance, as an HTML file opens [IOS-028](IOS-028-html-viewer.md)'s viewer.
-- The navigation bar shows the file's name. Its trailing items are the Rendered/Source segmented control and Done.
-- Both trailing items hide the bar's shared background (`hidesSharedBackground`): iOS 26 otherwise draws a glass capsule behind each item, which next to the switch's own capsule read as a doubled background. Done is a plain checkmark glyph, not the filled `systemItem: .done` treatment, and the switch keeps its capsule and its selected segment.
+- The navigation bar shows the file's name. Its trailing items are the Rendered/Source segmented control, Share (`square.and.arrow.up`), and Done.
+- All three trailing items hide the bar's shared background (`hidesSharedBackground`): iOS 26 otherwise draws a glass capsule behind each item, which next to the switch's own capsule read as a doubled background. Done is a plain checkmark glyph, not the filled `systemItem: .done` treatment, Share is a bare glyph that opens the system share sheet for the downloaded `.md` file (anchored to the share button for popover presentation on wide screens such as iPhone Duo and iPad), and the switch keeps its capsule and its selected segment.
 - Rendered shows the document in a web view served from `gorex-file://local/<entryName>` through `HTMLSchemeHandler` ([IOS-028](IOS-028-html-viewer.md)), so relative local images (`./diagram.png`, `assets/shot.jpg`) stream on demand from the host confined to the Markdown file's directory. Source shows the file's text in a monospaced, read-only text view.
 - A link to `http` or `https` opens in Safari. A fragment link inside the document scrolls it. A `file:` or `gorex-file:` link that names this same file shows the document again, and a relative `gorex-file:` link under the file's directory downloads and previews that sibling file. Every other scheme and path does nothing.
 - Done, or a dismissal from outside, removes the file's temporary folder, as Quick Look's preview does, and restores the keyboard if it was up.

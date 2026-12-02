@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 
 /// The page a tapped Markdown file shows, and where its links go
@@ -144,5 +145,37 @@ nonisolated final class MarkdownTests: XCTestCase {
         let link = URL(string: "file:///home/alice/project/Readme.md")!
         XCTAssertEqual(MarkdownLink.destination(of: link, hostPath: "~/project/Readme.md", localFile: local), .sameFile)
         XCTAssertEqual(MarkdownLink.destination(of: link, hostPath: "~/project/Other.md", localFile: local), .ignore)
+    }
+
+    @MainActor
+    func testPreviewControllerHasShareButtonAndAnchorsPopover() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("md-share-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("notes.md")
+        try Data("# Hello\n".utf8).write(to: file)
+
+        let vc = MarkdownPreviewController(fileURL: file, hostPath: "/tmp/notes.md", closed: {})
+        vc.loadViewIfNeeded()
+
+        let items = try XCTUnwrap(vc.navigationItem.rightBarButtonItems)
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items[0].accessibilityLabel, String(localized: "Done"))
+        XCTAssertTrue(items[1] === vc.shareButton)
+        XCTAssertEqual(items[1].accessibilityLabel, String(localized: "Share"))
+        XCTAssertTrue(items[2].customView is UISegmentedControl)
+        for item in items {
+            XCTAssertTrue(item.hidesSharedBackground)
+        }
+
+        let nav = UINavigationController(rootViewController: vc)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = nav
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        vc.share()
+        let presented = try XCTUnwrap(vc.presentedViewController as? UIActivityViewController)
+        XCTAssertTrue(presented.popoverPresentationController?.barButtonItem === vc.shareButton)
     }
 }
