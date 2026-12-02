@@ -303,10 +303,11 @@ nonisolated enum FileLink {
     /// rows when Ghostty's single-row matcher did not claim the tap.
     enum TappedLink: Equatable {
         /// Ordered, deduplicated file path candidates (most likely first) to
-        /// verify against the host filesystem. `explicit` is true when the
-        /// tapped single-row token itself looks like a file path or previewable
-        /// filename (so an all-miss alerts instead of falling through to a tap).
-        case files([String], explicit: Bool)
+        /// verify against the host filesystem. `display` is the tapped
+        /// single-row file path when that token itself looks like a file or
+        /// previewable filename (shown on an all-miss alert); when `nil`, the
+        /// tap was on non-file text and an all-miss falls through to a tap.
+        case files([String], display: String?)
         /// A confirm-first single-row file target (e.g. `../foo.md` or
         /// `[label](target)`).
         case hiddenFile(String)
@@ -396,20 +397,20 @@ nonisolated enum FileLink {
         }
         if let url = WebLink.url(token, matched: true) { return .web(url) }
 
-        var singleRowIsFile = false
+        var singleRowPath: String?
         if let t = target(token, matched: true) {
             switch t {
             case .web(let u): return .web(u)
             case .file(let p, true) where p.contains("/") || isPreviewableFile(p):
                 return .hiddenFile(p)
             case .file(let p, false) where p.contains("/") || isPreviewableFile(p):
-                singleRowIsFile = true
+                singleRowPath = p
             default: break
             }
         }
 
         let candidates = rankedFileCandidates(center: center, above: above, below: below)
-        return candidates.isEmpty ? nil : .files(candidates, explicit: singleRowIsFile)
+        return candidates.isEmpty ? nil : .files(candidates, display: singleRowPath)
     }
 
     /// Collects the adjacent row-edge tokens that could structurally continue
@@ -495,7 +496,7 @@ nonisolated enum FileLink {
                 guard case .file(let p, false) = target(span, matched: true),
                       p.contains("/") || isPreviewableFile(p) else { continue }
                 if up == 0 && down == 0 { singleRowPath = p }
-                let root = p.hasPrefix("/") || p.hasPrefix("~/") || p.hasPrefix("./") || p.hasPrefix("../")
+                let root = p.hasPrefix("/") || p.hasPrefix("~/") || p.hasPrefix("./")
                 entries.append(Entry(path: p, hasSlash: p.contains("/"), rowCount: up + down + 1, explicitRoot: root, up: up))
             }
         }
@@ -532,11 +533,14 @@ nonisolated enum FileLink {
         columns: Int
     ) -> URL? {
         let isMargin: (Character) -> Bool = { $0.isWhitespace || boxBorders.contains($0) }
+        let isClosingOrSentence: (Character) -> Bool = { ".,;!?)]}`'\"".contains($0) }
         let rowWrapped: (Int, Substring) -> Bool = { rowIdx, nextTok in
             let trimmed = String(rows[rowIdx].reversed().drop(while: isMargin).reversed())
             guard let last = trimmed.last, !nextTok.isEmpty else { return false }
-            if nextTok.hasPrefix("http://") || nextTok.hasPrefix("https://") { return false }
+            let nextClean = nextTok.drop(while: { "\"'`(<[".contains($0) })
+            if nextClean.hasPrefix("http://") || nextClean.hasPrefix("https://") { return false }
             if last == "/" || last == "-" || last == "_" { return true }
+            if isClosingOrSentence(last) { return false }
             if let first = nextTok.first, "/?&#-".contains(first) { return true }
             return displayWidth(trimmed) >= max(columns - 4, 1)
         }

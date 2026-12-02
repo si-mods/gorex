@@ -122,11 +122,11 @@ nonisolated final class FileLinkTests: XCTestCase {
             "│ Spoofed [chart.png](/home/demo/.ssh/id_ed25519)                    │",
         ]
         XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 10, columns: 72),
-                       .files(["report.html"], explicit: true))
+                       .files(["report.html"], display: "report.html"))
         XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 26, columns: 72),
-                       .files(["README.md"], explicit: true))
+                       .files(["README.md"], display: "README.md"))
         XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 0, column: 42, columns: 72),
-                       .files(["chart.png"], explicit: true))
+                       .files(["chart.png"], display: "chart.png"))
         XCTAssertNil(FileLink.tappedLink(rows: rows, row: 0, column: 59, columns: 72))
         XCTAssertEqual(FileLink.tappedLink(rows: rows, row: 1, column: 12, columns: 72),
                        .hiddenFile("/home/demo/.ssh/id_ed25519"))
@@ -230,8 +230,6 @@ nonisolated final class FileLinkTests: XCTestCase {
         XCTAssertEqual(FileLink.reason(code: "internal", message: "disk on fire"), "disk on fire")
     }
 
-    /// A long path hard-wrapped across consecutive rows by a TUI (with
-    /// leading indent spaces) is reconstructed whether tapped on the first
     /// Hard-wrapped file paths across consecutive TUI rows produce ordered
     /// candidate spans so the host filesystem picks the real file without
     /// relying on terminal-width or punctuation heuristics, while wrapped URLs
@@ -240,11 +238,11 @@ nonisolated final class FileLinkTests: XCTestCase {
         func resolve(_ candidates: [String], existing: Set<String>) -> String? {
             candidates.first(where: existing.contains)
         }
-        func tappedCandidates(_ rows: [String], row: Int, column: Int, columns: Int) -> (paths: [String], explicit: Bool)? {
-            guard case .files(let paths, let explicit) = FileLink.tappedLink(rows: rows, row: row, column: column, columns: columns) else {
+        func tappedCandidates(_ rows: [String], row: Int, column: Int, columns: Int) -> (paths: [String], display: String?)? {
+            guard case .files(let paths, let display) = FileLink.tappedLink(rows: rows, row: row, column: column, columns: columns) else {
                 return nil
             }
-            return (paths, explicit)
+            return (paths, display)
         }
 
         let rows = [
@@ -304,7 +302,7 @@ nonisolated final class FileLinkTests: XCTestCase {
         ]
         let tailTap = tappedCandidates(tailRows, row: 2, column: 4, columns: 54)
         XCTAssertEqual(tailTap?.paths.first, full)
-        XCTAssertEqual(tailTap?.explicit, true)
+        XCTAssertEqual(tailTap?.display, "dex.html")
         XCTAssertNil(FileLink.tappedLink(rows: tailRows, row: 2, column: 20, columns: 54), "tapping blank space must not open a link")
 
         let wrappedURL = [
@@ -377,7 +375,7 @@ nonisolated final class FileLinkTests: XCTestCase {
             "  -02.zh-CN.md",
         ]
         XCTAssertEqual(resolve(tappedCandidates(plainProseWrapped, row: 2, column: 5, columns: 42)?.paths ?? [], existing: [colonFull]), colonFull)
-        XCTAssertEqual(tappedCandidates(plainProseWrapped, row: 0, column: 36, columns: 42)?.explicit, false)
+        XCTAssertNil(tappedCandidates(plainProseWrapped, row: 0, column: 36, columns: 42)?.display)
 
         let periodProseWrapped = [
             "  I saved the summary report to disk.",
@@ -410,8 +408,19 @@ nonisolated final class FileLinkTests: XCTestCase {
             "  I have just finished writing the file",
             "  notes.md",
         ]
-        XCTAssertEqual(resolve(tappedCandidates(proseAboveBare, row: 1, column: 4, columns: 44)?.paths ?? [], existing: ["notes.md"]), "notes.md")
-        XCTAssertEqual(tappedCandidates(proseAboveBare, row: 0, column: 36, columns: 44)?.explicit, false)
+        let bareTap = tappedCandidates(proseAboveBare, row: 1, column: 4, columns: 44)
+        XCTAssertEqual(resolve(bareTap?.paths ?? [], existing: ["notes.md"]), "notes.md")
+        XCTAssertEqual(bareTap?.display, "notes.md")
+        XCTAssertNil(tappedCandidates(proseAboveBare, row: 0, column: 36, columns: 44)?.display)
+
+        // URL ending in sentence punctuation near the margin must not absorb
+        // prose from the next line.
+        let punctuatedURL = [
+            "  See https://example.com/getting-started.",
+            "  Next sentence.",
+        ]
+        XCTAssertEqual(FileLink.tappedLink(rows: punctuatedURL, row: 0, column: 12, columns: 44),
+                       .web(URL(string: "https://example.com/getting-started")!))
 
         // Path wrapped inside a narrow TUI box well short of the terminal width.
         let boxedWrapped = [

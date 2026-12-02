@@ -633,8 +633,8 @@ final class TerminalView: UIView, TerminalOutput {
                             self.typingBeforeLink = typing
                             self.lastTapRow = nil
                             switch link {
-                            case .files(let candidates, let explicit):
-                                self.openFileCandidates(candidates, explicit: explicit, onMiss: forwardTap)
+                            case .files(let candidates, let display):
+                                self.openFileCandidates(candidates, display: display, onMiss: forwardTap)
                             case .hiddenFile(let path):
                                 self.openFile(path, hidden: true)
                             case .web(let url):

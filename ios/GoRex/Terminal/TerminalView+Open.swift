@@ -12,11 +12,11 @@ extension TerminalView {
         // On an older host a path is plain text, as before.
         guard session.host.canDownload else { return }
         if hidden {
-            ask(path) { [weak self] in self?.openFileCandidates([path], explicit: true) }
+            ask(path) { [weak self] in self?.openFileCandidates([path], display: path) }
             return
         }
         let tapRow = lastTapRow
-        openFileCandidates(primary: path, explicit: true) { [weak self] in
+        openFileCandidates(primary: path, display: path) { [weak self] in
             guard let self, let tapRow, self.surface != nil else { return [path] }
             let rows: [String] = await withCheckedContinuation { cont in
                 self.readViewportRows { lines in cont.resume(returning: lines) }
@@ -26,20 +26,20 @@ extension TerminalView {
     }
 
     /// Tries an ordered list of wrapped file path candidates against the host
-    /// filesystem, opening the first one that exists. When `explicit` is false
-    /// and every candidate returns `no_file`/`not_found`, calls `onMiss`
-    /// instead of alerting so taps on prose fall through to normal behavior.
-    func openFileCandidates(_ candidates: [String], explicit: Bool, onMiss: (() -> Void)? = nil) {
-        guard let primary = candidates.first, session.host.canDownload else {
+    /// filesystem, opening the first one that exists. When `display` is `nil`
+    /// (tap landed on non-file text), any failure falls through to `onMiss`
+    /// without alerting so taps on prose keep normal behavior.
+    func openFileCandidates(_ candidates: [String], display: String?, onMiss: (() -> Void)? = nil) {
+        guard let first = candidates.first, session.host.canDownload else {
             onMiss?()
             return
         }
-        openFileCandidates(primary: primary, explicit: explicit, onMiss: onMiss) { candidates }
+        openFileCandidates(primary: display ?? first, display: display, onMiss: onMiss) { candidates }
     }
 
     private func openFileCandidates(
         primary: String,
-        explicit: Bool,
+        display: String?,
         onMiss: (() -> Void)? = nil,
         resolve: @escaping () async -> [String]
     ) {
@@ -47,22 +47,27 @@ extension TerminalView {
         // A second tap on the same path while it downloads does nothing.
         let key = [sid, block, primary].joined(separator: "\n")
         guard OpenedFiles.opening.insert(key).inserted else { return }
+        let explicit = display != nil
         let download = Task { () -> (URL, String)? in
             let candidates = await resolve()
-            var lastNotFound: Error?
+            var lastError: Error?
             for candidate in candidates {
                 try Task.checkCancellation()
                 do {
                     let r = try await host.download(candidate, block: block, session: sid, maxBytes: OpenedFiles.maxBytes)
                     let saved = try await OpenedFiles.save(r, path: candidate)
                     return (saved, candidate)
-                } catch let error as RexError where error.code == "no_file" || error.code == "not_found" {
-                    lastNotFound = error
+                } catch let error as RexError where error.code == "no_file" || error.code == "not_found"
+                    || ((error.code == "is_folder" || error.code == "not_regular") && candidate != display) {
+                    lastError = error
                     continue
+                } catch {
+                    if !explicit { return nil }
+                    throw error
                 }
             }
             if !explicit { return nil }
-            throw lastNotFound ?? RexError(code: "not_found", message: primary)
+            throw lastError ?? RexError(code: "not_found", message: primary)
         }
         let veil = OpenedFiles.Veil {
             download.cancel()
@@ -92,7 +97,7 @@ extension TerminalView {
             case .failure(let error):
                 guard !download.isCancelled, !(error is CancellationError) else { return }
                 let reason = (error as? RexError).map { FileLink.reason(code: $0.code, message: $0.message) } ?? error.localizedDescription
-                alert(String(localized: "Can't Open File"), reason + "\n" + primary)
+                alert(String(localized: "Can't Open File"), reason + "\n" + (display ?? primary))
             }
         }
     }
@@ -134,7 +139,7 @@ extension TerminalView {
                 fileURL: url,
                 hostPath: path,
                 loader: loader,
-                openSibling: { [weak self] sibling in self?.openFile(sibling) },
+                openSibling: { [weak self] sibling in self?.openFileCandidates([sibling], display: sibling) },
                 closed: restore
             )
             presentFullScreen(viewer)
