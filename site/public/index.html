@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    if (location.protocol === "http:" && (location.hostname === "gorex.uk" || location.hostname === "www.gorex.uk")) {
+      location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+    }
+  </script>
   <title>GoRex · Shells that keep running, on every machine you own</title>
   <meta name="description" content="GoRex is a native terminal for macOS, Windows, and Linux built with Go, MyGo, and Ghostty's libghostty-vt. Persistent sessions, split panes, WireGuard remote hosts, and a CLI built for agents.">
   <link rel="canonical" href="https://gorex.uk/">

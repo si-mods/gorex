@@ -83,6 +83,7 @@ self.addEventListener("fetch", (e) => {
   if (path.startsWith("api/") || path === "sw.js") return;
   if (path.startsWith("save/")) return void serveSave(e, path.slice(5));
   if (req.mode === "navigate") {
+    if (url.searchParams.has("demo")) return;
     if (path === "" || path === "index.html") e.respondWith(fromCache(scope.href, req));
     return;
   }
