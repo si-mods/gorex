@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.0
+
+### Features
+
+* **projects:** add project home, prompt snippets, and project icons ([#1410](https://github.com/si-mods/gorex/pull/1410))
+* **rexapi:** add Program Resume records and the `program_resume_changed` event ([#1411](https://github.com/si-mods/gorex/pull/1411)), and let tunnels use Unix sockets ([#1412](https://github.com/si-mods/gorex/pull/1412))
+* **theme:** support optional `version` field in `theme.json` ([#1413](https://github.com/si-mods/gorex/pull/1413))
+
 ## 0.73.0
 
 ### Features
