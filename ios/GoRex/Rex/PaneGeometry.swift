@@ -152,3 +152,92 @@ func paneKeepChanges(open: [String], kept: [String], panes: [String]) -> (open: 
     let closing = kept.filter { !panes.contains($0) }
     return (opening, closing)
 }
+
+/// Pure layout metrics for `PaneBar`, shared between SwiftUI layout and tests.
+enum PaneBarMetrics {
+    static let height: CGFloat = 32
+    static let tileWidth: CGFloat = 29
+    static let horizontalTileHeight: CGFloat = 24
+    static let verticalTileHeight: CGFloat = 26
+    static let capsuleHorizontalPad: CGFloat = 6
+    static let capsuleVerticalPad: CGFloat = 6
+    static let itemSpacing: CGFloat = 8
+    static let plusSize: CGFloat = 30
+    /// Total width of the vertical trailing rail capsule (`tileWidth + 4 * 2`).
+    static let verticalRailWidth: CGFloat = tileWidth + 8
+    /// Minimum inline width: two tiles in the capsule plus the `+` button.
+    static let minInlineWidth: CGFloat = tileWidth * 2 + capsuleHorizontalPad * 2 + itemSpacing + plusSize
+    /// Matches `KeyBar`'s centered row width cap in `TerminalView.swift`.
+    static let keyBarMaxWidth: CGFloat = 440
+    /// Minimum page width where `ComposerBar` reserves trailing room for an
+    /// inline `PaneBar` (iPhone Duo unfolded, landscape iPhone, iPad).
+    static let composerInlineMinPageWidth: CGFloat = 560
+
+    static func idealHorizontalWidth(count: Int) -> CGFloat {
+        CGFloat(max(1, count)) * tileWidth + capsuleHorizontalPad * 2 + itemSpacing + plusSize
+    }
+}
+
+/// Where `PaneBar` sits so it never claims a dedicated horizontal band above
+/// `KeyBar` or `ComposerBar` (`paneInset = 0`).
+enum PaneBarPlacement: Equatable {
+    /// Inline on the same bottom row, immediately to the right of `KeyBar`'s
+    /// 440 pt strip; `keyBarShift` shifts `KeyBar` left so the combined
+    /// `[KeyBar + PaneBar]` cluster stays symmetrically centered.
+    case bottomInlineKeyBar(leadingOffset: CGFloat, maxWidth: CGFloat, keyBarShift: CGFloat)
+    /// Inline on the same bottom row at the trailing edge beside `ComposerBar`,
+    /// which reserves `reservedWidth` on its trailing constraint.
+    case bottomInlineComposer(reservedWidth: CGFloat, maxWidth: CGFloat)
+    /// Vertical floating rail along the trailing edge above the bottom bar.
+    case trailingRail
+}
+
+/// Chooses `PaneBar`'s placement from the available width and active bottom
+/// chrome. Wide screens (iPhone Duo, landscape iPhone, iPad in Composer Mode)
+/// place it inline on the bottom row; narrow screens and bar-less screens use
+/// the vertical trailing rail.
+func paneBarPlacement(
+    pageWidth: CGFloat,
+    paneCount: Int,
+    hasBar: Bool,
+    composerMode: Bool,
+    trailingMargin: CGFloat = 12
+) -> PaneBarPlacement {
+    if composerMode {
+        guard pageWidth >= PaneBarMetrics.composerInlineMinPageWidth else { return .trailingRail }
+        let maxBudget = max(PaneBarMetrics.minInlineWidth, floor(pageWidth * 0.30))
+        let maxWidth = min(PaneBarMetrics.idealHorizontalWidth(count: paneCount), maxBudget)
+        return .bottomInlineComposer(reservedWidth: maxWidth + PaneBarMetrics.itemSpacing, maxWidth: maxWidth)
+    }
+    if hasBar {
+        let horizontalMargin = max(12, trailingMargin)
+        let available = pageWidth - horizontalMargin * 2 - PaneBarMetrics.keyBarMaxWidth - PaneBarMetrics.itemSpacing
+        if available >= PaneBarMetrics.minInlineWidth {
+            let maxWidth = min(PaneBarMetrics.idealHorizontalWidth(count: paneCount), available)
+            let clusterWidth = PaneBarMetrics.keyBarMaxWidth + PaneBarMetrics.itemSpacing + maxWidth
+            let clusterLeading = (pageWidth - clusterWidth) / 2
+            let keyBarCenter = clusterLeading + PaneBarMetrics.keyBarMaxWidth / 2
+            let keyBarShift = keyBarCenter - pageWidth / 2
+            let paneLeading = clusterLeading + PaneBarMetrics.keyBarMaxWidth + PaneBarMetrics.itemSpacing
+            return .bottomInlineKeyBar(leadingOffset: paneLeading, maxWidth: maxWidth, keyBarShift: keyBarShift)
+        }
+        return .trailingRail
+    }
+    return .trailingRail
+}
+
+/// Maps a local drag coordinate along `PaneBar`'s capsule to the clamped tile
+/// index for single-finger scrubbing.
+func paneScrubIndex(location: CGFloat, count: Int, padding: CGFloat, stride: CGFloat) -> Int? {
+    guard count > 0, stride > 0 else { return nil }
+    let raw = Int(floor((location - padding) / stride))
+    return min(max(raw, 0), count - 1)
+}
+
+/// Trailing padding for the vertical `PaneBar` rail. When the side status bar
+/// occupies the trailing column (e.g. folded iPhone Duo), centers the rail on
+/// the same vertical axis as the clock and status ring.
+func paneRailTrailingPadding(sideBar: Bool, rightInset: CGFloat, baseMargin: CGFloat = 10) -> CGFloat {
+    guard sideBar, rightInset > PaneBarMetrics.verticalRailWidth else { return baseMargin }
+    return max(baseMargin, (rightInset - PaneBarMetrics.verticalRailWidth) / 2)
+}

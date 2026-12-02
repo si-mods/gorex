@@ -1245,6 +1245,8 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         addSubview(scrollDown)
         let sdBottom = scrollDown.bottomAnchor.constraint(equalTo: composer?.topAnchor ?? anchor, constant: -12)
         scrollDownBottom = sdBottom
+        let sdTrailing = scrollDown.trailingAnchor.constraint(equalTo: trailingAnchor, constant: paneRailVisible ? -60 : -16)
+        scrollDownTrailing = sdTrailing
         NSLayoutConstraint.activate([
             btn.leadingAnchor.constraint(equalTo: scrollDown.contentView.leadingAnchor),
             btn.trailingAnchor.constraint(equalTo: scrollDown.contentView.trailingAnchor),
@@ -1256,7 +1258,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
             unreadDot.trailingAnchor.constraint(equalTo: scrollDown.contentView.trailingAnchor, constant: -7),
             scrollDown.widthAnchor.constraint(equalToConstant: 40),
             scrollDown.heightAnchor.constraint(equalToConstant: 40),
-            scrollDown.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            sdTrailing,
             sdBottom,
         ])
 
@@ -1268,6 +1270,27 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
 
     /// The compose bar while Composer Mode has it up (Composer.swift).
     private var composer: ComposerBar?
+    /// Trailing constraint of `composer`, inset when an inline `PaneBar` shares
+    /// the bottom row on wide screens.
+    private var composerTrailing: NSLayoutConstraint?
+    /// Trailing constraint of `scrollDown`, shifted left while the vertical
+    /// trailing `PaneBar` rail is visible so they never overlap.
+    private var scrollDownTrailing: NSLayoutConstraint?
+    /// Extra trailing width reserved beside `composer` for an inline `PaneBar`.
+    var composerTrailingReserve: CGFloat = 0 {
+        didSet {
+            guard composerTrailingReserve != oldValue else { return }
+            composerTrailing?.constant = -(10 + composerTrailingReserve)
+        }
+    }
+    /// Whether the vertical trailing `PaneBar` rail is shown along the right
+    /// edge, shifting `scrollDown` clear of it.
+    var paneRailVisible = false {
+        didSet {
+            guard paneRailVisible != oldValue else { return }
+            scrollDownTrailing?.constant = paneRailVisible ? -60 : -16
+        }
+    }
     /// Top anchor of the key bar (or keyboard guide on iPad) for re-anchoring
     /// scrollDown when Composer Mode is toggled live.
     private var barAnchor: NSLayoutYAxisAnchor!
@@ -1358,6 +1381,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
             // `terminal.canBecomeFirstResponder` is true and UIKit hands off
             // the keyboard atomically without dismissing it.
             composer = nil
+            composerTrailing = nil
             syncKeyBarForComposer(animated: true)
             if wasTyping { _ = terminal.becomeFirstResponder() }
             oldComposer?.removeFromSuperview()
@@ -1392,9 +1416,11 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         c.translatesAutoresizingMaskIntoConstraints = false
         addSubview(c)
         let bottom = keyboardLayoutGuide.topAnchor
+        let trailing = c.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(10 + composerTrailingReserve))
+        composerTrailing = trailing
         NSLayoutConstraint.activate([
             c.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            c.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            trailing,
             c.bottomAnchor.constraint(equalTo: bottom, constant: -ComposerBar.gap),
         ])
         composer = c
@@ -1520,6 +1546,15 @@ final class KeyBar: UIView, UIScrollViewDelegate {
     private var voiceCapsule: UIView?
     private var leftWidth: NSLayoutConstraint?
     private var lastWidth: NSLayoutConstraint?
+    private var rowCenterX: NSLayoutConstraint?
+    /// Horizontal offset applied to the centered 440 pt row when an inline
+    /// `PaneBar` shares the bottom row on wide screens.
+    var rowShift: CGFloat = 0 {
+        didSet {
+            guard rowShift != oldValue else { return }
+            rowCenterX?.constant = rowShift
+        }
+    }
     private var scrollView: UIScrollView?
     private var scrollFadeContainer: UIView?
     private let scrollFadeMask = CAGradientLayer()
@@ -1760,10 +1795,12 @@ final class KeyBar: UIView, UIScrollViewDelegate {
         // Edge-to-edge 12pt side margins like official Rex, capped on wider screens.
         let fill = row.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
         fill.priority = .defaultHigh
+        let centerX = row.centerXAnchor.constraint(equalTo: centerXAnchor, constant: rowShift)
+        rowCenterX = centerX
         NSLayoutConstraint.activate([
             fill,
             row.widthAnchor.constraint(lessThanOrEqualToConstant: 440),
-            row.centerXAnchor.constraint(equalTo: centerXAnchor),
+            centerX,
             row.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])

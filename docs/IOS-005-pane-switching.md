@@ -3,7 +3,7 @@ name: IOS-005
 description: "Rex Go reaches every pane of a tab and keeps a last-viewed record on each device. Use when you change pane switching on iOS."
 metadata:
   created: "2026-11-16"
-  updated: "2026-11-30"
+  updated: "2026-12-02"
 ---
 
 # IOS-005: Rex Go iOS: panes inside a tab, and a view record on each device
@@ -64,7 +64,10 @@ SessionView.Window.panes + PaneLayout (paneCells / paneNeighbor)
 ### Switch panes along the pane axis without altering tabs or desktop layout
 
 - **Tab axis** stays `SessionSheet` (no expanded pane rows) and the title pill gesture; each tab remembers its own viewed block. The title drops the `ProgramTiles` stack and keeps one icon for the current program plus `paneTitle` and tab name.
-- **Pane bar (`PaneBar`)**: sits above `KeyBar` (moving up with the keyboard; `paneInset` keeps the cursor above both), showing one 21×16 `ProgramTile` button per pane with a light highlight on the current pane, overlaid state dot (yellow blocked, red error, blue done, small gray working), VoiceOver `paneTitle + state`, and a separate round `+` button outside the capsule. Hidden when `panes.count == 1`.
+- **Pane bar (`PaneBar`)**: never occupies a dedicated horizontal band above `KeyBar`/`ComposerBar` (`paneInset = 0`), reclaiming 52 pt of vertical terminal height. Placement adapts by available width (`paneBarPlacement`):
+  - **Wide screens (iPhone Duo unfolded, landscape iPhone, iPad in Composer Mode)**: sits **inline to the right** of `KeyBar` (beside its 440 pt centered strip) or `ComposerBar` (which reserves trailing width on wide screens) on the same bottom row; scrolls horizontally inside the capsule when many panes overflow.
+  - **Narrow screens (portrait iPhone, folded Duo) or no bottom bar (iPad without Composer, hardware keyboard)**: floats as a **vertical trailing rail** along the right edge above the bottom bar (with `+` below the capsule); `TerminalHost`'s scroll-to-bottom button shifts left so they never overlap.
+  - Shows one 21×16 `ProgramTile` button per pane with a light highlight on the current pane, overlaid state dot (yellow blocked, red error, blue done, small gray working), VoiceOver `paneTitle + state`, context menu to close, and a separate round `+` button outside the capsule. Dragging a single finger across the capsule scrubs between panes along the bar's axis with selection haptics without conflicting with terminal gestures. Hidden when `panes.count == 1`.
 - **Two-finger swipe**: flicking up/down/left/right on the terminal switches to the nearest pane in a 45° cone via `PaneLayout` (content follows fingers; stops at edges, never crossing tabs). One-finger scroll/select/tap stays untouched, and the gesture yields to selected text, mouse-capturing TUIs (vim, Claude Code), or an in-progress switch.
 - **Layout thumbnail (`PaneMiniMap`)**: non-interactive pass-through indicator popping up top-right below the ellipsis after a pane switch (not tab switch), highlighting the active pane in its tile color (0.25 s fade) and other panes gray, auto-fading after ~4 s.
 - **Unified switch & split**: all pane entries call `selectPane(block)` -> `ViewedBlockStore.set` -> `switchTo` (sliding by `panes` index delta, fading if equal) -> `host.see(session:block:)` (marks done/error read on server), calling no layout RPC. `+`, toolbar Split Pane, and ⌘D share one `session.new_split` (`direction: horizontal, side: after, focus: false`) call and switch locally.

@@ -176,4 +176,67 @@ nonisolated final class PaneSwitcherTests: XCTestCase {
         XCTAssertEqual(c.open, [])
         XCTAssertEqual(c.close, [])
     }
+
+    @MainActor func testPaneBarPlacementInlineBesideKeyBarOnWideScreen() {
+        // iPhone Duo folded landscape (678 pt): [KeyBar(440) + 8 + PaneBar(108)] = 556 pt,
+        // centered with 61 pt margins on both sides.
+        let duo = paneBarPlacement(pageWidth: 678, paneCount: 2, hasBar: true, composerMode: false)
+        XCTAssertEqual(duo, .bottomInlineKeyBar(leadingOffset: 509, maxWidth: 108, keyBarShift: -58))
+
+        // Unfolded / landscape wide (840 pt) with 3 panes (137 pt): cluster = 585 pt,
+        // leading = 127.5, KeyBar right = 567.5, PaneBar leading = 575.5.
+        let wide = paneBarPlacement(pageWidth: 840, paneCount: 3, hasBar: true, composerMode: false)
+        XCTAssertEqual(wide, .bottomInlineKeyBar(leadingOffset: 575.5, maxWidth: 137, keyBarShift: -72.5))
+
+        // Many panes cap to available width (678 - 24 - 440 - 8 = 206 pt) and scroll inside the capsule.
+        let overflow = paneBarPlacement(pageWidth: 678, paneCount: 8, hasBar: true, composerMode: false)
+        XCTAssertEqual(overflow, .bottomInlineKeyBar(leadingOffset: 460, maxWidth: 206, keyBarShift: -107))
+    }
+
+    @MainActor func testPaneBarPlacementTrailingRailOnNarrowOrBarlessScreen() {
+        XCTAssertEqual(
+            paneBarPlacement(pageWidth: 393, paneCount: 2, hasBar: true, composerMode: false),
+            .trailingRail
+        )
+        XCTAssertEqual(
+            paneBarPlacement(pageWidth: 560, paneCount: 2, hasBar: true, composerMode: false),
+            .trailingRail
+        )
+        XCTAssertEqual(
+            paneBarPlacement(pageWidth: 1024, paneCount: 2, hasBar: false, composerMode: false),
+            .trailingRail
+        )
+    }
+
+    @MainActor func testPaneBarPlacementInlineBesideComposerOnWideScreen() {
+        let twoPanes = paneBarPlacement(pageWidth: 840, paneCount: 2, hasBar: true, composerMode: true)
+        XCTAssertEqual(twoPanes, .bottomInlineComposer(reservedWidth: 116, maxWidth: 108))
+
+        let manyPanes = paneBarPlacement(pageWidth: 840, paneCount: 8, hasBar: true, composerMode: true)
+        XCTAssertEqual(manyPanes, .bottomInlineComposer(reservedWidth: 260, maxWidth: 252))
+
+        XCTAssertEqual(
+            paneBarPlacement(pageWidth: 393, paneCount: 2, hasBar: true, composerMode: true),
+            .trailingRail
+        )
+    }
+
+    @MainActor func testPaneScrubIndexClampsAndMapsCoordinates() {
+        XCTAssertNil(paneScrubIndex(location: 10, count: 0, padding: 6, stride: 29))
+        XCTAssertNil(paneScrubIndex(location: 10, count: 3, padding: 6, stride: 0))
+        XCTAssertEqual(paneScrubIndex(location: -5, count: 3, padding: 6, stride: 29), 0)
+        XCTAssertEqual(paneScrubIndex(location: 6, count: 3, padding: 6, stride: 29), 0)
+        XCTAssertEqual(paneScrubIndex(location: 35, count: 3, padding: 6, stride: 29), 1)
+        XCTAssertEqual(paneScrubIndex(location: 64, count: 3, padding: 6, stride: 29), 2)
+        XCTAssertEqual(paneScrubIndex(location: 200, count: 3, padding: 6, stride: 29), 2)
+    }
+
+    @MainActor func testPaneRailTrailingPaddingCentersUnderSideStatusBar() {
+        // Normal portrait iPhone keeps the 10 pt edge margin.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: false, rightInset: 0), 10)
+        // Side status bar on the left leaves rightInset at 0 -> 10 pt margin.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: true, rightInset: 0), 10)
+        // Folded iPhone Duo with 84 pt right side-status-bar column centers the 37 pt rail at 42 pt.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: true, rightInset: 84), 23.5)
+    }
 }
