@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,7 +41,12 @@ func liveSleeps(t *testing.T, n int) []int {
 	t.Helper()
 	var pids []int
 	for i := 0; i < n; i++ {
-		cmd := exec.Command("sleep", "30")
+		var cmd *exec.Cmd
+		if runtime.GOOS == "windows" {
+			cmd = exec.Command("cmd", "/c", "ping", "-n", "30", "127.0.0.1")
+		} else {
+			cmd = exec.Command("sleep", "30")
+		}
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("starting sleep: %v", err)
 		}
@@ -73,15 +79,16 @@ func waitGone(t *testing.T, pid int) {
 func TestResumeReportRecord(t *testing.T) {
 	r := newProgramResume()
 	pid := os.Getpid()
+	cwd := t.TempDir()
 	feedReport(r, resumeBody(r.token,
 		"pid="+strconv.Itoa(pid), "time="+resumeNow(), "argv="+resumeArgvText("/bin/sh", "-c", "sleep 1"),
-		"cwd="+base64.RawStdEncoding.EncodeToString([]byte("/tmp"))))
+		"cwd="+base64.RawStdEncoding.EncodeToString([]byte(cwd))))
 	recs := r.list(0, time.Now())
 	if len(recs) != 1 {
 		t.Fatalf("records = %d, want 1", len(recs))
 	}
 	got := recs[0]
-	if got.PID != pid || got.Program != "sh" || got.Cwd != "/tmp" || !got.Chosen {
+	if got.PID != pid || got.Program != "sh" || got.Cwd != cwd || !got.Chosen {
 		t.Fatalf("record = %+v", got)
 	}
 	if len(got.Command) != 3 || got.Command[0] != "/bin/sh" || got.Command[2] != "sleep 1" {
