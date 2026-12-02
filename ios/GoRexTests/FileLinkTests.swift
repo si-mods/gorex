@@ -351,5 +351,68 @@ nonisolated final class FileLinkTests: XCTestCase {
         ]
         XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 0, fragment: "/Users/alice/Projects/very-long-first-directory", columns: 54))
         XCTAssertNil(FileLink.wrappedPath(rows: twoSameRootDirs, row: 1, fragment: "/Users/alice/Projects/second-directory", columns: 54))
+
+        // Full-width prose ending in an ASCII colon above a wrapped relative
+        // path must NOT prepend `him:` and drop the path to its `-02.zh-CN.md` tail.
+        let colonProseWrapped = [
+            "  I drafted the handoff note to him:",
+            "  handoff/bob-product-families-2026-12",
+            "  -02.zh-CN.md",
+        ]
+        let colonFull = "handoff/bob-product-families-2026-12-02.zh-CN.md"
+        XCTAssertEqual(FileLink.wrappedLink(rows: colonProseWrapped, row: 2, column: 5, columns: 42),
+                       .file(colonFull, hidden: false))
+        XCTAssertEqual(FileLink.wrappedPath(rows: colonProseWrapped, row: 1, fragment: "handoff/bob-product-families-2026-12", columns: 42),
+                       colonFull)
+
+        // Prose ending in a plain word or period above a wrapped relative path
+        // must NOT glue the prose word onto the path (width 38 >= 42 - 8).
+        let plainProseWrapped = [
+            "  I drafted and saved the handoff note",
+            "  handoff/bob-product-families-2026-12",
+            "  -02.zh-CN.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedLink(rows: plainProseWrapped, row: 2, column: 5, columns: 42),
+                       .file(colonFull, hidden: false))
+        XCTAssertNil(FileLink.wrappedLink(rows: plainProseWrapped, row: 0, column: 36, columns: 42))
+
+        let periodProseWrapped = [
+            "  I saved the summary report to disk.",
+            "  handoff/bob-product-families-2026-12",
+            "  -02.zh-CN.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedLink(rows: periodProseWrapped, row: 2, column: 5, columns: 42),
+                       .file(colonFull, hidden: false))
+
+        // Three-row wrapped path whose last two rows contain no slash must
+        // keep walking upward from the tail row to reach the directory row.
+        let threeRowNoTailSlash = [
+            "  /Users/alice/Projects/demo/handoff/",
+            "  bob-product-families-2026-12",
+            "  -02.zh-CN.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedLink(rows: threeRowNoTailSlash, row: 2, column: 5, columns: 42),
+                       .file("/Users/alice/Projects/demo/handoff/bob-product-families-2026-12-02.zh-CN.md", hidden: false))
+
+        // Wrapped bare previewable filename (no slash) joins across rows from
+        // either row, while prose above a standalone `notes.md` does not join.
+        let bareWrapped = [
+            "  I drafted the handoff note to him:",
+            "  handoff-bob-product-families-2026-12",
+            "  -02.zh-CN.md",
+        ]
+        let bareFull = "handoff-bob-product-families-2026-12-02.zh-CN.md"
+        XCTAssertEqual(FileLink.wrappedLink(rows: bareWrapped, row: 2, column: 5, columns: 42),
+                       .file(bareFull, hidden: false))
+        XCTAssertEqual(FileLink.wrappedLink(rows: bareWrapped, row: 1, column: 6, columns: 42),
+                       .file(bareFull, hidden: false))
+
+        let proseAboveBare = [
+            "  I have just finished writing the file",
+            "  notes.md",
+        ]
+        XCTAssertEqual(FileLink.wrappedLink(rows: proseAboveBare, row: 1, column: 4, columns: 44),
+                       .file("notes.md", hidden: false))
+        XCTAssertNil(FileLink.wrappedLink(rows: proseAboveBare, row: 0, column: 36, columns: 44))
     }
 }
