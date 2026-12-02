@@ -5,14 +5,15 @@ import (
 	"testing"
 )
 
-// TestParseMetrics: the metrics and glass keys of
+// TestParseMetrics: the metrics, glass and spaceTint keys of
 // docs/DSK-012-theme-shaders.md parse; a value out of range clamps, a value
 // of the wrong kind and an unknown key drop to the built-in value, each
 // with a warning; a manifest without the keys has none.
 func TestParseMetrics(t *testing.T) {
 	m, warn, err := Parse([]byte(`{
   "metrics": { "radius": 0.2, "border": 2, "font": ["Tahoma", "Segoe UI", "system"], "shadow": { "scale": 0.5, "hard": true } },
-  "glass": false
+  "glass": false,
+  "spaceTint": false
 }`))
 	if err != nil || len(warn) != 0 {
 		t.Fatal(err, warn)
@@ -24,10 +25,22 @@ func TestParseMetrics(t *testing.T) {
 	if m.Glass == nil || *m.Glass {
 		t.Errorf("glass %v, want false", m.Glass)
 	}
+	if m.SpaceTint == nil || *m.SpaceTint {
+		t.Errorf("spaceTint %v, want false", m.SpaceTint)
+	}
+
+	m, warn, err = Parse([]byte(`{"spaceTint": true}`))
+	if err != nil || len(warn) != 0 {
+		t.Fatal(err, warn)
+	}
+	if m.SpaceTint == nil || !*m.SpaceTint {
+		t.Errorf("spaceTint %v, want true", m.SpaceTint)
+	}
 
 	m, warn, err = Parse([]byte(`{
   "metrics": { "radius": 3, "border": 1.4, "font": ["A", "B,C", "", 7, "D", "E", "F"], "shadow": { "scale": -1, "hard": "yes", "blur": 2 }, "gap": 4 },
-  "glass": "off"
+  "glass": "off",
+  "spaceTint": "off"
 }`))
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +51,9 @@ func TestParseMetrics(t *testing.T) {
 	}
 	if m.Glass != nil {
 		t.Errorf("a glass that is not a bool kept %v", *m.Glass)
+	}
+	if m.SpaceTint != nil {
+		t.Errorf("a spaceTint that is not a bool kept %v", *m.SpaceTint)
 	}
 	wantWarn := []string{
 		`glass: not true or false`,
@@ -50,6 +66,7 @@ func TestParseMetrics(t *testing.T) {
 		`metrics.shadow.scale: -1 clamped to 0–2`,
 		`metrics.shadow: unknown key "blur"`,
 		`metrics: unknown key "gap"`,
+		`spaceTint: not true or false`,
 	}
 	if !slices.Equal(warn, wantWarn) {
 		t.Errorf("warnings\n%q\nwant\n%q", warn, wantWarn)
@@ -64,7 +81,7 @@ func TestParseMetrics(t *testing.T) {
 		t.Errorf("metrics that is not an object: %+v, %q", m.Metrics, warn)
 	}
 	m, _, _ = Parse([]byte(`{"name": "plain"}`))
-	if m.Metrics != nil || m.Glass != nil {
-		t.Error("a manifest without the keys has metrics or glass")
+	if m.Metrics != nil || m.Glass != nil || m.SpaceTint != nil {
+		t.Error("a manifest without the keys has metrics, glass, or spaceTint")
 	}
 }

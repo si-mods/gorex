@@ -1,9 +1,9 @@
 ---
 name: DSK-012
-description: "Theme packs get shader slots (the window background and the faces of roles), metric seeds (corner scale, border width, UI font, shadow), a glass key and five new roles, so that a pack can rebuild a rich web theme such as Blue Window or Potion Workshop. Use when you add shaders or metrics to theme manifests, change the theme shader API, or port a theme from another app."
+description: "Theme packs get shader slots (the window background and the faces of roles), metric seeds (corner scale, border width, UI font, shadow), glass and spaceTint keys, and five new roles, so that a pack can rebuild a rich web theme such as Blue Window or Potion Workshop. Use when you add shaders or metrics to theme manifests, change the theme shader API, or port a theme from another app."
 metadata:
   created: "2026-11-24"
-  updated: "2026-11-30"
+  updated: "2026-12-02"
 ---
 
 # DSK-012: Theme shaders and metrics
@@ -35,7 +35,7 @@ These needs split into four classes: **Pixels** (gradients, grain, textures, wal
 ## Goal
 
 - Let a theme pack provide moving or still Kage shaders for the window background and up to 16 face roles (8 in v1).
-- Let a pack configure corner scale, border width, UI font family, shadow size/hardness, and glass on/off over the user's Glass setting.
+- Let a pack configure corner scale, border width, UI font family, shadow size/hardness, glass on/off over the user's Glass setting, and whether Space colors tint the window palette.
 - Enforce 4.5:1 text contrast (3:1 `textMuted`) at load time, falling back to flat theme colors with a warning on any failed check or on the CPU renderer.
 - Keep older builds loading new packs as flat colors with warnings, and rebuild both probe themes with every omission justified.
 
@@ -62,7 +62,7 @@ paintBackground / paintFace (<=30 fps)    Flat role color + Extensions page warn
 
 ### Declare shader slots, metrics, glass, and roles in the manifest
 
-- Four optional top-level keys extend `theme.json`: `shaders`, `metrics`, `glass`, and `description` (at most 160 chars, stripped of control/bidi chars by `cleanText`, shown under the theme name on the Extensions page; non-strings drop with a warning).
+- Five optional top-level keys extend `theme.json`: `shaders`, `metrics`, `glass`, `spaceTint`, and `description` (at most 160 chars, stripped of control/bidi chars by `cleanText`, shown under the theme name on the Extensions page; non-strings drop with a warning).
 - `shaders.api` selects version `1` or `2`; unknown versions drop `shaders` with a warning, and every build drops `shaders.ambient` with "not drawn by this build" (phase 3 dropped, User decisions 5).
 - `shaders.background` takes a slot, and `shaders.faces` maps face role names to slots (non-face roles drop with a warning). Each slot names a `.kage` asset `source`, up to 4 image assets (`image0`–`image3`), and `params` (numbers, number lists, or role color values).
 - Every shaded face requires a flat color (from the manifest or the built-in 5 sidebar faces) to pick the text ladder and serve as CPU/failure fallback; `titleBar.background`, `sideBar.background`, and `paneHeader.background` drop without a manifest role value.
@@ -145,6 +145,7 @@ All six checks run asynchronously on the `loadArt` goroutine (windows draw flat 
 | `shadow.hard` | `bool`, default `false` | Sets shadow blur to `0` for hard paper-style offsets |
 
 - **Glass override**: top-level `glass` (`true`/`false`) overrides `noGlass` via `glassOn`/`windowGlass` without writing to `settings.json`, disables the Settings switch with "Set by the theme <name>", and applies live via `applyGlass` (Windows windows opened without material need reopen per `DESIGN.md`). Reduce Transparency keeps its effect. Both probes set `"glass": false`.
+- **Space tint override**: top-level `spaceTint` (`true`/`false`, default `true` when omitted) decides whether a Space's color tints the window palette (background gradient, tint, `tabActive`, `accent` ladder, `panelSel`). When `false`, Space color does not override the active theme's palette in either the main window or the settings window (Space swatch dots in the space switcher remain unchanged). Non-boolean values drop with a warning `"spaceTint: not true or false"`.
 - **New roles** (added to the 5 existing `sideBar.*` faces; unset roles draw nothing new; `sidebar.colorCustomizations` stays `sideBar.*`-only):
 
 | Role | Kind | Target |
@@ -184,9 +185,9 @@ All six checks run asynchronously on the `loadArt` goroutine (windows draw flat 
 
 ### Code
 
-- `internal/theme/theme.go` & `internal/theme/shaders.go`: parse `shaders` (`ShaderAPI1`/`ShaderAPI2`, `ShaderSlot`, `ShaderLayer`, `parseSlot`, `ParseShaderSource`, `ParamDecl`, `apiUniformsV2`, `CheckUniforms`, `ResolveParams`), `metrics`, `glass`, `description`, `Kage` format, and role allowlist.
+- `internal/theme/theme.go`, `internal/theme/metrics.go` & `internal/theme/shaders.go`: parse `shaders` (`ShaderAPI1`/`ShaderAPI2`, `ShaderSlot`, `ShaderLayer`, `parseSlot`, `ParseShaderSource`, `ParamDecl`, `apiUniformsV2`, `CheckUniforms`, `ResolveParams`), `metrics`, `glass`, `spaceTint`, `description`, `Kage` format, and role allowlist.
 - `themeshader.go`: compile (`compileLayer`), load checks (`slotEnv`, `layerCost`, `costLimit`, `checkSlot`, `rangeVariants`), GPU draw (`draw`, `paintFace`, `faceMaterialOf`, `faceShader.PaintMaterial`), per-window pointer/clock (`tickShaders`, `shaderWindow`, `windowShader`, `shaderClock`, `themeLayer.pointerAt`).
-- `style.go`, `tokens.go`, `menus.go`: `paintBackground` background slot, `faceLadder`/`inkLadder`/`pillColors`, `k.radius(...)` & shadow helpers (`TestDesignTokens` forbids bare tokens), `uiFont` from atomic `palettes`.
+- `style.go`, `space.go`, `tokens.go`, `menus.go`: `paintBackground` background slot, `faceLadder`/`inkLadder`/`pillColors`, `themeSpaceTint`, `k.radius(...)` & shadow helpers (`TestDesignTokens` forbids bare tokens), `uiFont` from atomic `palettes`.
 
 ## Failure modes
 
@@ -213,13 +214,13 @@ All six checks run asynchronously on the `loadArt` goroutine (windows draw flat 
 
 ## Migration
 
-- `shaders`, `metrics`, `glass`, `description`, and new roles are optional with defaults; manifests without them render byte-identically (`TestThemeNoneKeepsPalettes`).
-- Older builds drop unknown keys/roles with warnings, drop `.kage` and >1024 px / >4 MiB / >16-name assets (`internal/theme/assets.go`), and keep flat colors and DSK-010 layers.
+- `shaders`, `metrics`, `glass`, `spaceTint`, `description`, and new roles are optional with defaults; manifests without them render byte-identically (`TestThemeNoneKeepsPalettes`).
+- Older builds drop unknown keys/roles with warnings (ignoring `spaceTint` and falling back to existing Space tint behavior), drop `.kage` and >1024 px / >4 MiB / >16-name assets (`internal/theme/assets.go`), and keep flat colors and DSK-010 layers.
 - No settings key changes (`docs/irreversible.md` does not apply). Builds supporting v2 keep reading v1 for at least one year; v1-only builds drop v2 `shaders` with "not an API this build knows".
 
 ## Tests
 
-- **Parse & metrics**: `TestParseShaders`, `TestParseMetrics`, `TestParseDescription`, `TestThemeDescription`, `TestThemeMetrics`, `TestDesignTokens`, `TestThemeGlass`, `TestThemeLayers`, `TestParseDrops`.
+- **Parse & metrics**: `TestParseShaders`, `TestParseMetrics`, `TestParseDescription`, `TestThemeDescription`, `TestThemeMetrics`, `TestDesignTokens`, `TestThemeGlass`, `TestThemeSpaceTint`, `TestThemeLayers`, `TestParseDrops`.
 - **Checks & contrast**: `TestThemeShaderChecks`, `TestThemeShaderSwitch`, `TestShaderUniforms`, `TestShaderAssets`, `TestFaceShaderContrast`, `TestFaceLadderLightOnly`, `TestFaceShaderInset`.
 - **Runtime**: `TestBackgroundShader`, `TestThemeBackgroundShader`, `TestThemeShaderCPU`, `TestThemeShaderStill`, `TestThemeShaderFaceTime`.
 - **API v2**: `TestShaderDeclarations`, `TestParseShadersV2`, `TestThemeShaderBindings`, `TestThemeShaderRange`, `TestParseShaderLayers`, `TestThemeShaderLayers`, `TestThemeShaderPointer`, MyGo `TestWatchPointer`.

@@ -131,11 +131,11 @@ func parseShadow(raw json.RawMessage, w *warner) ShadowMetric {
 	return out
 }
 
-// parseGlass reads the glass key: true or false, or nil with a warning.
-func parseGlass(raw json.RawMessage, w *warner) *bool {
+// parseBool reads a boolean key: true or false, or nil with a warning.
+func parseBool(key string, raw json.RawMessage, w *warner) *bool {
 	var on bool
 	if json.Unmarshal(raw, &on) != nil {
-		w.add("glass: not true or false")
+		w.add("%s: not true or false", key)
 		return nil
 	}
 	return &on

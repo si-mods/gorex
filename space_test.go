@@ -142,3 +142,78 @@ func TestSpaceTint(t *testing.T) {
 		}
 	}
 }
+
+// TestThemeSpaceTint checks that a theme with "spaceTint": false keeps its
+// own palette (in both the main window and the settings window) even when
+// the active Space has a color, while "spaceTint": true or omitted still
+// applies spaceColors.
+func TestThemeSpaceTint(t *testing.T) {
+	keepTheme(t)
+	a, _ := newTestApp(t)
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs.Space, prefs.Spaces = "My Space", []clientSpace{{Name: "My Space", Color: "rose"}}
+
+	themeBgTop := ui.Hex("#e8f0fe")
+	themeAccent := ui.Hex("#2876c8")
+
+	apply := func(manifest string) {
+		t.Helper()
+		m, warn, err := theme.Parse([]byte(manifest))
+		if err != nil || len(warn) != 0 {
+			t.Fatalf("Parse: %v, warn %q", err, warn)
+		}
+		applyTheme(m)
+	}
+
+	// spaceTint: false keeps the theme palette in a.colors(c) and settingsView.
+	apply(`{
+		"name": "Blue",
+		"seeds": { "light": { "bgTop": "#e8f0fe", "accent": "#2876c8" } },
+		"spaceTint": false
+	}`)
+	var gotColors *colors
+	var gotBase *colors
+	var settingsAccent ui.Color
+	tt := ui.NewTester(func(c *ui.Context) {
+		gotColors = a.colors(c)
+		gotBase = colorsOf(c)
+		a.settingsView(c)
+		settingsAccent = c.Theme().Accent
+	}, 780, 540)
+	tt.Frame()
+	if gotColors != gotBase || gotColors.bgTop != themeBgTop || gotColors.accent != themeAccent {
+		t.Errorf("spaceTint=false: a.colors() = {bgTop:%v accent:%v}, want theme {bgTop:%v accent:%v}", gotColors.bgTop, gotColors.accent, themeBgTop, themeAccent)
+	}
+	if settingsAccent != themeAccent {
+		t.Errorf("spaceTint=false: settings accent = %v, want %v", settingsAccent, themeAccent)
+	}
+	gotPx := tt.Image().RGBAAt(2, 2)
+	if absDiff(uint32(gotPx.R), uint32(themeBgTop.R)) > 2 || absDiff(uint32(gotPx.G), uint32(themeBgTop.G)) > 2 ||
+		absDiff(uint32(gotPx.B), uint32(themeBgTop.B)) > 2 {
+		t.Errorf("spaceTint=false: settings top-left pixel = %v, want %v within 2", gotPx, themeBgTop)
+	}
+
+	// spaceTint: true and omitted spaceTint still apply spaceColors.
+	for _, tc := range []struct {
+		name     string
+		manifest string
+	}{
+		{"true", `{"seeds": { "light": { "bgTop": "#e8f0fe", "accent": "#2876c8" } }, "spaceTint": true}`},
+		{"omitted", `{"seeds": { "light": { "bgTop": "#e8f0fe", "accent": "#2876c8" } }}`},
+	} {
+		apply(tc.manifest)
+		var got, want *colors
+		tt := ui.NewTester(func(c *ui.Context) {
+			got = a.colors(c)
+			want = spaceColors(colorsOf(c), "rose", c.Theme().Dark)
+		}, 100, 100)
+		tt.Frame()
+		if got != want {
+			t.Errorf("spaceTint=%s: a.colors() = %p, want spaceColors %p", tc.name, got, want)
+		}
+		if got.accent == themeAccent || got.bgTop == themeBgTop {
+			t.Errorf("spaceTint=%s: palette was not tinted by space color", tc.name)
+		}
+	}
+}

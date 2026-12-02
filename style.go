@@ -288,11 +288,13 @@ var (
 // themePalettes are the palettes the windows draw with: the built-in ones,
 // or those of the theme appearance.theme names. The user's own
 // *.colorCustomizations go over them where they draw (sidebarPalette).
-// glass is the theme's glass key, nil without one, and name the theme's
-// name, for the Settings page to say what decides the glass.
+// glass is the theme's glass key, spaceTint is the theme's spaceTint key
+// (each nil without one), and name the theme's name, for the Settings page
+// to say what decides the glass.
 type themePalettes struct {
 	light, dark colors
 	glass       *bool
+	spaceTint   *bool
 	name        string
 	// themed tells that a theme made them, not the built-in seeds alone.
 	themed bool
@@ -411,7 +413,7 @@ func applyTheme(m *theme.Manifest) {
 	p := &themePalettes{light: themed(lightSeeds, m, 0), dark: themed(darkSeeds, m, 1)}
 	if m != nil {
 		p.themed = true
-		p.glass, p.name = m.Glass, m.Name
+		p.glass, p.spaceTint, p.name = m.Glass, m.SpaceTint, m.Name
 		if p.name == "" {
 			p.name = prefs.Theme
 		}
@@ -437,6 +439,14 @@ func applyTheme(m *theme.Manifest) {
 	spaceColorsMu.Lock()
 	clear(spaceColorsCache)
 	spaceColorsMu.Unlock()
+}
+
+// themeSpaceTint reports whether a Space's color tints the window's palette:
+// true when no theme is active, when the theme omits spaceTint, or when it
+// sets spaceTint to true.
+func themeSpaceTint() bool {
+	p := palettes.Load()
+	return p == nil || p.spaceTint == nil || *p.spaceTint
 }
 
 // isDark reports whether c is darker than the midpoint, as a face is.

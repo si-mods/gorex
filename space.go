@@ -108,9 +108,13 @@ var (
 )
 
 // colors are the window's: of the theme it shows in, tinted by the color
-// of the space it shows.
+// of the space it shows unless the active theme sets spaceTint to false.
 func (a *App) colors(c *ui.Context) *colors {
-	return spaceColors(colorsOf(c), a.windowColor(), c.Theme().Dark)
+	base := colorsOf(c)
+	if !themeSpaceTint() {
+		return base
+	}
+	return spaceColors(base, a.windowColor(), c.Theme().Dark)
 }
 
 // spaceTint is h made usable as a tint: its saturation at most 85% and
