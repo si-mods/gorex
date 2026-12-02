@@ -81,7 +81,7 @@ func TestResumeReportRecord(t *testing.T) {
 	pid := os.Getpid()
 	cwd := t.TempDir()
 	feedReport(r, resumeBody(r.token,
-		"pid="+strconv.Itoa(pid), "time="+resumeNow(), "argv="+resumeArgvText("/bin/sh", "-c", "sleep 1"),
+		"pid="+strconv.Itoa(pid), "time="+resumeNow(), "argv="+resumeArgvText("sh", "-c", "sleep 1"),
 		"cwd="+base64.RawStdEncoding.EncodeToString([]byte(cwd))))
 	recs := r.list(0, time.Now())
 	if len(recs) != 1 {
@@ -91,7 +91,7 @@ func TestResumeReportRecord(t *testing.T) {
 	if got.PID != pid || got.Program != "sh" || got.Cwd != cwd || !got.Chosen {
 		t.Fatalf("record = %+v", got)
 	}
-	if len(got.Command) != 3 || got.Command[0] != "/bin/sh" || got.Command[2] != "sleep 1" {
+	if len(got.Command) != 3 || got.Command[0] != "sh" || got.Command[2] != "sleep 1" {
 		t.Fatalf("command = %q", got.Command)
 	}
 	if r.reason != "report" || r.updates != 1 {

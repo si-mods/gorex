@@ -113,8 +113,6 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Deviation**: the `ssh_agent` option of a listen tunnel is not ported; GoRex's SSH agent forwarding is the client's `SSH_AUTH_SOCK`, not a session-wide tunnel.
 - **Help**: the creator's flavors carry `path` in their `options_schema`, and `/llms.txt` adds the section.
 
-### Undo a close (`client.undo_close`, revision 20 at revision 19)
-
 ### Undo a close (`client.undo_close`, revision 20 at revision 24)
 
 - **Closing**: `block.close`, `session.close_window` and `session.destroy` take `undoable` (boolean). When the caller is attached to the session, the GoRex server keeps what was closed running, out of the layout (`internal/rex/holds.go`), for a minute; `block_closed` waits for the release and the blocks' data streams end at once with `4000`. A held session keeps no client attached and sends no `block_closed` for its blocks.
