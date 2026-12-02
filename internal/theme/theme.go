@@ -195,9 +195,9 @@ func ColorFor(raw json.RawMessage, dark bool) (ui.Color, bool) {
 // dark at index 1. A seed or role it does not set keeps the built-in one.
 // Terminal names the Ghostty theme of each appearance, or "" for none.
 // Assets names the files of the pack that its shaders read
-// (docs/DSK-010-theme-ambience.md, phase 1). Metrics, Glass and Shaders
-// are the keys of docs/DSK-012-theme-shaders.md: nil when the manifest has
-// none.
+// (docs/DSK-010-theme-ambience.md, phase 1). Metrics, Glass, SpaceTint and
+// Shaders are the keys of docs/DSK-012-theme-shaders.md: nil when the
+// manifest has none.
 type Manifest struct {
 	Name string
 	// Description is a line about the theme that the Extensions page shows
@@ -210,6 +210,7 @@ type Manifest struct {
 	Assets      map[string]Asset
 	Metrics     *Metrics
 	Glass       *bool
+	SpaceTint   *bool
 	Shaders     *Shaders
 }
 
@@ -273,7 +274,7 @@ func Parse(b []byte) (*Manifest, []string, error) {
 		Roles map[string]json.RawMessage            `json:"roles"`
 		Term  map[string]json.RawMessage            `json:"terminal"`
 	}
-	known := []string{"name", "seeds", "roles", "terminal", "sidebar", "assets", "metrics", "glass", "shaders", "description"}
+	known := []string{"name", "seeds", "roles", "terminal", "sidebar", "assets", "metrics", "glass", "spaceTint", "shaders", "description"}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return nil, nil, err
 	}
@@ -351,7 +352,10 @@ func Parse(b []byte) (*Manifest, []string, error) {
 		m.Metrics = parseMetrics(raw, &w)
 	}
 	if raw, ok := top["glass"]; ok {
-		m.Glass = parseGlass(raw, &w)
+		m.Glass = parseBool("glass", raw, &w)
+	}
+	if raw, ok := top["spaceTint"]; ok {
+		m.SpaceTint = parseBool("spaceTint", raw, &w)
 	}
 	if raw, ok := top["description"]; ok {
 		var s string
