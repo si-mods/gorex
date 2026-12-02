@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.73.0
+
+### Features
+
+* **rex, rexapi:** undo closing panes, windows, and sessions ([#1399](https://github.com/si-mods/gorex/pull/1399)), keep a tiled zoom behind floating layers ([#1402](https://github.com/si-mods/gorex/pull/1402)), serve `session.transfer_window` at revision 19 ([#1397](https://github.com/si-mods/gorex/pull/1397)), and accept `idempotency_key` on every create method ([#1393](https://github.com/si-mods/gorex/pull/1393))
+* **ui, settings:** macOS-native `textField` bezel, focus ring, and capsule `searchField` ([#1395](https://github.com/si-mods/gorex/pull/1395)), aligned settings toolbar layout ([#1396](https://github.com/si-mods/gorex/pull/1396)), and grouped keyboard shortcuts with uniform recorder pills ([#1390](https://github.com/si-mods/gorex/pull/1390))
+* **theme:** add `spaceTint` manifest key to control space color override ([#1408](https://github.com/si-mods/gorex/pull/1408))
+* **ios:** move `PaneBar` inline on wide screens and to trailing rail on narrow screens ([#1404](https://github.com/si-mods/gorex/pull/1404)), interactive horizontal pan and one-time peek nudge on Composer quick keys ([#1400](https://github.com/si-mods/gorex/pull/1400), [#1401](https://github.com/si-mods/gorex/pull/1401)), and Space quick key option ([#1398](https://github.com/si-mods/gorex/pull/1398))
+
+### Bug Fixes
+
+* **workspace, sidebar:** enforce a single No Project workspace at the write boundary and Move to Project menu ([#1391](https://github.com/si-mods/gorex/pull/1391)), and show quick launchers on the No Project group ([#1407](https://github.com/si-mods/gorex/pull/1407))
+* **ios:** resolve wrapped file links via filesystem-verified candidates instead of width heuristics ([#1403](https://github.com/si-mods/gorex/pull/1403), [#1405](https://github.com/si-mods/gorex/pull/1405))
+
+### Chores
+
+* **release:** auto-publish GitHub release after checksums on `target=all` ([#1389](https://github.com/si-mods/gorex/pull/1389))
+
 ## 0.72.0
 
 ### Refactoring
