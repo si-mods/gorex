@@ -5,6 +5,7 @@
 ### Features
 
 * **desktop:** integrate undo-close for panes, tabs, and projects ([#1429](https://github.com/si-mods/gorex/pull/1429))
+* **ui:** add Settings button to title bar before command palette ([#1435](https://github.com/si-mods/gorex/pull/1435))
 
 ### Bug Fixes
 
