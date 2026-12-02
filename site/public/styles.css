@@ -498,9 +498,45 @@ pre {
 }
 
 .band-twilight {
-  background-color: var(--twilight);
-  background-image: linear-gradient(180deg, #373d69 0%, #2b3560 55%, #223059 100%);
-  --edge-color: #373d69;
+  background-color: #1e284c;
+  background-image: none;
+  min-height: clamp(540px, 72vh, 720px);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  --edge-color: #212c52;
+}
+
+.closing-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.closing-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 52%;
+  display: block;
+}
+
+.closing-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(24, 33, 64, 0.72) 0%, rgba(24, 33, 64, 0.34) 48%, rgba(24, 33, 64, 0.04) 76%),
+    linear-gradient(180deg, rgba(29, 43, 76, 0) 72%, #223059 100%);
+}
+
+.closing-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.closing-copy {
+  max-width: 540px;
 }
 
 .band-midnight {
@@ -1445,13 +1481,6 @@ pre {
 }
 
 /* ---------- Closing Twilight ---------- */
-.closing-grid {
-  display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: 36px;
-  align-items: center;
-}
-
 .closing-title {
   margin: 0 0 18px;
   font-size: clamp(54px, 7.2vw, 96px);
@@ -1500,12 +1529,6 @@ pre {
   font-weight: 600;
   color: var(--ink-on);
   text-underline-offset: 4px;
-}
-
-.closing-art svg {
-  width: 100%;
-  height: auto;
-  display: block;
 }
 
 /* ---------- FAQ ---------- */

@@ -492,9 +492,12 @@
       </div>
     </section>
 
-    <!-- 6. CLOSING CTA: Twilight Indigo with Painted Moon & Prism -->
+    <!-- 6. CLOSING CTA: Twilight Indigo with Impasto Moon & Prism -->
     <section class="band band-twilight dark edge-top" id="ready">
-      <div class="container closing-grid">
+      <div class="closing-backdrop" aria-hidden="true">
+        <img src="/assets/closing-twilight.jpg" alt="" loading="lazy">
+      </div>
+      <div class="container closing-inner">
         <div class="closing-copy">
           <p class="eyebrow"><span class="dab dab-sun" aria-hidden="true"></span><span data-i18n="closing.eyebrow">SAME SHELLS, EVERY MACHINE</span></p>
           <h2 class="closing-title" data-i18n-html="closing.title">Better<br>home.</h2>
@@ -510,61 +513,6 @@
               <span data-i18n="closing.whatsNew">What’s new in</span> <span class="js-ver">v0.74.0</span> →
             </a>
           </div>
-        </div>
-
-        <!-- Custom twilight moon, hills & prism artwork -->
-        <div class="closing-art" aria-hidden="true">
-          <svg viewBox="0 0 460 360" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#ffd56b" stop-opacity="0.95"/>
-                <stop offset="48%" stop-color="#f3b23e" stop-opacity="0.35"/>
-                <stop offset="100%" stop-color="#373d69" stop-opacity="0"/>
-              </radialGradient>
-              <linearGradient id="moonDisc" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#ffe794"/>
-                <stop offset="55%" stop-color="#f7be42"/>
-                <stop offset="100%" stop-color="#df8c22"/>
-              </linearGradient>
-              <linearGradient id="hillBack" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#3d6148"/>
-                <stop offset="100%" stop-color="#1b352a"/>
-              </linearGradient>
-              <linearGradient id="hillFront" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#224c3b"/>
-                <stop offset="100%" stop-color="#0f251e"/>
-              </linearGradient>
-              <linearGradient id="prismBeam" x1="0" y1="0" x2="1" y2="0.4">
-                <stop offset="0%" stop-color="#ffd166" stop-opacity="0.72"/>
-                <stop offset="35%" stop-color="#f27d52" stop-opacity="0.58"/>
-                <stop offset="70%" stop-color="#d6688e" stop-opacity="0.42"/>
-                <stop offset="100%" stop-color="#58b4e8" stop-opacity="0"/>
-              </linearGradient>
-              <linearGradient id="prismFace" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#555b70"/>
-                <stop offset="100%" stop-color="#1d202d"/>
-              </linearGradient>
-            </defs>
-            <!-- Stars -->
-            <circle cx="52" cy="48" r="2" fill="#ffe794" opacity="0.7"/>
-            <circle cx="138" cy="28" r="1.5" fill="#efe8dc" opacity="0.55"/>
-            <circle cx="408" cy="54" r="2" fill="#ffe794" opacity="0.6"/>
-            <circle cx="384" cy="118" r="1.4" fill="#efe8dc" opacity="0.5"/>
-            <circle cx="76" cy="126" r="1.6" fill="#efe8dc" opacity="0.45"/>
-            <!-- Moon Halo & Disc -->
-            <circle cx="290" cy="108" r="102" fill="url(#moonGlow)"/>
-            <circle cx="290" cy="108" r="54" fill="url(#moonDisc)"/>
-            <path d="M254 96c16-14 48-16 68-4" stroke="#fff2be" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
-            <path d="M262 126c18 10 44 8 60-5" stroke="#c87212" stroke-width="3.5" stroke-linecap="round" opacity="0.35"/>
-            <!-- Hills -->
-            <path d="M18 360 C55 235, 130 205, 225 258 C275 286, 330 278, 445 360 Z" fill="url(#hillBack)"/>
-            <path d="M125 360 C190 265, 285 182, 378 214 C422 229, 446 286, 460 360 Z" fill="url(#hillFront)"/>
-            <!-- Glass Prism + Refracted Spectrum -->
-            <polygon points="244,234 432,276 420,318 238,256" fill="url(#prismBeam)"/>
-            <polygon points="218,176 266,262 172,262" fill="url(#prismFace)" stroke="#9fa7c2" stroke-opacity="0.55" stroke-width="1.5"/>
-            <polygon points="218,176 266,262 228,262" fill="#ffffff" fill-opacity="0.09"/>
-            <line x1="88" y1="240" x2="196" y2="220" stroke="#efe8dc" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>
-          </svg>
         </div>
       </div>
     </section>
