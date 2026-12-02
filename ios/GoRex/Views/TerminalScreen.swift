@@ -173,9 +173,13 @@ struct TerminalScreen: View {
             }
             // The window's panes: inline beside KeyBar/ComposerBar on wide screens,
             // or a vertical trailing rail on narrow screens, claiming zero extra height.
-            .overlay(alignment: paneOverlayAlignment) {
+            // Ignore the horizontal side-status-bar safe area so the rail hugs the
+            // physical right edge below the clock (matching KeyBar/ComposerBar).
+            .overlay {
                 if paneCount > 1 {
                     paneBarOverlay
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: paneOverlayAlignment)
+                        .ignoresSafeArea(.container, edges: sideBar ? .horizontal : [])
                 }
             }
             // The layout, floating under the toolbar's right side for a
