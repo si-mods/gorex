@@ -838,6 +838,7 @@ func TestPaneMoveSides(t *testing.T) {
 		// move changes nothing.
 		want, reason string
 		ratioOf      string
+		wantZoom     bool
 	}{
 		{name: "right in its tab", sid: "1", target: "3", direction: "right", want: "(v 2 (h 3 1))"},
 		{name: "left in its tab", sid: "1", target: "3", direction: "left", want: "(v 2 (h 1 3))"},
@@ -854,8 +855,8 @@ func TestPaneMoveSides(t *testing.T) {
 		{name: "beside itself", sid: "2", target: "2", direction: "left", reason: "same_pane"},
 		{name: "beside a float", sid: "2", target: "f", direction: "left", reason: "not_found"},
 		{name: "beside no pane", sid: "2", target: "9", direction: "left", reason: "not_found"},
-		{name: "in a zoomed tab", sid: "1", target: "3", direction: "left", zoom: true, reason: "zoomed_tab"},
-		{name: "into a zoomed tab", sid: "4", target: "3", direction: "left", zoom: true, reason: "zoomed_tab"},
+		{name: "the zoomed pane in its tab", sid: "1", target: "3", direction: "left", zoom: true, want: "(v 2 (h 1 3))", wantZoom: true},
+		{name: "another pane into a zoomed tab", sid: "4", target: "3", direction: "left", zoom: true, want: "(h 1 (v 2 (h 4 3)))"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := layout.Tab{
@@ -887,8 +888,8 @@ func TestPaneMoveSides(t *testing.T) {
 			if got := treeShape(ta.Root); ta.ID != "a" || got != tc.want {
 				t.Errorf("tab %s is %s, want %s", ta.ID, got, tc.want)
 			}
-			if ta.Zoom || ta.FocusFloat != 0 || layout.Leaves(ta.Root)[ta.Focus].SID != tc.sid {
-				t.Errorf("focus %d (float %d, zoom %v), want %s's", ta.Focus, ta.FocusFloat, ta.Zoom, tc.sid)
+			if ta.Zoom != tc.wantZoom || ta.FocusFloat != 0 || layout.Leaves(ta.Root)[ta.Focus].SID != tc.sid {
+				t.Errorf("focus %d (float %d, zoom %v), want %s's (zoom %v)", ta.Focus, ta.FocusFloat, ta.Zoom, tc.sid, tc.wantZoom)
 			}
 			if tc.sid == "f" && len(ta.Floats) != 0 {
 				t.Errorf("floats left %d", len(ta.Floats))

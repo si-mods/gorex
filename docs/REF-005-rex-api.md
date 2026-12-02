@@ -113,6 +113,13 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Deviations**: a server stop, upgrade or gateway restart loses held closes (held sessions are left out of the upgrade inventory); stream closes use GoRex's `4000` rather than Rex's `block_closed` code; span sessions have no `session_moved` event on undo; a block that is starting is held like any other; blocks of another host are closed at once.
 - **Help**: the help document lists `client.undo_close` and the `undoable` member of the three methods at every revision; `/llms.txt` adds the section.
 
+### Two zooms (`tiled_zoomed_block_id`, revision 21 at revision 19)
+
+- **View**: every window of `session.view`, `session.attach` and `session.bootstrap` carries `tiled_zoomed_block_id` when its tiled layer is zoomed, beside `zoomed_block_id` (the focused block when it is zoomed). If they are equal the tiled zoom has focus and is drawn behind the floating layers; if `zoomed_block_id` differs it is a zoomed floating layer drawn in front; if only the tiled one is set, focus is in an unzoomed floating layer. GoRex serves it at revision 19; older Rex clients ignore the member, and `zoomed_block_id` keeps its old meaning while the tiled block has focus.
+- **Focus rules** (`internal/rex/layout_apply.go`): a tiled zoom follows its block — it stays when focus moves into a floating layer, and ends only when focus lands on another tiled block, or the block closes, floats or leaves. A floating zoom ends when focus moves to any other block. Splitting the zoomed block, or zooming it again, keeps it; a split of another pane ends it where focus lands.
+- **Layout changes**: a move, swap, split or float no longer refuses or ends a zoom by itself; a swap moves the zoom with its block and does not give it to the block that takes its place, and moving the zoomed block follows it to the destination's tiled layer. `session.zoom_block` changes the layer its target is in and leaves the other alone. `gorex.merge_windows` and `gorex.move_block_to_new_window` still refuse a zoomed window.
+- **Help**: the view schemas gain `tiled_zoomed_block_id` recursively (all three methods), and `/llms.txt` adds the revision 21 section.
+
 ### Transfer a window between sessions (`session.transfer_window`, revision 22 at revision 19)
 
 - **Arguments**: `session_id`, `window_id`, `to_session_id`, optional `before_window_id` and `focus` (default false). Result `{revision, to_revision}`. GoRex serves it at revision 19, before the rest of revision 22 is ported; `gorex.move_window` remains GoRex's own name for the same move.

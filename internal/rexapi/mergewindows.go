@@ -180,6 +180,11 @@ func methodGorexMoveBlockToNewWindow(c *control, a args) (any, *apiError) {
 	if len(w.allBlocks()) < 2 {
 		return nil, errConflict("the block is its window's only one")
 	}
+	// The desktop's Move Pane to New Tab refuses a zoomed window, where
+	// Rex's own session.move_block follows the zoom.
+	if w.tiledZoomed != "" {
+		return nil, errConflict("the window is zoomed; unzoom it first")
+	}
 	res, aerr := c.g.command(rex.LayoutCommand{Op: "pane.move", Space: s.space, SID: b.sid, NewTab: true})
 	if aerr != nil {
 		return nil, aerr
