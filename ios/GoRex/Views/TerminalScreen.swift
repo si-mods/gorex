@@ -113,7 +113,10 @@ struct TerminalScreen: View {
                 let current = pane.session === session
                 // Under the fingers too, layout snaps.
                 TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
-                                      paneInset: paneCount > 1 ? PaneBar.height + 20 : 0,
+                                      paneInset: 0,
+                                      keyBarShift: keyBarShift,
+                                      composerTrailingReserve: composerTrailingReserve,
+                                      paneRailVisible: paneRailVisible,
                                       onPage: !pane.kept, current: current,
                                       onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
                                       onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
@@ -157,8 +160,7 @@ struct TerminalScreen: View {
             // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
             .overlay(alignment: .bottom) { if !hasBar, let said { Heard(said: said) { terminal?.stopDictating() } } }
             .overlay { status }
-            // The reconnect's note and the window's panes, above the key
-            // bar; they ride the keyboard too.
+            // The reconnect's note and toasts, above the key bar; they ride the keyboard too.
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
                     ToastSlot(host: toastSlot, edge: .bottom)
@@ -166,16 +168,15 @@ struct TerminalScreen: View {
                         Reconnecting(waitingToSend: session.waitingToSend)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if paneCount > 1 {
-                        // The panes' names and records are read in the bar's
-                        // own body: a title that changes redraws the bar alone.
-                        OwnBody {
-                            PaneBar(cells: paneCellList, current: currentTarget.block, program: { .of(host.blocks[$0]?.program) }, select: selectPane, newSplit: newSplit, close: closePane)
-                        }
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    }
                 }
                 .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 10)
+            }
+            // The window's panes: inline beside KeyBar/ComposerBar on wide screens,
+            // or a vertical trailing rail on narrow screens, claiming zero extra height.
+            .overlay(alignment: paneOverlayAlignment) {
+                if paneCount > 1 {
+                    paneBarOverlay
+                }
             }
             // The layout, floating under the toolbar's right side for a
             // moment after a switch, as Rex Go shows it.
@@ -379,6 +380,92 @@ struct TerminalScreen: View {
     private static func sideStatusBar(_ i: UIEdgeInsets) -> Bool {
         let side = max(i.left, i.right)
         return side >= 40 && min(i.left, i.right) < 10 && i.top < side
+    }
+
+    private var panePlacement: PaneBarPlacement {
+        paneBarPlacement(
+            pageWidth: pageSize.width,
+            paneCount: paneCount,
+            hasBar: hasBar,
+            composerMode: composerMode,
+            trailingMargin: 12
+        )
+    }
+
+    private var keyBarShift: CGFloat {
+        guard paneCount > 1, case .bottomInlineKeyBar(_, _, let shift) = panePlacement else { return 0 }
+        return shift
+    }
+
+    private var composerTrailingReserve: CGFloat {
+        guard paneCount > 1, case .bottomInlineComposer(let reserved, _) = panePlacement else { return 0 }
+        return reserved
+    }
+
+    private var paneRailVisible: Bool {
+        paneCount > 1 && panePlacement == .trailingRail
+    }
+
+    private var paneOverlayAlignment: Alignment {
+        switch panePlacement {
+        case .bottomInlineKeyBar: .bottomLeading
+        case .bottomInlineComposer, .trailingRail: .bottomTrailing
+        }
+    }
+
+    @ViewBuilder
+    private var paneBarOverlay: some View {
+        // The panes' names and records are read in the bar's own body: a title
+        // that changes redraws the bar alone.
+        switch panePlacement {
+        case .bottomInlineKeyBar(let leadingOffset, let maxWidth, _):
+            OwnBody {
+                PaneBar(
+                    cells: paneCellList,
+                    current: currentTarget.block,
+                    program: { .of(host.blocks[$0]?.program) },
+                    select: selectPane,
+                    newSplit: newSplit,
+                    close: closePane,
+                    axis: .horizontal,
+                    maxHorizontalWidth: maxWidth
+                )
+            }
+            .padding(.leading, leadingOffset)
+            .padding(.bottom, max(0, (KeyBar.height - PaneBar.height) / 2))
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+        case .bottomInlineComposer(_, let maxWidth):
+            OwnBody {
+                PaneBar(
+                    cells: paneCellList,
+                    current: currentTarget.block,
+                    program: { .of(host.blocks[$0]?.program) },
+                    select: selectPane,
+                    newSplit: newSplit,
+                    close: closePane,
+                    axis: .horizontal,
+                    maxHorizontalWidth: maxWidth
+                )
+            }
+            .padding(.trailing, 10)
+            .padding(.bottom, ComposerBar.gap + max(0, (ComposerBar.baseHeight - PaneBar.height) / 2))
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+        case .trailingRail:
+            OwnBody {
+                PaneBar(
+                    cells: paneCellList,
+                    current: currentTarget.block,
+                    program: { .of(host.blocks[$0]?.program) },
+                    select: selectPane,
+                    newSplit: newSplit,
+                    close: closePane,
+                    axis: .vertical
+                )
+            }
+            .padding(.trailing, 10)
+            .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 12)
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
+        }
     }
 
     @ViewBuilder private var backButton: some View {
@@ -1621,6 +1708,12 @@ private struct TerminalRepresentable: UIViewRepresentable {
     /// How far the pane bar reaches over the terminal, for the cursor to
     /// stay above it; 0 when the bar is away.
     let paneInset: CGFloat
+    /// Horizontal offset applied to `KeyBar` so `[KeyBar + PaneBar]` centers cleanly.
+    let keyBarShift: CGFloat
+    /// Extra trailing width reserved beside ComposerBar for an inline PaneBar.
+    let composerTrailingReserve: CGFloat
+    /// Whether the vertical trailing PaneBar rail is visible along the right edge.
+    let paneRailVisible: Bool
     /// Whether the terminal shows: one kept off the page draws nothing.
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
@@ -1694,6 +1787,9 @@ private struct TerminalRepresentable: UIViewRepresentable {
         v.terminal.newSplit = newSplit
         v.terminal.paneInset = paneInset
         v.aboveBar = paneInset
+        v.terminal.bar.rowShift = keyBarShift
+        v.composerTrailingReserve = composerTrailingReserve
+        v.paneRailVisible = paneRailVisible
         v.terminal.onPage = onPage
         v.accessibilityElementsHidden = !current
         v.terminal.isAccessibilityElement = current

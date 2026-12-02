@@ -60,12 +60,20 @@ struct PaneMiniMap: View {
     }
 }
 
-/// The panes of the open window, at the bottom: each pane's program, the
-/// current one filled, and a pane's record as a dot. A tap switches; a long
-/// press offers to close; the plus splits the current pane in place.
+/// The panes of the open window: each pane's program, the current one filled,
+/// and a pane's record as a dot. A tap or single-finger scrub across the
+/// capsule switches; a long press offers to close; the plus splits the current
+/// pane in place.
 struct PaneBar: View {
-    /// The bar's height: a tile and its padding, in the capsule's.
-    static let height: CGFloat = 32
+    /// The horizontal bar's height: a tile and its padding, in the capsule's.
+    static let height: CGFloat = PaneBarMetrics.height
+    static let tileWidth: CGFloat = PaneBarMetrics.tileWidth
+    static let horizontalTileHeight: CGFloat = PaneBarMetrics.horizontalTileHeight
+    static let verticalTileHeight: CGFloat = PaneBarMetrics.verticalTileHeight
+    static let capsuleHorizontalPad: CGFloat = PaneBarMetrics.capsuleHorizontalPad
+    static let capsuleVerticalPad: CGFloat = PaneBarMetrics.capsuleVerticalPad
+    static let itemSpacing: CGFloat = PaneBarMetrics.itemSpacing
+    static let plusSize: CGFloat = PaneBarMetrics.plusSize
 
     let cells: [PaneCell]
     let current: String
@@ -73,77 +81,169 @@ struct PaneBar: View {
     let select: (String) -> Void
     let newSplit: () -> Void
     let close: (String) -> Void
+    var axis: Axis = .horizontal
+    var maxHorizontalWidth: CGFloat? = nil
+    var maxVerticalHeight: CGFloat = 200
     /// One highlight moves from tile to tile, as the current pane changes.
     @Namespace private var highlight
+    @State private var lastScrubBlock: String?
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.colorScheme) private var scheme
 
+    private var idealCapsuleWidth: CGFloat {
+        CGFloat(max(1, cells.count)) * Self.tileWidth + Self.capsuleHorizontalPad * 2
+    }
+
+    private var idealCapsuleHeight: CGFloat {
+        CGFloat(max(1, cells.count)) * Self.verticalTileHeight + Self.capsuleVerticalPad * 2
+    }
+
+    private var horizontalScrollMaxWidth: CGFloat? {
+        guard let maxHorizontalWidth else { return nil }
+        let capMax = max(44, maxHorizontalWidth - Self.itemSpacing - Self.plusSize)
+        return idealCapsuleWidth > capMax ? capMax : nil
+    }
+
+    private var verticalScrollMaxHeight: CGFloat? {
+        idealCapsuleHeight > maxVerticalHeight ? maxVerticalHeight : nil
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 0) {
-                ForEach(cells) { cell in
-                    Button { select(cell.block) } label: {
-                        ProgramTile(program: program(cell.block), scale: 1)
-                            .frame(width: 21, height: 16)
-                            // The other panes' tiles recede, so the current
-                            // one stands out; their dots stay full.
-                            .opacity(cell.block == current ? 1 : 0.55)
-                            .overlay(alignment: .topTrailing) {
-                                if let record = cell.record {
-                                    PaneStatus(record: record)
-                                        .offset(x: 3, y: -3)
-                                }
-                            }
-                            .padding(4)
-                            .overlay {
-                                if cell.agentActive {
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(AgentHighlight.color(for: scheme), lineWidth: 1.5)
-                                }
-                            }
-                            .background {
-                                if cell.block == current {
-                                    // Reduce Motion fades it from tile to
-                                    // tile, with no slide.
-                                    if still {
-                                        currentMark
-                                    } else {
-                                        currentMark.matchedGeometryEffect(id: "current", in: highlight)
-                                    }
-                                }
-                            }
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: cell.name, active: cell.agentActive)))
-                    .accessibilityValue(cell.block == current ? Text("Current") : Text(""))
-                    .accessibilityAddTraits(cell.block == current ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityHint(Text("Switch to this pane."))
-                    .contextMenu {
-                        Button("Close Pane", systemImage: "xmark.rectangle", role: .destructive) { close(cell.block) }
-                    }
-                    // A split's tile grows in and a closed one shrinks
-                    // away; Reduce Motion only fades them.
-                    .transition(still ? AnyTransition.opacity : .scale.combined(with: .opacity))
+        Group {
+            if axis == .horizontal {
+                HStack(spacing: Self.itemSpacing) {
+                    capsuleView
+                    plusButton
+                }
+            } else {
+                VStack(spacing: Self.itemSpacing) {
+                    capsuleView
+                    plusButton
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            // Interactive glass answers the finger, as the title's does.
-            .glassEffect(.regular.interactive(), in: .capsule)
-            Button(action: newSplit) {
-                Image(systemName: "plus")
-                    .font(.footnote.weight(.semibold))
-                    .frame(width: 30, height: 30)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Split Pane")
-            .glassEffect(.regular.interactive(), in: .circle)
         }
         .animation(still ? .easeInOut(duration: 0.15) : .snappy, value: current)
         // The other tiles make room for a split's, and close a closed one's gap.
         .animation(still ? .easeInOut(duration: 0.15) : .snappy, value: cells.map(\.block))
+    }
+
+    @ViewBuilder
+    private var capsuleView: some View {
+        let scrolls = axis == .horizontal ? (horizontalScrollMaxWidth != nil) : (verticalScrollMaxHeight != nil)
+        Group {
+            if axis == .horizontal {
+                if let maxW = horizontalScrollMaxWidth {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) { tileButtons }
+                            .padding(.horizontal, Self.capsuleHorizontalPad)
+                            .padding(.vertical, 4)
+                    }
+                    .frame(maxWidth: maxW)
+                } else {
+                    HStack(spacing: 0) { tileButtons }
+                        .padding(.horizontal, Self.capsuleHorizontalPad)
+                        .padding(.vertical, 4)
+                }
+            } else {
+                if let maxH = verticalScrollMaxHeight {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) { tileButtons }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, Self.capsuleVerticalPad)
+                    }
+                    .frame(maxHeight: maxH)
+                } else {
+                    VStack(spacing: 0) { tileButtons }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, Self.capsuleVerticalPad)
+                }
+            }
+        }
+        // Interactive glass answers the finger, as the title's does.
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                .onChanged { value in
+                    guard !scrolls else { return }
+                    let coord = axis == .horizontal ? value.location.x : value.location.y
+                    let pad = axis == .horizontal ? Self.capsuleHorizontalPad : Self.capsuleVerticalPad
+                    let stride = axis == .horizontal ? Self.tileWidth : Self.verticalTileHeight
+                    guard let idx = paneScrubIndex(location: coord, count: cells.count, padding: pad, stride: stride) else { return }
+                    let target = cells[idx].block
+                    if target != lastScrubBlock {
+                        lastScrubBlock = target
+                        if target != current {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            select(target)
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    lastScrubBlock = nil
+                }
+        )
+    }
+
+    @ViewBuilder
+    private var tileButtons: some View {
+        ForEach(cells) { cell in
+            Button { select(cell.block) } label: {
+                ProgramTile(program: program(cell.block), scale: 1)
+                    .frame(width: 21, height: 16)
+                    // The other panes' tiles recede, so the current
+                    // one stands out; their dots stay full.
+                    .opacity(cell.block == current ? 1 : 0.55)
+                    .overlay(alignment: .topTrailing) {
+                        if let record = cell.record {
+                            PaneStatus(record: record)
+                                .offset(x: 3, y: -3)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, axis == .horizontal ? 4 : 5)
+                    .overlay {
+                        if cell.agentActive {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(AgentHighlight.color(for: scheme), lineWidth: 1.5)
+                        }
+                    }
+                    .background {
+                        if cell.block == current {
+                            // Reduce Motion fades it from tile to
+                            // tile, with no slide.
+                            if still {
+                                currentMark
+                            } else {
+                                currentMark.matchedGeometryEffect(id: "current", in: highlight)
+                            }
+                        }
+                    }
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: cell.name, active: cell.agentActive)))
+            .accessibilityValue(cell.block == current ? Text("Current") : Text(""))
+            .accessibilityAddTraits(cell.block == current ? [.isButton, .isSelected] : .isButton)
+            .accessibilityHint(Text("Switch to this pane."))
+            .contextMenu {
+                Button("Close Pane", systemImage: "xmark.rectangle", role: .destructive) { close(cell.block) }
+            }
+            // A split's tile grows in and a closed one shrinks
+            // away; Reduce Motion only fades them.
+            .transition(still ? AnyTransition.opacity : .scale.combined(with: .opacity))
+        }
+    }
+
+    private var plusButton: some View {
+        Button(action: newSplit) {
+            Image(systemName: "plus")
+                .font(.footnote.weight(.semibold))
+                .frame(width: Self.plusSize, height: Self.plusSize)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Split Pane")
+        .glassEffect(.regular.interactive(), in: .circle)
     }
 
     /// The current pane's highlight, behind its tile.
