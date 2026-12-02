@@ -70,6 +70,7 @@
 // | window IDs | named by the GoRex tab's lasting ID (layout.Tab.ID), so they stay across restarts of the gateway and the app; a tab of an app before tab IDs is named by its first session |
 // | session.create | GoRex sets no limit on sessions |
 // | session.create, session.new_window, session.new_split, session.new_block (idempotency_key) | idempotency_key, which Rex added at revision 26, is taken at GoRex's revision 19: a successful call's result is kept for five minutes per principal and method, a retry with the same key creates nothing and returns it, a failed call is not kept, and session.new_layer is not_supported, so no key applies there |
+// | com.superlogical.tunnel.info, com.superlogical.tunnel.dial/.listen | dial and listen take a Unix socket `path` in place of their TCP address (a Rex revision after 24, at revision 19): absolute or ~/, resolved at creation, no colon, refused on Windows; a listening socket is 0600 under 0700 parents, a stale socket is replaced, one in use is conflict and another file bad_request, and it is removed on close; info reports the resolved path in target/address and the option in requested_path. ssh_agent is not ported |
 // | com.superlogical.terminal.format | text is always trimmed and unwrapped; html is a plain <pre>; the extra_* flags are accepted, and the vt form carries the state GoRex keeps |
 // | com.superlogical.terminal.pwd | the foreground process's directory, as a plain path: GoRex keeps no reported directory separately |
 // | com.superlogical.terminal.title | no owner, which GoRex does not know |

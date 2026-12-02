@@ -2,10 +2,14 @@ package rexapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,8 +40,10 @@ type tunnelBlock struct {
 	session       string
 	label         string
 	flavor        string // "dial" or "listen"
-	target        string // dial host:port
-	address       string // listen ip:port
+	network       string // "tcp" or "unix"
+	target        string // dial host:port, or the socket path
+	address       string // listen ip:port, or the socket path
+	requestedPath string // the path option as sent, "" for a TCP address
 	clientAddress string
 	clientTarget  string
 	listener      net.Listener
@@ -106,6 +112,9 @@ func (tb *tunnelBlock) info() map[string]any {
 		if tb.clientTarget != "" {
 			res["client_target"] = tb.clientTarget
 		}
+	}
+	if tb.requestedPath != "" {
+		res["requested_path"] = tb.requestedPath
 	}
 	if tb.lastOwner != "" {
 		res["last_owner"] = tb.lastOwner
@@ -252,21 +261,22 @@ func (g *Gateway) createTunnelBlock(c *control, s *mSession, flavor, label strin
 		tb.flavor = "dial"
 		for name := range opts {
 			switch name {
-			case "host", "port", "client_address":
+			case "host", "port", "path", "client_address":
 			default:
 				return nil, errBadRequest("unknown option %s", name)
 			}
 		}
-		host, aerr := opts.reqStr("host")
+		host, hasHost, aerr := opts.str("host")
 		if aerr != nil {
 			return nil, aerr
 		}
-		port, ok, aerr := opts.int("port")
+		port, hasPort, aerr := opts.int("port")
 		if aerr != nil {
 			return nil, aerr
 		}
-		if !ok || port < 1 || port > 65535 {
-			return nil, errBadRequest("port must be between 1 and 65535")
+		path, hasPath, aerr := opts.str("path")
+		if aerr != nil {
+			return nil, aerr
 		}
 		ca, _, aerr := opts.str("client_address")
 		if aerr != nil {
@@ -275,13 +285,29 @@ func (g *Gateway) createTunnelBlock(c *control, s *mSession, flavor, label strin
 		if len(ca) > 255 {
 			return nil, errBadRequest("client_address is longer than 255 bytes")
 		}
-		tb.target = net.JoinHostPort(host, strconv.Itoa(port))
+		switch {
+		case hasPath && (hasHost || hasPort):
+			return nil, errBadRequest("path cannot be given with host or port")
+		case hasPath:
+			resolved, aerr := tunnelPath(path)
+			if aerr != nil {
+				return nil, aerr
+			}
+			tb.network, tb.target, tb.requestedPath = "unix", resolved, path
+		case hasHost && hasPort:
+			if port < 1 || port > 65535 {
+				return nil, errBadRequest("port must be between 1 and 65535")
+			}
+			tb.network, tb.target = "tcp", net.JoinHostPort(host, strconv.Itoa(port))
+		default:
+			return nil, errBadRequest("give host and port, or path")
+		}
 		tb.clientAddress = ca
 	} else {
 		tb.flavor = "listen"
 		for name := range opts {
 			switch name {
-			case "address", "port", "client_target":
+			case "address", "port", "path", "client_target":
 			default:
 				return nil, errBadRequest("unknown option %s", name)
 			}
@@ -290,15 +316,13 @@ func (g *Gateway) createTunnelBlock(c *control, s *mSession, flavor, label strin
 		if aerr != nil {
 			return nil, aerr
 		}
-		if !hasAddr || addr == "" {
-			addr = "127.0.0.1"
-		}
 		port, hasPort, aerr := opts.int("port")
 		if aerr != nil {
 			return nil, aerr
 		}
-		if hasPort && (port < 0 || port > 65535) {
-			return nil, errBadRequest("port must be between 0 and 65535")
+		path, hasPath, aerr := opts.str("path")
+		if aerr != nil {
+			return nil, aerr
 		}
 		ct, _, aerr := opts.str("client_target")
 		if aerr != nil {
@@ -307,12 +331,37 @@ func (g *Gateway) createTunnelBlock(c *control, s *mSession, flavor, label strin
 		if len(ct) > 255 {
 			return nil, errBadRequest("client_target is longer than 255 bytes")
 		}
-		ln, err := net.Listen("tcp", net.JoinHostPort(addr, strconv.Itoa(port)))
-		if err != nil {
-			return nil, errInternal("tunnel listen: %v", err)
+		var ln net.Listener
+		if hasPath {
+			if hasAddr || hasPort {
+				return nil, errBadRequest("path cannot be given with address or port")
+			}
+			resolved, aerr := tunnelPath(path)
+			if aerr != nil {
+				return nil, aerr
+			}
+			ln, aerr = listenUnixTunnel(resolved)
+			if aerr != nil {
+				return nil, aerr
+			}
+			tb.network, tb.requestedPath = "unix", path
+			tb.address = resolved
+		} else {
+			if !hasAddr || addr == "" {
+				addr = "127.0.0.1"
+			}
+			if hasPort && (port < 0 || port > 65535) {
+				return nil, errBadRequest("port must be between 0 and 65535")
+			}
+			var err error
+			ln, err = net.Listen("tcp", net.JoinHostPort(addr, strconv.Itoa(port)))
+			if err != nil {
+				return nil, errInternal("tunnel listen: %v", err)
+			}
+			tb.network = "tcp"
+			tb.address = ln.Addr().String()
 		}
 		tb.listener = ln
-		tb.address = ln.Addr().String()
 		tb.clientTarget = ct
 	}
 
@@ -405,7 +454,7 @@ func (g *Gateway) startTunnelStream(ws *websocket.Conn, t *ticket) {
 	var conn net.Conn
 	var err error
 	if tb.flavor == "dial" {
-		conn, err = net.DialTimeout("tcp", tb.target, tunnelDialTimeout)
+		conn, err = net.DialTimeout(tb.network, tb.target, tunnelDialTimeout)
 		if err != nil {
 			ws.Close(websocket.StatusInternalError, fmt.Sprintf("dial %s: %v", tb.target, err))
 			return
@@ -521,13 +570,33 @@ var tunnelCreatorEntry = map[string]any{
 			"flavor":      tunnelFlavorDial,
 			"name":        "dial",
 			"title":       "Dial",
-			"description": "Forward TCP connections to host:port from the server.",
+			"description": "Forward TCP connections to host:port, or to a Unix socket, from the server.",
+			"options_schema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"host":           map[string]any{"type": "string", "description": "The address to connect to; with port."},
+					"port":           map[string]any{"type": "integer", "description": "The port to connect to; with host."},
+					"path":           map[string]any{"type": "string", "description": "A Unix socket to connect to, absolute or starting with ~/, in place of host and port. Not on Windows."},
+					"client_address": map[string]any{"type": "string", "description": "What the owner reports as the connection's client address."},
+				},
+				"additionalProperties": false,
+			},
 		},
 		{
 			"flavor":      tunnelFlavorListen,
 			"name":        "listen",
 			"title":       "Listen",
-			"description": "Listen on a TCP port on the server and forward accepted connections to the owner.",
+			"description": "Listen on a TCP port or a Unix socket on the server and forward accepted connections to the owner.",
+			"options_schema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"address":       map[string]any{"type": "string", "description": "The address to listen on; with port, default 127.0.0.1."},
+					"port":          map[string]any{"type": "integer", "description": "The port to listen on; with address."},
+					"path":          map[string]any{"type": "string", "description": "A Unix socket to listen on, absolute or starting with ~/, in place of address and port. Not on Windows."},
+					"client_target": map[string]any{"type": "string", "description": "What the owner reports as the connection's target."},
+				},
+				"additionalProperties": false,
+			},
 		},
 	},
 	"api": map[string]any{
@@ -537,4 +606,62 @@ var tunnelCreatorEntry = map[string]any{
 			},
 		},
 	},
+}
+
+// tunnelPath resolves the path option: an absolute path, or one starting
+// with ~/ for the server account's home. Symlinks are left alone.
+func tunnelPath(raw string) (string, *apiError) {
+	if runtime.GOOS == "windows" {
+		return "", errBadRequest("path is not supported on Windows")
+	}
+	if raw == "" {
+		return "", errBadRequest("path cannot be empty")
+	}
+	if strings.Contains(raw, ":") {
+		return "", errBadRequest("path cannot contain ':'")
+	}
+	path := raw
+	if rest, ok := strings.CutPrefix(raw, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", errInternal("resolving the home directory: %v", err)
+		}
+		path = filepath.Join(home, rest)
+	} else if !filepath.IsAbs(raw) {
+		return "", errBadRequest("path must be absolute or start with ~/")
+	}
+	return filepath.Clean(path), nil
+}
+
+// listenUnixTunnel listens on a Unix socket at path, with the permissions
+// the protocol asks for: parent directories 0700, the socket 0600. A
+// stale socket that nothing listens on is replaced; a socket in use, or
+// any other file, fails.
+func listenUnixTunnel(path string) (net.Listener, *apiError) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, errConflict("creating %s: %v", filepath.Dir(path), err)
+	}
+	if st, err := os.Lstat(path); err == nil {
+		if st.Mode()&os.ModeSocket == 0 {
+			return nil, errBadRequest("%s is not a socket", path)
+		}
+		if c, err := net.DialTimeout("unix", path, 200*time.Millisecond); err == nil {
+			c.Close()
+			return nil, errConflict("something is listening on %s", path)
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, errConflict("removing the stale socket %s: %v", path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, errBadRequest("%s cannot be read: %v", path, err)
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, errConflict("listening on %s: %v", path, err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		ln.Close()
+		return nil, errInternal("setting the socket mode: %v", err)
+	}
+	return ln, nil
 }

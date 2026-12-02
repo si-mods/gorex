@@ -105,6 +105,14 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - The gateway keeps a successful call's result for five minutes (256-entry LRU), keyed by principal and method. A retry with the same key creates nothing and returns the earlier response; a repeated key on another method or by another principal is a different call. A call that is still running is waited for, and a call that failed is not remembered. Replay returns the first call's response even if what it created has since closed.
 - The member is ignored on every other method, as Rex does. The help document lists it on the four methods at every revision.
 
+### Tunnels on Unix sockets (a Rex revision after 24, at revision 19)
+
+- **Options**: `com.superlogical.tunnel.dial` and `.listen` take `path` in place of their TCP address: `path` with `host`/`port` or `address`/`port` is `bad_request`. `path` is absolute or starts with `~/` for the server account's home, is resolved once at creation (`~`, `.`, `..` and doubled slashes; symbolic links stay), and may not contain `:`. A Windows server answers `bad_request`.
+- **Listen** (`internal/rexapi/tunnel.go`): missing parent directories are made 0700 and the socket 0600. A stale socket that nothing listens on is replaced; a socket in use is `conflict`; any other file is `bad_request` and left alone. The socket is removed when the block closes, and `connection_requested` carries an empty `peer` for a socket connection.
+- **Info**: `target` (dial) or `address` (listen) is the resolved path, and `requested_path` is the option as sent, left out for a TCP tunnel.
+- **Deviation**: the `ssh_agent` option of a listen tunnel is not ported; GoRex's SSH agent forwarding is the client's `SSH_AUTH_SOCK`, not a session-wide tunnel.
+- **Help**: the creator's flavors carry `path` in their `options_schema`, and `/llms.txt` adds the section.
+
 ### Undo a close (`client.undo_close`, revision 20 at revision 19)
 
 - **Closing**: `block.close`, `session.close_window` and `session.destroy` take `undoable` (boolean). When the caller is attached to the session, the GoRex server keeps what was closed running, out of the layout (`internal/rex/holds.go`), for a minute; `block_closed` waits for the release and the blocks' data streams end at once with `4000`. A held session keeps no client attached and sends no `block_closed` for its blocks.
