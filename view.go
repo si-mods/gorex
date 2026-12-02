@@ -212,7 +212,9 @@ func (a *App) titleBar(c *ui.Context, k *colors) {
 		// The title bar between the tabs and the buttons, which drags the
 		// window, and a double click on which zooms it.
 		ui.Spacer(c).MinWidth(titleFree - 14)
-		a.titleButtons(c, k, nil)
+		a.titleButtons(c, k, func() {
+			a.inboxButton(c, k, true)
+		})
 		a.windowControls(c, k)
 	})
 }
@@ -267,7 +269,9 @@ func (a *App) bottomBar(c *ui.Context, k *colors) {
 		a.projectPicker(c, k)
 		a.tabStrip(c, k)
 		ui.Spacer(c).MinWidth(titleFree - 14)
-		a.titleButtons(c, k, nil)
+		a.titleButtons(c, k, func() {
+			a.inboxButton(c, k, true)
+		})
 	})
 }
 
@@ -592,7 +596,7 @@ func (a *App) tabContent(c *ui.Context, k *colors, t *Tab) {
 	// pointer over a page, the page has the keyboard, and its pane takes
 	// the tab's focus, so that the shortcuts act on it.
 	if a.focusReq == nil && !a.contentFocus && a.pageHover != nil && t.Focus != a.pageHover &&
-		!a.paletteOpen && !a.wsConfirm && !a.teleportAsk.open && !a.pickerOpen && !a.spaces.open && !a.hostOpen && a.paneRenaming == nil && a.renaming == nil && a.findPane == nil {
+		!a.paletteOpen && !a.wsConfirm && !a.teleportAsk.open && !a.pickerOpen && !a.spaces.open && !a.hostOpen && !a.inboxOpen && a.paneRenaming == nil && a.renaming == nil && a.findPane == nil {
 		t.setFocus(a.pageHover)
 		a.changed()
 	}

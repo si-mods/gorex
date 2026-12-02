@@ -773,5 +773,9 @@
 	"projectPromptCancel": "取消",
 	"projectPromptNoAgent": "该主机未安装可用的 Agent CLI。",
 	"projectPromptDispatched": "已派发 {title}",
-	"projectQuickLaunch": "快捷启动"
+	"projectQuickLaunch": "快捷启动",
+	"inboxTitle": "待我处理",
+	"inboxShowAllTabs": "显示全部标签页",
+	"cmdInbox": "切换待我处理收件箱",
+	"inboxAwayHosts": "离线主机"
 }

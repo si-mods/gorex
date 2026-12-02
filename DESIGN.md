@@ -283,10 +283,10 @@ that exists.
 | Sidebar and tab rows | `sideRowH`, `pillRadius`, `glassPill`, `hoverFace`, `fontBody` | `sidebar.go`, `projects_sidebar.go`, `tabs.go` |
 | Text field | `field`, `fieldBorder`, `radiusS`, `fieldBevelShadow`, `fieldFocusRing`, `fontBody`, heights 22 and 28 | `fields.go` |
 | Search field | `field`, `fieldBorder`, `capsule`, `fieldBevelShadow`, `fieldFocusRing`, leading `search` icon and trailing clear `x`, heights 22 and 28 | `fields.go` |
-| Status dot | 7 or 8 square, `capsule`, `busy`, `attention`, `exited`, `danger` | `hostDot`, `view.go` |
+| Status dot | 7 or 8 square, `capsule`, `accent` working dots, `danger` error dot on tabs/pane headers/sidebar rows; `attention`/`danger`/`done` in Inbox and Needs palette; `busy`, `attention`, `exited`, `danger` for host status | `statusdots.go`, `hostDot`, `view.go` |
 | Key cap | `fontSubhead`, `radiusS`; on glass (the palette), `k.textMuted` on `k.panel` in a 1px `k.panelBorder`; on an opaque card (Settings), on `k.hover` | `commands.go`, `settingsview.go` |
 | Icon tile | a square of `k.hover`, `radiusS`, `radiusM` or `radiusL` by size, an icon from `assets/icons/` | `host.go`, `settingsview.go` |
-| Program tile | `tileW`×`tileH` rounded card, `drawTile`; a done tab shows a rimless blue corner dot (`k.done`; unlike iOS's `DoneDot`, which keeps its rim), and the front tile bounces while a pane needs the user (`blocked`, `error`, or a bell), `tileBounces` at iOS's timings | `tabs.go` |
+| Program tile | `tileW`×`tileH` rounded card, `drawTile`; a done tab shows a rimless blue corner dot (`k.done`; unlike iOS's `DoneDot`, which keeps its rim), and the front tile bounces while a pane needs the user (`blocked`, `error`, or a bell — on both active and saved tabs), `tileBounces` at iOS's timings | `tabs.go`, `projects_sidebar.go` |
 | Chip | a capsule row 28 high, `pillRadius` | `projectpicker.go`, `spaces.go` |
 | Menu row | `menuStyleOf`'s `RowHeight` 24, `RowPadding` 10 and `RowRadius`, `fontBody`; under the pointer its `Highlight` (`k.accent`), with all on it in `HighlightText`, a space's dot ringed in it; an inert row (an away host's project) none | MyGo's drawn menus (`menus.go`), and `menuRow` (`spaces.go`) for the pickers |
 | Empty state | four sizes — `page`, `card`, `row`, `menu` — a drawn wireframe of `k.surface` cards with `k.emptyMark` bars, a title, a note, up to two actions | `empty.go`, `docs/DSK-006-empty-states.md` |

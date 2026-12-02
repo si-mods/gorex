@@ -560,62 +560,6 @@ func TestWorkingDotsAnimate(t *testing.T) {
 	}
 }
 
-// TestAttentionPops: a pane's dot of attention pops as the pane comes to
-// ask for it, once, and not when it is built anew later; with Off it does
-// not pop.
-func TestAttentionPops(t *testing.T) {
-	old := prefs
-	t.Cleanup(func() { prefs = old })
-	for _, tc := range styles {
-		t.Run(tc.name, func(t *testing.T) {
-			prefs = settings{Animation: tc.style}
-			p := &Pane{ID: 7}
-			show := true
-			var dot ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
-				ui.Row(c).Padding(10).Children(func() {
-					if show && p.attention {
-						attentionDot(c, k, p).Label("dot")
-					}
-				})
-			}, 40, 40)
-			tt.Frame()
-			p.askAttention()
-			tt.Frame()
-			// Built anew on the way, as a tab's dot shown again, it shows
-			// the pop where it is, not from its start.
-			show = false
-			tt.Frame()
-			tt.Advance(140 * time.Millisecond)
-			show = true
-			tt.Frame()
-			dot, _ = tt.Find("dot")
-			if popped := dot.W > 10; popped != tc.moves {
-				t.Errorf("popped %v (%v), want %v", popped, dot, tc.moves)
-			}
-			if pending := tt.FramePending(); pending != tc.moves {
-				t.Errorf("popping, frame pending %v, want %v", pending, tc.moves)
-			}
-			tt.Advance(time.Second)
-			tt.Frame()
-			if dot, _ = tt.Find("dot"); dot.W != 7 {
-				t.Errorf("at rest the dot is %v", dot)
-			}
-			// Hidden and shown again, it does not pop.
-			show = false
-			tt.Frame()
-			show = true
-			tt.Frame()
-			tt.Advance(140 * time.Millisecond)
-			tt.Frame()
-			if dot, _ = tt.Find("dot"); dot.W != 7 {
-				t.Errorf("built anew, the dot popped: %v", dot)
-			}
-		})
-	}
-}
-
 // TestPaletteStaysPut: opening the palette again while it is open, as on
 // the spaces, does not pose it anew; and the error banner showing over the
 // window while it is open neither brings the palette in again nor takes

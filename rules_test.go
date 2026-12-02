@@ -354,6 +354,7 @@ func TestComponentizedControls(t *testing.T) {
 		"spaces.go:spacePicker":                true,
 		"spaces.go:spaceEditRow":               true,
 		"sidebar.go:spaceTabWithAgent":         true,
+		"inbox.go:inboxRow":                    true,
 		"settingsview.go:themeSettings":        true,
 	}
 	unicodeButtonGlyphs := map[string]bool{

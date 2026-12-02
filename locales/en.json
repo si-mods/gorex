@@ -3291,5 +3291,21 @@
 	"projectQuickLaunch": "Quick Launch",
 	"@projectQuickLaunch": {
 		"description": "Section label for shell and agent launcher buttons on the Project Home page."
+	},
+	"inboxTitle": "Needs You",
+	"@inboxTitle": {
+		"description": "Title of the desktop Inbox view and tooltip of the Inbox button when inactive."
+	},
+	"inboxShowAllTabs": "Show All Tabs",
+	"@inboxShowAllTabs": {
+		"description": "Tooltip of the sidebar Inbox button when Inbox mode is active, returning to all projects and tabs."
+	},
+	"cmdInbox": "Toggle Needs You Inbox",
+	"@cmdInbox": {
+		"description": "Command palette action to toggle the Needs You Inbox in the sidebar or popover."
+	},
+	"inboxAwayHosts": "Offline Hosts",
+	"@inboxAwayHosts": {
+		"description": "Footer section header in the Inbox listing disconnected or unreachable remote hosts."
 	}
 }

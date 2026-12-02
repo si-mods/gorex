@@ -104,18 +104,21 @@ type App struct {
 	tabPill     ui.Rect
 
 	// The command palette, the host's popover and the tab being renamed.
-	paletteOpen   bool
-	paletteQuery  string
-	paletteSel    int
-	paletteSelID  any
-	paletteList   paletteList
-	hostOpen      bool
-	renaming      *Tab
-	renameText    string
-	renameFocus   bool
-	paneRenaming  *Pane
-	paneNameText  string
-	paneNameFocus bool
+	paletteOpen    bool
+	paletteQuery   string
+	paletteSel     int
+	paletteSelID   any
+	paletteList    paletteList
+	hostOpen       bool
+	inboxMode      bool
+	inboxOpen      bool
+	inboxCollapsed map[string]bool
+	renaming       *Tab
+	renameText     string
+	renameFocus    bool
+	paneRenaming   *Pane
+	paneNameText   string
+	paneNameFocus  bool
 	// prompt is the question a config action asked, which this window
 	// shows, with the answer being typed (docs/MOD-009-client-prompts.md).
 	prompt       *rex.PromptEvent

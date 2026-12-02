@@ -9889,3 +9889,67 @@ func ProjectQuickLaunch() string { return In(i18n.Locale()).ProjectQuickLaunch()
 func (msgs Messages) ProjectQuickLaunch() string {
 	return Catalog.Format(msgs.locale, "projectQuickLaunch", nil)
 }
+
+// InboxTitle says "Needs You"
+// in the language the app shows.
+//
+// Title of the desktop Inbox view and tooltip of the Inbox button when
+// inactive.
+func InboxTitle() string { return In(i18n.Locale()).InboxTitle() }
+
+// InboxTitle says "Needs You"
+// in the language of msgs.
+//
+// Title of the desktop Inbox view and tooltip of the Inbox button when
+// inactive.
+func (msgs Messages) InboxTitle() string {
+	return Catalog.Format(msgs.locale, "inboxTitle", nil)
+}
+
+// InboxShowAllTabs says "Show All Tabs"
+// in the language the app shows.
+//
+// Tooltip of the sidebar Inbox button when Inbox mode is active, returning
+// to all projects and tabs.
+func InboxShowAllTabs() string { return In(i18n.Locale()).InboxShowAllTabs() }
+
+// InboxShowAllTabs says "Show All Tabs"
+// in the language of msgs.
+//
+// Tooltip of the sidebar Inbox button when Inbox mode is active, returning
+// to all projects and tabs.
+func (msgs Messages) InboxShowAllTabs() string {
+	return Catalog.Format(msgs.locale, "inboxShowAllTabs", nil)
+}
+
+// CmdInbox says "Toggle Needs You Inbox"
+// in the language the app shows.
+//
+// Command palette action to toggle the Needs You Inbox in the sidebar or
+// popover.
+func CmdInbox() string { return In(i18n.Locale()).CmdInbox() }
+
+// CmdInbox says "Toggle Needs You Inbox"
+// in the language of msgs.
+//
+// Command palette action to toggle the Needs You Inbox in the sidebar or
+// popover.
+func (msgs Messages) CmdInbox() string {
+	return Catalog.Format(msgs.locale, "cmdInbox", nil)
+}
+
+// InboxAwayHosts says "Offline Hosts"
+// in the language the app shows.
+//
+// Footer section header in the Inbox listing disconnected or unreachable
+// remote hosts.
+func InboxAwayHosts() string { return In(i18n.Locale()).InboxAwayHosts() }
+
+// InboxAwayHosts says "Offline Hosts"
+// in the language of msgs.
+//
+// Footer section header in the Inbox listing disconnected or unreachable
+// remote hosts.
+func (msgs Messages) InboxAwayHosts() string {
+	return Catalog.Format(msgs.locale, "inboxAwayHosts", nil)
+}

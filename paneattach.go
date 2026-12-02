@@ -630,11 +630,7 @@ func (a *App) shows(p *Pane) bool {
 	return t != nil && t.Focus == p && p.Tab == t && a.focusedWin
 }
 
-// askAttention marks the pane as asking for attention: its dots pop as it
-// comes to.
+// askAttention marks the pane as asking for attention.
 func (p *Pane) askAttention() {
-	if !p.attention {
-		p.asked++
-	}
 	p.attention = true
 }

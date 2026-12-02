@@ -31,6 +31,7 @@ var sfSymbols = map[string]string{
 	"globe":                     "globe",
 	"hard-drive":                "internaldrive",
 	"house":                     "house",
+	"inbox":                     "tray",
 	"info":                      "info.circle",
 	"keyboard":                  "keyboard",
 	"laptop":                    "laptopcomputer",
