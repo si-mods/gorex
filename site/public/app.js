@@ -451,6 +451,12 @@ uniform float uMode; // 0.0 = morning, 1.0 = twilight
 in vec2 vUv;
 out vec4 outColor;
 
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
 vec2 coverUv(vec2 uv) {
   float winAspect = uRes.x / max(1.0, uRes.y);
   float imgAspect = uImgSize.x / max(1.0, uImgSize.y);
@@ -460,53 +466,55 @@ vec2 coverUv(vec2 uv) {
   } else {
     scale.x = winAspect / imgAspect;
   }
-  // Slight overscan (0.95) so parallax & smear never expose edges.
-  scale *= 0.95;
+  scale *= 0.96;
   vec2 centered = (uv - uFocus) * scale + uFocus + uParallax;
   return clamp(vec2(centered.x, 1.0 - centered.y), 0.001, 0.999);
 }
 
 void main() {
-  // Sample spring-damped smear field (encoded in 0..1 around 0.5)
+  // Spring-damped parting field (encoded in 0..1 around 0.5)
   vec4 f = texture(uField, vUv);
   vec2 smear = (f.xy - 0.5) * 2.0;
   float wake = f.z;
   float speed = length(smear);
 
-  // Subtle organic wind breath in the lower meadow
-  float meadowMask = smoothstep(0.55, 0.05, vUv.y);
+  // Gentle organic meadow breeze in the lower half
+  float meadowMask = smoothstep(0.62, 0.08, vUv.y);
   vec2 wind = vec2(
-    sin(uTime * 0.85 + vUv.x * 7.5 + vUv.y * 3.0),
-    cos(uTime * 0.65 + vUv.x * 5.0) * 0.45
-  ) * 0.0018 * meadowMask;
+    sin(uTime * 1.15 + vUv.x * 11.0 + vUv.y * 5.0) * 0.0022,
+    cos(uTime * 0.85 + vUv.x * 7.5) * 0.0009
+  ) * meadowMask;
 
-  // Displace the actual oil painting pixels along the wet-paint smear vector
-  vec2 disp = smear * 0.048 + wind;
-  vec2 uvBase = coverUv(vUv - disp);
+  // Painterly brushstroke cell quantization in brushed areas (no rubbery stretch, no RGB glitch)
+  vec2 px = vUv * uRes;
+  float cellPx = 14.0;
+  vec2 cellId = floor(px / cellPx);
+  vec2 cellJitter = (vec2(hash12(cellId), hash12(cellId + 19.7)) - 0.5) * 0.45;
+  vec2 cellCenterUv = (cellId + 0.5 + cellJitter) * cellPx / uRes;
+  float brushAmt = smoothstep(0.03, 0.45, speed + wake * 0.6);
 
-  // Chromatic prism edge dispersion proportional to smear energy
-  float chroma = speed * 0.0065 + wake * 0.003;
-  vec2 chromaDir = speed > 0.001 ? normalize(smear) : vec2(1.0, 0.0);
-  float r = texture(uImage, clamp(uvBase + chromaDir * chroma, 0.001, 0.999)).r;
-  float g = texture(uImage, uvBase).g;
-  float b = texture(uImage, clamp(uvBase - chromaDir * chroma, 0.001, 0.999)).b;
-  vec3 col = vec3(r, g, b);
+  // Subtle parting displacement (stronger on the meadow grass, softer on the sky)
+  float partWeight = mix(0.35, 1.0, meadowMask);
+  vec2 disp = smear * 0.020 * partWeight + wind;
+  vec2 sampleUv = mix(vUv - disp, cellCenterUv - disp * 1.15, brushAmt * 0.42);
+  vec3 col = texture(uImage, coverUv(sampleUv)).rgb;
 
-  // Impasto paint-ridge relief specular from field gradient
+  // Fine impasto bristle ridges along the brushstroke direction
+  float bristle = sin(dot(px, vec2(0.55, 0.83)) + hash12(cellId) * 6.2831) * 0.5 + 0.5;
   vec2 texel = vec2(1.0 / 64.0, 1.0 / 36.0);
   float hL = length(texture(uField, vUv - vec2(texel.x, 0.0)).xy - 0.5);
   float hR = length(texture(uField, vUv + vec2(texel.x, 0.0)).xy - 0.5);
   float hD = length(texture(uField, vUv - vec2(0.0, texel.y)).xy - 0.5);
   float hU = length(texture(uField, vUv + vec2(0.0, texel.y)).xy - 0.5);
-  vec3 nrm = normalize(vec3((hL - hR) * 5.5, (hD - hU) * 5.5, 0.45));
-  vec3 lightDir = normalize(vec3(0.45, 0.65, 0.6));
-  float ridge = max(0.0, dot(nrm, lightDir)) * smoothstep(0.02, 0.35, speed);
+  vec3 nrm = normalize(vec3((hL - hR) * 4.0, (hD - hU) * 4.0, 0.6));
+  vec3 lightDir = normalize(vec3(0.45, 0.7, 0.55));
+  float relief = max(0.0, dot(nrm, lightDir)) * smoothstep(0.03, 0.35, speed);
 
-  vec3 glossColor = uMode < 0.5
-    ? vec3(1.0, 0.93, 0.76)   // warm sunlight sheen
-    : vec3(0.98, 0.85, 0.52); // golden moonlight sheen
-  col += glossColor * ridge * 0.14;
-  col += glossColor * wake * 0.045;
+  vec3 lightTint = uMode < 0.5
+    ? vec3(1.0, 0.95, 0.82)
+    : vec3(0.98, 0.88, 0.58);
+  col += lightTint * relief * (0.06 + 0.05 * bristle);
+  col += lightTint * wake * 0.03 * meadowMask;
 
   outColor = vec4(col, 1.0);
 }
