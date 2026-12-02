@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GoRex · Shells that keep running, on every machine you own</title>
+  <meta name="description" content="GoRex is a native terminal for macOS, Windows, and Linux built with Go, MyGo, and Ghostty's libghostty-vt. Persistent sessions, split panes, WireGuard remote hosts, and a CLI built for agents.">
+  <link rel="canonical" href="https://gorex.uk/">
+  <link rel="icon" href="/assets/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gorex.uk/">
+  <meta property="og:title" content="GoRex · Shells that keep running">
+  <meta property="og:description" content="Native ~15 MB terminal for macOS, Windows, and Linux. Persistent session server, WireGuard remote hosts, projects & spaces, and an agent-ready CLI.">
+  <meta property="og:image" content="https://gorex.uk/assets/hero-morning.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f1ece2">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Sticky Top Bar -->
+  <header class="bar" id="site-bar">
+    <div class="bar-inner">
+      <a class="brand" href="#top" aria-label="GoRex home">
+        <img class="brand-icon" src="/assets/icon.png" alt="" width="28" height="28">
+        <span class="brand-name">GoRex</span>
+      </a>
+
+      <nav class="bar-links" aria-label="Primary">
+        <a href="#demo" data-i18n="nav.demo">Demo</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
+        <a href="#cli" data-i18n="nav.cli">CLI</a>
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <a href="https://github.com/si-mods/gorex/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="nav.changelog">Changelog</a>
+      </nav>
+
+      <div class="bar-actions">
+        <button class="lang-btn" id="lang-toggle" type="button" aria-label="Switch language">中文</button>
+        <a class="gh-pill" href="https://github.com/si-mods/gorex" target="_blank" rel="noopener" aria-label="GoRex on GitHub">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+          <span id="gh-stars">GitHub</span>
+        </a>
+        <a class="web-pill" href="https://web.gorex.uk" target="_blank" rel="noopener" data-i18n="nav.web">Web</a>
+        <a class="cta-pill" href="#download" data-i18n="nav.downloadBtn">Download</a>
+        <button class="menu-btn" id="menu-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="mobile-menu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+    <div class="bar-edge" aria-hidden="true"></div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile" hidden>
+    <a href="#demo" data-i18n="nav.demo">Demo</a>
+    <a href="#download" data-i18n="nav.download">Download</a>
+    <a href="#cli" data-i18n="nav.cli">CLI</a>
+    <a href="#features" data-i18n="nav.features">Features</a>
+    <a href="#faq" data-i18n="nav.faq">FAQ</a>
+    <a href="https://web.gorex.uk" target="_blank" rel="noopener" data-i18n="nav.webFull">Web Client (web.gorex.uk)</a>
+    <a href="https://github.com/si-mods/gorex" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+
+  <main>
+    <!-- 1. HERO: Sunlit Morning Impasto Landscape -->
+    <section class="hero" id="top">
+      <div class="hero-backdrop" aria-hidden="true">
+        <img src="/assets/hero-morning.jpg" alt="" fetchpriority="high">
+      </div>
+      <canvas class="scene-fx" id="hero-fx" aria-hidden="true"></canvas>
+      <div class="hero-inner container">
+        <div class="hero-copy">
+          <p class="hero-kicker">
+            <span class="kicker-dot" aria-hidden="true"></span>
+            <span id="version-badge">v0.74.0</span>
+            <span class="sep">·</span>
+            <span data-i18n="hero.kicker">macOS, Windows &amp; Linux</span>
+          </p>
+          <h1 class="hero-title" data-i18n-html="hero.title">Shells that<br>never quit.</h1>
+          <div class="hero-plate">
+            <p data-i18n="hero.subtitle">
+              A native ~15 MB terminal powered by Go, MyGo, and Ghostty’s libghostty-vt. Close the app, reboot your flow — every tab, split, vim buffer, and remote host stays alive.
+            </p>
+          </div>
+
+          <div class="hero-cta-row">
+            <a class="btn-primary btn-hero" id="hero-download-btn" href="#download">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/>
+              </svg>
+              <span class="btn-label" id="hero-download-label" data-i18n="hero.ctaDefault">Download GoRex</span>
+              <span class="btn-tag" id="hero-download-tag">v0.74.0</span>
+            </a>
+            <a class="btn-ghost" href="#demo" data-i18n="hero.tryDemo">Try interactive demo</a>
+          </div>
+
+          <div class="hero-footnote">
+            <p class="hero-note" id="hero-os-note" data-i18n="hero.noteDefault">
+              Signed installer. No Electron, no account wall, no cloud lock-in.
+            </p>
+            <div class="hero-sublinks">
+              <a href="#download" data-platform-jump="macos">MACOS</a>
+              <a href="#download" data-platform-jump="windows">WINDOWS</a>
+              <a href="#download" data-platform-jump="linux">LINUX</a>
+              <a href="https://web.gorex.uk" target="_blank" rel="noopener">WEB CLIENT</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. INTERACTIVE DEMO: Warm Cream Parchment -->
+    <section class="band band-cream edge-top" id="demo">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow"><span class="dab dab-forest" aria-hidden="true"></span><span data-i18n="demo.eyebrow">INTERACTIVE WORKSPACE</span></p>
+          <h2 class="section-title" data-i18n="demo.title">Not a screenshot.</h2>
+          <p class="section-lead" data-i18n="demo.lead">Go on — switch spaces, click a tab, toggle the floating note, or pop open the command palette.</p>
+        </header>
+
+        <div class="demo-frame" id="demo-app" data-theme="dark">
+          <!-- Window Chrome -->
+          <div class="demo-titlebar">
+            <div class="demo-lights" aria-hidden="true">
+              <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
+            </div>
+            <div class="demo-spaces" role="tablist" aria-label="Spaces">
+              <button class="space-chip is-active" data-space="work" role="tab" aria-selected="true">
+                <span class="space-dot" style="--c:#3b82f6"></span>Work
+              </button>
+              <button class="space-chip" data-space="infra" role="tab" aria-selected="false">
+                <span class="space-dot" style="--c:#10b981"></span>Infra
+              </button>
+            </div>
+            <div class="demo-win-actions">
+              <button class="demo-mini-btn" id="demo-float-btn" type="button" title="Toggle floating note">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 9h3.5"/></svg>
+                <span data-i18n="demo.noteBtn">Note</span>
+              </button>
+              <button class="demo-mini-btn" id="demo-palette-btn" type="button" title="Command palette">
+                <span>⇧⌘P</span>
+              </button>
+              <button class="demo-mini-btn" id="demo-theme-btn" type="button" title="Toggle light/dark">
+                <span id="demo-theme-label">Light</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- App Body -->
+          <div class="demo-body">
+            <!-- Sidebar -->
+            <aside class="demo-sidebar" aria-label="Projects and tabs">
+              <div class="demo-sidebar-section" id="demo-sidebar-list">
+                <!-- Populated by app.js -->
+              </div>
+              <div class="demo-hosts">
+                <div class="demo-hosts-label" data-i18n="demo.hostsLabel">REMOTE HOSTS</div>
+                <div class="demo-host-row">
+                  <span class="host-led online"></span>
+                  <span>studio-mac</span>
+                  <span class="host-via">tailcat</span>
+                </div>
+                <div class="demo-host-row">
+                  <span class="host-led online"></span>
+                  <span>build-linux</span>
+                  <span class="host-via">WireGuard</span>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Panes Area -->
+            <div class="demo-stage" id="demo-stage">
+              <!-- Populated by app.js -->
+            </div>
+
+            <!-- Floating Sticky Note -->
+            <div class="demo-float-note" id="demo-float-note" hidden>
+              <div class="float-note-head">
+                <span>release-checklist.md</span>
+                <button type="button" id="demo-float-close" aria-label="Close note">×</button>
+              </div>
+              <div class="float-note-body">
+                <p><strong>v0.74.0 ship list</strong></p>
+                <ul>
+                  <li>[x] <code>go run ./tools/verify</code></li>
+                  <li>[x] TestFlight upload on Mac mini</li>
+                  <li>[x] <code>gorex server upgrade</code> zero-drop</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Mini Command Palette -->
+            <div class="demo-palette" id="demo-palette" hidden>
+              <div class="palette-box">
+                <div class="palette-input-row">
+                  <span class="palette-prompt">&gt;</span>
+                  <input type="text" id="demo-palette-input" placeholder="Type a command or pane name..." autocomplete="off">
+                  <button type="button" id="demo-palette-close">Esc</button>
+                </div>
+                <div class="palette-list" id="demo-palette-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-caption" id="demo-caption" data-i18n="demo.caption">Click any tab in the sidebar to see live pane cards, status dots, and remote host splits.</p>
+      </div>
+    </section>
+
+    <!-- 3. DOWNLOAD & INSTALL: Golden Hour (combining ardia.dev editorial craft + Rex-style clean platform cards) -->
+    <section class="band band-gold edge-top" id="download">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow"><span class="dab dab-stamp" aria-hidden="true"></span><span data-i18n="dl.eyebrow">GET GOREX</span></p>
+          <h2 class="section-title" data-i18n="dl.title">Download &amp; install.</h2>
+          <p class="section-lead">
+            <span data-i18n="dl.lead">Signed binaries for desktop and headless servers.</span>
+            <span class="release-pill" id="dl-release-pill">Latest: v0.74.0</span>
+          </p>
+        </header>
+
+        <div class="dl-stack">
+          <!-- macOS -->
+          <div class="dl-group" data-platform="macos">
+            <div class="dl-group-head">
+              <div class="dl-os-title">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.09-.52 2.72-1.3Z"/>
+                </svg>
+                <h3>macOS</h3>
+                <span class="os-badge" data-i18n="dl.macosBadge">Desktop &amp; Server</span>
+              </div>
+              <a class="doc-link" href="https://github.com/si-mods/gorex/releases/latest" target="_blank" rel="noopener" data-i18n="dl.allAssets">All release files</a>
+            </div>
+
+            <div class="dl-card">
+              <div class="dl-card-left">
+                <img class="dl-app-icon" src="/assets/icon.png" alt="GoRex icon" width="52" height="52">
+                <div>
+                  <div class="dl-card-title" data-i18n="dl.macosCardTitle">GoRex for macOS</div>
+                  <div class="dl-card-meta">
+                    <span class="js-ver">v0.74.0</span> · Apple Silicon (ARM64) · macOS 13.0+ · <span data-i18n="dl.signed">Signed &amp; notarized</span>
+                  </div>
+                </div>
+              </div>
+              <div class="dl-card-actions">
+                <a class="btn-primary" id="dl-macos-dmg" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-arm64.dmg">
+                  <span data-i18n="dl.downloadBtn">Download</span> <span class="ext-tag">.dmg</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="cmd-row">
+              <span class="cmd-label" data-i18n="dl.orScript">Or install via shell</span>
+              <div class="cmd-box">
+                <code id="cmd-macos">curl -fsSL https://github.com/si-mods/gorex/releases/latest/download/install.sh | sh</code>
+                <button class="copy-btn" type="button" data-copy="cmd-macos" aria-label="Copy macOS install command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Windows -->
+          <div class="dl-group" data-platform="windows">
+            <div class="dl-group-head">
+              <div class="dl-os-title">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm8.5-1.25L21 3v8.5h-9.5V4.25ZM3 12.5h7.5v7.1L3 18.5v-6Zm8.5 0H21V21l-9.5-1.25V12.5Z"/>
+                </svg>
+                <h3>Windows</h3>
+                <span class="os-badge" data-i18n="dl.winBadge">Desktop &amp; Server</span>
+              </div>
+              <a class="doc-link" id="dl-win-arm64-link" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-setup-0.74.0-arm64.exe" data-i18n="dl.winArm">Download ARM64 (.exe)</a>
+            </div>
+
+            <div class="dl-card">
+              <div class="dl-card-left">
+                <img class="dl-app-icon" src="/assets/icon.png" alt="GoRex icon" width="52" height="52">
+                <div>
+                  <div class="dl-card-title" data-i18n="dl.winCardTitle">GoRex for Windows</div>
+                  <div class="dl-card-meta">
+                    <span class="js-ver">v0.74.0</span> · x64 &amp; ARM64 · Windows 10 1809+
+                  </div>
+                </div>
+              </div>
+              <div class="dl-card-actions">
+                <a class="btn-primary" id="dl-win-amd64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-setup-0.74.0-amd64.exe">
+                  <span data-i18n="dl.downloadBtn">Download</span> <span class="ext-tag">x64 .exe</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="cmd-row">
+              <span class="cmd-label" data-i18n="dl.orPowerShell">Or install via PowerShell</span>
+              <div class="cmd-box">
+                <code id="cmd-win">irm https://github.com/si-mods/gorex/releases/latest/download/install.ps1 | iex</code>
+                <button class="copy-btn" type="button" data-copy="cmd-win" aria-label="Copy Windows install command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linux -->
+          <div class="dl-group" data-platform="linux">
+            <div class="dl-group-head">
+              <div class="dl-os-title">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m5 0h5"/>
+                </svg>
+                <h3>Linux</h3>
+                <span class="os-badge" data-i18n="dl.linuxBadge">Desktop &amp; Headless Server</span>
+              </div>
+              <a class="doc-link" href="https://github.com/si-mods/gorex/blob/main/docs/REF-006-session-server.md" target="_blank" rel="noopener" data-i18n="dl.installDocs">Installation Docs</a>
+            </div>
+
+            <div class="linux-tabs" role="tablist" aria-label="Linux install methods">
+              <button class="linux-tab is-active" data-linux-tab="script" role="tab" aria-selected="true">Script</button>
+              <button class="linux-tab" data-linux-tab="deb" role="tab" aria-selected="false">Debian / Ubuntu</button>
+              <button class="linux-tab" data-linux-tab="rpm" role="tab" aria-selected="false">Fedora / RHEL</button>
+              <button class="linux-tab" data-linux-tab="tarball" role="tab" aria-selected="false">Tarball</button>
+            </div>
+
+            <div class="linux-panel" data-linux-panel="script">
+              <div class="cmd-box">
+                <code id="cmd-linux-script">curl -fsSL https://github.com/si-mods/gorex/releases/latest/download/install.sh | sh</code>
+                <button class="copy-btn" type="button" data-copy="cmd-linux-script" aria-label="Copy Linux script command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="linux-panel" data-linux-panel="deb" hidden>
+              <div class="cmd-box">
+                <code id="cmd-linux-deb">curl -fsSLO https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex_0.74.0_amd64.deb &amp;&amp; sudo apt install ./gorex_0.74.0_amd64.deb</code>
+                <button class="copy-btn" type="button" data-copy="cmd-linux-deb" aria-label="Copy Debian command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+              <div class="direct-links">
+                <a id="dl-deb-amd64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex_0.74.0_amd64.deb">gorex_0.74.0_amd64.deb</a>
+                <a id="dl-deb-arm64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex_0.74.0_arm64.deb">gorex_0.74.0_arm64.deb</a>
+              </div>
+            </div>
+
+            <div class="linux-panel" data-linux-panel="rpm" hidden>
+              <div class="cmd-box">
+                <code id="cmd-linux-rpm">sudo dnf install https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-1.x86_64.rpm</code>
+                <button class="copy-btn" type="button" data-copy="cmd-linux-rpm" aria-label="Copy RPM command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+              <div class="direct-links">
+                <a id="dl-rpm-amd64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-1.x86_64.rpm">gorex-0.74.0-1.x86_64.rpm</a>
+                <a id="dl-rpm-arm64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-1.aarch64.rpm">gorex-0.74.0-1.aarch64.rpm</a>
+              </div>
+            </div>
+
+            <div class="linux-panel" data-linux-panel="tarball" hidden>
+              <div class="cmd-box">
+                <code id="cmd-linux-tar">curl -fsSL https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-linux-amd64.tar.gz | tar -xz</code>
+                <button class="copy-btn" type="button" data-copy="cmd-linux-tar" aria-label="Copy tarball command">
+                  <span class="copy-text" data-i18n="dl.copy">Copy</span>
+                </button>
+              </div>
+              <div class="direct-links">
+                <a id="dl-tar-amd64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-linux-amd64.tar.gz">linux-amd64.tar.gz</a>
+                <a id="dl-tar-arm64" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/gorex-0.74.0-linux-arm64.tar.gz">linux-arm64.tar.gz</a>
+                <a id="dl-sha256" href="https://github.com/si-mods/gorex/releases/download/v0.74.0/SHA256SUMS">SHA256SUMS</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Web & iOS companion strip -->
+          <div class="companion-grid">
+            <a class="companion-card" href="https://web.gorex.uk" target="_blank" rel="noopener">
+              <div>
+                <div class="companion-kicker">WEB CLIENT</div>
+                <div class="companion-title">web.gorex.uk</div>
+                <p data-i18n="dl.webDesc">Connect to any paired GoRex host straight from your browser over WebTransport or WireGuard. Full Ghostty WASM rendering.</p>
+              </div>
+              <span class="companion-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="companion-card" href="https://github.com/si-mods/gorex/blob/main/docs/REF-005-rex-api.md" target="_blank" rel="noopener">
+              <div>
+                <div class="companion-kicker">IPHONE &amp; REX API</div>
+                <div class="companion-title" data-i18n="dl.iosTitle">Mobile companion</div>
+                <p data-i18n="dl.iosDesc">Scan the QR code in GoRex Desktop to pair iOS apps over your LAN, Tailscale, or tailcat — no account needed.</p>
+              </div>
+              <span class="companion-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CLI & AGENTS: Terracotta Warmth -->
+    <section class="band band-terra edge-top" id="cli">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow"><span class="dab dab-forest" aria-hidden="true"></span><span data-i18n="cli.eyebrow">BRING YOUR OWN AGENT</span></p>
+          <h2 class="section-title" data-i18n="cli.title">Built for coding agents.</h2>
+          <p class="section-lead" data-i18n="cli.lead">One binary drives both the desktop app and the CLI. Give Claude Code, Codex, Antigravity CLI, OpenCode, Devin, or Pi real terminal panes they can open, split, watch, and hand back to you.</p>
+        </header>
+
+        <div class="cli-grid">
+          <div class="cli-terminal">
+            <div class="cli-term-bar">
+              <span>gorex — agent workflow</span>
+              <span class="cli-term-tag">zero-drop server</span>
+            </div>
+            <pre><code><span class="c-dim"># Install the gorex skill &amp; session-start hook for your agents</span>
+<span class="c-cmd">$ gorex skill setup</span>
+<span class="c-ok">✓ installed skill for claude-code, codex, antigravity-cli</span>
+
+<span class="c-dim"># Open a build pane on a remote Linux host and wait until idle</span>
+<span class="c-cmd">$ gorex -S build-linux new --name "Release build" -- go test ./...</span>
+<span class="c-out">s_8a2f19c4</span>
+<span class="c-cmd">$ gorex -S build-linux wait -s s_8a2f19c4 --exit</span>
+
+<span class="c-dim"># Upgrade the session server in place — zero running shells lost</span>
+<span class="c-cmd">$ gorex server upgrade</span>
+<span class="c-ok">upgraded in place; terminal sessions kept</span></code></pre>
+          </div>
+
+          <div class="cli-points">
+            <div class="cli-point">
+              <h3 data-i18n="cli.p1Title">Live agent highlights</h3>
+              <p data-i18n="cli.p1Desc">Panes driven by an agent glow softly with a dual-layer border, and clear the instant you type to take over.</p>
+            </div>
+            <div class="cli-point">
+              <h3 data-i18n="cli.p2Title">Teleport across machines</h3>
+              <p data-i18n="cli.p2Desc"><code>gorex teleport PANE HOST</code> moves a pane’s working state — agent conversation included — to another machine.</p>
+            </div>
+            <div class="cli-point">
+              <h3 data-i18n="cli.p3Title">Zero-drop server upgrades</h3>
+              <p data-i18n="cli.p3Desc"><code>gorex update</code> and <code>gorex server upgrade</code> hand live PTYs to the new binary without killing your shells.</p>
+            </div>
+            <a class="text-cta" href="https://github.com/si-mods/gorex/blob/main/docs/REF-001-cli.md" target="_blank" rel="noopener" data-i18n="cli.refLink">Read the full CLI reference →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FEATURES: Dusk Rose -->
+    <section class="band band-dusk edge-top" id="features">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow"><span class="dab dab-ink" aria-hidden="true"></span><span data-i18n="feat.eyebrow">WHY GOREX</span></p>
+          <h2 class="section-title" data-i18n="feat.title">Native craft, zero bloat.</h2>
+        </header>
+
+        <div class="feat-grid">
+          <article class="feat-card">
+            <div class="feat-num">01</div>
+            <h3 data-i18n="feat.f1Title">Persistent session server</h3>
+            <p data-i18n="feat.f1Desc">Shells run in a headless background server. Quit the window or restart your UI — vim, lazygit, htop, and Kitty graphics return pixel-for-pixel.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-num">02</div>
+            <h3 data-i18n="feat.f2Title">One ~15 MB native binary</h3>
+            <p data-i18n="feat.f2Desc">Written in Go with MyGo’s GPU-accelerated native UI and Ghostty’s libghostty-vt. No Electron, no cgo, instant cold start.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-num">03</div>
+            <h3 data-i18n="feat.f3Title">WireGuard remote hosts</h3>
+            <p data-i18n="feat.f3Desc">Pair machines directly over tailcat (end-to-end WireGuard, no account server) or discover them on Tailscale. Remote tabs sit beside local ones.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-num">04</div>
+            <h3 data-i18n="feat.f4Title">Projects &amp; spaces</h3>
+            <p data-i18n="feat.f4Desc">Group folders into projects and spaces (Work, Life). Layouts live on the host so desktop, web, and mobile clients stay in sync.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-num">05</div>
+            <h3 data-i18n="feat.f5Title">Terminals, notes &amp; browser panes</h3>
+            <p data-i18n="feat.f5Desc">Drag to split or float panes. Keep sticky Markdown notes and native system web-view previews right beside your dev server.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-num">06</div>
+            <h3 data-i18n="feat.f6Title">Ghostty themes &amp; Liquid Glass</h3>
+            <p data-i18n="feat.f6Desc">Load any Ghostty theme or custom shader theme pack, with native Liquid Glass / Acrylic vibrancy, light &amp; dark modes, and English / 简体中文.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CLOSING CTA: Twilight Indigo with Impasto Moon & Prism -->
+    <section class="band band-twilight dark edge-top" id="ready">
+      <div class="closing-backdrop" aria-hidden="true">
+        <img src="/assets/closing-twilight.jpg" alt="" loading="lazy">
+      </div>
+      <canvas class="scene-fx" id="closing-fx" aria-hidden="true"></canvas>
+      <div class="container closing-inner">
+        <div class="closing-copy">
+          <p class="eyebrow"><span class="dab dab-sun" aria-hidden="true"></span><span data-i18n="closing.eyebrow">SAME SHELLS, EVERY MACHINE</span></p>
+          <h2 class="closing-title" data-i18n-html="closing.title">Better<br>home.</h2>
+          <p class="closing-lead" data-i18n="closing.lead">Make GoRex your daily terminal. Installs in seconds and never drops a running session.</p>
+          <div class="closing-actions">
+            <a class="btn-sun" id="closing-download-btn" href="#download">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/>
+              </svg>
+              <span id="closing-download-label" data-i18n="hero.ctaDefault">Download GoRex</span>
+            </a>
+            <a class="closing-link" href="https://github.com/si-mods/gorex/blob/main/CHANGELOG.md" target="_blank" rel="noopener">
+              <span data-i18n="closing.whatsNew">What’s new in</span> <span class="js-ver">v0.74.0</span> →
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. FAQ: Midnight Navy -->
+    <section class="band band-midnight dark" id="faq">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow"><span class="dab dab-sun" aria-hidden="true"></span><span>FAQ</span></p>
+          <h2 class="section-title" data-i18n="faq.title">Fair questions.</h2>
+        </header>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="faq.q1">What does GoRex cost?</summary>
+            <p data-i18n="faq.a1">Nothing. GoRex is free and open source on GitHub, with no subscription, no account wall, and no telemetry.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q2">How is GoRex different from tmux or a standard terminal?</summary>
+            <p data-i18n="faq.a2">GoRex combines a native GPU-accelerated desktop UI (tabs, splits, floating panes, sticky notes, browser panes) with a built-in headless session server. You get tmux-style persistence and remote attach without prefix keys or broken copy/paste, scrolling, or Kitty graphics.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q3">Does remote host access require an account or central server?</summary>
+            <p data-i18n="faq.a3">No. Hosts pair directly with public keys over tailcat (end-to-end WireGuard) or discover each other on your Tailscale network. A stateless relay only helps traverse strict NATs and never sees plaintext traffic.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q4">Will updating GoRex kill my running shells?</summary>
+            <p data-i18n="faq.a4">No. On macOS and Windows, in-app updates preserve your background sessions. On Linux and macOS CLI, `gorex update` and `gorex server upgrade` hand active PTYs directly to the new server process in place.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq.q5">Which platforms and architectures are supported?</summary>
+            <p data-i18n="faq.a5">macOS 13.0+ (Apple Silicon), Windows 10 1809+ (x64 and ARM64), Linux desktop and headless servers (amd64 and arm64 via install script, .deb, .rpm, and .tar.gz), plus the browser client at web.gorex.uk and Rex API mobile clients.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 8. FOOTER: Deep Night -->
+  <footer class="band band-night dark edge-top">
+    <div class="container">
+      <div class="foot-signoff" data-i18n-html="foot.signoff">Keep your <span>shells.</span></div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h3 data-i18n="foot.project">PROJECT</h3>
+          <ul>
+            <li><a href="https://github.com/si-mods/gorex" target="_blank" rel="noopener" data-i18n="foot.source">Source on GitHub</a></li>
+            <li><a href="https://github.com/si-mods/gorex/releases" target="_blank" rel="noopener" data-i18n="foot.releases">Releases</a></li>
+            <li><a href="https://github.com/si-mods/gorex/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="nav.changelog">Changelog</a></li>
+            <li><a href="https://github.com/si-mods/gorex/blob/main/docs/REF-001-cli.md" target="_blank" rel="noopener" data-i18n="foot.cliDocs">CLI reference</a></li>
+            <li><a href="https://github.com/si-mods/gorex/issues" target="_blank" rel="noopener" data-i18n="foot.issues">Report a bug</a></li>
+          </ul>
+        </div>
+        <div class="foot-col">
+          <h3 data-i18n="foot.platforms">PLATFORMS</h3>
+          <ul>
+            <li><a href="#download" data-platform-jump="macos">macOS (.dmg)</a></li>
+            <li><a href="#download" data-platform-jump="windows">Windows (.exe / PowerShell)</a></li>
+            <li><a href="#download" data-platform-jump="linux">Linux (Script / .deb / .rpm)</a></li>
+            <li><a href="https://web.gorex.uk" target="_blank" rel="noopener">Web Client (web.gorex.uk)</a></li>
+          </ul>
+        </div>
+        <div class="foot-col">
+          <h3 data-i18n="foot.builtOn">BUILT ON</h3>
+          <p data-i18n="foot.builtDesc">Written in Go with MyGo native UI and Ghostty’s libghostty-vt. Inspired by Superlogical’s Rex. Icons by Lucide &amp; Simple Icons; terminal font JetBrains Mono.</p>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
