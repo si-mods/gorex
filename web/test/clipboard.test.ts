@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { writeClipboard } from "../src/clipboard";
+import { dedentSelection, writeClipboard } from "../src/clipboard";
 
 function setupMockDOM(options: {
   isSecureContext: boolean;
@@ -95,4 +95,15 @@ test("writeClipboard returns false when both Clipboard API and execCommand fail"
   } finally {
     dom.restore();
   }
+});
+
+test("dedentSelection strips common leading spaces up to startCol on subsequent lines", () => {
+  assert.equal(dedentSelection("hello", 5), "hello");
+  assert.equal(dedentSelection("     a\n     b", 0), "     a\n     b");
+  assert.equal(dedentSelection("cmd one\n     cmd two\n     cmd three", 5), "cmd one\ncmd two\ncmd three");
+  assert.equal(dedentSelection("def f():\n      return 1", 4), "def f():\n  return 1");
+  assert.equal(dedentSelection("a\n    b\n\n    c", 4), "a\nb\n\nc");
+  assert.equal(dedentSelection("a\n  b\n    c", 5), "a\nb\n  c");
+  assert.equal(dedentSelection("world\nsecond", 6), "world\nsecond");
+  assert.equal(dedentSelection("a\n\n", 4), "a\n\n");
 });
