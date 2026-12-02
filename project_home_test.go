@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"gorex/internal/layout"
 	"gorex/internal/rex"
 	"gorex/locales"
@@ -173,5 +175,28 @@ func TestProjectHomeClosesOnNewProjectTab(t *testing.T) {
 	tt.Frame()
 	if a.homeProject != nil {
 		t.Fatal("expected newProjectTab to close Project Home")
+	}
+}
+
+func TestProjectHomePromptFieldIsMultilineTextArea(t *testing.T) {
+	a, tt := newTestApp(t)
+	dir := appTempDir(t, a)
+	setProjectHome(t, a, tt, "", dir)
+	a.openProjectHome(a.ws)
+	a.startNewPrompt()
+	tt.Frame()
+
+	ed, ok := tt.AccessByRole(ui.RoleTextField, locales.ProjectPromptBodyLabel())
+	if !ok || !ed.Multiline {
+		t.Fatalf("expected multiline RoleTextField %q, got ok=%v %+v", locales.ProjectPromptBodyLabel(), ok, ed)
+	}
+	tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
+	tt.Type("line1")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("line2")
+	tt.Frame()
+
+	if a.promptEdit.body != "line1\nline2" {
+		t.Fatalf("prompt body = %q, want %q (multiline TextArea)", a.promptEdit.body, "line1\nline2")
 	}
 }
