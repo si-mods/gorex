@@ -1,0 +1,177 @@
+import Foundation
+
+/// Display mode of the iPad vertical sidebar (docs/IOS-040-ipad-vertical-sidebar.md).
+enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
+    case expanded
+    case rail
+    case hidden
+
+    /// Sidebar column width in points.
+    var width: CGFloat {
+        switch self {
+        case .expanded: 252
+        case .rail: 64
+        case .hidden: 0
+        }
+    }
+
+    var isVisible: Bool { self != .hidden }
+}
+
+/// Pure state transitions for the three-state iPad vertical sidebar.
+struct IPadSidebarState: Equatable, Sendable {
+    var mode: IPadSidebarMode
+    var lastVisible: IPadSidebarMode
+
+    init(mode: IPadSidebarMode = .expanded, lastVisible: IPadSidebarMode = .expanded) {
+        self.mode = mode
+        self.lastVisible = lastVisible == .hidden ? .expanded : lastVisible
+    }
+
+    /// Toggles between hidden and the last visible width (`⌘\`).
+    mutating func toggleVisibility() {
+        if mode == .hidden {
+            mode = lastVisible
+        } else {
+            lastVisible = mode
+            mode = .hidden
+        }
+    }
+
+    /// Toggles between expanded (252 pt) and compact icon rail (64 pt) (`⇧⌘\`).
+    mutating func toggleCompact() {
+        if mode == .rail {
+            mode = .expanded
+            lastVisible = .expanded
+        } else {
+            mode = .rail
+            lastVisible = .rail
+        }
+    }
+
+    /// Ensures the sidebar is visible in expanded mode (for example when opening search).
+    mutating func showExpanded() {
+        mode = .expanded
+        lastVisible = .expanded
+    }
+}
+
+/// A single tab entry rendered in the 64 pt compact icon rail.
+struct IPadRailItem: Identifiable, Equatable {
+    let id: String
+    let groupKey: String
+    let hostID: UUID
+    let sessionID: String
+    let windowID: String
+    let block: String
+    let allBlocks: Set<String>
+    let title: String
+    let program: String?
+    let state: String?
+    let progress: Int?
+    let agent: Bool
+
+    func matches(_ target: TerminalTarget?) -> Bool {
+        guard let target else { return false }
+        return target.host == hostID && target.session == sessionID && allBlocks.contains(target.block)
+    }
+
+    var target: TerminalTarget {
+        TerminalTarget(host: hostID, session: sessionID, block: block, title: title)
+    }
+}
+
+/// Pure builder that flattens visible tabs into compact rail items.
+enum IPadRailBuilder {
+    /// Matches `HostSection.key(_:_:)` for `expanded` / `collapsed` set lookups.
+    static func projectKey(_ host: Host, _ id: String) -> String {
+        host.id.uuidString + "|" + id
+    }
+
+    /// Collects tabs for the compact icon rail from the hosts shown in the current space.
+    static func items(
+        hosts: [Host],
+        space: String,
+        book: SpaceBook,
+        expanded: Set<String>,
+        collapsed: Set<String>,
+        current: TerminalTarget?
+    ) -> [IPadRailItem] {
+        var out: [IPadRailItem] = []
+        for host in hosts where host.status == .online {
+            let hostKey = host.id.uuidString
+            if collapsed.contains(hostKey) { continue }
+            if host.hasProjects {
+                let mine = host.sessions.filter { s in
+                    s.project.map { book.space($0.space, on: hostKey) == space } ?? false
+                }
+                let (recent, older) = ProjectOrder.split(mine, used: { $0.project?.used }, name: \.label)
+                let orderedProjects = recent + older
+                for s in orderedProjects {
+                    let key = projectKey(host, s.id)
+                    let holdsCurrent = current.map { $0.host == host.id && $0.session == s.id } ?? false
+                    guard expanded.contains(key) || holdsCurrent else { continue }
+                    appendWindows(of: s, host: host, groupKey: "p:\(hostKey):\(s.id)", into: &out)
+                }
+                let loose = host.sessions.filter { $0.project == nil }
+                let looseKey = projectKey(host, "loose")
+                let looseHoldsCurrent = current.map { c in c.host == host.id && loose.contains { $0.id == c.session } } ?? false
+                if !collapsed.contains(looseKey) || looseHoldsCurrent {
+                    for s in loose {
+                        appendWindows(of: s, host: host, groupKey: "l:\(hostKey)", into: &out)
+                    }
+                }
+            } else {
+                for s in host.sessions where !collapsed.contains(s.id) {
+                    appendWindows(of: s, host: host, groupKey: "s:\(hostKey):\(s.id)", into: &out)
+                }
+            }
+        }
+        return out
+    }
+
+    /// Collects Inbox tabs for the compact icon rail when Inbox mode is active.
+    static func inboxItems(hosts: [Host]) -> [IPadRailItem] {
+        let raw = hosts.flatMap { $0.inbox(matching: "") }
+        let sections = Inbox.sections(raw)
+        var out: [IPadRailItem] = []
+        for group in sections.attention {
+            for item in group.items {
+                guard let host = hosts.first(where: { $0.id == item.host }) else { continue }
+                out.append(makeItem(host: host, sessionID: item.session, window: item.window, block: item.block, groupKey: "inbox:attention"))
+            }
+        }
+        for item in sections.working {
+            guard let host = hosts.first(where: { $0.id == item.host }) else { continue }
+            out.append(makeItem(host: host, sessionID: item.session, window: item.window, block: item.block, groupKey: "inbox:working"))
+        }
+        return out
+    }
+
+    private static func appendWindows(of session: Host.Session, host: Host, groupKey: String, into out: inout [IPadRailItem]) {
+        for w in session.view?.windows ?? [] {
+            guard let block = w.block else { continue }
+            out.append(makeItem(host: host, sessionID: session.id, window: w, block: block, groupKey: groupKey))
+        }
+    }
+
+    private static func makeItem(host: Host, sessionID: String, window: SessionView.Window, block: String, groupKey: String) -> IPadRailItem {
+        let status = host.status([block] + window.panes)
+        var all = Set(window.panes)
+        all.insert(block)
+        return IPadRailItem(
+            id: "\(host.id.uuidString)/\(sessionID)/\(window.window_id)",
+            groupKey: groupKey,
+            hostID: host.id,
+            sessionID: sessionID,
+            windowID: window.window_id,
+            block: block,
+            allBlocks: all,
+            title: host.title(window),
+            program: host.blocks[block]?.program,
+            state: status?.state,
+            progress: status?.progress,
+            agent: host.windowAgentState(window) != nil
+        )
+    }
+}

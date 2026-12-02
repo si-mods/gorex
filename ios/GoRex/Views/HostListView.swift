@@ -35,6 +35,9 @@ struct HostListView: View {
     @State private var expanded: Set<String> = []
     @AppStorage("expanded") private var expandedText = ""
     @AppStorage("developerMode") private var developerMode = false
+    /// iPad three-state vertical sidebar state (docs/IOS-040-ipad-vertical-sidebar.md).
+    /// Kept in view state like `expanded` so width transitions animate immediately.
+    @State private var ipadSidebar: IPadSidebarState
     @State private var inbox = false
     @State private var query = ""
     @State private var settings = false
@@ -93,11 +96,20 @@ struct HostListView: View {
     init() {
         _expanded = State(initialValue: Set(UserDefaults.standard.string(forKey: "expanded")?
             .split(separator: "\n").map(String.init) ?? []))
+        let mode = UserDefaults.standard.string(forKey: "ipadSidebarMode").flatMap(IPadSidebarMode.init(rawValue:)) ?? .expanded
+        let last = UserDefaults.standard.string(forKey: "ipadSidebarLastVisible").flatMap(IPadSidebarMode.init(rawValue:)) ?? .expanded
+        _ipadSidebar = State(initialValue: IPadSidebarState(mode: mode, lastVisible: last))
     }
 
     var body: some View {
         Group {
-            if width == .regular { split } else { stack }
+            if useIPadSidebar {
+                iPadShell
+            } else if width == .regular {
+                split
+            } else {
+                stack
+            }
         }
         // And let go of on the bars.
         .onDrop(of: [Lifted.type], delegate: PageDrop())
@@ -187,6 +199,146 @@ struct HostListView: View {
         } message: { e in
             Text("Its folder is a project of \(e.host.config.name) in \(SpaceName.shown(e.space)).")
         }
+    }
+
+    /// Whether to use the Safari-style three-state vertical sidebar (iPad regular width only).
+    private var useIPadSidebar: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && width == .regular
+    }
+
+    private var ipadSidebarState: IPadSidebarState { ipadSidebar }
+
+    private func updateIPadSidebar(_ mutate: (inout IPadSidebarState) -> Void) {
+        var next = ipadSidebar
+        mutate(&next)
+        withAnimation(still ? nil : .spring(duration: 0.28, bounce: 0.08)) {
+            ipadSidebar = next
+        }
+        UserDefaults.standard.set(next.mode.rawValue, forKey: "ipadSidebarMode")
+        UserDefaults.standard.set(next.lastVisible.rawValue, forKey: "ipadSidebarLastVisible")
+    }
+
+    private func toggleIPadSidebarVisibility() {
+        updateIPadSidebar { $0.toggleVisibility() }
+    }
+
+    private func toggleIPadSidebarCompact() {
+        updateIPadSidebar { $0.toggleCompact() }
+    }
+
+    /// iPad regular-width shell with Safari-style three-state vertical sidebar
+    /// (expanded 252 pt, compact icon rail 64 pt, hidden 0 pt).
+    private var iPadShell: some View {
+        let state = ipadSidebarState
+        return HStack(spacing: 0) {
+            if state.mode.isVisible {
+                iPadSidebarColumn(mode: state.mode)
+                    .frame(width: state.mode.width)
+                    .transition(still ? .opacity : .move(edge: .leading).combined(with: .opacity))
+            }
+            iPadDetailColumn(hidden: state.mode == .hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background { iPadSidebarShortcuts }
+        .onChange(of: expanded) { _, s in
+            expandedText = s.sorted().joined(separator: "\n")
+        }
+        .onChange(of: expandedText) { _, t in
+            expanded = Set(t.split(separator: "\n").map(String.init))
+        }
+        .onChange(of: store.hosts.isEmpty) { _, empty in
+            if !empty { settingsSource = .settings }
+        }
+        .sheet(isPresented: $settings, onDismiss: {
+            if let c = waiting { pairing = c }
+            waiting = nil
+        }) { settingsSheet }
+    }
+
+    private func iPadSidebarColumn(mode: IPadSidebarMode) -> some View {
+        let spaces = self.spaces
+        let currentSpace = Self.current(in: spaces, chosen: book.chosen)
+        let hasSpaces = self.hasSpaces
+        let visibleHosts = arranged(store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: currentSpace) })
+        return IPadVerticalSidebar(
+            mode: mode,
+            hosts: visibleHosts,
+            currentSpace: currentSpace,
+            spaces: spaces,
+            hasSpaces: hasSpaces,
+            inbox: $inbox,
+            query: $query,
+            collapsed: $collapsed,
+            expanded: $expanded,
+            current: path.last,
+            zoom: zoom,
+            places: places,
+            onSelect: { openRow($0) },
+            onHide: toggleIPadSidebarVisibility,
+            onToggleCompact: toggleIPadSidebarCompact,
+            onOpenSettings: {
+                settingsSource = .settings
+                settings = true
+            },
+            onAddHost: {
+                settingsSource = .addHost
+                settings = true
+            },
+            onNewProject: { newProject = $0 },
+            onExitDemo: {
+                go(nil)
+                store.exitDemo()
+            },
+            spacePicker: {
+                picker(spaces: spaces, current: currentSpace, place: .bar)
+            }
+        )
+    }
+
+    private func iPadDetailColumn(hidden: Bool) -> some View {
+        let restore: (() -> Void)? = hidden ? { toggleIPadSidebarVisibility() } : nil
+        return NavigationStack {
+            Group {
+                if let t = path.last, let host = store.host(t.host) {
+                    TerminalScreen(
+                        target: t,
+                        host: host,
+                        go: go,
+                        showSidebar: restore
+                    )
+                    .id(t)
+                    .transition(.opacity)
+                } else {
+                    ContentUnavailableView(
+                        "No Tab Open",
+                        systemImage: "terminal",
+                        description: Text("Choose a tab in the list.")
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { Color.page.ignoresSafeArea() }
+                    .toolbar {
+                        if let restore {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Show Sidebar", systemImage: "sidebar.left", action: restore)
+                                    .accessibilityIdentifier("ipad-sidebar-show")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var iPadSidebarShortcuts: some View {
+        Group {
+            Button("Toggle Sidebar", action: toggleIPadSidebarVisibility)
+                .keyboardShortcut("\\", modifiers: .command)
+            Button("Toggle Compact Sidebar", action: toggleIPadSidebarCompact)
+                .keyboardShortcut("\\", modifiers: [.command, .shift])
+        }
+        .hidden()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The sidebar and the terminal beside it, on a wide window.
@@ -714,7 +866,7 @@ private struct ListPicker<Content: View>: View {
 
 /// What the list shows before any host is added: how Rex Go reaches a
 /// computer, and Demo Mode's way in.
-private struct NoHostsView: View {
+struct NoHostsView: View {
     /// Where Add a Host is the source Settings zooms out of.
     let zoom: Namespace.ID
     let tryDemo: () -> Void
