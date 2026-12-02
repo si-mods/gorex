@@ -130,3 +130,48 @@ func TestProjectHomeNoAgentToast(t *testing.T) {
 		t.Fatal("expected Project Home to stay open when no agent is installed")
 	}
 }
+
+func TestProjectHomeOfflinePreservesDraftAndToasts(t *testing.T) {
+	a, tt := newTestApp(t)
+	offlineHost := &hostConn{savedHost: savedHost{ID: "remote-1", Alias: "alice-laptop"}}
+	w := &Workspace{
+		ID:      "ws-remote",
+		Name:    "remote-proj",
+		Dir:     "/work/remote-proj",
+		host:    offlineHost,
+		Prompts: []layout.PromptSnippet{{ID: "p1", Title: "Goal", Prompt: "/goal test"}},
+	}
+	a.homeProject = w
+	a.promptEdit = promptEditor{open: true, title: "Draft", body: "/loop keep me"}
+	tt.Frame()
+
+	a.savePromptEdit(w)
+	if !a.promptEdit.open || a.promptEdit.title != "Draft" || a.promptEdit.body != "/loop keep me" {
+		t.Fatalf("expected offline save to preserve unsaved draft, got %+v", a.promptEdit)
+	}
+	if a.promptEdit.errText == "" || a.toast.text() == "" {
+		t.Fatalf("expected offline error text and toast, got err=%q toast=%q", a.promptEdit.errText, a.toast.text())
+	}
+
+	a.toast = toastSlot{}
+	a.dispatchProjectPrompt(w, w.Prompts[0])
+	if a.toast.text() != locales.ProjectsOffline("alice-laptop") {
+		t.Fatalf("offline dispatch toast = %q, want %q", a.toast.text(), locales.ProjectsOffline("alice-laptop"))
+	}
+}
+
+func TestProjectHomeClosesOnNewProjectTab(t *testing.T) {
+	a, tt := newTestApp(t)
+	dir := appTempDir(t, a)
+	setProjectHome(t, a, tt, "", dir)
+	a.openProjectHome(a.ws)
+	tt.Frame()
+	if a.homeProject != a.ws {
+		t.Fatal("expected Project Home to be open")
+	}
+	a.newProjectTab()
+	tt.Frame()
+	if a.homeProject != nil {
+		t.Fatal("expected newProjectTab to close Project Home")
+	}
+}

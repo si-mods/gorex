@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 
@@ -45,6 +46,13 @@ func (a *App) openProjectHome(w *Workspace) {
 	}
 	if w != a.ws {
 		a.showWorkspace(w)
+		if o := w.app; o != nil && o != a {
+			o.do(func() { o.openProjectHome(w) })
+			return
+		}
+		if w != a.ws {
+			return
+		}
 	}
 	a.homeProject = w
 	a.homeIconPicker = false
@@ -97,8 +105,13 @@ func (a *App) setProjectIcon(w *Workspace, iconName string) {
 
 // setProjectPrompts replaces project w's prompt snippets on its host.
 func (a *App) setProjectPrompts(w *Workspace, prompts []layout.PromptSnippet) error {
-	if w == nil || w.Dir == "" || w.offline() {
+	if w == nil || w.Dir == "" {
 		return nil
+	}
+	if w.offline() {
+		msg := locales.ProjectsOffline(a.hostName(w.host))
+		a.toast.show(&toastMsg{kind: toastError, text: msg})
+		return errors.New(msg)
 	}
 	validated, err := layout.ValidatePromptSnippets(prompts)
 	if err != nil {
@@ -170,7 +183,11 @@ func (a *App) resolvePromptAgent(w *Workspace, snippet layout.PromptSnippet) str
 // dispatchProjectPrompt launches a new agent tab in project w and sends
 // snippet.Prompt via MOD-020 delegate.
 func (a *App) dispatchProjectPrompt(w *Workspace, snippet layout.PromptSnippet) {
-	if w == nil || w.Dir == "" || w.offline() {
+	if w == nil || w.Dir == "" {
+		return
+	}
+	if w.offline() {
+		a.toast.show(&toastMsg{kind: toastError, text: locales.ProjectsOffline(a.hostName(w.host))})
 		return
 	}
 	agentID := a.resolvePromptAgent(w, snippet)
@@ -187,7 +204,10 @@ func (a *App) dispatchProjectPrompt(w *Workspace, snippet layout.PromptSnippet) 
 		Async:  true,
 		Keep:   true,
 	}
-	a.dispatchingPrompt = snippet.ID
+	if a.dispatchingPrompts == nil {
+		a.dispatchingPrompts = map[string]bool{}
+	}
+	a.dispatchingPrompts[snippet.ID] = true
 	a.changed()
 
 	if a.delegateFn != nil {
@@ -197,7 +217,7 @@ func (a *App) dispatchProjectPrompt(w *Workspace, snippet layout.PromptSnippet) 
 	}
 	cl := a.hostClient(w.host)
 	if cl == nil {
-		a.dispatchingPrompt = ""
+		delete(a.dispatchingPrompts, snippet.ID)
 		a.toast.show(&toastMsg{kind: toastError, text: locales.ProjectsOffline(a.hostName(w.host))})
 		return
 	}
@@ -210,9 +230,7 @@ func (a *App) dispatchProjectPrompt(w *Workspace, snippet layout.PromptSnippet) 
 }
 
 func (a *App) finishPromptDispatch(w *Workspace, snippet layout.PromptSnippet, res rex.DelegateResult, err error) {
-	if a.dispatchingPrompt == snippet.ID {
-		a.dispatchingPrompt = ""
-	}
+	delete(a.dispatchingPrompts, snippet.ID)
 	if err != nil {
 		a.toast.show(&toastMsg{kind: toastError, text: err.Error()})
 		a.changed()
@@ -223,7 +241,9 @@ func (a *App) finishPromptDispatch(w *Workspace, snippet layout.PromptSnippet, r
 		a.changed()
 		return
 	}
-	a.closeProjectHome()
+	if a.homeProject == w {
+		a.closeProjectHome()
+	}
 	if res.Session != "" {
 		a.focusSessionTab(w, res.Session)
 	}
@@ -553,7 +573,7 @@ func (a *App) agentChoiceChip(c *ui.Context, k *colors, id, label string) {
 
 func (a *App) projectHomePromptCard(c *ui.Context, k *colors, w *Workspace, s layout.PromptSnippet) {
 	snippet := s
-	busy := a.dispatchingPrompt == snippet.ID
+	busy := a.dispatchingPrompts[snippet.ID]
 	card := ui.Column(c.Key("prompt-card-"+snippet.ID)).Gap(8).Padding(14, 16).Radius(k.radius(radiusL)).
 		Background(k.panel).Border(k.borderW(), k.panelBorder)
 	raisedShadow(card, k)
@@ -599,13 +619,13 @@ func accentButton(c *ui.Context, k *colors, label string) ui.Element {
 	bg := k.accent
 	switch {
 	case b.Pressed():
-		bg = bg.Mix(ui.Hex("#000000"), 0.22)
+		bg = k.accentPressed
 	case b.Hovered():
-		bg = bg.Mix(ui.Hex("#000000"), 0.1)
+		bg = k.accentHover
 	}
 	b.Background(bg)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(ui.Hex("#ffffff")).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(k.accentText).SingleLine()
 	})
 	return b
 }

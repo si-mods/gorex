@@ -359,6 +359,7 @@ func (a *App) newTabAfterIn(h *hostConn, dir string, strict bool, after *Tab, co
 			a.showWorkspace(w)
 		}
 		if t = a.tabByUID(res.Tab); t != nil && a.ws == w {
+			a.closeProjectHome()
 			a.active = slices.Index(a.tabs, t)
 			a.focusReq = t.Focus
 		}
