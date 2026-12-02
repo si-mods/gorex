@@ -423,6 +423,27 @@ nonisolated enum FileLink {
             return false
         }
 
+        // Whether `prev` (at the end of a row of display width `prevLineWidth`)
+        // and `next` (at the start of the following row) look like two halves of
+        // one wrapped path/URL rather than prose followed by a separate path or
+        // bare filename. Shared by both the upward and downward walks.
+        let canJoin: (Substring, Bool, Int, Substring) -> Bool = { prev, prevAtRowStart, prevLineWidth, next in
+            let prevHasLinkMarker = prev.contains("/") || prev.contains("://")
+                || prev.hasPrefix("~") || prev.hasPrefix(".")
+                || prev.last.map({ $0 == "-" || $0 == "_" }) == true
+            let nextIsContinuation = next.first.map({ $0 == "/" || $0 == "-" || $0 == "_" || $0 == "." }) == true
+            let prevEndsWithPeriod = prev.last == "."
+            if prevHasLinkMarker || prevAtRowStart || nextIsContinuation {
+                return !prevEndsWithPeriod || prevHasLinkMarker || prevAtRowStart
+            }
+            if next.contains("/") && !prevEndsWithPeriod {
+                // A plain prose word before a relative path (e.g. "sent the note" /
+                // "handoff/foo.md") only joins on a hard character wrap at the margin.
+                return prevLineWidth >= max(columns - 2, 1)
+            }
+            return false
+        }
+
         var joined = String(line[tokStart..<tokEnd])
         var startRow = foundRow
         var endRow = foundRow
@@ -446,22 +467,7 @@ nonisolated enum FileLink {
             guard !prevTok.isEmpty else { break }
             let prevAtRowStart = trimmedRight[..<pStart].allSatisfy { $0.isWhitespace }
             if isSeparateRoot(prev: prevTok, prevAtRowStart: prevAtRowStart, next: Substring(joined)) { break }
-            let prevHasLinkMarker = prevTok.contains("/") || prevTok.contains("://")
-                || prevTok.hasPrefix("~") || prevTok.hasPrefix(".")
-                || prevTok.last.map({ $0 == "-" || $0 == "_" }) == true
-            let nextIsContinuation = joined.first.map({ $0 == "/" || $0 == "-" || $0 == "_" || $0 == "." }) == true
-            let prevEndsWithPeriod = prevTok.last == "."
-            let looksLikeLink: Bool
-            if prevHasLinkMarker || prevAtRowStart || nextIsContinuation {
-                looksLikeLink = !prevEndsWithPeriod || prevHasLinkMarker || prevAtRowStart
-            } else if joined.contains("/") && !prevEndsWithPeriod {
-                // A plain prose word before a relative path (e.g. "sent the note" /
-                // "handoff/foo.md") only joins on a hard character wrap at the margin.
-                looksLikeLink = displayWidth(trimmedRight) >= max(columns - 2, 1)
-            } else {
-                looksLikeLink = false
-            }
-            guard looksLikeLink else { break }
+            guard canJoin(prevTok, prevAtRowStart, displayWidth(trimmedRight), Substring(joined)) else { break }
             joined = String(prevTok) + joined
             startRow = r
             startRowTok = prevTok
@@ -480,6 +486,8 @@ nonisolated enum FileLink {
             guard !nextTok.isEmpty else { break }
             if isSeparateRoot(prev: Substring(joined), prevAtRowStart: endRowAtRowStart, next: nextTok) { break }
             guard looksWrapped(rows[endRow], nextTok) else { break }
+            let endRowWidth = displayWidth(trimmedRightString(rows[endRow]))
+            guard canJoin(Substring(joined), endRowAtRowStart, endRowWidth, nextTok) else { break }
             joined += nextTok
             endRow = r
             endRowAtRowStart = true
