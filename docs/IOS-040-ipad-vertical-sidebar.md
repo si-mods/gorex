@@ -8,7 +8,7 @@ metadata:
 
 # IOS-040: iPad vertical sidebar
 
-Status: accepted. Not implemented.
+Status: built (#1438).
 
 This doc replaces stock `NavigationSplitView` on regular-width iPad windows with a Safari-style vertical sidebar that switches cleanly between an expanded tab list, a compact icon rail, and a hidden full-screen state. iPhone and compact iPad Split View windows keep the existing `NavigationStack` flow unchanged.
 
