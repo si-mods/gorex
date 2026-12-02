@@ -104,4 +104,17 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         // Fast right flick collapses even at high progress.
         XCTAssertFalse(ComposerQuickKey.shouldExpandAfterPan(progress: 0.90, velocityX: 320, startExpanded: true))
     }
+
+    @MainActor func testPeekShowsOnceAndRespectsReduceMotion() throws {
+        let suite = "ComposerQuickKeysTests.peek.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertTrue(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: false))
+        XCTAssertFalse(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: true))
+
+        ComposerQuickKey.markPeekSeen(in: defaults)
+        XCTAssertFalse(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: false))
+        XCTAssertFalse(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: true))
+    }
 }
