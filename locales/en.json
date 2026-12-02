@@ -31,6 +31,10 @@
 	"@cmdCloseTab": {
 		"description": "Command: close the active tab. Also the tooltip of a tab's close button."
 	},
+	"cmdUndoClose": "Undo Close",
+	"@cmdUndoClose": {
+		"description": "Command: reopen the most recently closed pane, tab, or project."
+	},
 	"cmdZoomPane": "Zoom Pane",
 	"@cmdZoomPane": {
 		"description": "Command: make the focused pane fill the tab, or undo it."
@@ -2755,6 +2759,30 @@
 			"reason": {
 				"type": "String",
 				"example": "no such pane"
+			}
+		}
+	},
+	"toastClosedUndo": "Closed {label} — {keys} to undo",
+	"@toastClosedUndo": {
+		"description": "Status toast shown after an undoable close. label is what was closed, keys is the Undo Close shortcut.",
+		"placeholders": {
+			"label": {
+				"type": "String",
+				"example": "Shell"
+			},
+			"keys": {
+				"type": "String",
+				"example": "⇧⌘T"
+			}
+		}
+	},
+	"toastClosed": "Closed {label}",
+	"@toastClosed": {
+		"description": "Status toast shown after an undoable close when Undo Close has no shortcut.",
+		"placeholders": {
+			"label": {
+				"type": "String",
+				"example": "Shell"
 			}
 		}
 	},

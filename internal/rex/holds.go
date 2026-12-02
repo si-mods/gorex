@@ -118,6 +118,8 @@ func holdPane(t *layout.Tab, p spot) *heldClose {
 	}
 	h := newHold("block", p.w.ID, []string{p.n.SID})
 	h.tabID, h.tabName = t.ID, t.Name
+	leaf := *p.n
+	h.pane = &leaf
 	if p.fi >= 0 {
 		f := t.Floats[p.fi]
 		h.float, h.floatIndex = &f, p.fi
@@ -133,8 +135,6 @@ func holdPane(t *layout.Tab, p spot) *heldClose {
 		}
 		h.sibling, h.ratio, h.vertical = nodeShape(sibling), parent.Ratio, parent.Vertical
 	}
-	leaf := *p.n
-	h.pane = &leaf
 	return h
 }
 

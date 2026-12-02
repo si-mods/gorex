@@ -277,6 +277,12 @@ func TestCloseWorkspace(t *testing.T) {
 	if a.ws != other || slices.Contains(st.workspaces, first) || len(a.tabs) != 1 {
 		t.Fatalf("after Close Space the window shows %v, of %d tabs", a.ws, len(a.tabs))
 	}
+	if len(a.undo.entries) != 1 || a.undo.entries[0].kind != undoSpace {
+		t.Fatalf("expected held space close, got %+v", a.undo.entries)
+	}
+	if res := clientCommand(a, rex.LayoutCommand{Op: "hold.release", Hold: a.undo.entries[0].hold}); res.Code != "" {
+		t.Fatalf("hold.release: %+v", res)
+	}
 	waitFor(t, tt, "the sessions to end", func() bool {
 		live := liveSIDs(t, a.client)
 		return !slices.Contains(live, sids[0]) && !slices.Contains(live, sids[1])

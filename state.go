@@ -661,6 +661,25 @@ func (a *App) closePane(p *Pane) { a.dropPane(p, true) }
 func (a *App) paneStopped(p *Pane) {
 	if p.host != nil || p.SID == "" {
 		a.endPane(p)
+		return
+	}
+	if a.st == nil || a.client == nil || p.closed {
+		return
+	}
+	a.st.out.follow(a.client)
+	// Without an active layout subscription, the server's watchExit prune may
+	// commit just after the stream's EOF reaches us; re-check once if the pane
+	// is still open.
+	if !p.closed && a.st.pollSubscribed.Load() == 0 {
+		c := a.client
+		update := a.updater()
+		time.AfterFunc(100*time.Millisecond, func() {
+			update(func() {
+				if !p.closed && !a.quitting && a.st != nil && a.client == c {
+					a.st.out.follow(c)
+				}
+			})
+		})
 	}
 }
 
