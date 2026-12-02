@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- The app now speaks Rex API revision 24, so undoable closes, per-window zoom, moving tabs between sessions, file copy and Program Resume records work with the GoRex server.
 - The pane bar now sits beside the key or compose bar on wide screens and as a right-edge rail on narrow screens, freeing vertical space; drag a finger across it to switch panes.
 - Tapping any wrapped file path in a terminal (including inside narrow TUI boxes or below prose) now tries candidate line joins against the host filesystem so the real file opens reliably.
 - Fixed tapping wrapped file links below a sentence ending in a colon or spanning multiple lines without a slash so the full path opens instead of only the trailing fragment.
@@ -231,6 +232,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- App 现在使用 Rex API revision 24，GoRex 服务器支持的可撤销关闭、窗口独立缩放、跨会话移动标签、文件复制与程序恢复记录随之可用。
 - 分屏窗格栏现已在宽屏（iPhone Duo、横屏、iPad）并入底部栏右侧同行、窄屏移至右侧竖排，不再占用额外纵向高度，并支持单指在胶囊上滑动切换窗格。
 - 点击终端里任意跨行折行的文件路径（含窄边框 TUI 框内或正文下方）现会直接按候选路径向主机验证并打开真实存在的文件，不再依赖行宽猜测。
 - 修复终端中紧接冒号句子下方或末尾多行无斜杠的换行文件链接，点击打开时不再被截断为后半段文件名导致无法打开。

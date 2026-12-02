@@ -248,8 +248,8 @@ func TestTransferWindowStreamsEnd(t *testing.T) {
 // method, and its result schema compiles.
 func TestTransferWindowHelp(t *testing.T) {
 	for name, doc := range map[string]map[string]json.RawMessage{
-		"session.help": helpDocument(0, true),
-		"help.all":     helpAllDocument(0),
+		"session.help": helpDocument(22, true),
+		"help.all":     helpAllDocument(22),
 	} {
 		var methods []map[string]any
 		if err := json.Unmarshal(doc["methods"], &methods); err != nil {
@@ -262,7 +262,7 @@ func TestTransferWindowHelp(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("%s has no session.transfer_window at revision 0", name)
+			t.Errorf("%s has no session.transfer_window at revision 22", name)
 		}
 	}
 	if !strings.Contains(string(llmsTransferWindow), "session.transfer_window") {

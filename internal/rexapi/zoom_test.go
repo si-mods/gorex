@@ -98,7 +98,7 @@ func TestZoomBlockTwoLayers(t *testing.T) {
 // TestTiledZoomHelp: the help document puts tiled_zoomed_block_id in
 // every view window, and /llms.txt describes revision 21.
 func TestTiledZoomHelp(t *testing.T) {
-	doc := helpDocument(0, false)
+	doc := helpDocument(21, false)
 	var methods []struct {
 		Name   string          `json:"name"`
 		Output json.RawMessage `json:"output_schema"`

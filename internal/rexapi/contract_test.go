@@ -363,7 +363,7 @@ func TestSchemaCompiles(t *testing.T) {
 		"client.action", "client.perform", "client.url.open", "client.reply",
 		"target.resolve", "target.complete", "client.list", "client.inspect", "data.connect",
 		creatorName + ".format", creatorName + ".pwd", creatorName + ".title",
-		creatorName + ".process", creatorName + ".program_status", creatorName + ".modes",
+		creatorName + ".process", creatorName + ".program_status", creatorName + ".program_resume_records", creatorName + ".modes",
 		creatorName + ".clear", creatorName + ".reset", creatorName + ".input_mode",
 		creatorName + ".list_dir", creatorName + ".clipboard_read", creatorName + ".blob_read",
 		creatorName + ".set_theme", creatorName + ".resize", creatorName + ".size",

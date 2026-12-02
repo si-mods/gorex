@@ -253,7 +253,7 @@ func methodSessionDescribeBlock(c *control, a args) (any, *apiError) {
 		return nil, errNotFound("no block %s in %s", blockID, s.id)
 	}
 	out := map[string]any{"block": m.blockViewOf(b)}
-	if api := blockCreatorAPI(); api != nil {
+	if api := blockCreatorAPI(c.rev); api != nil {
 		out["api"] = api
 	}
 	return out, nil

@@ -10,7 +10,7 @@ metadata:
 
 Status: reference. It describes the code in main.
 
-`GoRex rexapi` is a gateway that speaks Rex's API (revision 19) over GoRex's session server, exposing the same WebSocket endpoints, messages, and errors so Rex's native apps (including Rex Go on iOS) and the standalone web client connect without protocol forks. Next-revision designs live in [`MOD-004`](MOD-004-terminal-ports.md), [`MOD-005`](MOD-005-client-prompts.md), [`MOD-006`](MOD-006-event-drop.md), and [`MOD-007`](MOD-007-focus-history.md).
+`GoRex rexapi` is a gateway that speaks Rex's API (revision 24) over GoRex's session server, exposing the same WebSocket endpoints, messages, and errors so Rex's native apps (including Rex Go on iOS) and the standalone web client connect without protocol forks. Next-revision designs live in [`MOD-004`](MOD-004-terminal-ports.md), [`MOD-005`](MOD-005-client-prompts.md), [`MOD-006`](MOD-006-event-drop.md), and [`MOD-007`](MOD-007-focus-history.md).
 
 ```text
 Rex / iOS / Web clients
@@ -99,13 +99,13 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Flow**: gateway sends `client_perform_requested` (`{call_id, action, args, timeout_ms}`) only to the target revision-19+ client connection (call IDs share a sequence with `client_prompt_requested`); client answers via `client.reply {call_id, result: {opened}}` (`safari`, `mail`, `browser`, `quicklook`, or `external`); gateway emits `client_perform_ended` (`replied`, `timeout`, `cancelled`, or `client_gone`).
 - **Constraints**: requires Remote Control (`remote_control_off` otherwise); `url` must be absolute and `<= 8192` bytes; omitting `client_id` requires exactly one online app client (`bad_request` otherwise); `timeout_ms` defaults to `15000` and clamps to `120000`. Errors: `remote_control_off`, `bad_request`, `not_supported`, `timeout`, `cancelled`, `client_unavailable`, `not_found`.
 
-### Retry create calls (`idempotency_key`, revision 26 at revision 19)
+### Retry create calls (`idempotency_key`, revision 26 at revision 24)
 
-- `session.create`, `session.new_window`, `session.new_split` and `session.new_block` take Rex revision 26's optional `idempotency_key` (a string of up to 128 bytes; `welcome.limits.max_idempotency_key_bytes` publishes the cap). GoRex accepts it at revision 19, before revisions 20–25 are ported; `session.new_layer` is `not_supported`, so no key applies there.
+- `session.create`, `session.new_window`, `session.new_split` and `session.new_block` take Rex revision 26's optional `idempotency_key` (a string of up to 128 bytes; `welcome.limits.max_idempotency_key_bytes` publishes the cap). GoRex accepts it at revision 24, before claiming revision 26; `session.new_layer` is `not_supported`, so no key applies there.
 - The gateway keeps a successful call's result for five minutes (256-entry LRU), keyed by principal and method. A retry with the same key creates nothing and returns the earlier response; a repeated key on another method or by another principal is a different call. A call that is still running is waited for, and a call that failed is not remembered. Replay returns the first call's response even if what it created has since closed.
-- The member is ignored on every other method, as Rex does. The help document lists it on the four methods at every revision.
+- The member is ignored on every other method, as Rex does. The help document lists it on the four methods at revision 20 and later.
 
-### Tunnels on Unix sockets (a Rex revision after 24, at revision 19)
+### Tunnels on Unix sockets (a Rex revision after 24, at revision 24)
 
 - **Options**: `com.superlogical.tunnel.dial` and `.listen` take `path` in place of their TCP address: `path` with `host`/`port` or `address`/`port` is `bad_request`. `path` is absolute or starts with `~/` for the server account's home, is resolved once at creation (`~`, `.`, `..` and doubled slashes; symbolic links stay), and may not contain `:`. A Windows server answers `bad_request`.
 - **Listen** (`internal/rexapi/tunnel.go`): missing parent directories are made 0700 and the socket 0600. A stale socket that nothing listens on is replaced; a socket in use is `conflict`; any other file is `bad_request` and left alone. The socket is removed when the block closes, and `connection_requested` carries an empty `peer` for a socket connection.
@@ -113,15 +113,15 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Deviation**: the `ssh_agent` option of a listen tunnel is not ported; GoRex's SSH agent forwarding is the client's `SSH_AUTH_SOCK`, not a session-wide tunnel.
 - **Help**: the creator's flavors carry `path` in their `options_schema`, and `/llms.txt` adds the section.
 
-### Undo a close (`client.undo_close`, revision 20 at revision 19)
+### Undo a close (`client.undo_close`, revision 20 at revision 24)
 
 - **Closing**: `block.close`, `session.close_window` and `session.destroy` take `undoable` (boolean). When the caller is attached to the session, the GoRex server keeps what was closed running, out of the layout (`internal/rex/holds.go`), for a minute; `block_closed` waits for the release and the blocks' data streams end at once with `4000`. A held session keeps no client attached and sends no `block_closed` for its blocks.
 - **Undoing**: `client.undo_close` takes nothing and answers `{session_id, window_id?, block_id?}`. Each client has one history for the whole server (8 closes, newest first); expired or released entries are skipped, and nothing left answers `not_found`. The server puts the pane, window or session back in its place with its IDs, a new window at the end when the place is gone, and focus moves for every attached client. The caller owns the reopened blocks when attached (reason `take`); an undone session has no owner and no attached clients.
 - **Freeing**: a hold expires after a minute, when its client detaches from the session (blocks and windows) or disconnects for good (sessions too), when the client has more than 8 newer closes, or when another client closes the session; a session's holds are freed by its destroy unless they are the destroying client's own.
 - **Deviations**: a server stop, upgrade or gateway restart loses held closes (held sessions are left out of the upgrade inventory); stream closes use GoRex's `4000` rather than Rex's `block_closed` code; span sessions have no `session_moved` event on undo; a block that is starting is held like any other; blocks of another host are closed at once.
-- **Help**: the help document lists `client.undo_close` and the `undoable` member of the three methods at every revision; `/llms.txt` adds the section.
+- **Help**: the help document lists `client.undo_close` at revision 20 and later, and `undoable` on the three methods at revision 20 and later; `/llms.txt` adds the section.
 
-### Copy files (`com.superlogical.fs`, revision 23 at revision 19)
+### Copy files (`com.superlogical.fs`, revision 23 at revision 24)
 
 - **Creator**: `com.superlogical.fs`, flavor `com.superlogical.fs.fs`, listed in `block_creator.list` and the help document when the server's welcome lists `fs` (GoRex always sets it; there is no `--no-fs` switch). Create it detached with `session.new_block` and option `working_dir` (absolute or `~`, must exist; default home); close it with `block.close`, which gives up its waiting transfers.
 - **Methods**: `com.superlogical.fs.upload_begin {ref, path, roots, entries, size}` → `{ticket, expires_in_ms, path}`, and `download_begin {ref, paths, recursive}` → `{ticket, expires_in_ms, roots, entries, size}`. Each reserves one of at most 16 waiting transfers and issues a single-use `rex.data.bytes.v1` ticket; an unopened transfer is dropped when the ticket expires.
@@ -129,16 +129,25 @@ Full error mapping lives in `internal/rexapi/doc.go`. Key behavioral differences
 - **Stream endings**: `ok` (1000), `policy` (1008), `resource_exhausted` (1013), `internal` (1011), `aborted` (1001); a download sends an empty binary message before its close, and an upload ends on the client's empty message.
 - **Help**: `/llms.txt` adds the revision 23 section; the creator appears in the help document's block types.
 
-### Two zooms (`tiled_zoomed_block_id`, revision 21 at revision 19)
+### Program Resume (`program_resume_records`, revision 24 at revision 24)
 
-- **View**: every window of `session.view`, `session.attach` and `session.bootstrap` carries `tiled_zoomed_block_id` when its tiled layer is zoomed, beside `zoomed_block_id` (the focused block when it is zoomed). If they are equal the tiled zoom has focus and is drawn behind the floating layers; if `zoomed_block_id` differs it is a zoomed floating layer drawn in front; if only the tiled one is set, focus is in an unzoomed floating layer. GoRex serves it at revision 19; older Rex clients ignore the member, and `zoomed_block_id` keeps its old meaning while the tiled block has focus.
+- **Protocol** (`internal/rex/resume.go`): every session sets `OSC7577_TOKEN` to a fresh 43-character token after the client's own variables, and verifies each OSC 7577 report's mac as SHA-256 of the body before its final `:mac=` plus `:` and the token. The grammar is strict: `pid`, `time`, `argv` or `clear`, optional `cwd` and `need`, unknown keys ignored unless `need` names one; the time must be within a minute, `argv` elements are base64 UTF-8 without control characters, the first names a bare program or an absolute path, and `cwd` is absolute. A wrong mac is ignored; a report that breaks a rule or names a process that is not running is rejected and takes that process's record.
+- **Records**: at most 8, newest report first. A report replaces its process's record, `clear` removes it, and a record stays about 2 seconds past its process. `chosen` marks the foreground program's record, or the newest one when the foreground has none.
+- **Method**: `com.superlogical.terminal.program_resume_records` takes no arguments and returns `{records: [{owner: {pid, name}, program, cwd?, reported_at, chosen?, command}]}`. Called on a block, it doesn't wake an idle terminal.
+- **Event**: `program_resume_changed` arrives inside `block_event` with `{records, reason}`; the records leave `command` out, because every client listening receives it and a command can hold a secret. Reasons are `report`, `clear`, `rejected`, `owner_exited` and `rules_changed` (GoRex sends the first four).
+- **Deviations**: GoRex has no trust rules yet, so `trusted`, `rule` and `untrusted_reason` are left out, and a client treats every record as one it would ask the user about. GoRex cannot read a process's parent, so `chosen` does not skip a record whose ancestor has one.
+- **Help**: the help document lists the method and the event; `/llms.txt` adds the revision 24 section.
+
+### Two zooms (`tiled_zoomed_block_id`, revision 21 at revision 24)
+
+- **View**: every window of `session.view`, `session.attach` and `session.bootstrap` carries `tiled_zoomed_block_id` when its tiled layer is zoomed, beside `zoomed_block_id` (the focused block when it is zoomed). If they are equal the tiled zoom has focus and is drawn behind the floating layers; if `zoomed_block_id` differs it is a zoomed floating layer drawn in front; if only the tiled one is set, focus is in an unzoomed floating layer. GoRex serves it at revision 24; older Rex clients ignore the member, and `zoomed_block_id` keeps its old meaning while the tiled block has focus.
 - **Focus rules** (`internal/rex/layout_apply.go`): a tiled zoom follows its block — it stays when focus moves into a floating layer, and ends only when focus lands on another tiled block, or the block closes, floats or leaves. A floating zoom ends when focus moves to any other block. Splitting the zoomed block, or zooming it again, keeps it; a split of another pane ends it where focus lands.
 - **Layout changes**: a move, swap, split or float no longer refuses or ends a zoom by itself; a swap moves the zoom with its block and does not give it to the block that takes its place, and moving the zoomed block follows it to the destination's tiled layer. `session.zoom_block` changes the layer its target is in and leaves the other alone. `gorex.merge_windows` and `gorex.move_block_to_new_window` still refuse a zoomed window.
 - **Help**: the view schemas gain `tiled_zoomed_block_id` recursively (all three methods), and `/llms.txt` adds the revision 21 section.
 
-### Transfer a window between sessions (`session.transfer_window`, revision 22 at revision 19)
+### Transfer a window between sessions (`session.transfer_window`, revision 22 at revision 24)
 
-- **Arguments**: `session_id`, `window_id`, `to_session_id`, optional `before_window_id` and `focus` (default false). Result `{revision, to_revision}`. GoRex serves it at revision 19, before the rest of revision 22 is ported; `gorex.move_window` remains GoRex's own name for the same move.
+- **Arguments**: `session_id`, `window_id`, `to_session_id`, optional `before_window_id` and `focus` (default false). Result `{revision, to_revision}`. GoRex serves it at revision 24; `gorex.move_window` remains GoRex's own name for the same move.
 - **Behavior**: the window keeps its ID, label, layout, focus, zoom and floating layers, and its blocks keep their IDs and programs. Without `focus` the destination's active window stays; with it, the moved window becomes active. The calling client becomes an owner of the moved blocks when attached to the destination (reason `take`); an owner attached to the source only loses them (reason `disconnect`). Data streams on the moved blocks end with `4000` and are reopened through the destination.
 - **Deviations**: if the window was the source's last, GoRex destroys the session, as its desktop does with an emptied space, where Rex leaves it with no windows; connections that hear of every session get `session_destroyed`, and `revision` is the source's last revision plus one. The source's events come in GoRex's close order: `block_closed`, `window_closed`, then `session_view_changed`, not Rex's order. GoRex has no maximum number of windows. A server without `rex.CapabilityTabToSpace` answers `not_supported`.
 - **Errors**: `bad_request` when `to_session_id` is `session_id` or an argument is wrong; `session_not_found` names the unknown session; `not_found` for an unknown window or `before_window_id`; `conflict` when the move itself is refused, leaving the window where it is.

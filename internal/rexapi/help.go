@@ -67,6 +67,15 @@ var blockEventSchemas = map[string]any{
 		"type":        "object",
 		"description": "The TCP ports that the terminal's programs listen on, as com.superlogical.terminal.ports reports them.",
 	},
+	"program_resume_changed": map[string]any{
+		"type":        "object",
+		"description": "The terminal's Program Resume records changed, as com.superlogical.terminal.program_resume_records lists them, without commands: every client listening receives the event, and a command can hold a secret.",
+		"properties": map[string]any{
+			"records": map[string]any{"type": "array", "description": "The whole list, newest report first."},
+			"reason":  map[string]any{"type": "string", "description": "Why the list changed: report, clear, rejected, owner_exited or rules_changed."},
+		},
+		"required": []string{"records", "reason"},
+	},
 	"program_status_removed": map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -109,11 +118,14 @@ func terminalBlock() (*terminalBlockType, bool) {
 
 // blockCreatorAPI returns the methods and events every GoRex block
 // provides, as block_creator.list and session.describe_block report them.
-func blockCreatorAPI() map[string]any {
+func blockCreatorAPI(rev int) map[string]any {
 	methods := map[string]any{}
 	if bt, ok := terminalBlock(); ok {
 		for _, m := range bt.Methods {
 			if _, ours := blockMethods[m.Name]; !ours {
+				continue
+			}
+			if !methodAvailable(rev, creatorName+"."+m.Name) {
 				continue
 			}
 			entry := map[string]any{"description": m.Description}
@@ -126,11 +138,17 @@ func blockCreatorAPI() map[string]any {
 			methods[m.Name] = entry
 		}
 	}
-	// upload_begin and ports postdate the snapshot the method list comes
-	// from; describe_block reports them like block_creator.list does.
-	methods["upload_begin"] = uploadBeginEntry
-	if _, creatorEntry := portsEntries(); creatorEntry != nil {
+	// upload_begin, ports and program_resume_records postdate the
+	// snapshot the method list comes from; describe_block reports them like
+	// block_creator.list does.
+	if rev >= 11 {
+		methods["upload_begin"] = uploadBeginEntry
+	}
+	if _, creatorEntry := portsEntries(); creatorEntry != nil && rev >= 15 {
 		methods["ports"] = creatorEntry
+	}
+	if entry := programResumeEntry(); entry != nil && rev >= 24 {
+		methods["program_resume_records"] = entry
 	}
 	return map[string]any{"methods": methods, "events": blockEventSchemas}
 }
@@ -167,6 +185,36 @@ func portsEntries() (map[string]any, map[string]any) {
 		}
 	})
 	return portsMethodEntry, portsCreatorEntry
+}
+
+// programResumeMethodJSON is revision 24's program_resume_records, as Rex
+// describes it. The snapshot the help document comes from predates it.
+//
+//go:embed testdata/rex-program-resume-records.json
+var programResumeMethodJSON []byte
+
+var (
+	programResumeOnce sync.Once
+	programResumeDoc  map[string]any
+)
+
+func programResumeEntry() map[string]any {
+	programResumeOnce.Do(func() {
+		if json.Unmarshal(programResumeMethodJSON, &programResumeDoc) != nil {
+			return
+		}
+	})
+	if programResumeDoc == nil {
+		return nil
+	}
+	entry := map[string]any{"description": programResumeDoc["description"]}
+	if v, ok := programResumeDoc["args_schema"]; ok {
+		entry["input_schema"] = v
+	}
+	if v, ok := programResumeDoc["output_schema"]; ok {
+		entry["output_schema"] = v
+	}
+	return entry
 }
 
 // focusHistoryMethodJSON is revision 19's focus_history.reverse, as Rex
@@ -438,14 +486,19 @@ func methodBlockCreatorList(c *control, a args) (any, *apiError) {
 	// out.
 	if api, ok := creator["api"].(map[string]any); ok {
 		if methods, ok := api["methods"].(map[string]any); ok {
-			methods["upload_begin"] = uploadBeginEntry
-			if _, creatorEntry := portsEntries(); creatorEntry != nil {
+			if c.rev >= 11 {
+				methods["upload_begin"] = uploadBeginEntry
+			}
+			if _, creatorEntry := portsEntries(); creatorEntry != nil && c.rev >= 15 {
 				methods["ports"] = creatorEntry
+			}
+			if entry := programResumeEntry(); entry != nil && c.rev >= 24 {
+				methods["program_resume_records"] = entry
 			}
 		}
 	}
 	creators := []any{creator}
-	if fs, ok := fsCreator(c.g.host); ok && c.g.hello.Can(rex.CapabilityFS) {
+	if fs, ok := fsCreator(c.g.host); ok && c.g.hello.Can(rex.CapabilityFS) && c.rev >= 23 {
 		creators = append(creators, fs)
 	}
 	if c.rev >= 14 {
@@ -481,12 +534,24 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 		if _, ok := methodTable()[m.Name]; !ok || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withTiledZoom(withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))))
+		entry := withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))
+		if rev >= 20 {
+			entry = withUndoable(m.Name, entry)
+		}
+		if rev >= 21 {
+			entry = withTiledZoom(entry)
+		}
+		kept = append(kept, entry)
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
-	kept = append(kept, transferWindowMethodJSON, undoCloseMethodJSON)
+	if rev >= 20 {
+		kept = append(kept, undoCloseMethodJSON)
+	}
+	if rev >= 22 {
+		kept = append(kept, transferWindowMethodJSON)
+	}
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage
@@ -499,12 +564,14 @@ func helpDocument(rev int, withHTTP bool) map[string]json.RawMessage {
 			Creator string `json:"creator"`
 		}
 		if json.Unmarshal(raw, &b) == nil && b.Creator == creatorName {
-			keptBlocks = append(keptBlocks, withPortsMethod(raw))
+			keptBlocks = append(keptBlocks, filterCreatorMethods(withPortsMethod(raw), rev))
 		}
 	}
-	if fs, ok := fsHelpType(); ok {
-		if raw, err := json.Marshal(fs); err == nil {
-			keptBlocks = append(keptBlocks, raw)
+	if rev >= 23 {
+		if fs, ok := fsHelpType(); ok {
+			if raw, err := json.Marshal(fs); err == nil {
+				keptBlocks = append(keptBlocks, raw)
+			}
 		}
 	}
 	doc["block_types"], _ = json.Marshal(keptBlocks)
@@ -534,12 +601,24 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 		if json.Unmarshal(raw, &m) != nil || !methodAvailable(rev, m.Name) {
 			continue
 		}
-		kept = append(kept, withTiledZoom(withUndoable(m.Name, withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw))))))
+		entry := withIdempotency(m.Name, withProject(laterSchema(rev, m.Name, raw)))
+		if rev >= 20 {
+			entry = withUndoable(m.Name, entry)
+		}
+		if rev >= 21 {
+			entry = withTiledZoom(entry)
+		}
+		kept = append(kept, entry)
 	}
 	if rev >= 19 {
 		kept = append(kept, focusHistoryMethodJSON)
 	}
-	kept = append(kept, transferWindowMethodJSON, undoCloseMethodJSON)
+	if rev >= 20 {
+		kept = append(kept, undoCloseMethodJSON)
+	}
+	if rev >= 22 {
+		kept = append(kept, transferWindowMethodJSON)
+	}
 	kept = append(kept, ownMethods()...)
 	doc["methods"], _ = json.Marshal(kept)
 	var blocks []json.RawMessage
@@ -558,13 +637,24 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 			continue
 		}
 		if b.Creator == creatorName {
-			raw = withPortsMethod(raw)
+			if rev >= 15 {
+				raw = withCreatorMethod(raw, "ports", portsEntries, "")
+			}
+			if rev >= 24 {
+				raw = withCreatorMethod(raw, "program_resume_records", func() (map[string]any, map[string]any) {
+					programResumeEntry()
+					return programResumeDoc, nil
+				}, creatorName+".program_resume_records")
+			}
+			raw = filterCreatorMethods(raw, rev)
 		}
 		keptBlocks = append(keptBlocks, raw)
 	}
-	if fs, ok := fsHelpType(); ok {
-		if raw, err := json.Marshal(fs); err == nil {
-			keptBlocks = append(keptBlocks, raw)
+	if rev >= 23 {
+		if fs, ok := fsHelpType(); ok {
+			if raw, err := json.Marshal(fs); err == nil {
+				keptBlocks = append(keptBlocks, raw)
+			}
 		}
 	}
 	doc["block_types"], _ = json.Marshal(keptBlocks)
@@ -574,8 +664,16 @@ func helpAllDocument(rev int) map[string]json.RawMessage {
 // withPortsMethod adds revision 15's ports method to a terminal creator's
 // method list, which the snapshot the document comes from predates.
 func withPortsMethod(raw json.RawMessage) json.RawMessage {
-	methodEntry, _ := portsEntries()
-	if methodEntry == nil {
+	return withCreatorMethod(raw, "ports", portsEntries, "")
+}
+
+// withCreatorMethod adds a block method that postdates the snapshot the
+// help document comes from. full is the method as Rex describes it, or
+// entries is a function that provides description, input and output
+// schemas; invoke is the method's name when full doesn't carry it.
+func withCreatorMethod(raw json.RawMessage, name string, entries func() (map[string]any, map[string]any), invoke string) json.RawMessage {
+	full, _ := entries()
+	if full == nil {
 		return raw
 	}
 	var block map[string]any
@@ -584,16 +682,56 @@ func withPortsMethod(raw json.RawMessage) json.RawMessage {
 	}
 	methods, _ := block["methods"].([]any)
 	for _, m := range methods {
-		if entry, ok := m.(map[string]any); ok && entry["name"] == "ports" {
+		if entry, ok := m.(map[string]any); ok && entry["name"] == name {
 			return raw
 		}
 	}
-	entry := make(map[string]any, len(methodEntry))
-	for k, v := range methodEntry {
+	entry := make(map[string]any, len(full))
+	for k, v := range full {
 		entry[k] = v
 	}
-	entry["invoke"] = map[string]any{"method": creatorName + ".ports"}
+	if invoke != "" {
+		entry["invoke"] = map[string]any{"method": invoke}
+	}
 	block["methods"] = append(methods, entry)
+	out, err := json.Marshal(block)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// filterCreatorMethods drops a terminal block's methods a client at rev
+// predates. The block's method names are short; the gate names the full
+// method.
+func filterCreatorMethods(raw json.RawMessage, rev int) json.RawMessage {
+	if rev >= 24 {
+		return raw
+	}
+	var block map[string]any
+	if json.Unmarshal(raw, &block) != nil {
+		return raw
+	}
+	methods, _ := block["methods"].([]any)
+	kept := make([]any, 0, len(methods))
+	changed := false
+	for _, m := range methods {
+		entry, ok := m.(map[string]any)
+		if !ok {
+			kept = append(kept, m)
+			continue
+		}
+		name, _ := entry["name"].(string)
+		if name != "" && !methodAvailable(rev, creatorName+"."+name) {
+			changed = true
+			continue
+		}
+		kept = append(kept, m)
+	}
+	if !changed {
+		return raw
+	}
+	block["methods"] = kept
 	out, err := json.Marshal(block)
 	if err != nil {
 		return raw

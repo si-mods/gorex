@@ -85,6 +85,7 @@ var llmsDocs = [][]byte{
 	llmsUndoClose,
 	llmsTiledZoom,
 	llmsFS,
+	llmsProgramResume,
 	llmsGoRex,
 	llmsSeeBlock,
 	llmsSpacesApply,

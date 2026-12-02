@@ -91,7 +91,7 @@ func TestSessionEnvAsUser(t *testing.T) {
 	t.Setenv("LOGNAME", "root")
 	t.Setenv("PAGER", "less")
 	u := &sessionUser{name: "me", uid: 1001, gid: 1001, home: "/home/me", shell: "/bin/zsh"}
-	got := envMap(sessionEnv("abc", nil, true, u))
+	got := envMap(sessionEnv("abc", nil, true, u, ""))
 	want := map[string]string{"HOME": "/home/me", "USER": "me", "LOGNAME": "me", "SHELL": "/bin/zsh"}
 	for k, v := range want {
 		if got[k] != v {

@@ -87,6 +87,11 @@ type sessionState struct {
 	Code   int  `json:"code,omitempty"`
 	// Statuses are the program's status records (OSC 7501).
 	Statuses []ProgramStatus `json:"statuses,omitempty"`
+	// ResumeToken is the token the session's Program Resume reports are
+	// signed with, and Resume their records. A handoff of a build before
+	// them has neither.
+	ResumeToken string                `json:"resumeToken,omitempty"`
+	Resume      []ProgramResumeRecord `json:"resume,omitempty"`
 	// StatusSeen is when the records were seen till (programStatus.seen).
 	StatusSeen time.Time `json:"statusSeen,omitzero"`
 	// ProgramIcon is the custom icon reported by the program (OSC 7502).
@@ -248,6 +253,9 @@ func (s *session) state() sessionState {
 		},
 		Labels: cloneLabels(s.labels),
 	}
+	if s.resumeState != nil {
+		st.ResumeToken, st.Resume = s.resumeState.token, s.resumeState.recordsList()
+	}
 	st.Screen, st.Title = s.view()
 	st.Screen = bytes.TrimSuffix(st.Screen, s.graphics.replay())
 	select {
@@ -349,6 +357,12 @@ func resumeSession(st sessionState, changed func()) (*session, error) {
 	}
 	if err := s.newVT(); err != nil {
 		return nil, err
+	}
+	if st.ResumeToken != "" {
+		s.resumeState = &programResume{token: st.ResumeToken, records: map[int]*ProgramResumeRecord{}, lastAt: map[int]int64{}}
+		s.resumeState.restoreRecords(st.Resume)
+	} else {
+		s.resumeState = newProgramResume()
 	}
 	for _, r := range st.Statuses {
 		if isAntigravityIdleArtifact(r, r.App) {
