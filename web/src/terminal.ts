@@ -2,6 +2,7 @@
 // stream starts with, fed the program's output, drawn on a canvas from its
 // render state, and encoding the keys typed for the program's modes.
 import { drawBox, drawn, noMinContrast } from "./box";
+import { dedentSelection } from "./clipboard";
 import { Ghostty, Mods, RGB } from "./ghostty";
 import { Link, linkAt, RowText } from "./links";
 import { ready, textReady } from "./maple";
@@ -530,10 +531,21 @@ export class Terminal {
     this.select(0);
   }
 
-  /** The selected text as Ghostty copies it (Screen.selectionString): plain, wrapped lines joined, trailing spaces trimmed. */
+  /** The selected text as Ghostty copies it (Screen.selectionString): plain, wrapped lines joined, trailing spaces trimmed, with common leading margin spaces stripped on subsequent lines when selection starts past column 0. */
   selectionText(): string | undefined {
     if (!this.current(this.sel2)) return undefined;
-    return this.formatPlain(true, true);
+    const text = this.formatPlain(true, true);
+    if (text === undefined) return undefined;
+    return dedentSelection(text, this.selectionStartCol());
+  }
+
+  private selectionStartCol(): number {
+    const { g } = this;
+    if (g.bytes[this.sel2 + g.off("GhosttySelection", "rectangle")]) return 0;
+    const start = this.screenPoint(this.sel2 + g.off("GhosttySelection", "start"));
+    const end = this.screenPoint(this.sel2 + g.off("GhosttySelection", "end"));
+    if (!start || !end || start.y === end.y) return 0;
+    return start.y < end.y ? start.x : end.x;
   }
 
   /** Every physical row of scrollback + active screen as plain text lines for search. */

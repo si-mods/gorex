@@ -37,3 +37,31 @@ function copyExec(text: string): boolean {
   was?.focus({ preventScroll: true });
   return ok;
 }
+
+/**
+ * Strips common leading spaces (up to startCol) from lines 2..N of a
+ * multi-line linear selection that started past column 0, preserving relative
+ * indentation and blank lines.
+ */
+export function dedentSelection(text: string, startCol: number): string {
+  if (startCol <= 0 || !text.includes("\n")) return text;
+  const lines = text.split("\n");
+  let minIndent = startCol;
+  let hasNonEmpty = false;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line === "") continue;
+    hasNonEmpty = true;
+    let n = 0;
+    while (n < line.length && n < minIndent && line.charCodeAt(n) === 32) n++;
+    if (n < minIndent) {
+      minIndent = n;
+      if (minIndent === 0) return text;
+    }
+  }
+  if (!hasNonEmpty || minIndent === 0) return text;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].length >= minIndent) lines[i] = lines[i].slice(minIndent);
+  }
+  return lines.join("\n");
+}
