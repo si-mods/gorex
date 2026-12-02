@@ -380,6 +380,22 @@ func TestNoProjectAgentLaunchers(t *testing.T) {
 	tt.CloseMenu()
 	tt.Frame()
 
+	// Unpinning Claude Code hides it and promotes omp onto the row; resetting
+	// restores Claude Code.
+	a.toggleProjectLauncher(a.ws, "claude")
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); ok {
+		t.Fatalf("Claude Code launcher should be hidden when unpinned")
+	}
+	if _, ok := tt.Find("omp"); !ok {
+		t.Fatalf("omp launcher should be promoted onto the row")
+	}
+	a.setProjectLaunchers(a.ws, nil)
+	tt.Frame()
+	if _, ok := tt.Find("Claude Code"); !ok {
+		t.Fatalf("Claude Code launcher should reappear after reset")
+	}
+
 	// Collapsing and reopening No Project hides and restores the launcher row.
 	for len(a.tabs) > 0 {
 		a.closeTab(a.tab())

@@ -20,6 +20,10 @@ import (
 func TestMain(m *testing.M) {
 	bindAppCommands()
 	appearanceDark = func() bool { return false }
+	// Keep tests offline: background brand SVG fetches would otherwise write
+	// to HOME/.gorex/cache/brands and pollute later tests in the shard
+	// (tests like TestBrandOnDemandFetchAndCache set brandBaseURL themselves).
+	brandBaseURL = ""
 	os.Exit(testrex.RunMain(m, rex.Dir))
 }
 
