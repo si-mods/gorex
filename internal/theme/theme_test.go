@@ -114,6 +114,32 @@ func TestParseDescription(t *testing.T) {
 	}
 }
 
+// TestParseVersion: the version key keeps a short version string: control
+// characters go and it is cut to 32 characters, each with a warning; a
+// value that is not a string drops. List carries it.
+func TestParseVersion(t *testing.T) {
+	m, warn, err := Parse([]byte(`{"name": "Blue", "version": "0.4.0\u0007\u202e"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != "0.4.0" || len(warn) != 1 || !strings.Contains(warn[0], "version") {
+		t.Errorf("version %q, warnings %q", m.Version, warn)
+	}
+	m, warn, _ = Parse([]byte(`{"version": "` + strings.Repeat("1", 50) + `"}`))
+	if n := len([]rune(m.Version)); n != maxVersion || len(warn) != 1 {
+		t.Errorf("a long version keeps %d characters, warnings %q", n, warn)
+	}
+	m, warn, _ = Parse([]byte(`{"version": 4}`))
+	if m.Version != "" || len(warn) != 1 || warn[0] != "version: not a string" {
+		t.Errorf("a number: %q %q", m.Version, warn)
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "blue.json"), []byte(`{"name": "Blue", "version": "0.4.0"}`), 0o644)
+	if l := List(dir); len(l) != 1 || l[0].Version != "0.4.0" {
+		t.Errorf("List %+v", l)
+	}
+}
+
 // TestParseSidebar: the sidebar key carries the sidebar.* settings of
 // docs/DSK-007 a theme suggests. A value that is not a number, a metric
 // out of range, a bad enum and an unknown key drop with a warning each.

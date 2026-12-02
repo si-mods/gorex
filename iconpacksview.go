@@ -296,16 +296,20 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 	a.extensionsGroup(c, k, exts)
 
 	installedSet := map[string]bool{}
-	packVersion := map[string]string{} // pack.json's version, by icon pack ID
+	packVersion := map[string]string{} // manifest's own version, by registryKey
 	for _, s := range installed {
 		installedSet[s.ID] = true
 		packVersion[s.ID] = s.Version
 	}
 	for _, s := range themes {
-		installedSet[registryKey(iconpack.RegistryPack{ID: s.ID, Kind: iconpack.KindTheme})] = true
+		key := registryKey(iconpack.RegistryPack{ID: s.ID, Kind: iconpack.KindTheme})
+		installedSet[key] = true
+		packVersion[key] = s.Version
 	}
 	for _, s := range exts {
-		installedSet[registryKey(iconpack.RegistryPack{ID: s.ID, Kind: iconpack.KindExtension})] = true
+		key := registryKey(iconpack.RegistryPack{ID: s.ID, Kind: iconpack.KindExtension})
+		installedSet[key] = true
+		packVersion[key] = s.Version
 	}
 
 	settingsGroup(c, k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
@@ -356,11 +360,7 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 				}
 				rowHint(c, k, meta)
 				if update {
-					own := ""
-					if rp.Kind != iconpack.KindTheme {
-						own = packVersion[rp.ID]
-					}
-					rowHint(c, k, installedVersion(records[key], own))
+					rowHint(c, k, installedVersion(records[key], packVersion[key]))
 				}
 			})
 		}
@@ -388,8 +388,8 @@ func registryEntries(reg *iconpack.RegistryIndex, query string) []iconpack.Regis
 
 // installedVersion says what is installed: the install record rec's
 // version, else the start of its ref; with no record, own, the version
-// the pack itself declares (an icon pack's pack.json; a theme has none);
-// else that it is unknown.
+// the pack itself declares (pack.json, theme.json or ext.json); else
+// that it is unknown.
 func installedVersion(rec *iconpack.Record, own string) string {
 	v := own
 	if rec != nil {
@@ -514,6 +514,9 @@ func (a *App) themesGroup(c *ui.Context, k *colors, themes []theme.Summary) {
 					rowHint(c, k, s.Description)
 				}
 				hint := extensionKind(iconpack.KindTheme) + " · " + s.ID
+				if s.Version != "" {
+					hint += " · " + s.Version
+				}
 				if s.Error != "" {
 					hint += " · " + s.Error
 				}

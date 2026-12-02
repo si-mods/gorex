@@ -62,7 +62,7 @@ paintBackground / paintFace (<=30 fps)    Flat role color + Extensions page warn
 
 ### Declare shader slots, metrics, glass, and roles in the manifest
 
-- Five optional top-level keys extend `theme.json`: `shaders`, `metrics`, `glass`, `spaceTint`, and `description` (at most 160 chars, stripped of control/bidi chars by `cleanText`, shown under the theme name on the Extensions page; non-strings drop with a warning).
+- Six optional top-level keys extend `theme.json`: `shaders`, `metrics`, `glass`, `spaceTint`, `description` (at most 160 chars, stripped of control/bidi chars by `cleanText`, shown under the theme name on the Extensions page; non-strings drop with a warning), and `version` (at most 32 chars, cleaned by `cleanText`, shown on the Extensions page and in `gorex pack ls`; non-strings drop with a warning).
 - `shaders.api` selects version `1` or `2`; unknown versions drop `shaders` with a warning, and every build drops `shaders.ambient` with "not drawn by this build" (phase 3 dropped, User decisions 5).
 - `shaders.background` takes a slot, and `shaders.faces` maps face role names to slots (non-face roles drop with a warning). Each slot names a `.kage` asset `source`, up to 4 image assets (`image0`–`image3`), and `params` (numbers, number lists, or role color values).
 - Every shaded face requires a flat color (from the manifest or the built-in 5 sidebar faces) to pick the text ladder and serve as CPU/failure fallback; `titleBar.background`, `sideBar.background`, and `paneHeader.background` drop without a manifest role value.

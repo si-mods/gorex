@@ -259,7 +259,7 @@ func TestExtensionsUpdate(t *testing.T) {
 	commit := func(version, accent string) string {
 		os.WriteFile(filepath.Join(iconDir, "pack.json"), []byte(`{"schema":1,"id":"starter-dev-tools","name":"Starter Dev Tools","version":"`+version+`",`+
 			`"programs":{"terraform":{"icon":"icons/tf.svg","bg":"#7b42bc","fg":"#ffffff"}}}`), 0o644)
-		os.WriteFile(filepath.Join(themeDir, "theme.json"), []byte(`{"name":"Harbor Whale","description":"Deep-sea blues","seeds":{"light":{"accent":"`+accent+`"},"dark":{"accent":"`+accent+`"}}}`), 0o644)
+		os.WriteFile(filepath.Join(themeDir, "theme.json"), []byte(`{"name":"Harbor Whale","version":"`+version+`","description":"Deep-sea blues","seeds":{"light":{"accent":"`+accent+`"},"dark":{"accent":"`+accent+`"}}}`), 0o644)
 		git("add", ".")
 		git("commit", "-q", "-m", version)
 		return git("rev-parse", "HEAD")
@@ -369,6 +369,9 @@ func TestExtensionsUpdate(t *testing.T) {
 	if prefs.Theme != "harbor-whale" || paletteOf(true).accent != ui.Hex("#2a9d8f") {
 		t.Errorf("after the update: theme %q, dark accent %v", prefs.Theme, paletteOf(true).accent)
 	}
+	if !tt.HasText(extensionKind(iconpack.KindTheme) + " · harbor-whale · 0.2.0") {
+		t.Errorf("theme row did not show updated version; texts=%q", tt.Texts())
+	}
 	click(updateIcons)
 	wait("the icon pack updates", func() bool { return !inProgress() && !tt.HasText(updateIcons) })
 	if slices.Contains(prefs.IconPacks, "starter-dev-tools") {
@@ -383,8 +386,8 @@ func TestExtensionsUpdate(t *testing.T) {
 }
 
 // TestInstalledVersion: the hint under an update names the record's
-// version, else its ref; with no record, the pack's own version (an icon
-// pack's pack.json), else "version unknown" (a theme, which declares none).
+// version, else its ref; with no record, the pack's own version (from
+// pack.json, theme.json or ext.json), else "version unknown".
 func TestInstalledVersion(t *testing.T) {
 	ref := "b938738000000000000000000000000000000000"
 	for _, c := range []struct {

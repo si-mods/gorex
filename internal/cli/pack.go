@@ -43,13 +43,16 @@ func packCmd(args []string, out, errOut io.Writer) (int, bool) {
 		themesDir := theme.Dir(config.Dir())
 		for _, t := range theme.List(themesDir) {
 			s := iconpack.Summary{
-				ID: t.ID, Kind: iconpack.KindTheme, Name: t.Name, Error: t.Error,
+				ID: t.ID, Kind: iconpack.KindTheme, Name: t.Name, Version: t.Version, Error: t.Error,
 				Dir: filepath.Join(themesDir, t.ID+".json"),
 			}
-			// A theme's manifest has no version; its install record may.
-			if dir, err := theme.AssetFolder(themesDir, t.ID); err == nil {
-				if rec := iconpack.ReadRecord(dir); rec != nil {
-					s.Version = rec.Version
+			// Prefer the theme manifest's own version; fall back to the
+			// install record when the manifest declares none.
+			if s.Version == "" {
+				if dir, err := theme.AssetFolder(themesDir, t.ID); err == nil {
+					if rec := iconpack.ReadRecord(dir); rec != nil {
+						s.Version = rec.Version
+					}
 				}
 			}
 			list = append(list, s)
@@ -296,7 +299,7 @@ func installedPacks(packsDir, themesDir, extsDir string) []installedPack {
 		out = append(out, installedPack{id: s.ID, own: s.Version, rec: iconpack.ReadRecord(filepath.Join(packsDir, s.ID))})
 	}
 	for _, t := range theme.List(themesDir) {
-		p := installedPack{id: t.ID, kind: iconpack.KindTheme}
+		p := installedPack{id: t.ID, kind: iconpack.KindTheme, own: t.Version}
 		if dir, err := theme.AssetFolder(themesDir, t.ID); err == nil {
 			p.rec = iconpack.ReadRecord(dir)
 		}
