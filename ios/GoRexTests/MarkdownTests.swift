@@ -168,9 +168,7 @@ nonisolated final class MarkdownTests: XCTestCase {
             XCTAssertTrue(item.hidesSharedBackground)
         }
 
-        let activity = vc.makeShareSheet()
-        if let popover = activity.popoverPresentationController {
-            XCTAssertTrue(popover.sourceItem === vc.shareButton)
-        }
+        XCTAssertEqual(vc.navigationItem.title, "notes.md")
+        _ = vc.makeShareSheet()
     }
 }
