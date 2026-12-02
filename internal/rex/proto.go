@@ -515,6 +515,12 @@ type LayoutCommand struct {
 	// ResetLaunchers resets it back to default (all detected CLIs).
 	Launchers      *[]string `json:"launchers,omitempty"`
 	ResetLaunchers bool      `json:"reset_launchers,omitempty"`
+	// Icon sets a project's built-in glyph name on project.update
+	// (nil leaves it unchanged; "" or "folder" resets to default).
+	Icon *string `json:"icon,omitempty"`
+	// Prompts replaces a project's saved prompt snippets on project.update
+	// (nil leaves it unchanged; non-nil empty slice clears all snippets).
+	Prompts *[]layout.PromptSnippet `json:"prompts,omitempty"`
 	// SpaceName is the space of a project (layout.Workspace.Space) that
 	// project.create and project.update give it, "" for Default; nil
 	// gives Default to a new one and keeps an existing one's.

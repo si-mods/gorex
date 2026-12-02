@@ -3198,5 +3198,98 @@
 	"searchClear": "Clear",
 	"@searchClear": {
 		"description": "Tooltip and accessible label of the clear button inside a search field."
+	},
+	"projectHome": "Project Home",
+	"@projectHome": {
+		"description": "Title and tooltip for a project's home page."
+	},
+	"projectHomeOpen": "Open Project Home",
+	"@projectHomeOpen": {
+		"description": "Context menu item to open a project's home page."
+	},
+	"projectIcon": "Icon",
+	"@projectIcon": {
+		"description": "Menu and picker label for changing a project's icon."
+	},
+	"projectIconDefault": "Default (Folder)",
+	"@projectIconDefault": {
+		"description": "Menu item to reset a project's icon to the default folder."
+	},
+	"projectPromptsHeading": "Prompt Snippets",
+	"@projectPromptsHeading": {
+		"description": "Section heading for saved prompt snippets on the Project Home page."
+	},
+	"projectPromptsEmpty": "No prompt snippets yet",
+	"@projectPromptsEmpty": {
+		"description": "Empty state heading when a project has no saved prompt snippets."
+	},
+	"projectPromptsEmptyNote": "Save reusable prompts like /goal or /loop to dispatch an agent in one click.",
+	"@projectPromptsEmptyNote": {
+		"description": "Empty state description when a project has no saved prompt snippets."
+	},
+	"projectPromptAdd": "New Snippet",
+	"@projectPromptAdd": {
+		"description": "Button label to create a new prompt snippet."
+	},
+	"projectPromptEdit": "Edit",
+	"@projectPromptEdit": {
+		"description": "Button label to edit a prompt snippet."
+	},
+	"projectPromptDelete": "Delete",
+	"@projectPromptDelete": {
+		"description": "Button label to delete a prompt snippet."
+	},
+	"projectPromptDispatch": "Dispatch",
+	"@projectPromptDispatch": {
+		"description": "Primary action button to launch an agent tab and send a prompt snippet."
+	},
+	"projectPromptTitleLabel": "Title",
+	"@projectPromptTitleLabel": {
+		"description": "Field label for a prompt snippet's title."
+	},
+	"projectPromptTitlePlaceholder": "e.g. Overnight Goal",
+	"@projectPromptTitlePlaceholder": {
+		"description": "Placeholder for a prompt snippet's title field."
+	},
+	"projectPromptBodyLabel": "Prompt",
+	"@projectPromptBodyLabel": {
+		"description": "Field label for a prompt snippet's body text."
+	},
+	"projectPromptBodyPlaceholder": "/goal …",
+	"@projectPromptBodyPlaceholder": {
+		"description": "Placeholder for a prompt snippet's body field."
+	},
+	"projectPromptAgentLabel": "Agent",
+	"@projectPromptAgentLabel": {
+		"description": "Field label for choosing a prompt snippet's target agent CLI."
+	},
+	"projectPromptAgentDefault": "Default",
+	"@projectPromptAgentDefault": {
+		"description": "Option meaning use the project's default installed agent."
+	},
+	"projectPromptSave": "Save",
+	"@projectPromptSave": {
+		"description": "Button label to save a prompt snippet."
+	},
+	"projectPromptCancel": "Cancel",
+	"@projectPromptCancel": {
+		"description": "Button label to cancel editing a prompt snippet."
+	},
+	"projectPromptNoAgent": "No agent CLI installed on this host.",
+	"@projectPromptNoAgent": {
+		"description": "Error toast when dispatching a snippet on a host with no installed agent CLIs."
+	},
+	"projectPromptDispatched": "Dispatched {title}",
+	"@projectPromptDispatched": {
+		"description": "Toast shown after dispatching a prompt snippet.",
+		"placeholders": {
+			"title": {
+				"type": "String"
+			}
+		}
+	},
+	"projectQuickLaunch": "Quick Launch",
+	"@projectQuickLaunch": {
+		"description": "Section label for shell and agent launcher buttons on the Project Home page."
 	}
 }

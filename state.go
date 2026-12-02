@@ -854,6 +854,7 @@ func (a *App) selectTab(i int) {
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
+	a.closeProjectHome()
 	a.active = i
 	t := a.tabs[i]
 	if t.Focus != nil {

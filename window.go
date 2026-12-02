@@ -292,6 +292,11 @@ func (a *App) leave() []*Tab {
 		w.layout = a.snapshot()
 		w.app = nil
 	}
+	if a.homeProject == a.ws {
+		a.homeProject = nil
+		a.homeIconPicker = false
+		a.promptEdit = promptEditor{}
+	}
 	a.ws, a.tabs, a.active, a.focusReq, a.renaming = nil, nil, 0, nil, nil
 	a.wsRenaming, a.wsConfirm = false, false
 	a.paneRenaming, a.paneNameFocus = nil, false

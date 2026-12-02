@@ -281,6 +281,12 @@ func (a *App) panes(c *ui.Context, k *colors, left, right float32) {
 // and bottom padding.
 func (a *App) panesWithBottom(c *ui.Context, k *colors, left, right, bottom float32) {
 	col := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Padding(0, right, bottom, left).ClipX()
+	if a.homeProject != nil && a.homeProject.Dir != "" {
+		col.Children(func() {
+			a.projectHomeView(c, k, a.homeProject)
+		})
+		return
+	}
 	if t := a.tab(); t != nil {
 		if a.lastTabID != 0 && a.lastTabID != t.ID {
 			if a.active < a.lastTabIdx {

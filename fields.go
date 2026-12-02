@@ -33,6 +33,15 @@ func textField(c *ui.Context, k *colors, value *string, size fieldSize) ui.Eleme
 	return in
 }
 
+// multilineField returns a macOS-styled multiline text input of height DIPs,
+// matching textField's chrome and accent focus ring.
+func multilineField(c *ui.Context, k *colors, value *string, height float32) ui.Element {
+	in := styledField(c, k, value).Multiline(true).Height(height).FontSize(fontBody).Padding(8).
+		Radius(k.radius(radiusS)).PlaceholderColor(k.textMuted.Alpha(0.72))
+	applyFieldChrome(in, k, in.Focused())
+	return in
+}
+
 // searchField returns a macOS-styled capsule search field — a recessed text
 // box with a leading magnifying glass and a trailing clear button while *value
 // is non-empty — as its outer container box and inner text input in. Layout

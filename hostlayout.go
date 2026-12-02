@@ -187,7 +187,7 @@ func (st *store) withShownActive(h *hostConn, s savedStore) savedStore {
 func (st *store) takeFacts(h *hostConn, s savedStore) {
 	for _, sw := range s.Sessions {
 		if w := st.byID(sw.ID); w != nil && w.host == h {
-			w.Space, w.Used, w.Dir = sw.Space, sw.Used, sw.Dir
+			w.Space, w.Used, w.Dir, w.Icon, w.Prompts = sw.Space, sw.Used, sw.Dir, sw.Icon, slices.Clone(sw.Prompts)
 		}
 	}
 }
@@ -202,7 +202,7 @@ func (st *store) savedOn(h *hostConn) savedStore {
 	s := savedStore{Version: layout.Version, Sessions: []savedWorkspace{}, Windows: base.Windows, Spaces: base.Spaces}
 	for _, w := range st.workspaces {
 		if w.host == h {
-			s.Sessions = append(s.Sessions, savedWorkspace{ID: w.ID, Name: w.Name, Color: w.Color, Dir: w.Dir, Space: w.Space, Used: w.Used, Launchers: cloneStringSlicePtr(w.Launchers), Layout: w.savedLayout()})
+			s.Sessions = append(s.Sessions, savedWorkspace{ID: w.ID, Name: w.Name, Color: w.Color, Icon: w.Icon, Dir: w.Dir, Space: w.Space, Used: w.Used, Launchers: cloneStringSlicePtr(w.Launchers), Prompts: slices.Clone(w.Prompts), Layout: w.savedLayout()})
 		}
 	}
 	return s
