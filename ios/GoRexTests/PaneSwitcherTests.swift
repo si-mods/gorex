@@ -230,4 +230,13 @@ nonisolated final class PaneSwitcherTests: XCTestCase {
         XCTAssertEqual(paneScrubIndex(location: 64, count: 3, padding: 6, stride: 29), 2)
         XCTAssertEqual(paneScrubIndex(location: 200, count: 3, padding: 6, stride: 29), 2)
     }
+
+    @MainActor func testPaneRailTrailingPaddingCentersUnderSideStatusBar() {
+        // Normal portrait iPhone keeps the 10 pt edge margin.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: false, rightInset: 0), 10)
+        // Side status bar on the left leaves rightInset at 0 -> 10 pt margin.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: true, rightInset: 0), 10)
+        // Folded iPhone Duo with 84 pt right side-status-bar column centers the 37 pt rail at 42 pt.
+        XCTAssertEqual(paneRailTrailingPadding(sideBar: true, rightInset: 84), 23.5)
+    }
 }

@@ -163,6 +163,8 @@ enum PaneBarMetrics {
     static let capsuleVerticalPad: CGFloat = 6
     static let itemSpacing: CGFloat = 8
     static let plusSize: CGFloat = 30
+    /// Total width of the vertical trailing rail capsule (`tileWidth + 4 * 2`).
+    static let verticalRailWidth: CGFloat = tileWidth + 8
     /// Minimum inline width: two tiles in the capsule plus the `+` button.
     static let minInlineWidth: CGFloat = tileWidth * 2 + capsuleHorizontalPad * 2 + itemSpacing + plusSize
     /// Matches `KeyBar`'s centered row width cap in `TerminalView.swift`.
@@ -230,4 +232,12 @@ func paneScrubIndex(location: CGFloat, count: Int, padding: CGFloat, stride: CGF
     guard count > 0, stride > 0 else { return nil }
     let raw = Int(floor((location - padding) / stride))
     return min(max(raw, 0), count - 1)
+}
+
+/// Trailing padding for the vertical `PaneBar` rail. When the side status bar
+/// occupies the trailing column (e.g. folded iPhone Duo), centers the rail on
+/// the same vertical axis as the clock and status ring.
+func paneRailTrailingPadding(sideBar: Bool, rightInset: CGFloat, baseMargin: CGFloat = 10) -> CGFloat {
+    guard sideBar, rightInset > PaneBarMetrics.verticalRailWidth else { return baseMargin }
+    return max(baseMargin, (rightInset - PaneBarMetrics.verticalRailWidth) / 2)
 }

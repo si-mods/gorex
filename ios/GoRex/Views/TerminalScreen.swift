@@ -33,6 +33,9 @@ struct TerminalScreen: View {
     /// The header buttons then sit in a row at the top, and the terminal
     /// reaches the edge of the window.
     @State private var sideBar = false
+    /// Trailing safe-area width of the side status bar column, so the vertical
+    /// `PaneBar` rail centers on the same axis as the clock and status ring.
+    @State private var sideRightInset: CGFloat = 0
     /// Regular width has the split view's sidebar toggle in the bar, which
     /// side mode would hide.
     @Environment(\.horizontalSizeClass) private var width
@@ -145,7 +148,9 @@ struct TerminalScreen: View {
                     .ignoresSafeArea()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                         statusBar = Self.statusBar
-                        sideBar = Self.sideStatusBar(Self.windowInsets)
+                        let insets = Self.windowInsets
+                        sideBar = Self.sideStatusBar(insets)
+                        sideRightInset = insets.right
                     }
             }
             // What goes up under the status bar blurs and fades into the
@@ -466,7 +471,7 @@ struct TerminalScreen: View {
                     axis: .vertical
                 )
             }
-            .padding(.trailing, 10)
+            .padding(.trailing, paneRailTrailingPadding(sideBar: sideBar, rightInset: sideRightInset))
             .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 12)
             .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
