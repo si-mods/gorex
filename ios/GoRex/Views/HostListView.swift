@@ -307,6 +307,10 @@ struct HostListView: View {
                 top: shellSafeArea.top,
                 topCornerHeight: shellTopLeadingCorner.height
             ),
+            showHeaderSidebarToggle: !IPadSafeArea.showsSidebarToggleInDetail(
+                sidebarHidden: false,
+                topCornerWidth: shellTopLeadingCorner.width
+            ),
             footerBottomInset: IPadSafeArea.sidebarFooterBottomInset(
                 bottom: shellSafeArea.bottom,
                 hasKeyBar: UIDevice.current.userInterfaceIdiom != .pad
@@ -346,7 +350,11 @@ struct HostListView: View {
     }
 
     private func iPadDetailColumn(hidden: Bool, pushedTrailingOverflow: CGFloat = 0) -> some View {
-        let restore: (() -> Void)? = hidden ? { toggleIPadSidebarVisibility() } : nil
+        let showToggle = IPadSafeArea.showsSidebarToggleInDetail(
+            sidebarHidden: hidden,
+            topCornerWidth: shellTopLeadingCorner.width
+        )
+        let toggle: (() -> Void)? = showToggle ? { toggleIPadSidebarVisibility() } : nil
         return NavigationStack {
             ZStack {
                 // Keep the unified iPad canvas color behind the crossfade so
@@ -359,7 +367,8 @@ struct HostListView: View {
                         target: t,
                         host: host,
                         go: go,
-                        showSidebar: restore,
+                        showSidebar: toggle,
+                        sidebarHidden: hidden,
                         shellSafeArea: shellSafeArea,
                         shellTopCornerWidth: shellTopLeadingCorner.width,
                         pushedTrailingOverflow: pushedTrailingOverflow,
@@ -379,10 +388,10 @@ struct HostListView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { Color.page.ignoresSafeArea() }
                     .toolbar {
-                        if let restore {
+                        if let toggle {
                             ToolbarItem(placement: .topBarLeading) {
-                                Button("Show Sidebar", systemImage: "sidebar.left", action: restore)
-                                    .accessibilityIdentifier("ipad-sidebar-show")
+                                Button(hidden ? "Show Sidebar" : "Hide Sidebar", systemImage: "sidebar.left", action: toggle)
+                                    .accessibilityIdentifier(hidden ? "ipad-sidebar-show" : "ipad-sidebar-hide")
                             }
                         }
                     }

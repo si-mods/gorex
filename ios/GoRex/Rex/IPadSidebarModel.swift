@@ -80,9 +80,19 @@ enum IPadSafeArea {
         headerTopOffset(left: left, right: right, top: top)
     }
 
-    /// Leading inset for the top-leading `sidebar.left` button (expanded sidebar header and
-    /// hidden-sidebar `TerminalScreen` floating bar) so it sits right beside the iPadOS 26+
-    /// non-fullscreen window controls (`containerCornerInsets.topLeading.width`) on the same row.
+    /// Whether the `sidebar.left` toggle button should live in the detail content header
+    /// (to the left of the session title) rather than inside the sidebar column.
+    ///
+    /// True whenever the sidebar is hidden (to restore it), or in non-fullscreen iPad
+    /// windows (`topCornerWidth > 0`) where placing the toggle inside the sidebar beside
+    /// the traffic lights crowds the SpacePicker and 64 pt icon rail.
+    static func showsSidebarToggleInDetail(sidebarHidden: Bool, topCornerWidth: CGFloat) -> Bool {
+        sidebarHidden || topCornerWidth > 0
+    }
+
+    /// Leading inset for the top-leading `sidebar.left` button (hidden-sidebar `TerminalScreen`
+    /// floating bar) or `SpacePicker` (windowed expanded sidebar header) so it sits cleanly
+    /// beside the iPadOS 26+ non-fullscreen window controls (`containerCornerInsets.topLeading.width`).
     static func headerLeadingInset(topCornerWidth: CGFloat, baseLeading: CGFloat = 12) -> CGFloat {
         guard topCornerWidth > 0 else { return baseLeading }
         return max(baseLeading, topCornerWidth + 4)
