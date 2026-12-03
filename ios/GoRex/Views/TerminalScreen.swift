@@ -485,13 +485,24 @@ struct TerminalScreen: View {
                 .padding(.top, 8)
                 .padding(.trailing, 8)
         }
-        .background {
-            shape
-                .fill(background.opacity(current ? 0.86 : 0.74))
-                .glassEffect(.regular, in: shape)
-        }
+        .background(background)
         .clipShape(shape)
-        .shadow(color: .black.opacity(current ? 0.22 : 0.08), radius: current ? 12 : 5, y: current ? 4 : 2)
+        .overlay {
+            // Whisper-soft glass-like top specular rim; no harsh white border and no inner padding seam.
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(scheme == .dark ? (current ? 0.14 : 0.08) : (current ? 0.55 : 0.35)),
+                        Color.white.opacity(scheme == .dark ? (current ? 0.05 : 0.03) : 0.12),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.5
+            )
+            .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(current ? 0.24 : 0.10), radius: current ? 12 : 6, y: current ? 4 : 2)
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
