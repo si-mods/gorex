@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.77.0
+
+### Features
+
+* **remote:** turn Reachable at into a LAN reachable switch ([#1457](https://github.com/si-mods/gorex/pull/1457))
+* **ssh:** reach a Windows host over TCP through SSH ([#1459](https://github.com/si-mods/gorex/pull/1459))
+
 ## 0.76.1
 
 ### Features
