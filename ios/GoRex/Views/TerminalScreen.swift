@@ -237,14 +237,22 @@ struct TerminalScreen: View {
             .modifier(ScreenTitle(host: host, target: currentTarget))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // The title floats in a capsule of glass, with the tile of
-                // the window's program, as its row in the list shows it; a
-                // tap opens the session's sheet.
-                ToolbarItem(placement: .principal) {
-                    OwnBody { principalTitlePill }
+                // On iPhone and compact windows, center the title capsule in `.principal`.
+                // On regular-width iPad, left-align it in `.topBarLeading` right beside
+                // the sidebar toggle (matching IMG_0348 / Rex iPad).
+                if isIPadRegular {
+                    // Suppress the default centered `.navigationTitle` text while the pill sits in `.topBarLeading`.
+                    ToolbarItem(placement: .principal) {
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .principal) {
+                        OwnBody { principalTitlePill }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    .matchedTransitionSource(id: "title", in: zoom)
                 }
-                .sharedBackgroundVisibility(.hidden)
-                .matchedTransitionSource(id: "title", in: zoom)
                 // The mic where the terminal has no key bar, and the
                 // window's menu, New Tab being in the session's sheet and on
                 // ⌘T, the split on ⌘D as the desktop's; the bar's glass
@@ -265,6 +273,14 @@ struct TerminalScreen: View {
                         }
                         .axisBehavior(.horizontalOnly)
                     }
+                    if isIPadRegular {
+                        ToolbarItem(placement: .topBarLeading) {
+                            OwnBody { principalTitlePill }
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                        .matchedTransitionSource(id: "title", in: zoom)
+                        .axisBehavior(.horizontalOnly)
+                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
                     }
@@ -275,6 +291,13 @@ struct TerminalScreen: View {
                             Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
                                 .accessibilityIdentifier("ipad-sidebar-show")
                         }
+                    }
+                    if isIPadRegular {
+                        ToolbarItem(placement: .topBarLeading) {
+                            OwnBody { principalTitlePill }
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                        .matchedTransitionSource(id: "title", in: zoom)
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
@@ -1197,7 +1220,8 @@ struct TerminalScreen: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
-        .frame(minWidth: isIPadRegular ? 220 : 180)
+        .fixedSize(horizontal: isIPadRegular, vertical: false)
+        .frame(minWidth: isIPadRegular ? 180 : 180, maxWidth: isIPadRegular ? 360 : nil, alignment: .leading)
         .frame(height: 44)
         .clipped()
         // Interactive glass swells and lights under the finger, as the
