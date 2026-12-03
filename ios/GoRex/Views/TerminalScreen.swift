@@ -623,6 +623,7 @@ struct TerminalScreen: View {
                     composerTrailingReserve: paneOverflowRight,
                     paneRailVisible: false,
                     hideKeyBar: !current,
+                    inTiledCard: true,
                     onPage: true,
                     current: current,
                     onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
@@ -635,7 +636,7 @@ struct TerminalScreen: View {
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
                 .padding(.top, IPadPaneTile.innerPaddingVertical)
-                .padding(.bottom, hasBar ? 4 : IPadPaneTile.innerPaddingVertical)
+                .padding(.bottom, (hasBar || composerMode) ? 4 : IPadPaneTile.innerPaddingVertical)
 
                 if !current {
                     Color.clear
@@ -2165,6 +2166,8 @@ private struct TerminalRepresentable: UIViewRepresentable {
     let paneRailVisible: Bool
     /// Hides the bottom KeyBar on unfocused tiled panes (unfolded iPhone Duo).
     var hideKeyBar = false
+    /// Whether this terminal sits inside a rounded iPad/Duo tiled pane card.
+    var inTiledCard = false
     /// Whether the terminal shows: one kept off the page draws nothing.
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
@@ -2226,6 +2229,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
 
     func updateUIView(_ v: TerminalHost, context: Context) {
         v.snaps = snaps
+        v.inTiledCard = inTiledCard
         v.setComposerMode(composerMode)
         for (sub, container) in [(context.coordinator.mic.view!, v.micTarget),
                                  (context.coordinator.voice.view!, v.voiceTarget)] where sub.superview !== container {
