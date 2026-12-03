@@ -38,6 +38,7 @@ struct HostListView: View {
     /// iPad three-state vertical sidebar state (docs/IOS-040-ipad-vertical-sidebar.md).
     /// Kept in view state like `expanded` so width transitions animate immediately.
     @State private var ipadSidebar: IPadSidebarState
+    @State private var sidebarCommandActions = IPadSidebarActions()
     @State private var inbox = false
     @State private var query = ""
     @State private var ipadSearching = false
@@ -231,6 +232,13 @@ struct HostListView: View {
     /// (expanded 252 pt, compact icon rail 64 pt, hidden 0 pt).
     private var iPadShell: some View {
         let state = ipadSidebarState
+        sidebarCommandActions.toggleSidebar = toggleIPadSidebarVisibility
+        sidebarCommandActions.toggleCompact = toggleIPadSidebarCompact
+        sidebarCommandActions.toggleInbox = { withAnimation(still ? nil : .snappy) { inbox.toggle() } }
+        sidebarCommandActions.focusSearch = {
+            updateIPadSidebar { $0.showExpanded() }
+            withAnimation(still ? nil : .snappy) { ipadSearching = true }
+        }
         return HStack(spacing: 0) {
             if state.mode.isVisible {
                 iPadSidebarColumn(mode: state.mode)
@@ -241,15 +249,7 @@ struct HostListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background { iPadSidebarShortcuts }
-        .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(
-            toggleSidebar: toggleIPadSidebarVisibility,
-            toggleCompact: toggleIPadSidebarCompact,
-            toggleInbox: { withAnimation(still ? nil : .snappy) { inbox.toggle() } },
-            focusSearch: {
-                updateIPadSidebar { $0.showExpanded() }
-                withAnimation(still ? nil : .snappy) { ipadSearching = true }
-            }
-        ))
+        .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
         .onChange(of: expanded) { _, s in
             expandedText = s.sorted().joined(separator: "\n")
         }

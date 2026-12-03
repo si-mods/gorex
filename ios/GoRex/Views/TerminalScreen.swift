@@ -102,6 +102,9 @@ struct TerminalScreen: View {
     @State private var renamingSession = false
     @State private var closingSession = false
     @State private var renameText = ""
+    /// Stable action sink for `IPadTerminalCommands` so `FocusedSceneValue` does not
+    /// rebuild the iPadOS 26 top menu bar on every terminal update.
+    @State private var terminalCommandActions = IPadTerminalActions()
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) {
         self.target = target
@@ -264,7 +267,7 @@ struct TerminalScreen: View {
                         OwnBody { principalTitlePill }
                             .matchedTransitionSource(id: "title", in: zoom)
 
-                        iPadWindowMenuButton
+                        OwnBody { iPadWindowMenuButton }
 
                         if let ports, !ports.ports.isEmpty {
                             Button { portsOpen = true } label: {
@@ -389,14 +392,12 @@ struct TerminalScreen: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbarColorScheme(scheme, for: .navigationBar)
             .environment(\.colorScheme, scheme)
-            .focusedSceneValue(\.ipadTerminalCommands, IPadTerminalCommands(
-                newTab: newTab,
-                splitPane: newSplit,
-                closePane: { closePane(currentTarget.block) },
-                focusNextPane: { focusAdjacentPane(delta: 1) },
-                focusPrevPane: { focusAdjacentPane(delta: -1) },
-                hasMultiplePanes: paneCount > 1
-            ))
+            .background {
+                if isIPadRegular {
+                    Color.clear.modifier(TitledGalleryCover(session: session, host: host, target: currentTarget))
+                }
+            }
+            .focusedSceneValue(\.ipadTerminalCommands, makeTerminalCommands())
 
             .onChange(of: bg, initial: true) { _, nextBg in
                 let s: ColorScheme = nextBg.light ? .light : .dark
@@ -499,81 +500,70 @@ struct TerminalScreen: View {
         isIPadRegular && pageSize.width >= 500
     }
 
+    private func makeTerminalCommands() -> IPadTerminalCommands {
+        terminalCommandActions.newTab = newTab
+        terminalCommandActions.splitPane = newSplit
+        terminalCommandActions.closePane = { closePane(currentTarget.block) }
+        terminalCommandActions.focusNextPane = { focusAdjacentPane(delta: 1) }
+        terminalCommandActions.focusPrevPane = { focusAdjacentPane(delta: -1) }
+        return IPadTerminalCommands(actions: terminalCommandActions, hasMultiplePanes: paneCount > 1)
+    }
+
     private var activeSession: Host.Session? {
         host.sessions.first(where: { $0.id == currentTarget.session })
     }
 
     /// Circular glass window `⋯` menu sitting right beside the iPad title capsule
     /// (New Tab, Rename Tab, Move Tab, Close Tab, Settings, Rename Session, Close Session).
+    /// Diffed via `IPadWindowMenuModel` so frequent terminal output/title updates do not
+    /// rebuild or dismiss the open menu.
     private var iPadWindowMenuButton: some View {
-        Menu {
-            if let g = session?.gallery { GalleryMenuItem(gallery: g) }
-            Button("New Tab", systemImage: "plus") { newTab() }
-            if let w = window {
-                Button("Rename Tab", systemImage: "pencil") {
-                    renameText = w.name ?? title
-                    renamingTab = true
-                }
-                if host.hasProjects {
-                    Menu("Move Tab", systemImage: "arrow.left.arrow.right") {
-                        let targets = host.sessions
-                            .filter { $0.project != nil }
-                            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
-                        ForEach(targets) { t in
-                            Button {
-                                Task {
-                                    do { try await host.moveTab(w.window_id, to: t.id) } catch {
-                                        Toasts.shared.fail("Can't Move the Tab", error)
-                                    }
-                                }
-                            } label: {
-                                if t.id == currentTarget.session {
-                                    Label(t.label, systemImage: "checkmark")
-                                } else {
-                                    Text(t.label)
-                                }
-                            }
-                            .disabled(t.id == currentTarget.session)
-                        }
-                        Divider()
-                        Button("No Project") {
-                            Task {
-                                do { try await host.moveTab(w.window_id, to: "") } catch {
-                                    Toasts.shared.fail("Can't Move the Tab", error)
-                                }
-                            }
-                        }
-                        .disabled(activeSession?.project == nil)
+        let targets: [IPadWindowMenuModel.MoveTarget] = host.hasProjects
+            ? host.sessions
+                .filter { $0.project != nil }
+                .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+                .map { IPadWindowMenuModel.MoveTarget(id: $0.id, label: $0.label) }
+            : []
+        let gallery = session?.gallery
+        let model = IPadWindowMenuModel(
+            hasWindow: window != nil,
+            currentSessionID: currentTarget.session,
+            inProject: activeSession?.project != nil,
+            moveTargets: targets,
+            hasSettings: openSettings != nil,
+            hasSessionActions: !(activeSession?.label.isEmpty ?? true),
+            galleryCount: gallery?.entries.count,
+            galleryUnseen: gallery?.unseen ?? false
+        )
+        return IPadWindowMenu(
+            model: model,
+            gallery: gallery,
+            onNewTab: newTab,
+            onRenameTab: {
+                guard let w = window else { return }
+                renameText = w.name ?? title
+                renamingTab = true
+            },
+            onMoveTab: { destination in
+                guard let w = window else { return }
+                Task {
+                    do { try await host.moveTab(w.window_id, to: destination) } catch {
+                        Toasts.shared.fail("Can't Move the Tab", error)
                     }
                 }
-                Button("Close Tab", systemImage: "xmark") { closeTab() }
+            },
+            onCloseTab: closeTab,
+            onOpenSettings: openSettings,
+            onRenameSession: {
+                guard let s = activeSession else { return }
+                renameText = s.label
+                renamingSession = true
+            },
+            onCloseSession: {
+                closingSession = true
             }
-            if let openSettings {
-                Divider()
-                Button("Settings", systemImage: "gearshape", action: openSettings)
-            }
-            if let s = activeSession, !s.label.isEmpty {
-                Divider()
-                Button("Rename Session", systemImage: "pencil") {
-                    renameText = s.label
-                    renamingSession = true
-                }
-                Button("Close Session", systemImage: "trash", role: .destructive) {
-                    closingSession = true
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
-                .glassEffect(.regular.interactive(), in: .circle)
-        }
-        .buttonStyle(.plain)
-        .modifier(TitledGalleryCover(session: session, host: host, target: currentTarget))
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("ipad-window-menu")
+        )
+        .equatable()
     }
 
     /// Project metadata for the active session, used by the iPad header capsule.
@@ -656,38 +646,19 @@ struct TerminalScreen: View {
 
     /// Per-pane top-right `⋯` action menu on iPad tiled cards (Split Right, Split Down, Zoom, Close).
     private func tiledPaneMenu(block: String, zoomed: Bool) -> some View {
-        Menu {
-            Button("Split Right", systemImage: "rectangle.split.2x1") {
-                splitPane(block, direction: "horizontal")
+        TiledPaneMenu(
+            block: block,
+            zoomed: zoomed,
+            canZoomOrClose: paneCount > 1,
+            onSplitRight: { splitPane(block, direction: "horizontal") },
+            onSplitDown: { splitPane(block, direction: "vertical") },
+            onToggleZoom: { toggleZoomPane(block) },
+            onClose: {
+                if zoomedPane == block { zoomedPane = nil }
+                closePane(block)
             }
-            Button("Split Down", systemImage: "rectangle.split.1x2") {
-                splitPane(block, direction: "vertical")
-            }
-            if paneCount > 1 {
-                Divider()
-                Button(
-                    zoomed ? "Unzoom Pane" : "Zoom Pane",
-                    systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-                ) {
-                    toggleZoomPane(block)
-                }
-                Divider()
-                Button("Close Pane", systemImage: "xmark", role: .destructive) {
-                    if zoomedPane == block { zoomedPane = nil }
-                    closePane(block)
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .contentShape(.circle)
-                .glassEffect(.regular.interactive(), in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Pane Actions")
-        .accessibilityIdentifier("ipad-pane-menu-\(block)")
+        )
+        .equatable()
     }
 
     private func splitPane(_ block: String, direction: String) {
@@ -2264,5 +2235,115 @@ extension View {
             Button("Stop Downloading", role: .destructive) { Dictation.shared.cancel() }
             Button("Keep Downloading", role: .cancel) {}
         }
+    }
+}
+
+private struct IPadWindowMenu: View, Equatable {
+    let model: IPadWindowMenuModel
+    let gallery: PaneGallery?
+    let onNewTab: () -> Void
+    let onRenameTab: () -> Void
+    let onMoveTab: (String) -> Void
+    let onCloseTab: () -> Void
+    let onOpenSettings: (() -> Void)?
+    let onRenameSession: () -> Void
+    let onCloseSession: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model == rhs.model && lhs.gallery === rhs.gallery
+    }
+
+    var body: some View {
+        Menu {
+            if let g = gallery { GalleryMenuItem(gallery: g) }
+            Button("New Tab", systemImage: "plus", action: onNewTab)
+            if model.hasWindow {
+                Button("Rename Tab", systemImage: "pencil", action: onRenameTab)
+                if !model.moveTargets.isEmpty {
+                    Menu("Move Tab", systemImage: "arrow.left.arrow.right") {
+                        ForEach(model.moveTargets) { t in
+                            Button {
+                                onMoveTab(t.id)
+                            } label: {
+                                if t.id == model.currentSessionID {
+                                    Label(t.label, systemImage: "checkmark")
+                                } else {
+                                    Text(t.label)
+                                }
+                            }
+                            .disabled(t.id == model.currentSessionID)
+                        }
+                        Divider()
+                        Button("No Project") {
+                            onMoveTab("")
+                        }
+                        .disabled(!model.inProject)
+                    }
+                }
+                Button("Close Tab", systemImage: "xmark", action: onCloseTab)
+            }
+            if model.hasSettings, let onOpenSettings {
+                Divider()
+                Button("Settings", systemImage: "gearshape", action: onOpenSettings)
+            }
+            if model.hasSessionActions {
+                Divider()
+                Button("Rename Session", systemImage: "pencil", action: onRenameSession)
+                Button("Close Session", systemImage: "trash", role: .destructive, action: onCloseSession)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("ipad-window-menu")
+    }
+}
+
+/// Equatable wrapper for the per-pane top-right `⋯` menu so terminal ticks do not
+/// rebuild or dismiss the open pane menu.
+private struct TiledPaneMenu: View, Equatable {
+    let block: String
+    let zoomed: Bool
+    let canZoomOrClose: Bool
+    let onSplitRight: () -> Void
+    let onSplitDown: () -> Void
+    let onToggleZoom: () -> Void
+    let onClose: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block == rhs.block && lhs.zoomed == rhs.zoomed && lhs.canZoomOrClose == rhs.canZoomOrClose
+    }
+
+    var body: some View {
+        Menu {
+            Button("Split Right", systemImage: "rectangle.split.2x1", action: onSplitRight)
+            Button("Split Down", systemImage: "rectangle.split.1x2", action: onSplitDown)
+            if canZoomOrClose {
+                Divider()
+                Button(
+                    zoomed ? "Unzoom Pane" : "Zoom Pane",
+                    systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                    action: onToggleZoom
+                )
+                Divider()
+                Button("Close Pane", systemImage: "xmark", role: .destructive, action: onClose)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pane Actions")
+        .accessibilityIdentifier("ipad-pane-menu-\(block)")
     }
 }

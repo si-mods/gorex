@@ -2,7 +2,9 @@
 
 A build's What to Test, per locale, is what its locale section here gained
 since the last build that uploaded: `ios/scripts/test-notes` sets `en-US`
-from `## en-US` and `zh-Hans` from `## zh-Hans`.
+from `## en-US
+- Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.` and `zh-Hans` from `## zh-Hans
+- 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。`.
 
 A pull request that changes what a tester sees adds one bullet to each
 section, in the app's terms: what they get to try, not how it is built. A
@@ -10,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.
 - Placed the iPad header bar cleanly above the rounded pane cards so it never overlaps any pane, and restricted Composer Mode's message box to the focused pane only.
 - On iPad, single-pane tabs now use the same rounded pane card with a top-right ⋯ button as multi-pane tabs, and the window ⋯ menu sits right beside the left-aligned title capsule on one shared top bar baseline.
 - Fixed a color mismatch in the inner padding ring of iPad tiled pane cards so the padding blends seamlessly with the terminal background.
@@ -244,6 +247,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。
 - iPad 端顶栏现已置于圆角窗格卡片上方不再压住窗格，且 Composer 模式的消息输入框仅在当前焦点窗格显示，不再每个窗格都重复出现。
 - iPad 端单窗格标签页现也统一采用圆角窗格卡片与右上角「⋯」操作按钮，并将窗口「⋯」按钮移至左对齐标题胶囊紧邻右侧，消除右侧上下两个「⋯」重叠。
 - 修复 iPad 平铺窗格卡片内边距区域与终端背景色不一致产生双层色差框的问题，内边距现与终端底色无缝融合。
