@@ -14,6 +14,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Lowered the 48 pt Composer input bar by 2 pt inside iPad and unfolded iPhone Duo pane cards so its vertical centerline matches the 44 pt sidebar footer buttons and KeyBar exactly.
 - Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Faster reconnection when returning from the background: SSH hosts reconnect right away without re-running remote discovery, and terminals resume cleanly without restarting.
 - Removed project folder suffixes from iPad sidebar tab rows and replaced ellipsis truncation with a smooth trailing fade-out matching desktop GoRex.
@@ -265,6 +266,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 将 iPad 与展开态 iPhone Duo 窗格卡片内 48 pt 高的 Composer 输入框微调下移 2 pt，使其垂直中心线与 44 pt 侧边栏底部按钮及 KeyBar 精确对齐。
 - 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 优化切回前台时的重连速度：SSH 主机无需等待 Tailscale 重置或重复探测远端路径即可立即重连，自建 DERP/Tailnet 终端回前台时不再抢跑失败后重试。
 - 移除 iPad 侧边栏单条会话标签页的项目路径后缀，并将溢出文字的省略号改为与桌面端一致的尾部渐隐效果。
