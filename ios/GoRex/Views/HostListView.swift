@@ -40,6 +40,7 @@ struct HostListView: View {
     @State private var ipadSidebar: IPadSidebarState
     @State private var inbox = false
     @State private var query = ""
+    @State private var ipadSearching = false
     @State private var settings = false
     /// The button that opened Settings, for it to zoom out of
     /// (docs/IOS-011-continuous-transitions.md).
@@ -240,6 +241,15 @@ struct HostListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background { iPadSidebarShortcuts }
+        .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(
+            toggleSidebar: toggleIPadSidebarVisibility,
+            toggleCompact: toggleIPadSidebarCompact,
+            toggleInbox: { withAnimation(still ? nil : .snappy) { inbox.toggle() } },
+            focusSearch: {
+                updateIPadSidebar { $0.showExpanded() }
+                withAnimation(still ? nil : .snappy) { ipadSearching = true }
+            }
+        ))
         .onChange(of: expanded) { _, s in
             expandedText = s.sorted().joined(separator: "\n")
         }
@@ -268,6 +278,7 @@ struct HostListView: View {
             hasSpaces: hasSpaces,
             inbox: $inbox,
             query: $query,
+            searching: $ipadSearching,
             collapsed: $collapsed,
             expanded: $expanded,
             current: path.last,

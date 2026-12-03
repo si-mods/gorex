@@ -115,4 +115,30 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             XCTAssertLessThan(lastAttention, firstWorking)
         }
     }
+
+    @MainActor func testIPadPaneTileFramesRespectGuttersAndTopInset() {
+        let canvas = CGSize(width: 1016, height: 876) // usableW = 1000, usableH = 800 when topInset = 60, padding = 8
+        let left = IPadPaneTile.frame(for: CGRect(x: 0, y: 0, width: 0.55, height: 1), in: canvas, topInset: 60, padding: 8, gap: 8)
+        let topRight = IPadPaneTile.frame(for: CGRect(x: 0.55, y: 0, width: 0.45, height: 0.5), in: canvas, topInset: 60, padding: 8, gap: 8)
+        let bottomRight = IPadPaneTile.frame(for: CGRect(x: 0.55, y: 0.5, width: 0.45, height: 0.5), in: canvas, topInset: 60, padding: 8, gap: 8)
+
+        XCTAssertEqual(left.minX, 8, accuracy: 0.01)
+        XCTAssertEqual(left.minY, 68, accuracy: 0.01)
+        XCTAssertEqual(left.height, 800, accuracy: 0.01)
+        XCTAssertEqual(topRight.minX - left.maxX, 8, accuracy: 0.01)
+        XCTAssertEqual(bottomRight.minY - topRight.maxY, 8, accuracy: 0.01)
+        XCTAssertEqual(topRight.maxX, canvas.width - 8, accuracy: 0.01)
+        XCTAssertEqual(bottomRight.maxY, canvas.height - 8, accuracy: 0.01)
+        XCTAssertFalse(left.intersects(topRight))
+        XCTAssertFalse(topRight.intersects(bottomRight))
+    }
+
+    @MainActor func testPathShortening() {
+        XCTAssertEqual(IPadPathFormat.short("/Users/alice/code/gorex"), "~/code/gorex")
+        XCTAssertEqual(IPadPathFormat.short("/home/bob/api"), "~/api")
+        XCTAssertEqual(IPadPathFormat.short("/Users/alice"), "~")
+        XCTAssertEqual(IPadPathFormat.short("/var/log/app"), "/var/log/app")
+        XCTAssertNil(IPadPathFormat.short(""))
+        XCTAssertNil(IPadPathFormat.short(nil))
+    }
 }

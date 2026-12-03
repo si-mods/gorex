@@ -1,0 +1,87 @@
+---
+name: IOS-041
+description: "Desktop-style iPad multiplexer experience extending IOS-040: simultaneous multi-pane tiling canvas, enriched floating header pill, high-density sidebar with path suffixes and floating bottom bar, and iPadOS 26 menu bar commands. Use when changing iPad multi-pane layout, sidebar density, or iPadOS menu commands."
+metadata:
+  created: "2026-12-03"
+  updated: "2026-12-03"
+---
+
+# IOS-041: iPad multiplexer layout
+
+Status: accepted. Not implemented.
+
+This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to regular-width iPad windows: simultaneous multi-pane tiling, a refined floating header capsule with project context, a high-density desktop-style vertical sidebar (while keeping the three-state expanded / 64 pt icon rail / hidden architecture), and native iPadOS 26 menu bar commands.
+
+## Problem
+
+Even with the three-state vertical sidebar from `IOS-040`, regular-width iPad windows still display only one terminal pane at a time and hide sibling panes off-screen behind `PaneBar`. In addition, the sidebar lacks muted project path suffixes (`~/code/gorex`), the floating title pill does not show project context or path, and hardware-keyboard users have no native iPadOS 26 menu bar entries for Tab, Pane, and View actions.
+
+## Goal
+
+- Render all panes of a multi-pane window simultaneously on regular-width iPad screens (`pageSize.width >= 500`) using `paneCells` normalized rectangles, with rounded 12 pt pane cards, 8 pt gutters, focused-pane highlight, and tap-to-focus.
+- Upgrade the iPad title pill to display program icon, title, muted project path suffix, agent indicator, and project name subtitle.
+- Refine the expanded iPad vertical sidebar to match desktop information density: host icon + name headers, clean text project headers with trailing `+` and collapse chevron, tab rows with muted `~/...` path suffixes, and a floating bottom glass bar (collapse-to-rail on the left, grouped Search + Inbox + Settings glass capsule on the right).
+- Expose `View`, `Tab`, and `Pane` commands in the iPadOS 26 menu bar (`GoRexApp.swift`) backed by `FocusedValues` actions.
+
+## Non-goals
+
+- Stage Manager multi-scene / multi-window (`UIApplicationSupportsMultipleScenes` stays `false`).
+- Interactive drag-to-resize split gutters on iPad (panes follow the server's `PaneLayout` ratios; split and close actions work from menus and shortcuts).
+- Any visual or behavioral change on iPhone, iPhone Duo, or compact iPad Split View.
+
+## Design
+
+```text
++--------------------+---------------------------------------------+
+| [sidebar] Default  |        [icon] Claude Code ~/code/gorex      |
+|                    | +-------------------------+---------------+ |
+| Demo Mac       ... | |                         | logs pane     | |
+| GoRex        +  v  | |   Claude Code (active)  |               | |
+| * Claude ~/code/.. | |                         +---------------+ |
+| * Dash   ~/code/.. | |                         | gpu pane      | |
+|                    | |                         |               | |
+| [collapse] [Q|I|S] | +-------------------------+---------------+ |
++--------------------+---------------------------------------------+
+```
+
+### Multi-pane tiling canvas on regular-width iPad
+
+- Enable tiled rendering in `TerminalScreen` when `UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular && paneCount > 1 && pageSize.width >= 500`.
+- Compute each leaf pane's pixel frame from `paneCells(...)` via `IPadPaneTile.frame(for:in:topInset:padding:gap:)`, reserving `statusBar + 58` pt at the top so every rounded pane card starts cleanly below the floating header pill.
+- Render each visible pane inside a 12 pt continuous rounded rectangle clipped to its frame, with an 8 pt outer margin and 8 pt gutter over a subtly recessed canvas background.
+- Highlight the focused pane with a crisp accent-tinted hairline border (`1.25 pt`) and unfocused panes with a subtle `0.75 pt` hairline; tapping an unfocused pane calls `focusTiledPane(_:)` to promote its existing `TerminalSession` in place without sliding or reconnecting.
+- Hide `paneBarOverlay` while tiled since every pane is already visible on screen.
+
+### Enriched floating header pill
+
+- On regular-width iPad (`UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular`), `principalTitlePill` displays the program icon, title, optional muted `~/...` path suffix, and a subtle project-name caption line below when the tab belongs to a project.
+- Keep the existing tap/long-press to open `SessionSheet` and horizontal swipe to switch tabs intact.
+
+### High-density expanded sidebar and floating bottom glass bar
+
+- Replace bulky folder icons on expanded project rows with clean typographic project labels (with a subtle colored dot when a project color is set) and aligned trailing `+` and chevron controls.
+- Append a muted single-line shortened path suffix (`IPadPathFormat.short`) beside the tab title on project tabs so tabs running the same program in different directories stay distinguishable.
+- Float the expanded sidebar footer as an overlay over the soft-fading scroll edge: bottom-leading circular collapse-to-rail glass button and bottom-trailing unified glass capsule holding Search (`magnifyingglass`), Inbox (`InboxToolbarButton`), and Settings (`gearshape`).
+- Preserve the 64 pt compact icon rail and 0 pt hidden modes from `IOS-040` unchanged.
+
+### iPadOS 26 system menu bar commands
+
+- Publish active window actions through `FocusedValues` (`IPadMenuActions`: toggle sidebar, toggle compact rail, toggle inbox, focus search, new tab, split pane, close pane, next/previous pane).
+- Wire `CommandMenu("View")`, `CommandMenu("Tab")`, and `CommandMenu("Pane")` in `GoRexApp.swift` so iPadOS 26's top menu bar and hardware keyboard discoverability HUD show all actions with their shortcuts (`⌘\`, `⇧⌘\`, `⌘T`, `⌘D`, `⌘W`, `⌘[`, `⌘]`).
+
+### Code
+
+- `ios/GoRex/Rex/IPadSidebarModel.swift`: adds `IPadPaneTile` frame calculation and `IPadPathFormat.short(_:)` path shortening.
+- `ios/GoRex/Views/TerminalScreen.swift`: renders the tiled multi-pane canvas on iPad regular width, adds in-place `focusTiledPane(_:)`, enriches `principalTitlePill` on iPad, and publishes pane/tab `FocusedValues` actions.
+- `ios/GoRex/Views/IPadSidebar.swift`: upgrades expanded sidebar host/project/tab rows with path suffixes and floating bottom glass pill bar.
+- `ios/GoRex/Views/HostListView.swift` & `ios/GoRex/GoRexApp.swift`: publishes sidebar `FocusedValues` actions and registers iPadOS 26 `View` / `Tab` / `Pane` menu bar commands.
+
+## Alternatives
+
+- **Reusing `pages` in `TerminalScreen` for tiled rendering**: chosen over building a second `TerminalSession` pool, because `keptPanes` already maintains live streams for every pane of the active window and promoting an unfocused pane requires zero reconnections.
+- **Interactive drag-to-resize split gutters**: deferred to keep this PR focused and avoid conflicting with terminal touch selection gestures.
+
+## Tests
+
+- Pure geometry and path formatting: unit tests in `ios/GoRexTests/IPadSidebarTests.swift` covering `IPadPaneTile.frame` (horizontal/vertical splits, gutters, top inset, non-overlap) and `IPadPathFormat.short` (`/Users/...`, `/home/...`, non-home paths).
+- End-to-end iPad Simulator verification: `GoRexUITests/IPadSidebarUITests` verifies all 3 tiled panes of Demo Mode's `Claude Code` tab are rendered simultaneously on screen, tapping an unfocused pane switches focus, and captures screenshots of expanded + tiled, compact rail + tiled, and hidden + tiled states.

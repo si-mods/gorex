@@ -113,29 +113,41 @@ struct TerminalScreen: View {
         // grid starts below them, and its scrollback fills the band.
         // Each pane sits at its place across the page: off it, to the
         // left or right, or on it. Only the current one takes touches.
-        ZStack {
+        ZStack(alignment: .topLeading) {
             if pages.isEmpty { Color.clear }
-            ForEach(pages) { pane in
-                let current = pane.session === session
-                // Under the fingers too, layout snaps.
-                TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
-                                      paneInset: 0,
-                                      keyBarShift: keyBarShift,
-                                      composerTrailingReserve: composerTrailingReserve,
-                                      paneRailVisible: paneRailVisible,
-                                      onPage: !pane.kept, current: current,
-                                      onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
-                                      onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
-                                      onHoldVoiceFinish: { if current { finishDictation() } },
-                                      onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
-                                      onPaneDrag: { dragPane($0, $1, $2) },
-                                      canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
-                    .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
-                    // A pane kept off the page is hidden, and so is off the
-                    // page before the page's size is known.
-                    .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
-                    .allowsHitTesting(current)
-                    .accessibilityHidden(!current)
+            if isIPadTiled {
+                let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
+                let topInset = statusBar + 58
+                ForEach(pages) { pane in
+                    if !pane.leaving, let cell = cellsByBlock[pane.block] {
+                        let current = pane.session === session
+                        let rect = IPadPaneTile.frame(for: cell.rect, in: pageSize, topInset: topInset)
+                        tiledPaneView(pane: pane, current: current, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
+                    }
+                }
+            } else {
+                ForEach(pages) { pane in
+                    let current = pane.session === session
+                    // Under the fingers too, layout snaps.
+                    TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
+                                          paneInset: 0,
+                                          keyBarShift: keyBarShift,
+                                          composerTrailingReserve: composerTrailingReserve,
+                                          paneRailVisible: paneRailVisible,
+                                          onPage: !pane.kept, current: current,
+                                          onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                                          onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
+                                          onHoldVoiceFinish: { if current { finishDictation() } },
+                                          onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
+                                          onPaneDrag: { dragPane($0, $1, $2) },
+                                          canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
+                        .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
+                        // A pane kept off the page is hidden, and so is off the
+                        // page before the page's size is known.
+                        .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
+                        .allowsHitTesting(current)
+                        .accessibilityHidden(!current)
+                }
             }
         }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
@@ -147,7 +159,12 @@ struct TerminalScreen: View {
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
             .background {
                 // The status bar is the window's inset, read as the page's changes.
-                Color(cgColor: bg.cgColor)
+                ZStack {
+                    Color(cgColor: bg.cgColor)
+                    if isIPadTiled {
+                        (bg.light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
+                    }
+                }
                     .ignoresSafeArea()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                         statusBar = Self.statusBar
@@ -184,7 +201,7 @@ struct TerminalScreen: View {
             // Ignore the horizontal side-status-bar safe area so the rail hugs the
             // physical right edge below the clock (matching KeyBar/ComposerBar).
             .overlay {
-                if paneCount > 1 {
+                if paneCount > 1 && !isIPadTiled {
                     paneBarOverlay
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: paneOverlayAlignment)
                         .ignoresSafeArea(.container, edges: sideBar ? .horizontal : [])
@@ -286,6 +303,14 @@ struct TerminalScreen: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbarColorScheme(scheme, for: .navigationBar)
             .environment(\.colorScheme, scheme)
+            .focusedSceneValue(\.ipadTerminalCommands, IPadTerminalCommands(
+                newTab: newTab,
+                splitPane: newSplit,
+                closePane: { closePane(currentTarget.block) },
+                focusNextPane: { focusAdjacentPane(delta: 1) },
+                focusPrevPane: { focusAdjacentPane(delta: -1) },
+                hasMultiplePanes: paneCount > 1
+            ))
 
             .onChange(of: scheme, initial: true) { _, s in ScreenStyle.shared.set(s, by: liveOwner) }
             .onAppear {
@@ -372,6 +397,115 @@ struct TerminalScreen: View {
                 guard phase != .background else { return }
                 for pane in pages where !pane.leaving { pane.session.resume() }
             }
+    }
+
+    /// Whether this terminal is running in a regular-width iPad window.
+    private var isIPadRegular: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && width == .regular
+    }
+
+    /// Simultaneous multi-pane tiling canvas on regular-width iPad (docs/IOS-041-ipad-multiplexer.md).
+    private var isIPadTiled: Bool {
+        isIPadRegular && paneCount > 1 && pageSize.width >= 500
+    }
+
+    /// Project metadata for the active session, used by the iPad header capsule.
+    private var activeProject: (name: String, shortDir: String?)? {
+        guard let s = host.sessions.first(where: { $0.id == currentTarget.session }),
+              let proj = s.project
+        else { return nil }
+        return (s.label, IPadPathFormat.short(proj.dir))
+    }
+
+    /// Renders one rounded terminal card inside the iPad tiled canvas.
+    @ViewBuilder
+    private func tiledPaneView(pane: Pane, current: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
+        let strokeColor: Color = current
+            ? (scheme == .dark ? Color.white.opacity(0.26) : Color.accentColor.opacity(0.45))
+            : Color.primary.opacity(scheme == .dark ? 0.12 : 0.10)
+        ZStack {
+            TerminalRepresentable(
+                session: pane.session,
+                newTab: newTab,
+                closeTab: closeTab,
+                newSplit: newSplit,
+                mic: mic,
+                voice: voiceCapsule,
+                dictating: said != nil && current,
+                composerMode: composerMode,
+                snaps: switching > 0 || paneDrag != nil,
+                paneInset: 0,
+                keyBarShift: 0,
+                composerTrailingReserve: 0,
+                paneRailVisible: false,
+                onPage: true,
+                current: current,
+                onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
+                onHoldVoiceFinish: { if current { finishDictation() } },
+                onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
+                onPaneDrag: { _, _, _ in },
+                canSwipe: { false }
+            )
+            .allowsHitTesting(current)
+
+            if !current {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { focusTiledPane(pane.block) }
+            }
+        }
+        .background(background)
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(strokeColor, lineWidth: current ? 1.25 : 0.75)
+                .allowsHitTesting(false)
+        }
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .accessibilityElement(children: current ? .contain : .ignore)
+        .accessibilityIdentifier("ipad-tiled-pane-\(pane.block)")
+        .accessibilityLabel(Text(host.paneTitle(pane.block, in: window ?? SessionView.Window(window_id: "")) ?? pane.block))
+    }
+
+    /// Promotes an already-visible tiled pane to focused in place without sliding or reconnecting.
+    private func focusTiledPane(_ block: String) {
+        guard let w = window, w.panes.contains(block), block != currentTarget.block else { return }
+        guard let idx = pages.firstIndex(where: { !$0.leaving && $0.block == block }) else {
+            selectPane(block)
+            return
+        }
+        let next = TerminalTarget(
+            host: host.id,
+            session: currentTarget.session,
+            block: block,
+            title: host.paneTitle(block, in: w) ?? host.title(w)
+        )
+        if let key = viewedKey { ViewedBlockStore.shared.set(block, for: key) }
+        terminal?.stopDictating()
+        host.see(session: currentTarget.session, block: currentTarget.block)
+        session?.own(false)
+        let nextSession = pages[idx].session
+        nextSession.own(true)
+        Notifier.shared.onScreen = next
+        host.see(session: next.session, block: next.block)
+        withAnimation(.easeInOut(duration: 0.16)) {
+            for j in pages.indices where !pages[j].leaving {
+                pages[j].kept = (j != idx)
+            }
+            session = nextSession
+            currentTarget = next
+        }
+        showActivity()
+    }
+
+    private func focusAdjacentPane(delta: Int) {
+        guard let w = window, w.panes.count > 1,
+              let idx = w.panes.firstIndex(of: currentTarget.block)
+        else { return }
+        let nextIdx = (idx + delta + w.panes.count) % w.panes.count
+        selectPane(w.panes[nextIdx])
     }
 
     /// Whether the header sits in a row at the top: a status bar at the
@@ -670,6 +804,10 @@ struct TerminalScreen: View {
     /// The shared layout's focus is not touched.
     private func selectPane(_ block: String) {
         guard let w = window, w.panes.contains(block), block != currentTarget.block else { return }
+        if isIPadTiled {
+            focusTiledPane(block)
+            return
+        }
         if let key = viewedKey { ViewedBlockStore.shared.set(block, for: key) }
         let from = w.panes.firstIndex(of: currentTarget.block) ?? 0
         let to = w.panes.firstIndex(of: block) ?? from
@@ -945,6 +1083,7 @@ struct TerminalScreen: View {
         let k = ProgramTiles.scale
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
+        let projectInfo = isIPadRegular ? activeProject : nil
         HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
                 .frame(width: 21 * k, height: 16 * k)
@@ -954,16 +1093,40 @@ struct TerminalScreen: View {
                 }
                 .scaleEffect(small)
                 .frame(width: 21 * k * small, height: 16 * k * small)
-            Text(title.asText)
-                .font(.body.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let projectInfo {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(title.asText)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let shortDir = projectInfo.shortDir {
+                            Text(verbatim: shortDir)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    Text(verbatim: projectInfo.name)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 .id(currentTarget.block)
                 .transition(.push(from: edge))
+            } else {
+                Text(title.asText)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .id(currentTarget.block)
+                    .transition(.push(from: edge))
+            }
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
-        .frame(minWidth: 180)
+        .frame(minWidth: isIPadRegular ? 220 : 180)
         .frame(height: 44)
         .clipped()
         // Interactive glass swells and lights under the finger, as the
