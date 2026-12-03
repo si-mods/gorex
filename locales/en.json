@@ -1036,14 +1036,6 @@
 			}
 		}
 	},
-	"settingsUseGhostty": "Use Ghostty config",
-	"@settingsUseGhostty": {
-		"description": "Button: forget the choices made in the Terminal section."
-	},
-	"settingsUseGhosttyHint": "Forgets these choices, so Ghostty's config (else GoRex's defaults) applies.",
-	"@settingsUseGhosttyHint": {
-		"description": "Note beside that button."
-	},
 	"settingsSearchThemes": "Search themes",
 	"@settingsSearchThemes": {
 		"description": "Placeholder and label of the theme search field."

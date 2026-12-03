@@ -3052,34 +3052,6 @@ func (msgs Messages) SettingsFollowGhosttyValue(value string) string {
 	return Catalog.Format(msgs.locale, "settingsFollowGhosttyValue", map[string]any{"value": value})
 }
 
-// SettingsUseGhostty says "Use Ghostty config"
-// in the language the app shows.
-//
-// Button: forget the choices made in the Terminal section.
-func SettingsUseGhostty() string { return In(i18n.Locale()).SettingsUseGhostty() }
-
-// SettingsUseGhostty says "Use Ghostty config"
-// in the language of msgs.
-//
-// Button: forget the choices made in the Terminal section.
-func (msgs Messages) SettingsUseGhostty() string {
-	return Catalog.Format(msgs.locale, "settingsUseGhostty", nil)
-}
-
-// SettingsUseGhosttyHint says "Forgets these choices, so Ghostty's config (else GoRex's defaults) applies."
-// in the language the app shows.
-//
-// Note beside that button.
-func SettingsUseGhosttyHint() string { return In(i18n.Locale()).SettingsUseGhosttyHint() }
-
-// SettingsUseGhosttyHint says "Forgets these choices, so Ghostty's config (else GoRex's defaults) applies."
-// in the language of msgs.
-//
-// Note beside that button.
-func (msgs Messages) SettingsUseGhosttyHint() string {
-	return Catalog.Format(msgs.locale, "settingsUseGhosttyHint", nil)
-}
-
 // SettingsSearchThemes says "Search themes"
 // in the language the app shows.
 //

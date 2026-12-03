@@ -910,17 +910,6 @@ func (a *App) terminalSettings(c *ui.Context, k *colors) {
 	})
 	settingsGroup(c, k, "", "", "", func() { a.cursorSettings(c, k) })
 	settingsGroup(c, k, "", "", "", func() { a.contrastSettings(c, k) })
-	settingsGroup(c, k, "", "", "", func() {
-		groupRow(c, k, nil).Children(func() {
-			rowLine(c, k, locales.SettingsUseGhosttyHint(), func() {
-				if ui.Button(c, locales.SettingsUseGhostty()).Clicked() {
-					a.setCursor(func(s *settings) {
-						s.TermFont, s.TermCursor, s.TermCursorBlink, s.TermCopyOnSelect, s.TermMinContrast = "", "", nil, nil, 0
-					})
-				}
-			})
-		})
-	})
 }
 
 // cursorSettings is the Terminal page's group of the cursor and the
