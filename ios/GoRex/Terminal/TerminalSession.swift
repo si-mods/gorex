@@ -120,8 +120,7 @@ final class TerminalSession {
         let theme = host.isDemo
             ? (TerminalTheme.chosen ?? TerminalTheme.all.first { $0.name == TerminalTheme.standard })
             : TerminalTheme.chosen
-        background = (UserDefaults.standard.dictionary(forKey: "backgrounds")?[backgroundKey] as? Int).map(VTerminal.RGB.init)
-            ?? theme.map { VTerminal.RGB($0.colors[16]) }
+        background = Self.initialBackground(for: host)
         self.theme = theme?.message ?? background.map { ["background": String(format: "%06x", $0.packed)] }
         if host.isDemo {
             let d = DemoTerminal(Demo.scene(block))
@@ -137,7 +136,22 @@ final class TerminalSession {
         if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
     }
 
-    private var backgroundKey: String { "\(host.id) \(TerminalTheme.name)" }
+    private var backgroundKey: String { Self.backgroundKey(for: host) }
+
+    /// UserDefaults key for the last background seen on `host` under the active theme.
+    static func backgroundKey(for host: Host) -> String { "\(host.id) \(TerminalTheme.name)" }
+
+    /// The background a session for `host` opens with before the stream reports one:
+    /// the last one seen on this host with this theme, else the chosen theme's
+    /// (or the standard theme for Demo Mode).
+    static func initialBackground(for host: Host) -> VTerminal.RGB? {
+        let theme = host.isDemo
+            ? (TerminalTheme.chosen ?? TerminalTheme.all.first { $0.name == TerminalTheme.standard })
+            : TerminalTheme.chosen
+        return (UserDefaults.standard.dictionary(forKey: "backgrounds")?[backgroundKey(for: host)] as? Int)
+            .map(VTerminal.RGB.init)
+            ?? theme.map { VTerminal.RGB($0.colors[16]) }
+    }
 
     /// Notes the background the view shows, for the page and the next opening.
     func drew(background b: VTerminal.RGB) {
