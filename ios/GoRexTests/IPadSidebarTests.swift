@@ -42,6 +42,13 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 59)
         XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 59), 59)
         XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 59), 59)
+
+        // Bottom inset takes max(safeArea.bottom, minimum) without double-padding.
+        XCTAssertEqual(IPadSafeArea.effectiveBottomInset(bottom: 21), 21)
+        XCTAssertEqual(IPadSafeArea.effectiveBottomInset(bottom: 0), 10)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 21), 0)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 0), IPadPaneTile.outerPadding)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 4), 4)
     }
 
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {

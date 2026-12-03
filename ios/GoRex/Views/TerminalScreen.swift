@@ -12,6 +12,9 @@ struct TerminalScreen: View {
     let go: (TerminalTarget?) -> Void
     /// Restores the iPad vertical sidebar when hidden (docs/IOS-040-ipad-vertical-sidebar.md).
     let showSidebar: (() -> Void)?
+    /// Window-level safe area insets forwarded from `HostListView`'s `iPadShell` so the sidebar
+    /// and terminal header share the exact same top/bottom safe-area baseline.
+    let shellSafeArea: EdgeInsets?
     /// Opens Settings from the iPad top-bar window menu (docs/IOS-041-ipad-multiplexer.md).
     let openSettings: (() -> Void)?
     /// Made once, as the screen appears: SwiftUI makes the screen again
@@ -107,11 +110,12 @@ struct TerminalScreen: View {
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
+        self.shellSafeArea = shellSafeArea
         self.openSettings = openSettings
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
         // From the first frame, so the bar does not show and then go.
@@ -131,7 +135,8 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = iPadTopBase + (isDuoPortraitTop ? 48 : 54)
+                let topInset = iPadHeaderTop + 48
+                let bottomPad = IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom)
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
                     let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
@@ -142,7 +147,8 @@ struct TerminalScreen: View {
                             for: normalized,
                             in: pageSize,
                             topInset: topInset,
-                            trailingInset: sideBar ? sideRightInset : 0
+                            trailingInset: resolvedSideBar ? resolvedTrailingInset : 0,
+                            bottomPadding: bottomPad
                         )
                         tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
@@ -293,7 +299,7 @@ struct TerminalScreen: View {
                         }
                     }
                     .padding(.leading, showSidebar != nil ? 12 : IPadPaneTile.outerPadding)
-                    .padding(.top, iPadTopBase + (isDuoPortraitTop ? 0 : 6))
+                    .padding(.top, iPadHeaderTop)
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -761,18 +767,33 @@ struct TerminalScreen: View {
         return [.top, column]
     }
 
-    /// Whether this window is unfolded iPhone Duo portrait (`top > 40`, status ring in top-right corner).
-    private var isDuoPortraitTop: Bool {
-        !sideBar && statusBar > 40
+    /// Resolved window safe-area insets, preferring `shellSafeArea` forwarded from `HostListView`
+    /// so `IPadVerticalSidebar` and `TerminalScreen` never disagree on top/bottom baselines.
+    private var resolvedSafeArea: (left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat) {
+        if let s = shellSafeArea, s.leading > 0 || s.trailing > 0 || s.top > 0 || s.bottom > 0 {
+            return (s.leading, s.trailing, s.top, s.bottom)
+        }
+        let w = Self.windowInsets
+        return (w.left, w.right, statusBar > 0 ? statusBar : w.top, w.bottom)
     }
 
-    /// Effective top inset for the floating iPad/Duo header bar and tiled pane canvas.
-    /// - Duo landscape (`sideBar == true`): minimum 24 pt so top-left controls clear the rounded corner.
-    /// - Duo portrait & iPad: always at least `statusBar` so interactive controls stay below the
-    ///   system status-bar hit-test region.
-    private var iPadTopBase: CGFloat {
-        if sideBar { return max(statusBar, IPadSafeArea.sideStatusBarMinTopInset) }
-        return statusBar
+    private var resolvedSideBar: Bool {
+        let s = resolvedSafeArea
+        return sideBar || IPadSafeArea.isSideStatusBar(left: s.left, right: s.right, top: s.top)
+    }
+
+    private var resolvedTrailingInset: CGFloat {
+        max(sideRightInset, resolvedSafeArea.right)
+    }
+
+    private var resolvedSafeAreaBottom: CGFloat {
+        resolvedSafeArea.bottom
+    }
+
+    /// Shared top offset for the 44 pt floating iPad/Duo header bar, identical to `IPadVerticalSidebar`.
+    private var iPadHeaderTop: CGFloat {
+        let s = resolvedSafeArea
+        return IPadSafeArea.headerTopOffset(left: s.left, right: s.right, top: s.top)
     }
 
     /// Whether the insets put the status bar in a column at one side: a wide
