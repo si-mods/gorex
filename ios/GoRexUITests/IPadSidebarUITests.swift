@@ -143,6 +143,21 @@ final class IPadSidebarUITests: XCTestCase {
         // 5) Expand back to full vertical sidebar.
         expandButton.tap()
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
+
+        // 6) Verify a long tab title renders without project folder suffix and fades smoothly at trailing edge.
+        XCTAssertTrue(windowMenu.waitForExistence(timeout: 5))
+        windowMenu.tap()
+        let renameButton = app.buttons["Rename Tab"]
+        XCTAssertTrue(renameButton.waitForExistence(timeout: 5))
+        renameButton.tap()
+        let renameField = app.alerts["Rename Tab"].textFields.firstMatch
+        XCTAssertTrue(renameField.waitForExistence(timeout: 5))
+        renameField.tap()
+        renameField.typeText("Investigate iPad Sidebar Overflow Fade Behavior")
+        app.alerts["Rename Tab"].buttons["Save"].tap()
+        let renamedRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Investigate iPad Sidebar'")).firstMatch
+        XCTAssertTrue(renamedRow.waitForExistence(timeout: 5), "Expected renamed long tab title in expanded sidebar")
+        attachAndSave("duo-or-ipad-long-title-fade")
     }
 
     @MainActor

@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Removed project folder suffixes from iPad sidebar tab rows and replaced ellipsis truncation with a smooth trailing fade-out matching desktop GoRex.
 - Fixed the right-hand terminal area briefly flashing black before settling to the dark gray canvas background when switching sessions from the iPad sidebar.
 - Aligned the Composer input bar's bottom edge with the left sidebar footer buttons on both iPad and unfolded iPhone Duo by using the same 4 pt card bottom inset as KeyBar.
 - Added an Alt+M quick key in Settings > Terminal > Layout and the ⋯ More Keys menu so you can send Alt+M directly to Antigravity or other terminal apps.
@@ -260,6 +261,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 移除 iPad 侧边栏单条会话标签页的项目路径后缀，并将溢出文字的省略号改为与桌面端一致的尾部渐隐效果。
 - 修复在 iPad 侧边栏点选切换会话时，右侧内容区域背景色先短暂闪黑再过渡到黑灰色的问题，切换过程保持与侧边栏一致的背景色。
 - 对齐 iPad 与展开态 iPhone Duo 上 Composer 输入框底边与左侧边栏底部按钮的水平基线（统一使用与 KeyBar 一致的 4 pt 卡片底内边距与底隙）。
 - 在「设置 › 终端 › 布局」的快捷按键与「⋯」更多按键菜单中新增了「Alt+M」预置快捷键，开启后可一键向 Antigravity 等终端程序发送 Alt+M。

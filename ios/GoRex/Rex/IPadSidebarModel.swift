@@ -322,7 +322,7 @@ enum IPadPaneTile {
     }
 }
 
-/// Formats remote project directories as concise `~/...` suffixes for iPad sidebar rows and headers.
+/// Formats remote project directories as concise `~/...` suffixes for iPad header capsules.
 enum IPadPathFormat {
     static func short(_ raw: String?) -> String? {
         guard let raw else { return nil }
@@ -334,6 +334,31 @@ enum IPadPathFormat {
             return tail.isEmpty ? "~" : "~/" + tail.joined(separator: "/")
         }
         return trimmed
+    }
+}
+
+/// Trailing fade-out geometry and quadratic opacity curve for overflowing iPad sidebar tab titles,
+/// matching desktop `fadeText` (`tabs.go`, 30 pt fade width, `(1 - t)^2` falloff).
+enum IPadTabFade {
+    struct StopSpec: Equatable, Sendable {
+        let location: CGFloat
+        let opacity: Double
+    }
+
+    static let width: CGFloat = 30
+
+    static func effectiveWidth(for containerWidth: CGFloat) -> CGFloat {
+        max(0, min(width, containerWidth))
+    }
+
+    static func alpha(at progress: Double) -> Double {
+        let clamped = min(max(progress, 0), 1)
+        let remaining = 1 - clamped
+        return remaining * remaining
+    }
+
+    static let stopSpecs: [StopSpec] = [0.0, 0.25, 0.5, 0.75, 1.0].map { t in
+        StopSpec(location: CGFloat(t), opacity: alpha(at: t))
     }
 }
 

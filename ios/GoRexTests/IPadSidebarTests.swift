@@ -211,6 +211,23 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertNil(IPadPathFormat.short(nil))
     }
 
+    @MainActor func testTabFadeCurveAndWidthClamping() {
+        XCTAssertEqual(IPadTabFade.width, 30)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 180), 30)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 18), 18)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 0), 0)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: -10), 0)
+
+        XCTAssertEqual(IPadTabFade.alpha(at: 0), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 0.5), 0.25, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 1), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: -0.5), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 1.5), 0.0, accuracy: 0.0001)
+
+        XCTAssertEqual(IPadTabFade.stopSpecs.first, IPadTabFade.StopSpec(location: 0, opacity: 1))
+        XCTAssertEqual(IPadTabFade.stopSpecs.last, IPadTabFade.StopSpec(location: 1, opacity: 0))
+    }
+
     @MainActor func testMenuCommandsAndWindowMenuModelStayStableAcrossTicks() {
         let sidebarActions = IPadSidebarActions()
         XCTAssertEqual(IPadSidebarCommands(actions: sidebarActions), IPadSidebarCommands(actions: sidebarActions))

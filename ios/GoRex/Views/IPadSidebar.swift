@@ -394,7 +394,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             guard let b = w.block, matches(window: w, on: host) else { return nil }
             return (w, b)
         }
-        let shortDir = IPadPathFormat.short(s.project?.dir)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Button {
@@ -455,7 +454,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
             if isOpen {
                 ForEach(windows, id: \.0.window_id) { w, b in
-                    verticalTabRow(host: host, session: s, window: w, block: b, pathSuffix: shortDir)
+                    verticalTabRow(host: host, session: s, window: w, block: b)
                 }
             }
         }
@@ -473,13 +472,17 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    /// A Safari/Rex-style vertical tab row: leading icon, single-line title + muted path suffix,
+    /// A Safari/Rex-style vertical tab row: leading icon, single-line fading title,
     /// trailing status mark, highlighted in a full-width Liquid Glass capsule when selected.
-    private func verticalTabRow(host: Host, session: Host.Session, window: SessionView.Window, block: String, pathSuffix: String? = nil) -> some View {
+    private func verticalTabRow(host: Host, session: Host.Session, window: SessionView.Window, block: String) -> some View {
         let selected = isSelected(host: host, session: session, window: window)
         let title = host.title(window)
         let status = host.status([block] + window.panes)
         let agentActive = host.windowAgentState(window) != nil
+        let hasStatusMark = agentActive
+            || status?.state == "blocked"
+            || status?.state == "error"
+            || status?.state == "working"
 
         return Button {
             onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
@@ -496,25 +499,11 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         }
                     }
 
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(title.isEmpty ? " " : title.asText)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.86))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(1)
-                    if let pathSuffix, !title.localizedCaseInsensitiveContains(pathSuffix) {
-                        Text(verbatim: pathSuffix)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
+                FadingTabLabel(text: title, selected: selected)
+
+                if hasStatusMark {
+                    ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
                 }
-
-                Spacer(minLength: 4)
-
-                ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
             }
             .padding(.horizontal, 11)
             .frame(minHeight: 38)
@@ -808,5 +797,51 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 Toasts.shared.fail("Can't Open a New Tab", error)
             }
         }
+    }
+}
+
+/// Single-line tab title that renders crisp when it fits and fades smoothly
+/// at its trailing edge when overflowing, matching desktop `fadeText` (`tabs.go`)
+/// without inserting an ellipsis.
+private struct FadingTabLabel: View {
+    let text: String
+    let selected: Bool
+
+    var body: some View {
+        let styled = Text(text.isEmpty ? " " : text.asText)
+            .font(.subheadline.weight(selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.86))
+            .lineLimit(1)
+
+        ViewThatFits(in: .horizontal) {
+            styled
+                .fixedSize(horizontal: true, vertical: false)
+
+            styled
+                .hidden()
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    styled
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .clipped()
+                .mask {
+                    GeometryReader { geo in
+                        let fade = IPadTabFade.effectiveWidth(for: geo.size.width)
+                        HStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(
+                                stops: IPadTabFade.stopSpecs.map {
+                                    .init(color: .black.opacity($0.opacity), location: $0.location)
+                                },
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: fade)
+                        }
+                    }
+                }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
