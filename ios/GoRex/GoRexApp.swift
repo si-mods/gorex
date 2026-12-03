@@ -216,5 +216,8 @@ struct GoRexApp: App {
                     HotspotShare.shared.updateHosts(store.hosts.map(\.config))
                 }
         }
+        .commands {
+            IPadMenuCommands()
+        }
     }
 }

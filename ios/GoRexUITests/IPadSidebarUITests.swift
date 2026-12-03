@@ -59,35 +59,43 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(claudeRow.waitForExistence(timeout: 15), "Expected Claude Code tab in expanded sidebar")
         claudeRow.tap()
 
+        // Demo Mode's Claude Code window has 3 panes: all 3 should tile simultaneously on iPad.
+        let claudePane = app.descendants(matching: .any)["ipad-tiled-pane-b-claude"]
+        let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
+        let gpuPane = app.descendants(matching: .any)["ipad-tiled-pane-b-gpu"]
+        XCTAssertTrue(claudePane.waitForExistence(timeout: 10), "Expected primary tiled pane")
+        XCTAssertTrue(logsPane.waitForExistence(timeout: 10), "Expected top-right tiled pane")
+        XCTAssertTrue(gpuPane.waitForExistence(timeout: 10), "Expected bottom-right tiled pane")
+
         let collapseButton = app.buttons["ipad-sidebar-collapse"]
         let hideButton = app.buttons["ipad-sidebar-hide"]
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(hideButton.exists)
 
-        // 1) Collapse to 64 pt compact icon rail.
-        attachAndSave("ipad-sidebar-expanded")
+        // 1) Expanded sidebar + 3-pane tiled canvas.
+        attachAndSave("ipad-multiplexer-expanded")
+
+        // Tap an unfocused tiled pane to focus it in place, then return to Claude.
+        logsPane.tap()
+        claudePane.tap()
+
+        // 2) Collapse to 64 pt compact icon rail while keeping all 3 tiled panes visible.
         collapseButton.tap()
         XCTAssertTrue(expandButton.waitForExistence(timeout: 10))
-        attachAndSave("ipad-sidebar-rail")
+        XCTAssertTrue(logsPane.exists)
+        attachAndSave("ipad-multiplexer-rail")
 
-        // Switch tabs directly from the compact icon rail.
-        let dashboardRail = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dashboard'")).firstMatch
-        if dashboardRail.waitForExistence(timeout: 5) {
-            dashboardRail.tap()
-            attachAndSave("ipad-sidebar-rail-switched")
-        }
-
-        // 2) Hide sidebar completely from the rail.
+        // 3) Hide sidebar completely for full-width 3-pane canvas.
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5))
         hideButton.tap()
         XCTAssertTrue(showButton.waitForExistence(timeout: 10))
-        attachAndSave("ipad-sidebar-hidden")
+        attachAndSave("ipad-multiplexer-hidden")
 
-        // 3) Restore sidebar: must return to last visible state (compact rail).
+        // 4) Restore sidebar: must return to last visible state (compact rail).
         showButton.tap()
         XCTAssertTrue(expandButton.waitForExistence(timeout: 10), "Restoring from hidden should return to rail")
 
-        // 4) Expand back to full 252 pt vertical sidebar.
+        // 5) Expand back to full 252 pt vertical sidebar.
         expandButton.tap()
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
     }

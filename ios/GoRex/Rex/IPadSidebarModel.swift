@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Display mode of the iPad vertical sidebar (docs/IOS-040-ipad-vertical-sidebar.md).
@@ -173,5 +174,54 @@ enum IPadRailBuilder {
             progress: status?.progress,
             agent: host.windowAgentState(window) != nil
         )
+    }
+}
+
+/// Pure pixel-rect layout for simultaneous multi-pane tiling on regular-width iPad
+/// (docs/IOS-041-ipad-multiplexer.md).
+enum IPadPaneTile {
+    static let cornerRadius: CGFloat = 12
+    static let outerPadding: CGFloat = 8
+    static let gutter: CGFloat = 8
+
+    /// Maps a normalized `[0, 1] x [0, 1]` pane rectangle into pixel coordinates inside `canvasSize`,
+    /// keeping `outerPadding` on canvas edges and exact `gutter` between neighboring panes.
+    static func frame(
+        for normalized: CGRect,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        padding: CGFloat = outerPadding,
+        gap: CGFloat = gutter
+    ) -> CGRect {
+        let usableW = max(0, canvasSize.width - 2 * padding)
+        let usableH = max(0, canvasSize.height - topInset - 2 * padding)
+        guard usableW > 0, usableH > 0 else { return .zero }
+
+        let halfGap = gap / 2
+        let leftInset: CGFloat = normalized.minX > 0.001 ? halfGap : 0
+        let rightInset: CGFloat = normalized.maxX < 0.999 ? halfGap : 0
+        let topGap: CGFloat = normalized.minY > 0.001 ? halfGap : 0
+        let bottomGap: CGFloat = normalized.maxY < 0.999 ? halfGap : 0
+
+        let x = padding + normalized.minX * usableW + leftInset
+        let y = topInset + padding + normalized.minY * usableH + topGap
+        let w = max(1, normalized.width * usableW - leftInset - rightInset)
+        let h = max(1, normalized.height * usableH - topGap - bottomGap)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+}
+
+/// Formats remote project directories as concise `~/...` suffixes for iPad sidebar rows and headers.
+enum IPadPathFormat {
+    static func short(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let parts = trimmed.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count >= 2, (parts[0] == "Users" || parts[0] == "home") {
+            let tail = parts.dropFirst(2)
+            return tail.isEmpty ? "~" : "~/" + tail.joined(separator: "/")
+        }
+        return trimmed
     }
 }
