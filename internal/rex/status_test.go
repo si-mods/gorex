@@ -412,19 +412,8 @@ func TestSessionAntigravityAuthGraceTimer(t *testing.T) {
 	t.Run("fires after grace", func(t *testing.T) {
 		changed := make(chan struct{}, 4)
 		s := newTestSession(t, changed)
+		s.status.authGrace = 10 * time.Millisecond
 		s.emit(authBlocked, nil, len(authBlocked))
-
-		select {
-		case <-changed:
-			t.Fatal("changed called immediately on deferred auth-blocked report")
-		default:
-		}
-		s.mu.Lock()
-		got := s.status.summary()
-		s.mu.Unlock()
-		if got != nil {
-			t.Fatalf("status exposed before grace: %+v", got)
-		}
 
 		select {
 		case <-changed:
@@ -432,8 +421,12 @@ func TestSessionAntigravityAuthGraceTimer(t *testing.T) {
 			t.Fatal("timed out waiting for auth grace flush")
 		}
 		s.mu.Lock()
-		got = s.status.summary()
+		got := s.status.summary()
+		timerActive := s.statusTimer != nil
 		s.mu.Unlock()
+		if timerActive {
+			t.Fatal("statusTimer still active after flush")
+		}
 		if got == nil || got.State != "blocked" || got.Kind != "auth" || got.Msg != "Sign in required" {
 			t.Fatalf("after grace timer: got %+v, want blocked auth", got)
 		}
@@ -442,7 +435,23 @@ func TestSessionAntigravityAuthGraceTimer(t *testing.T) {
 	t.Run("cancelled by idle within grace", func(t *testing.T) {
 		changed := make(chan struct{}, 4)
 		s := newTestSession(t, changed)
+		// Use a long grace so scheduling jitter cannot race the cancellation check.
+		s.status.authGrace = time.Hour
 		s.emit(authBlocked, nil, len(authBlocked))
+
+		select {
+		case <-changed:
+			t.Fatal("changed called immediately on deferred auth-blocked report")
+		default:
+		}
+		s.mu.Lock()
+		armed := s.statusTimer != nil
+		got := s.status.summary()
+		s.mu.Unlock()
+		if !armed || got != nil {
+			t.Fatalf("before cancel: armed=%v summary=%+v, want armed with nil summary", armed, got)
+		}
+
 		idle := []byte(osc("state=idle:app=antigravity"))
 		s.emit(idle, nil, len(idle))
 
@@ -451,17 +460,13 @@ func TestSessionAntigravityAuthGraceTimer(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("expected immediate notify for idle")
 		}
-		select {
-		case <-changed:
-			t.Fatal("unexpected notify after timer should have been cancelled")
-		case <-time.After(80 * time.Millisecond):
-		}
 		s.mu.Lock()
-		got := s.status.summary()
+		got = s.status.summary()
 		timerActive := s.statusTimer != nil
+		_, pending := s.status.nextFlush()
 		s.mu.Unlock()
-		if timerActive {
-			t.Fatal("statusTimer still active after idle cancel")
+		if timerActive || pending {
+			t.Fatalf("after idle cancel: timerActive=%v pending=%v, want both false", timerActive, pending)
 		}
 		if got == nil || got.State != "idle" {
 			t.Fatalf("status after idle cancel: got %+v, want idle", got)

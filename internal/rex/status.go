@@ -349,7 +349,7 @@ func (st *programStatus) appOf(id, app string) string {
 		id = id[:max(strings.LastIndexByte(id, '/'), 0)]
 		if p, ok := st.records[id]; ok && p.App != "" {
 			app = p.App
-		} else if d, ok := st.pending[id]; ok {
+		} else if d, ok := st.pending[id]; ok && d.record.App != "" {
 			app = d.record.App
 		}
 	}
