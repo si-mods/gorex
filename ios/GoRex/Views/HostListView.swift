@@ -118,10 +118,16 @@ struct HostListView: View {
         }
         // And let go of on the bars.
         .onDrop(of: [Lifted.type], delegate: PageDrop())
-        .overlay(alignment: .top) {
+        .overlay(alignment: useIPadSidebar ? .topTrailing : .top) {
             if developerMode {
-                DeveloperModeOverlay()
-                    .padding(.top, overlayTop)
+                if useIPadSidebar {
+                    DeveloperModeOverlay(placement: .topTrailing)
+                        .padding(.top, iPadOverlayTop)
+                        .ignoresSafeArea(.container, edges: .top)
+                } else {
+                    DeveloperModeOverlay()
+                        .padding(.top, overlayTop)
+                }
             }
         }
         // A tapped notification opens its terminal.
@@ -424,6 +430,16 @@ struct HostListView: View {
         .onChange(of: path) { _, p in
             if p.isEmpty { ScreenStyle.shared.release() }
         }
+    }
+
+    /// Top offset for the Developer Mode HUD on iPad and unfolded Duo: shares
+    /// the exact 44 pt top chrome baseline with the sidebar header and terminal bar.
+    private var iPadOverlayTop: CGFloat {
+        IPadSafeArea.headerTopOffset(
+            left: shellSafeArea.leading,
+            right: shellSafeArea.trailing,
+            top: shellSafeArea.top
+        )
     }
 
     /// The developer overlay's room at the top: under the bar beside a
