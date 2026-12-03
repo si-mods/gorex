@@ -12,6 +12,8 @@ struct TerminalScreen: View {
     let go: (TerminalTarget?) -> Void
     /// Restores the iPad vertical sidebar when hidden (docs/IOS-040-ipad-vertical-sidebar.md).
     let showSidebar: (() -> Void)?
+    /// Opens Settings from the iPad top-bar window menu (docs/IOS-041-ipad-multiplexer.md).
+    let openSettings: (() -> Void)?
     /// Made once, as the screen appears: SwiftUI makes the screen again
     /// on each update of the list, and keeps the first State.
     @State private var session: TerminalSession?
@@ -95,12 +97,18 @@ struct TerminalScreen: View {
     @State private var toastSlot = UUID()
     /// Block currently zoomed to fill the iPad tiled canvas, if any.
     @State private var zoomedPane: String?
+    /// Alerts/confirmations for the iPad top-bar tab & session menu.
+    @State private var renamingTab = false
+    @State private var renamingSession = false
+    @State private var closingSession = false
+    @State private var renameText = ""
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
+        self.openSettings = openSettings
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
         // From the first frame, so the bar does not show and then go.
         _sideBar = State(initialValue: Self.sideStatusBar(Self.windowInsets))
@@ -119,14 +127,16 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = statusBar + 58
+                let topInset = statusBar + 2
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
-                    if !pane.leaving, let cell = cellsByBlock[pane.block], activeZoom == nil || activeZoom == pane.block {
+                    let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
+                    if !pane.leaving, let rawRect = cellRect, activeZoom == nil || activeZoom == pane.block {
                         let current = pane.session === session
-                        let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : cell.rect
+                        let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
+                        let isTopRow = normalized.minY <= 0.001
                         let rect = IPadPaneTile.frame(for: normalized, in: pageSize, topInset: topInset)
-                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
+                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, isTopRow: isTopRow, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
                 }
             } else {
@@ -232,68 +242,125 @@ struct TerminalScreen: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) { stalled = true }
             }
-            // On regular-width iPad, float the session title capsule at the top-leading edge
-            // so it stays left-aligned beside the sidebar (or Show Sidebar button) without
-            // UIKit's `.topBarLeading` width cap truncating the path suffix.
+            // On regular-width iPad, float the entire top-leading chrome cluster
+            // (`[sidebar.left] [Title Pill] [⋯] [Ports]`) on one shared 44 pt baseline,
+            // matching Rex iPad (IMG_0352) and eliminating duplicate `⋯` on the right.
             .overlay(alignment: .topLeading) {
                 if isIPadRegular {
-                    OwnBody { principalTitlePill }
-                        .matchedTransitionSource(id: "title", in: zoom)
-                        .padding(.leading, showSidebar != nil ? 64 : 10)
-                        .padding(.top, statusBar + 6)
-                        .ignoresSafeArea(.container, edges: .top)
+                    HStack(spacing: 10) {
+                        if let showSidebar {
+                            Button(action: showSidebar) {
+                                Image(systemName: "sidebar.left")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.circle)
+                                    .glassEffect(.regular.interactive(), in: .circle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show Sidebar")
+                            .accessibilityIdentifier("ipad-sidebar-show")
+                        }
+
+                        OwnBody { principalTitlePill }
+                            .matchedTransitionSource(id: "title", in: zoom)
+
+                        iPadWindowMenuButton
+
+                        if let ports, !ports.ports.isEmpty {
+                            Button { portsOpen = true } label: {
+                                Image(systemName: "network")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.circle)
+                                    .glassEffect(.regular.interactive(), in: .circle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
+                        }
+                    }
+                    .padding(.leading, 18)
+                    .padding(.top, statusBar + 16)
+                    .ignoresSafeArea(.container, edges: .top)
                 }
+            }
+            .alert("Rename Tab", isPresented: $renamingTab) {
+                TextField(title, text: $renameText)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    guard let w = window else { return }
+                    let next = renameText
+                    Task {
+                        do { try await host.renameWindow(w.window_id, in: currentTarget.session, to: next) } catch {
+                            Toasts.shared.fail("Can't Rename the Tab", error)
+                        }
+                    }
+                }
+            }
+            .alert("Rename Session", isPresented: $renamingSession) {
+                TextField(activeSession?.label ?? "", text: $renameText)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    guard let s = activeSession else { return }
+                    let next = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !next.isEmpty else { return }
+                    Task {
+                        do {
+                            if s.project != nil {
+                                try await host.updateProject(s.id, name: next)
+                            } else {
+                                try await host.renameSession(s.id, to: next)
+                            }
+                        } catch {
+                            Toasts.shared.fail("Can't Rename the Session", error)
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Close Session", isPresented: $closingSession) {
+                Button("Close Session", role: .destructive) {
+                    guard let s = activeSession else { return }
+                    Task {
+                        do {
+                            try await host.closeSession(s.id)
+                            go(nil)
+                        } catch {
+                            Toasts.shared.fail("Can't Close the Session", error)
+                        }
+                    }
+                }
+            } message: {
+                Text("Close \(activeSession?.label ?? "") and every tab in it?")
             }
             // The title is read in a body of its own, as the pill's is: a
             // terminal's title that changes does not draw the screen again.
             .modifier(ScreenTitle(host: host, target: currentTarget))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(isIPadRegular ? .hidden : .automatic, for: .navigationBar)
             .toolbar {
-                // On iPhone and compact windows, center the title capsule in `.principal`.
-                // On regular-width iPad, suppress `.navigationTitle` text while the overlay
-                // draws the left-aligned full-width capsule.
-                ToolbarItem(placement: .principal) {
-                    if isIPadRegular {
-                        Color.clear.frame(width: 0, height: 0)
-                    } else {
+                // On iPhone and compact windows, keep the stock navigation bar chrome.
+                if !isIPadRegular {
+                    ToolbarItem(placement: .principal) {
                         OwnBody { principalTitlePill }
                     }
-                }
-                .sharedBackgroundVisibility(.hidden)
-                .matchedTransitionSource(id: isIPadRegular ? "title-placeholder" : "title", in: zoom)
-                // The mic where the terminal has no key bar, and the
-                // window's menu, New Tab being in the session's sheet and on
-                // ⌘T, the split on ⌘D as the desktop's; the bar's glass
-                // draws them.
-                if #available(iOS 27.1, *) {
-                    // The bar's buttons stay in its row: the system would
-                    // otherwise sink them into the clock's column, away
-                    // from the title, when the status bar is at a side.
-                    if sideMode {
-                        ToolbarItem(placement: .topBarLeading) {
-                            backButton
+                    .sharedBackgroundVisibility(.hidden)
+                    .matchedTransitionSource(id: "title", in: zoom)
+                    if #available(iOS 27.1, *) {
+                        if sideMode {
+                            ToolbarItem(placement: .topBarLeading) {
+                                backButton
+                            }
+                            .axisBehavior(.horizontalOnly)
+                        }
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            barTrailing
                         }
                         .axisBehavior(.horizontalOnly)
-                    } else if let showSidebar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
-                                .accessibilityIdentifier("ipad-sidebar-show")
+                    } else {
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            barTrailing
                         }
-                        .axisBehavior(.horizontalOnly)
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        barTrailing
-                    }
-                    .axisBehavior(.horizontalOnly)
-                } else {
-                    if let showSidebar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
-                                .accessibilityIdentifier("ipad-sidebar-show")
-                        }
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        barTrailing
                     }
                 }
             }
@@ -427,9 +494,87 @@ struct TerminalScreen: View {
         UIDevice.current.userInterfaceIdiom == .pad && width == .regular
     }
 
-    /// Simultaneous multi-pane tiling canvas on regular-width iPad (docs/IOS-041-ipad-multiplexer.md).
+    /// Simultaneous single- or multi-pane rounded card canvas on regular-width iPad
+    /// (docs/IOS-041-ipad-multiplexer.md).
     private var isIPadTiled: Bool {
-        isIPadRegular && paneCount > 1 && pageSize.width >= 500
+        isIPadRegular && pageSize.width >= 500
+    }
+
+    private var activeSession: Host.Session? {
+        host.sessions.first(where: { $0.id == currentTarget.session })
+    }
+
+    /// Circular glass window `⋯` menu sitting right beside the iPad title capsule
+    /// (New Tab, Rename Tab, Move Tab, Close Tab, Settings, Rename Session, Close Session).
+    private var iPadWindowMenuButton: some View {
+        Menu {
+            if let g = session?.gallery { GalleryMenuItem(gallery: g) }
+            Button("New Tab", systemImage: "plus") { newTab() }
+            if let w = window {
+                Button("Rename Tab", systemImage: "pencil") {
+                    renameText = w.name ?? title
+                    renamingTab = true
+                }
+                if host.hasProjects {
+                    Menu("Move Tab", systemImage: "arrow.left.arrow.right") {
+                        let targets = host.sessions
+                            .filter { $0.project != nil }
+                            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+                        ForEach(targets) { t in
+                            Button {
+                                Task {
+                                    do { try await host.moveTab(w.window_id, to: t.id) } catch {
+                                        Toasts.shared.fail("Can't Move the Tab", error)
+                                    }
+                                }
+                            } label: {
+                                if t.id == currentTarget.session {
+                                    Label(t.label, systemImage: "checkmark")
+                                } else {
+                                    Text(t.label)
+                                }
+                            }
+                            .disabled(t.id == currentTarget.session)
+                        }
+                        Divider()
+                        Button("No Project") {
+                            Task {
+                                do { try await host.moveTab(w.window_id, to: "") } catch {
+                                    Toasts.shared.fail("Can't Move the Tab", error)
+                                }
+                            }
+                        }
+                        .disabled(activeSession?.project == nil)
+                    }
+                }
+                Button("Close Tab", systemImage: "xmark") { closeTab() }
+            }
+            if let openSettings {
+                Divider()
+                Button("Settings", systemImage: "gearshape", action: openSettings)
+            }
+            if let s = activeSession, !s.label.isEmpty {
+                Divider()
+                Button("Rename Session", systemImage: "pencil") {
+                    renameText = s.label
+                    renamingSession = true
+                }
+                Button("Close Session", systemImage: "trash", role: .destructive) {
+                    closingSession = true
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .modifier(TitledGalleryCover(session: session, host: host, target: currentTarget))
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("ipad-window-menu")
     }
 
     /// Project metadata for the active session, used by the iPad header capsule.
@@ -440,10 +585,10 @@ struct TerminalScreen: View {
         return (s.label, IPadPathFormat.short(proj.dir))
     }
 
-    /// Renders one Liquid Glass rounded terminal card inside the iPad tiled canvas,
-    /// with a top-right `⋯` action menu and no hard white border.
+    /// Renders one rounded terminal card inside the iPad tiled canvas,
+    /// with a top-right `⋯` action menu and seamless terminal-colored inner padding.
     @ViewBuilder
-    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
+    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, isTopRow: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
         ZStack(alignment: .topTrailing) {
             ZStack {
@@ -472,7 +617,8 @@ struct TerminalScreen: View {
                 )
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
-                .padding(.vertical, IPadPaneTile.innerPaddingVertical)
+                .padding(.top, isTopRow ? 58 : IPadPaneTile.innerPaddingVertical)
+                .padding(.bottom, IPadPaneTile.innerPaddingVertical)
 
                 if !current {
                     Color.clear
@@ -482,8 +628,8 @@ struct TerminalScreen: View {
             }
 
             tiledPaneMenu(block: pane.block, zoomed: zoomed)
-                .padding(.top, 8)
-                .padding(.trailing, 8)
+                .padding(.top, isTopRow ? 14 : 8)
+                .padding(.trailing, isTopRow ? 14 : 8)
         }
         .background(background)
         .clipShape(shape)
@@ -519,17 +665,19 @@ struct TerminalScreen: View {
             Button("Split Down", systemImage: "rectangle.split.1x2") {
                 splitPane(block, direction: "vertical")
             }
-            Divider()
-            Button(
-                zoomed ? "Unzoom Pane" : "Zoom Pane",
-                systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-            ) {
-                toggleZoomPane(block)
-            }
-            Divider()
-            Button("Close Pane", systemImage: "xmark", role: .destructive) {
-                if zoomedPane == block { zoomedPane = nil }
-                closePane(block)
+            if paneCount > 1 {
+                Divider()
+                Button(
+                    zoomed ? "Unzoom Pane" : "Zoom Pane",
+                    systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                ) {
+                    toggleZoomPane(block)
+                }
+                Divider()
+                Button("Close Pane", systemImage: "xmark", role: .destructive) {
+                    if zoomedPane == block { zoomedPane = nil }
+                    closePane(block)
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

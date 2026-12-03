@@ -79,6 +79,18 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(logsMenu.waitForExistence(timeout: 10), "Expected top-right menu on secondary tiled pane")
         attachAndSave("ipad-multiplexer-expanded")
 
+        // Open the header's `⋯` window/session menu (beside the title pill) and screenshot it.
+        let windowMenu = app.buttons["ipad-window-menu"]
+        XCTAssertTrue(windowMenu.waitForExistence(timeout: 5), "Expected header window menu beside title pill")
+        windowMenu.tap()
+        XCTAssertTrue(app.buttons["New Tab"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Rename Tab"].exists)
+        XCTAssertTrue(app.buttons["Close Tab"].exists)
+        XCTAssertTrue(app.buttons["Settings"].exists)
+        attachAndSave("ipad-window-menu-open")
+        // Dismiss menu by tapping the primary pane
+        claudePane.tap()
+
         // Open per-pane `⋯` menu, verify actions, screenshot it, and test Zoom / Unzoom Pane.
         claudeMenu.tap()
         let zoomItem = app.buttons["Zoom Pane"]

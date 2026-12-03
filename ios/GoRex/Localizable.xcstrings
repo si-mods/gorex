@@ -7196,6 +7196,16 @@
           }
         }
       }
+    },
+    "Move Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动标签页"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

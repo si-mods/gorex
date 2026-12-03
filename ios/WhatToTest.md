@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- On iPad, single-pane tabs now use the same rounded pane card with a top-right ⋯ button as multi-pane tabs, and the window ⋯ menu sits right beside the left-aligned title capsule on one shared top bar baseline.
 - Fixed a color mismatch in the inner padding ring of iPad tiled pane cards so the padding blends seamlessly with the terminal background.
 - On iPad, the left-aligned session title capsule now shows its full title and path without clipping, tiled pane cards use Liquid Glass with a unified sidebar canvas background, and the top-right mic button is removed.
 - Left-aligned the session title capsule in the iPad top bar so it sits cleanly beside the sidebar edge or sidebar toggle button.
@@ -242,6 +243,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- iPad 端单窗格标签页现也统一采用圆角窗格卡片与右上角「⋯」操作按钮，并将窗口「⋯」按钮移至左对齐标题胶囊紧邻右侧，消除右侧上下两个「⋯」重叠。
 - 修复 iPad 平铺窗格卡片内边距区域与终端背景色不一致产生双层色差框的问题，内边距现与终端底色无缝融合。
 - iPad 端左对齐的会话标题胶囊现可完整展示标题与路径，平铺窗格卡片改用 Liquid Glass 材质并与侧边栏统一底板背景色，同时移除了右上角的麦克风按钮。
 - iPad 端顶栏的会话标题胶囊现已改为左对齐，紧贴侧边栏边缘或侧边栏展开按钮。
