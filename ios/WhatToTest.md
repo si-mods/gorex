@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- On iPad, the left-aligned session title capsule now shows its full title and path without clipping, tiled pane cards use Liquid Glass with a unified sidebar canvas background, and the top-right mic button is removed.
 - Left-aligned the session title capsule in the iPad top bar so it sits cleanly beside the sidebar edge or sidebar toggle button.
 - Each tiled pane card on iPad now has a top-right ⋯ glass menu button to Split Right, Split Down, Zoom/Unzoom Pane, or Close Pane directly on that pane.
 - Fixed iPad tiled pane cards missing inner padding between the rounded border and terminal text.
@@ -240,6 +241,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- iPad 端左对齐的会话标题胶囊现可完整展示标题与路径，平铺窗格卡片改用 Liquid Glass 材质并与侧边栏统一底板背景色，同时移除了右上角的麦克风按钮。
 - iPad 端顶栏的会话标题胶囊现已改为左对齐，紧贴侧边栏边缘或侧边栏展开按钮。
 - iPad 平铺视图中每个窗格卡片右上角现已新增圆形玻璃「⋯」操作按钮，可直接对该窗格执行向右分屏、向下分屏、放大/还原窗格或关闭窗格。
 - 修复 iPad 多窗格平铺卡片缺少内边距、终端文字紧贴圆角边框的问题。
