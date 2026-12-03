@@ -18,6 +18,10 @@ var statusReply = []byte("\x1b]7501;?\x1b\\")
 const (
 	maxStatusSeq     = 4096
 	maxStatusRecords = 64
+
+	// antigravityAuthGrace delays Antigravity CLI auth-blocked reports so
+	// transient startup auto-login ("Sign in required") does not notify.
+	antigravityAuthGrace = 8 * time.Second
 )
 
 // statusRecord is a record a program reported; at orders the updates.
@@ -26,17 +30,40 @@ type statusRecord struct {
 	at uint64
 }
 
+type deferredStatus struct {
+	record  ProgramStatus
+	readyAt time.Time
+}
+
 // programStatus reads a session's output for status reports, and keeps
 // the records they make, by id ("" for the root).
 type programStatus struct {
 	// carry is the start of a sequence a read cut, joined to the next.
 	carry   []byte
 	records map[string]*statusRecord
+	pending map[string]*deferredStatus
 	updates uint64
 	// seen is when the latest done or error record a client showed the
 	// user was updated: those till then were seen (MostUrgent).
 	// It only moves forward.
 	seen time.Time
+	// Test hooks for deterministic time and grace duration.
+	now       func() time.Time
+	authGrace time.Duration
+}
+
+func (st *programStatus) clock() time.Time {
+	if st.now != nil {
+		return st.now()
+	}
+	return time.Now()
+}
+
+func (st *programStatus) grace() time.Duration {
+	if st.authGrace > 0 {
+		return st.authGrace
+	}
+	return antigravityAuthGrace
 }
 
 // feed reads output for reports, prompts and resets, and returns how many
@@ -52,6 +79,7 @@ func (st *programStatus) feed(p []byte) int {
 				st.updates++
 			}
 			clear(st.records)
+			clear(st.pending)
 		},
 		st.drop,
 		st.report,
@@ -68,6 +96,7 @@ func (st *programStatus) drop() {
 			changed = true
 		}
 	}
+	clear(st.pending)
 	if changed {
 		st.updates++
 	}
@@ -111,17 +140,23 @@ func (st *programStatus) report(body string) {
 	if hasID && !isStatusID(id) {
 		return
 	}
-	r := ProgramStatus{ID: id, State: kv["state"], Progress: -1, Updated: time.Now()}
+	r := ProgramStatus{ID: id, State: kv["state"], Progress: -1}
 	switch r.State {
 	case "clear":
 		st.updates++
 		if !hasID {
 			clear(st.records)
+			clear(st.pending)
 			return
 		}
 		for k := range st.records {
 			if k == id || strings.HasPrefix(k, id+"/") {
 				delete(st.records, k)
+			}
+		}
+		for k := range st.pending {
+			if k == id || strings.HasPrefix(k, id+"/") {
+				delete(st.pending, k)
 			}
 		}
 		return
@@ -152,23 +187,56 @@ func (st *programStatus) report(body string) {
 	if k := kv["kind"]; r.State == "blocked" && (k == "permission" || k == "question" || k == "auth") {
 		r.Kind = k
 	}
+	app := st.appOf(id, r.App)
 	old := st.records[id]
-	if isAntigravityIdleArtifact(r, st.appOf(id, r.App)) {
+	if isAntigravityIdleArtifact(r, app) {
 		switch {
 		case old == nil:
 			r.State, r.Kind, r.Msg, r.Progress = "idle", "", "", -1
 		case old.State == "idle" || old.State == "done" || old.State == "error":
+			delete(st.pending, id)
 			return
 		default:
 			r.State, r.Kind, r.Msg, r.Progress = "done", "", "", -1
 		}
 	}
+	if isAntigravityAuthBlocked(r, app) && (old == nil || old.State != "blocked" || old.Kind != "auth") {
+		if st.pending == nil {
+			st.pending = map[string]*deferredStatus{}
+		}
+		if d := st.pending[id]; d != nil {
+			d.record = r
+		} else {
+			if len(st.pending) >= maxStatusRecords {
+				var oldestID string
+				var oldestAt time.Time
+				hasOldest := false
+				for k, p := range st.pending {
+					if !hasOldest || p.readyAt.Before(oldestAt) {
+						oldestID, oldestAt, hasOldest = k, p.readyAt, true
+					}
+				}
+				delete(st.pending, oldestID)
+			}
+			st.pending[id] = &deferredStatus{record: r, readyAt: st.clock().Add(st.grace())}
+		}
+		return
+	}
+	delete(st.pending, id)
+	st.store(r, st.clock())
+}
+
+// store writes r into st.records at now, preserving LastMsg and evicting the
+// oldest record if the table is at capacity.
+func (st *programStatus) store(r ProgramStatus, now time.Time) {
+	r.Updated = now
 	if !r.Updated.After(st.seen) {
 		r.Updated = st.seen.Add(time.Nanosecond)
 	}
 	if st.records == nil {
 		st.records = map[string]*statusRecord{}
 	}
+	old := st.records[r.ID]
 	if old == nil && len(st.records) >= maxStatusRecords {
 		var oldest *statusRecord
 		var oldestID string
@@ -186,7 +254,42 @@ func (st *programStatus) report(body string) {
 		r.LastMsg = cmp.Or(r.Msg, r.LastMsg)
 	}
 	st.updates++
-	st.records[id] = &statusRecord{r, st.updates}
+	st.records[r.ID] = &statusRecord{r, st.updates}
+}
+
+// flush promotes deferred records whose readyAt is at or before now.
+func (st *programStatus) flush(now time.Time) bool {
+	if len(st.pending) == 0 {
+		return false
+	}
+	var ready []string
+	for id, d := range st.pending {
+		if !now.Before(d.readyAt) {
+			ready = append(ready, id)
+		}
+	}
+	if len(ready) == 0 {
+		return false
+	}
+	slices.Sort(ready)
+	for _, id := range ready {
+		d := st.pending[id]
+		delete(st.pending, id)
+		st.store(d.record, now)
+	}
+	return true
+}
+
+// nextFlush returns the earliest readyAt across deferred records, if any.
+func (st *programStatus) nextFlush() (time.Time, bool) {
+	var earliest time.Time
+	var ok bool
+	for _, d := range st.pending {
+		if !ok || d.readyAt.Before(earliest) {
+			earliest, ok = d.readyAt, true
+		}
+	}
+	return earliest, ok
 }
 
 // decodeStatusText decodes a title or message, base64 of UTF-8 text
@@ -244,8 +347,10 @@ func isStatusID(id string) bool {
 func (st *programStatus) appOf(id, app string) string {
 	for app == "" && id != "" {
 		id = id[:max(strings.LastIndexByte(id, '/'), 0)]
-		if p, ok := st.records[id]; ok {
+		if p, ok := st.records[id]; ok && p.App != "" {
 			app = p.App
+		} else if d, ok := st.pending[id]; ok {
+			app = d.record.App
 		}
 	}
 	return app
@@ -258,6 +363,10 @@ func (st *programStatus) appOf(id, app string) string {
 func isAntigravityIdleArtifact(r ProgramStatus, app string) bool {
 	return r.State == "blocked" && r.Kind == "permission" &&
 		strings.EqualFold(app, "antigravity") && r.Msg == "Approve plan"
+}
+
+func isAntigravityAuthBlocked(r ProgramStatus, app string) bool {
+	return r.State == "blocked" && r.Kind == "auth" && strings.EqualFold(app, "antigravity")
 }
 
 // list returns the records by id. A record without app takes its

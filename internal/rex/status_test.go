@@ -272,3 +272,199 @@ func TestStatusAntigravityApprovePlan(t *testing.T) {
 		t.Fatalf("other app Approve plan: got %+v, want blocked", got)
 	}
 }
+
+func TestStatusAntigravityAuthGrace(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	authBlocked := osc("state=blocked:kind=auth:app=antigravity:msg=" + b64("Sign in required"))
+
+	t.Run("defers and promotes after grace", func(t *testing.T) {
+		now := t0
+		st := programStatus{now: func() time.Time { return now }}
+		st.feed([]byte(authBlocked))
+
+		if st.summary() != nil || st.updates != 0 {
+			t.Fatalf("deferred report exposed early: summary=%+v updates=%d", st.summary(), st.updates)
+		}
+		readyAt, ok := st.nextFlush()
+		if !ok || !readyAt.Equal(t0.Add(antigravityAuthGrace)) {
+			t.Fatalf("nextFlush = (%v, %v), want (%v, true)", readyAt, ok, t0.Add(antigravityAuthGrace))
+		}
+
+		// Re-emitting within the grace window updates the pending record without extending readyAt.
+		now = t0.Add(5 * time.Second)
+		st.feed([]byte(osc("state=blocked:kind=auth:app=antigravity:msg=" + b64("Sign in required"))))
+		if st.summary() != nil || st.updates != 0 {
+			t.Fatalf("re-emit exposed early: summary=%+v updates=%d", st.summary(), st.updates)
+		}
+		if gotReady, gotOK := st.nextFlush(); !gotOK || !gotReady.Equal(readyAt) {
+			t.Fatalf("re-emit extended readyAt: (%v, %v), want %v", gotReady, gotOK, readyAt)
+		}
+
+		if st.flush(t0.Add(antigravityAuthGrace-time.Millisecond)) || st.summary() != nil {
+			t.Fatalf("flushed before grace elapsed: summary=%+v", st.summary())
+		}
+		if !st.flush(t0.Add(antigravityAuthGrace)) {
+			t.Fatal("flush at grace deadline returned false")
+		}
+		if _, ok := st.nextFlush(); ok {
+			t.Fatal("nextFlush still true after promotion")
+		}
+		got := st.summary()
+		if got == nil || got.State != "blocked" || got.Kind != "auth" || got.Msg != "Sign in required" || got.App != "antigravity" {
+			t.Fatalf("after grace: got %+v, want blocked auth Sign in required", got)
+		}
+
+		// Once already visibly blocked on auth, another auth report updates immediately.
+		before := st.updates
+		st.feed([]byte(osc("state=blocked:kind=auth:app=antigravity:msg=" + b64("Finish login in browser"))))
+		if st.updates != before+1 {
+			t.Fatalf("already-visible update did not apply immediately: updates %d -> %d", before, st.updates)
+		}
+		if _, ok := st.nextFlush(); ok {
+			t.Fatal("already-visible update re-deferred")
+		}
+		if got = st.summary(); got == nil || got.Msg != "Finish login in browser" {
+			t.Fatalf("after visible update: got %+v", got)
+		}
+	})
+
+	for _, c := range []struct {
+		name string
+		in   string
+	}{
+		{"idle", osc("state=idle:app=antigravity")},
+		{"working", osc("state=working:app=antigravity")},
+		{"clear", osc("state=clear")},
+		{"prompt", "\x1b]133;A\x07"},
+		{"ris", "\x1bc"},
+	} {
+		t.Run("cancelled by "+c.name, func(t *testing.T) {
+			now := t0
+			st := programStatus{now: func() time.Time { return now }}
+			st.feed([]byte(authBlocked))
+			now = t0.Add(2 * time.Second)
+			st.feed([]byte(c.in))
+
+			if readyAt, ok := st.nextFlush(); ok {
+				t.Fatalf("pending survived %s: readyAt=%v", c.name, readyAt)
+			}
+			if st.flush(t0.Add(10 * time.Second)) {
+				t.Fatalf("flush succeeded after %s", c.name)
+			}
+			if got := st.summary(); got != nil && got.State == "blocked" {
+				t.Fatalf("blocked exposed after %s: %+v", c.name, got)
+			}
+		})
+	}
+
+	t.Run("non-auth and other apps not deferred", func(t *testing.T) {
+		for _, c := range []struct {
+			name string
+			in   string
+		}{
+			{"antigravity permission", osc("state=blocked:kind=permission:app=antigravity:msg=" + b64("Allow command"))},
+			{"antigravity question", osc("state=blocked:kind=question:app=antigravity:msg=" + b64("Pick one"))},
+			{"claude auth", osc("state=blocked:kind=auth:app=claude:msg=" + b64("Sign in required"))},
+		} {
+			var st programStatus
+			st.feed([]byte(c.in))
+			if _, ok := st.nextFlush(); ok {
+				t.Fatalf("%s was deferred", c.name)
+			}
+			if got := st.summary(); got == nil || got.State != "blocked" {
+				t.Fatalf("%s: got %+v, want immediate blocked", c.name, got)
+			}
+		}
+	})
+}
+
+func TestSessionAntigravityAuthGraceTimer(t *testing.T) {
+	newTestSession := func(t *testing.T, changed chan struct{}) *session {
+		t.Helper()
+		s := &session{
+			cols:    80,
+			rows:    24,
+			sampler: &throttle{every: time.Hour, f: func() {}},
+			changed: func() {
+				select {
+				case changed <- struct{}{}:
+				default:
+				}
+			},
+		}
+		s.status.authGrace = 30 * time.Millisecond
+		if err := s.newVT(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			s.mu.Lock()
+			s.exited = true
+			s.syncStatusTimerLocked()
+			s.mu.Unlock()
+			s.vtIn.Close()
+			s.vt.Close()
+		})
+		return s
+	}
+
+	authBlocked := []byte(osc("state=blocked:kind=auth:app=antigravity:msg=" + b64("Sign in required")))
+
+	t.Run("fires after grace", func(t *testing.T) {
+		changed := make(chan struct{}, 4)
+		s := newTestSession(t, changed)
+		s.emit(authBlocked, nil, len(authBlocked))
+
+		select {
+		case <-changed:
+			t.Fatal("changed called immediately on deferred auth-blocked report")
+		default:
+		}
+		s.mu.Lock()
+		got := s.status.summary()
+		s.mu.Unlock()
+		if got != nil {
+			t.Fatalf("status exposed before grace: %+v", got)
+		}
+
+		select {
+		case <-changed:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for auth grace flush")
+		}
+		s.mu.Lock()
+		got = s.status.summary()
+		s.mu.Unlock()
+		if got == nil || got.State != "blocked" || got.Kind != "auth" || got.Msg != "Sign in required" {
+			t.Fatalf("after grace timer: got %+v, want blocked auth", got)
+		}
+	})
+
+	t.Run("cancelled by idle within grace", func(t *testing.T) {
+		changed := make(chan struct{}, 4)
+		s := newTestSession(t, changed)
+		s.emit(authBlocked, nil, len(authBlocked))
+		idle := []byte(osc("state=idle:app=antigravity"))
+		s.emit(idle, nil, len(idle))
+
+		select {
+		case <-changed:
+		case <-time.After(time.Second):
+			t.Fatal("expected immediate notify for idle")
+		}
+		select {
+		case <-changed:
+			t.Fatal("unexpected notify after timer should have been cancelled")
+		case <-time.After(80 * time.Millisecond):
+		}
+		s.mu.Lock()
+		got := s.status.summary()
+		timerActive := s.statusTimer != nil
+		s.mu.Unlock()
+		if timerActive {
+			t.Fatal("statusTimer still active after idle cancel")
+		}
+		if got == nil || got.State != "idle" {
+			t.Fatalf("status after idle cancel: got %+v, want idle", got)
+		}
+	})
+}
