@@ -1297,4 +1297,12 @@ func (a *App) aboutSettings(c *ui.Context, k *colors) {
 		})
 		settingRow(c, k, locales.SettingsFile(), settingsPath(), nil)
 	})
+	settingsGroup(c, k, locales.SettingsDeveloper(), "", "", func() {
+		on := prefs.DeveloperMode
+		settingRow(c, k, locales.SettingsDeveloperMode(), locales.SettingsDeveloperModeHint(), func() {
+			if ui.Switch(c, &on).Label(locales.SettingsDeveloperMode()).Changed() {
+				a.setDeveloperMode(on)
+			}
+		})
+	})
 }

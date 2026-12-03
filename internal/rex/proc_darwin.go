@@ -12,10 +12,9 @@ import (
 
 // libproc's functions, loaded on first use.
 var (
-	procOnce          sync.Once
-	procPidinfo       func(pid, flavor int32, arg uint64, buf unsafe.Pointer, size int32) int32
-	procPidfdinfo     func(pid, fd, flavor int32, buf unsafe.Pointer, size int32) int32
-	procListchildpids func(ppid int32, buf unsafe.Pointer, size int32) int32
+	procOnce      sync.Once
+	procPidinfo   func(pid, flavor int32, arg uint64, buf unsafe.Pointer, size int32) int32
+	procPidfdinfo func(pid, fd, flavor int32, buf unsafe.Pointer, size int32) int32
 )
 
 const (
@@ -35,7 +34,6 @@ func loadLibproc() {
 	}
 	purego.RegisterLibFunc(&procPidinfo, lib, "proc_pidinfo")
 	purego.RegisterLibFunc(&procPidfdinfo, lib, "proc_pidfdinfo")
-	purego.RegisterLibFunc(&procListchildpids, lib, "proc_listchildpids")
 }
 
 // inspect returns the name, arguments and working directory of a process.

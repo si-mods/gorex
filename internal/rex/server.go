@@ -719,6 +719,7 @@ func (s *Server) control(conn net.Conn, r *bufio.Reader, first []byte, peer stri
 	}
 	aside := make(chan struct{}, maxAside)
 	dirLists := make(chan struct{}, maxDirListsAside)
+	statsAside := make(chan struct{}, maxStatsAside)
 	// gone closes with the connection, ending its take; desk tells that it
 	// took commands, the app's.
 	gone := make(chan struct{})
@@ -825,6 +826,20 @@ func (s *Server) control(conn net.Conn, r *bufio.Reader, first []byte, peer stri
 					}()
 				default:
 					reply(Response{ID: req.ID, Error: errDirListsAside.Error()})
+				}
+			} else if req.Op == "stats" {
+				// A walk of the sessions' processes may be slow: it runs
+				// aside, as a listing does, and is refused with no slot
+				// free (maxStatsAside).
+				select {
+				case statsAside <- struct{}{}:
+					kept := kept
+					go func() {
+						defer func() { <-statsAside }()
+						reply(s.request(req, peer, kept))
+					}()
+				default:
+					reply(Response{ID: req.ID, Error: errStatsAside.Error()})
 				}
 			} else {
 				reply(s.request(req, peer, kept))

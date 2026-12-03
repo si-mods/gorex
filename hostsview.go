@@ -755,9 +755,14 @@ var hostPing = func(c *rex.Client, timeout time.Duration) (time.Duration, error)
 // control connection, not while the last measure is fresh nor while an
 // ask is under way; the answers land on the main thread. Call it on the
 // main thread.
-func (a *App) refreshHostPath(h *hostConn) {
+func (a *App) refreshHostPath(h *hostConn) { a.refreshHostPathEvery(h, hostPathFresh) }
+
+// refreshHostPathEvery is refreshHostPath for a measure that keeps for
+// fresh: the Developer Mode card asks for a shorter one than the host rows
+// (docs/DSK-019-developer-mode.md).
+func (a *App) refreshHostPathEvery(h *hostConn, fresh time.Duration) {
 	srv := a.client
-	if srv == nil || h.pathAsking || time.Since(h.pathAt) < hostPathFresh {
+	if srv == nil || h.pathAsking || time.Since(h.pathAt) < fresh {
 		return
 	}
 	h.pathAsking = true

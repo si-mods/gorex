@@ -293,6 +293,7 @@ func (a *App) panesWithBottom(c *ui.Context, k *colors, left, right, bottom floa
 	if a.homeProject != nil && a.homeProject.Dir != "" {
 		col.Children(func() {
 			a.projectHomeView(c, k, a.homeProject)
+			a.devPanel(c, k)
 		})
 		return
 	}
@@ -311,10 +312,12 @@ func (a *App) panesWithBottom(c *ui.Context, k *colors, left, right, bottom floa
 		}
 		col.Children(func() {
 			a.tabContent(c, k, t)
+			a.devPanel(c, k)
 		})
 	} else {
 		col.Children(func() {
 			a.emptyNoTab(c, k)
+			a.devPanel(c, k)
 		})
 	}
 }

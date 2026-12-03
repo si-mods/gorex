@@ -97,6 +97,10 @@ type settings struct {
 	// Canvas lays every tab out as an infinite canvas of free panes
 	// (canvas.go), an experiment, off by default.
 	Canvas bool `json:"canvas,omitempty"`
+	// DeveloperMode shows the floating panel of memory and latency numbers
+	// (docs/DSK-019-developer-mode.md). The key is absent unless the user
+	// sets it, and absent means off; builds before it ignore it.
+	DeveloperMode bool `json:"developer.mode,omitempty"`
 
 	// The terminal.* keys, when set, win over Ghostty's configuration, which
 	// wins over GoRex's defaults (docs/DSK-009-terminal-settings.md). Empty

@@ -25,46 +25,6 @@ var (
 	getExtendedTcpTable = iphlpapi.NewProc("GetExtendedTcpTable")
 )
 
-// portPIDs returns root and its descendants, from a Toolhelp snapshot.
-func portPIDs(root int) ([]int, bool) {
-	if root <= 0 {
-		return nil, false
-	}
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return []int{root}, false
-	}
-	defer windows.CloseHandle(snapshot)
-	children := map[uint32][]int{}
-	var entry windows.ProcessEntry32
-	entry.Size = uint32(unsafe.Sizeof(entry))
-	if err := windows.Process32First(snapshot, &entry); err != nil {
-		return []int{root}, false
-	}
-	for {
-		children[entry.ParentProcessID] = append(children[entry.ParentProcessID], int(entry.ProcessID))
-		if err := windows.Process32Next(snapshot, &entry); err != nil {
-			break
-		}
-	}
-	seen := map[int]bool{root: true}
-	out := []int{root}
-	queue := []int{root}
-	for len(queue) > 0 && len(out) < 4096 {
-		pid := queue[0]
-		queue = queue[1:]
-		for _, c := range children[uint32(pid)] {
-			if c <= 0 || seen[c] {
-				continue
-			}
-			seen[c] = true
-			out = append(out, c)
-			queue = append(queue, c)
-		}
-	}
-	return out, true
-}
-
 // portListeners returns the TCP sockets that the processes listen on.
 func portListeners(pids []int) ([]portSocket, bool) {
 	want := make(map[int]bool, len(pids))

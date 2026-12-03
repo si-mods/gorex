@@ -415,6 +415,22 @@ func (a *App) debug(dir, line string) {
 				a.toastError(rest)
 			}
 		})
+	case "devmode": // open, close or demo: the Developer Mode card; demo answers its stats requests with made-up numbers
+		debugMain(func() {
+			switch arg {
+			case "open":
+				a.dev.expanded, a.dev.focusCard = true, true
+			case "close":
+				a.dev.expanded = false
+			case "rows": // every tab's row open to its three parts
+				a.dev.open = map[string]bool{}
+				for _, t := range a.tabs {
+					a.dev.open[devTabKey(t)] = true
+				}
+			case "demo":
+				devStats = demoDevStats
+			}
+		})
 	case "quit-confirm": // open or cancel: the question before Quit and End All Sessions, whatever the sessions
 		debugMain(func() { a.quitAsk = arg == "open" })
 	case "notifications": // off or on: as if macOS refused GoRex's notifications, or showed one; Settings, Appearance, shows the row while off

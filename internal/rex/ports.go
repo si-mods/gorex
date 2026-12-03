@@ -8,7 +8,19 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"gorex/internal/procmem"
 )
+
+// portPIDs returns root and its descendants, and whether the system
+// listed all of them.
+func portPIDs(root int) ([]int, bool) {
+	if root <= 0 {
+		return nil, false
+	}
+	pids, _, partial, err := procmem.Descendants(root, 4096)
+	return pids, err == nil && !partial
+}
 
 // PortsResult is com.superlogical.terminal.ports's answer: the TCP ports a
 // terminal's programs listen on, and the processes that hold them. It is

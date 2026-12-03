@@ -126,6 +126,9 @@ func (st *store) settingsFileChanged() {
 // the Settings window too.
 func (st *store) applySettingsFile(next settings) {
 	prefs = next
+	for _, a := range st.apps {
+		a.devSettingChanged()
+	}
 	omarchyRefresh()
 	_ = loadTheme()
 	loadGhostty()

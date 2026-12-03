@@ -100,6 +100,9 @@ type paneStream struct {
 	askedOnce sync.Once
 	// onInput runs when user-typed bytes are written to the terminal stream.
 	onInput func()
+	// lat measures the delay from a key to the next output while Developer
+	// Mode is on.
+	lat inputLatency
 }
 
 func newHostStream(h *hostConn, sid string, cols, rows int) *paneStream {
@@ -259,6 +262,9 @@ func (s *paneStream) Read(p []byte) (int, error) {
 			if first {
 				s.changed()
 			}
+			if devActive.Load() {
+				s.lat.output(time.Now())
+			}
 			if s.OnData != nil {
 				s.OnData(n)
 			}
@@ -341,6 +347,9 @@ func (s *paneStream) Gone() bool {
 func (s *paneStream) Write(p []byte) (int, error) {
 	if s.onInput != nil && hasHumanInputBytes(p) {
 		s.onInput()
+	}
+	if devActive.Load() && hasHumanInputBytes(p) {
+		s.lat.stamp(time.Now())
 	}
 	typed := len(p)
 	s.mu.Lock()

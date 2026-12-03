@@ -33,6 +33,7 @@ var leafPackages = map[string]bool{
 	"internal/homedir":     true,
 	"internal/layout":      true,
 	"internal/pairaddr":    true,
+	"internal/procmem":     true,
 	"internal/rexproto":    true,
 	"internal/tailcatpool": true,
 	"internal/tailnode":    true,

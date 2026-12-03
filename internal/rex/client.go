@@ -50,8 +50,10 @@ type Client struct {
 	pinging   sync.Once
 
 	// caps are what this client does beyond the protocol, which its hello
-	// tells the server (DeclareCapabilities).
-	caps []string
+	// tells the server (DeclareCapabilities); serverCaps, what the server's
+	// hello said it does.
+	caps       []string
+	serverCaps []string
 
 	// events are the changes the server told of (Subscribe); eventsOnce
 	// closes the channel when the connection ends.
@@ -455,6 +457,11 @@ func (c *Client) Hello() (h Hello, err error) {
 		req.SSHAgent = "none"
 	}
 	err = c.call(req, &h)
+	if err == nil {
+		c.mu.Lock()
+		c.serverCaps = h.Capabilities
+		c.mu.Unlock()
+	}
 	if err == nil && c.keepalive && h.Keepalive > 0 && h.Conn != "" {
 		c.pinging.Do(func() {
 			c.mu.Lock()
@@ -600,6 +607,26 @@ func (c *Client) SeeStatus(sid string, at time.Time) error {
 func (c *Client) DirList(path string, hidden bool) (r DirListResult, err error) {
 	err = c.call(Request{Op: "dir.list", DirList: &DirList{Path: path, Hidden: hidden}}, &r)
 	return
+}
+
+// ErrNoStats is what Stats returns, without asking, when the server's
+// hello did not say CapabilitySessionStats, or no hello was made.
+var ErrNoStats = errors.New("rex: the server does not report session stats")
+
+// Stats asks the server what the sessions ids (none: all of them) hold in
+// memory, and their programs' resident memory, waiting at most timeout. It
+// sends nothing to a server whose hello did not say CapabilitySessionStats:
+// it returns ErrNoStats.
+func (c *Client) Stats(ids []string, timeout time.Duration) ([]SessionStats, error) {
+	c.mu.Lock()
+	can := Hello{Capabilities: c.serverCaps}.Can(CapabilitySessionStats)
+	c.mu.Unlock()
+	if !can {
+		return nil, ErrNoStats
+	}
+	var r StatsResult
+	err := c.callWithin(Request{Op: "stats", Stats: &StatsRequest{Sessions: ids}}, &r, timeout)
+	return r.Sessions, err
 }
 
 // DirMkdir makes the directory path on the server's machine (DirMkdir);
