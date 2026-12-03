@@ -54,7 +54,7 @@ var sfSymbols = map[string]string{
 	"rows-2":                    "rectangle.split.1x2",
 	"search":                    "magnifyingglass",
 	"server":                    "server.rack",
-	"settings-2":                "gearshape",
+	"settings":                  "gearshape",
 	"shield-check":              "checkmark.shield",
 	"sparkles":                  "sparkles",
 	"square":                    "square",
