@@ -15,7 +15,7 @@ import (
 )
 
 func TestBuildDelegateLaunch(t *testing.T) {
-	args, env, err := buildDelegateLaunch("claude", "read-only", "", "11111111-2222-4333-8444-555555555555")
+	args, env, err := buildDelegateLaunch("claude", "read-only", "", "", "11111111-2222-4333-8444-555555555555")
 	if err != nil {
 		t.Fatalf("claude read-only: %v", err)
 	}
@@ -26,36 +26,65 @@ func TestBuildDelegateLaunch(t *testing.T) {
 		t.Fatalf("claude env = %v", env)
 	}
 
-	args, _, err = buildDelegateLaunch("claude", "full", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "")
+	args, _, err = buildDelegateLaunch("claude", "full", "", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "")
 	if err != nil || !slices.Equal(args, []string{"--resume", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}) {
 		t.Fatalf("claude resume: args=%v err=%v", args, err)
 	}
 
-	args, _, err = buildDelegateLaunch("codex", "read-only", "thr-1", "")
+	args, _, err = buildDelegateLaunch("codex", "read-only", "", "thr-1", "")
 	if err != nil || !slices.Equal(args, []string{"resume", "thr-1", "--sandbox", "read-only"}) {
 		t.Fatalf("codex: args=%v err=%v", args, err)
 	}
 
-	_, env, err = buildDelegateLaunch("devin", "full", "", "")
+	_, env, err = buildDelegateLaunch("devin", "full", "", "", "")
 	if err != nil || !slices.Contains(env, "DEVIN_SESSION_STORE=files") {
 		t.Fatalf("devin: env=%v err=%v", env, err)
 	}
 
-	args, _, err = buildDelegateLaunch("claude", "yolo", "", "11111111-2222-4333-8444-555555555555")
+	args, _, err = buildDelegateLaunch("claude", "yolo", "", "", "11111111-2222-4333-8444-555555555555")
 	if err != nil || !slices.Equal(args, []string{"--session-id", "11111111-2222-4333-8444-555555555555", "--permission-mode", "bypassPermissions"}) {
 		t.Fatalf("claude yolo: args=%v err=%v", args, err)
 	}
 
-	args, _, err = buildDelegateLaunch("codex", "yolo", "", "")
+	args, _, err = buildDelegateLaunch("codex", "yolo", "", "", "")
 	if err != nil || !slices.Equal(args, []string{"--full-auto"}) {
 		t.Fatalf("codex yolo: args=%v err=%v", args, err)
 	}
 
+	// Verify --model argument construction across supported agents.
+	args, _, err = buildDelegateLaunch("omp", "full", "magpie/auto/glm-5.3-flash", "", "")
+	if err != nil || !slices.Equal(args, []string{"--model", "magpie/auto/glm-5.3-flash"}) {
+		t.Fatalf("omp model: args=%v err=%v", args, err)
+	}
+	args, _, err = buildDelegateLaunch("omp", "full", "magpie/auto/glm-5.3-flash", "sess-1", "")
+	if err != nil || !slices.Equal(args, []string{"--resume", "sess-1", "--model", "magpie/auto/glm-5.3-flash"}) {
+		t.Fatalf("omp resume+model: args=%v err=%v", args, err)
+	}
+	args, _, err = buildDelegateLaunch("claude", "read-only", "sonnet", "", "11111111-2222-4333-8444-555555555555")
+	if err != nil || !slices.Equal(args, []string{"--session-id", "11111111-2222-4333-8444-555555555555", "--permission-mode", "plan", "--model", "sonnet"}) {
+		t.Fatalf("claude model: args=%v err=%v", args, err)
+	}
+	args, _, err = buildDelegateLaunch("codex", "full", "o3", "", "")
+	if err != nil || !slices.Equal(args, []string{"--model", "o3"}) {
+		t.Fatalf("codex model: args=%v err=%v", args, err)
+	}
+	args, _, err = buildDelegateLaunch("agy", "full", "gemini-2.5-pro", "", "")
+	if err != nil || !slices.Equal(args, []string{"--model", "gemini-2.5-pro"}) {
+		t.Fatalf("agy model: args=%v err=%v", args, err)
+	}
+	args, _, err = buildDelegateLaunch("devin", "full", "devin-m1", "", "")
+	if err != nil || !slices.Equal(args, []string{"--model", "devin-m1"}) {
+		t.Fatalf("devin model: args=%v err=%v", args, err)
+	}
+	if _, _, err := buildDelegateLaunch("unknown-agent", "full", "m1", "", ""); err == nil {
+		t.Errorf("unknown agent with --model should be refused")
+	}
+
 	for _, id := range []string{"omp", "agy", "devin"} {
-		if _, _, err := buildDelegateLaunch(id, "read-only", "", ""); err == nil {
+		if _, _, err := buildDelegateLaunch(id, "read-only", "", "", ""); err == nil {
 			t.Errorf("%s read-only should be refused", id)
 		}
-		if _, _, err := buildDelegateLaunch(id, "yolo", "", ""); err == nil {
+		if _, _, err := buildDelegateLaunch(id, "yolo", "", "", ""); err == nil {
 			t.Errorf("%s yolo should be refused", id)
 		}
 	}
@@ -1446,7 +1475,7 @@ func TestAgentAdapterLookupAndCaptureFallback(t *testing.T) {
 		if a == nil {
 			t.Fatalf("lookupAgentAdapter(%q) = nil, want %q", tc.in, tc.want)
 		}
-		cmd, _, err := a.Launch("", "full", "")
+		cmd, _, err := a.Launch("", "full", "", "")
 		if err != nil {
 			t.Fatalf("Launch(%q): %v", tc.in, err)
 		}
@@ -1460,9 +1489,16 @@ func TestAgentAdapterLookupAndCaptureFallback(t *testing.T) {
 		}
 	}
 
+	// omp Launch passes --model through cleanly.
+	omp := lookupAgentAdapter("omp")
+	ompCmd, _, err := omp.Launch("", "full", "magpie/auto/glm-5.3-flash", "")
+	if err != nil || !slices.Equal(ompCmd, []string{"omp", "--model", "magpie/auto/glm-5.3-flash"}) {
+		t.Fatalf("omp Launch with model = %v, err=%v", ompCmd, err)
+	}
+
 	// Claude Launch generates a UUID --session-id when resumeID is empty and strips nested markers.
 	cl := lookupAgentAdapter("claude")
-	cmd, env, err := cl.Launch("", "read-only", "")
+	cmd, env, err := cl.Launch("", "read-only", "", "")
 	if err != nil {
 		t.Fatalf("claude Launch: %v", err)
 	}

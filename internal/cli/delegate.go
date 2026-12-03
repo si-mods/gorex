@@ -19,6 +19,7 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	dir := fs.String("dir", "", "working directory on the target host")
 	name := fs.String("name", "", "tab label on the target host (defaults to a short prompt summary)")
 	mode := fs.String("mode", "full", "execution mode hint (full, read-only, or yolo)")
+	model := fs.String("model", "", "model identifier to pass to the agent CLI")
 	sessionID := fs.String("session", "", "existing delegated session ID for a warm follow-up turn")
 	resume := fs.String("resume", "", "agent conversation ID for a cold follow-up")
 	resultSID := fs.String("result", "", "fetch the latest result of a delegated session ID")
@@ -39,6 +40,11 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	if *mode != "full" && *mode != "read-only" && *mode != "yolo" {
 		fmt.Fprintf(errOut, "gorex delegate: invalid --mode %q (want full, read-only, or yolo)\n", *mode)
+		return ExitUsage, true
+	}
+	modelVal := strings.TrimSpace(*model)
+	if modelVal != "" && *sessionID != "" {
+		fmt.Fprintln(errOut, "gorex delegate: --model cannot be combined with --session (warm follow-up)")
 		return ExitUsage, true
 	}
 	labels, err := parseLabelMap(labelPairs)
@@ -116,6 +122,7 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 			Name:   *name,
 			Prompt: prompt,
 			Mode:   *mode,
+			Model:  modelVal,
 			Resume: *resume,
 			From:   delegateOrigin(),
 			Labels: labels,

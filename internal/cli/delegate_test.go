@@ -25,6 +25,9 @@ func TestDelegateCLI(t *testing.T) {
 	if code, _, _, _ := runMain(t, "delegate", "--mode", "bogus", "--", "hi"); code != ExitUsage {
 		t.Fatalf("delegate bad mode: got %d, want %d", code, ExitUsage)
 	}
+	if code, _, _, _ := runMain(t, "delegate", "--session", "s1", "--model", "m1", "--", "hi"); code != ExitUsage {
+		t.Fatalf("delegate --model with --session: got %d, want %d", code, ExitUsage)
+	}
 
 	claudeCfg := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeCfg)
@@ -43,9 +46,11 @@ func TestDelegateCLI(t *testing.T) {
 	}, workDir)
 	script := fmt.Sprintf(`#!/bin/sh
 sid=""
+model=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --session-id|--resume) sid="$2"; shift 2 ;;
+    --model) model="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
@@ -55,10 +60,12 @@ printf '> '
 while IFS= read -r line; do
   clean=$(printf '%%s' "$line" | tr -d '\r' | sed 's/\x1b\[200~//g; s/\x1b\[201~//g')
   [ -z "$clean" ] && continue
+  prefix="cli"
+  [ -n "$model" ] && prefix="cli:$model"
   printf '{"type":"user","sessionId":"%%s","message":{"role":"user","content":"%%s"}}\n' "$sid" "$clean" >> "$out"
-  printf '{"type":"assistant","sessionId":"%%s","message":{"model":"claude-sonnet","content":[{"type":"text","text":"cli:%%s"}]}}\n' "$sid" "$clean" >> "$out"
+  printf '{"type":"assistant","sessionId":"%%s","message":{"model":"claude-sonnet","content":[{"type":"text","text":"%%s:%%s"}]}}\n' "$sid" "$prefix" "$clean" >> "$out"
   printf '{"type":"system","subtype":"turn_duration"}\n' >> "$out"
-  printf 'cli:%%s\n> ' "$clean"
+  printf '%%s:%%s\n> ' "$prefix" "$clean"
 done
 `, claudeCfg, slug, claudeCfg, slug)
 	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o755); err != nil {
@@ -92,6 +99,19 @@ done
 	}
 	if got.ServerDir != rex.Dir() {
 		t.Fatalf("delegate serverDir = %q, want %q", got.ServerDir, rex.Dir())
+	}
+
+	// 1b. Sync delegate with --model passes --model through to the agent binary.
+	codeM, handledM, outM, errOutM := runMain(t, "delegate", "--agent", "claude", "--model", "acme/fast-model", "--dir", workDir, "--timeout", "10s", "--json", "--", "ping model")
+	if codeM != ExitOK || !handledM {
+		t.Fatalf("delegate --model: code=%d handled=%v out=%q err=%q", codeM, handledM, outM, errOutM)
+	}
+	var gotM delegateOutput
+	if err := json.Unmarshal([]byte(outM), &gotM); err != nil {
+		t.Fatalf("unmarshal --model %q: %v", outM, err)
+	}
+	if gotM.Status != "completed" || gotM.Result != "cli:acme/fast-model:ping model" {
+		t.Fatalf("delegate --model output = %+v", gotM)
 	}
 
 	// 2. Warm follow-up with --session.
