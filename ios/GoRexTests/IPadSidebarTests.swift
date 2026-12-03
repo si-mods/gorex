@@ -131,6 +131,8 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(bottomRight.maxY, canvas.height - 8, accuracy: 0.01)
         XCTAssertFalse(left.intersects(topRight))
         XCTAssertFalse(topRight.intersects(bottomRight))
+        XCTAssertEqual(IPadPaneTile.innerPaddingHorizontal, 12)
+        XCTAssertEqual(IPadPaneTile.innerPaddingVertical, 10)
     }
 
     @MainActor func testPathShortening() {

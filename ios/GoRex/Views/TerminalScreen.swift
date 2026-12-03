@@ -449,6 +449,8 @@ struct TerminalScreen: View {
                 canSwipe: { false }
             )
             .allowsHitTesting(current)
+            .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
+            .padding(.vertical, IPadPaneTile.innerPaddingVertical)
 
             if !current {
                 Color.clear
