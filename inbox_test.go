@@ -432,3 +432,61 @@ func TestInboxSidebarToggleAndRowClickFocusesPane(t *testing.T) {
 		t.Errorf("after clicking Inbox row: active=%d focusReq=%v, want active=1 focusReq=p2", a.active, a.focusReq)
 	}
 }
+
+func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs = settings{TabPlacement: placementLeft, Animation: "off"}
+
+	a := &App{}
+	st := rex.ProgramStatus{App: "claude", State: "working"}
+	p := &Pane{info: rex.SessionInfo{Statuses: []rex.ProgramStatus{st}}}
+	it := inboxItem{
+		id:      "pane:1:local:s1",
+		state:   "working",
+		status:  &st,
+		prog:    p.program(),
+		heading: "Working Agent",
+		detail:  "running tests",
+	}
+
+	// Render an unhovered working row over hoverFace(k) as the baseline:
+	// hovering the real row should paint the same hover face without changing
+	// the heading's font weight or text ink.
+	ttBase := ui.NewTester(func(c *ui.Context) {
+		k := colorsOf(c)
+		ui.Box(c).Fill().Background(k.surface).Children(func() {
+			ui.Column(c).Width(260).Radius(k.radius(radiusM)).Background(hoverFace(k)).Children(func() {
+				a.inboxRow(c, k, it, false, true, sidebarInboxSurface)
+			})
+		})
+	}, 260, 56)
+	ttBase.Frame()
+	wantPix := slices.Clone(ttBase.Image().Pix)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		k := colorsOf(c)
+		ui.Box(c).Fill().Background(k.surface).Children(func() {
+			ui.Column(c).Width(260).Children(func() {
+				a.inboxRow(c, k, it, false, true, sidebarInboxSurface)
+			})
+		})
+	}, 260, 56)
+	tt.Frame()
+	unhoveredPix := slices.Clone(tt.Image().Pix)
+
+	r, ok := tt.Find("Working Agent")
+	if !ok {
+		t.Fatalf("Inbox working row not found; texts %q", tt.Texts())
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	hoveredPix := slices.Clone(tt.Image().Pix)
+
+	if bytes.Equal(unhoveredPix, hoveredPix) {
+		t.Fatal("hovering working Inbox row did not paint hover face")
+	}
+	if !bytes.Equal(wantPix, hoveredPix) {
+		t.Fatal("hovering working Inbox row changed more than the hover face (e.g. text weight or color)")
+	}
+}
