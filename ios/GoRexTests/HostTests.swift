@@ -811,6 +811,95 @@ nonisolated final class HostTests: XCTestCase {
         XCTAssertEqual(rex.controls.count, 1, "the system host connected anew")
     }
 
+    /// Back after a suspension, ssh:// hosts reset and reconnect as soon as
+    /// sshResume finishes, without waiting for Tailscale/tailcat socket reset.
+    @MainActor func testForegroundSSHResumesBeforeTailnet() async throws {
+        let d = UserDefaults.standard
+        let (hosts, on, proxy, catProxy, sProxy) = (
+            d.data(forKey: "hosts"), d.object(forKey: TailnetSettings.onKey),
+            Host.tailnetProxy, Host.tailcatProxy, Host.sshProxy
+        )
+        defer {
+            d.set(hosts, forKey: "hosts")
+            d.set(on, forKey: TailnetSettings.onKey)
+            Host.tailnetProxy = proxy
+            Host.tailcatProxy = catProxy
+            Host.sshProxy = sProxy
+        }
+        d.removeObject(forKey: "hosts")
+        d.set(true, forKey: TailnetSettings.onKey)
+        var order: [String] = []
+        var counting = false
+        Host.tailnetProxy = { nil }
+        Host.tailcatProxy = {
+            if counting { order.append("tailcat") }
+            return nil
+        }
+        Host.sshProxy = {
+            if counting { order.append("ssh") }
+            return nil
+        }
+        let store = HostStore()
+        let sshHost = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop", name: "alice"))
+        let tailcat = try XCTUnwrap(HostConfig(tailcat: "rexgo://tailcat?a=tcx&n=mac"))
+        store.add(sshHost)
+        store.add(tailcat)
+        defer { store.remove(sshHost.id); store.remove(tailcat.id) }
+
+        order = []
+        counting = true
+        await store.foreground(
+            suspended: true,
+            sshResume: { order.append("sshResume") },
+            tailcatResume: { order.append("tailcatResume") },
+            resume: {
+                // Tailnet takes longer than tailcat; tailcat must not wait for it.
+                try? await Task.sleep(for: .milliseconds(50))
+                order.append("tailnetResume")
+                return true
+            }
+        )
+        counting = false
+        XCTAssertEqual(order, ["sshResume", "ssh", "tailcatResume", "tailcat", "tailnetResume"])
+    }
+
+    /// When multiple hosts share a transport, the active terminal's host
+    /// resumes first and background hosts stagger after it.
+    @MainActor func testForegroundPrioritizesActiveHost() async throws {
+        let d = UserDefaults.standard
+        let (hosts, on, sProxy) = (d.data(forKey: "hosts"), d.object(forKey: TailnetSettings.onKey), Host.sshProxy)
+        defer {
+            d.set(hosts, forKey: "hosts")
+            d.set(on, forKey: TailnetSettings.onKey)
+            Host.sshProxy = sProxy
+        }
+        d.removeObject(forKey: "hosts")
+        d.set(true, forKey: TailnetSettings.onKey)
+        var resumedCount = 0
+        Host.sshProxy = {
+            resumedCount += 1
+            return nil
+        }
+        let store = HostStore()
+        let first = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop", name: "alice"))
+        let second = try XCTUnwrap(HostConfig(ssh: "ssh://bob@bob-desktop", name: "bob"))
+        store.add(first)
+        store.add(second)
+        defer { store.remove(first.id); store.remove(second.id) }
+
+        resumedCount = 0
+        await store.foreground(
+            suspended: true,
+            priorityHostID: second.id,
+            stagger: .milliseconds(80),
+            sshResume: {},
+            resume: { true }
+        )
+        // Immediately after foreground returns, only the active host has started.
+        XCTAssertEqual(resumedCount, 1)
+        await until("staggered host resumes") { resumedCount == 2 }
+    }
+
     /// A pull to refresh resumes each real host that is not online: one
     /// waiting in its retry backoff, and one that never connected; not
     /// the online host nor the demo host (docs/IOS-016-pull-refresh.md).
