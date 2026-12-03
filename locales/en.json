@@ -2048,13 +2048,13 @@
 	"@remoteRelayInvalid": {
 		"description": "Error under the relay field when what was typed is not a host name or address with an optional port; gorex is the alias of the team's relay."
 	},
-	"remoteReachableTitle": "Reachable at",
+	"remoteReachableTitle": "LAN reachable",
 	"@remoteReachableTitle": {
-		"description": "Row title: the IP address of this machine at which devices dial it directly."
+		"description": "Switch: devices on this machine's local network connect to it directly, without the relay."
 	},
 	"remoteReachableNote": "Devices that can reach this address connect straight to this machine, with no relay. It opens port {port} on that address, and the firewall may ask you to allow it. Off, devices connect through the relay only.",
 	"@remoteReachableNote": {
-		"description": "Hint under the Reachable at field. {port} is a port number.",
+		"description": "Hint under the LAN reachable switch. {port} is a port number.",
 		"placeholders": {
 			"port": {
 				"type": "String",
@@ -2062,9 +2062,9 @@
 			}
 		}
 	},
-	"remoteReachableOff": "Turn Off",
-	"@remoteReachableOff": {
-		"description": "Button: turn Reachable at off."
+	"remoteReachableAddress": "Address",
+	"@remoteReachableAddress": {
+		"description": "Label of the field that sets the address LAN reachable uses."
 	},
 	"remoteReachableInvalid": "Enter one IP address of this machine, such as 192.0.2.10.",
 	"@remoteReachableInvalid": {

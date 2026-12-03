@@ -787,32 +787,43 @@ func (a *App) remoteHeader(c *ui.Context, k *colors, st rex.RemoteStatus) {
 	})
 }
 
-// remoteReachable is the Reachable at row: the IP address of this machine
-// where it is its own relay, as the field sets it, and Turn Off while one
-// is set; the relay's error shows under it.
+// remoteReachable is the LAN reachable switch: on, the machine is its
+// own relay at its private IPv4 address, and devices on that network
+// reach it directly; the address it picked can be set to another, and
+// the relay's and the firewall's errors show under it.
 func (a *App) remoteReachable(c *ui.Context, k *colors, st rex.RemoteStatus) {
 	page := &remoteUI
-	groupRow(c, k, "reachable").Children(func() {
-		rowLine(c, k, locales.RemoteReachableTitle(), func() {
-			if textField(c.Key("reach"), k, &page.reach, fieldRegular).Placeholder("192.0.2.10").
-				Label(locales.RemoteReachableTitle()).Font(monoFamily()).Width(160).Changed() {
-				page.reachEdited, page.reachErr = true, ""
-			}
-			if ui.Button(c.Key("reach-save"), locales.RemoteLanSave()).Label(locales.RemoteReachableTitle() + ": " + locales.RemoteLanSave()).Disabled(!page.reachEdited || page.busy).Clicked() {
-				ip, err := rex.NormalizeReachable(strings.TrimSpace(page.reach))
-				if err != nil || ip == "" {
-					page.reachErr = locales.RemoteReachableInvalid()
-					return
+	on := st.ReachableAt != ""
+	if remoteSwitch(c, k, "reachable", locales.RemoteReachableTitle(), locales.RemoteReachableNote(strconv.Itoa(rex.RemotePort)), &on, page.busy) {
+		ip := ""
+		if on {
+			ip = "auto"
+		}
+		a.remoteDo(func(srv *rex.Client) error { return srv.SetReachable(ip) },
+			func() {
+				if !on {
+					page.reach, page.reachEdited, page.reachErr = "", false, ""
 				}
-				a.remoteDo(func(srv *rex.Client) error { return srv.SetReachable(ip) },
-					func() { page.reach, page.reachEdited = ip, false })
-			}
-			if st.ReachableAt != "" && ui.Button(c.Key("reach-off"), locales.RemoteReachableOff()).Disabled(page.busy).Clicked() {
-				a.remoteDo(func(srv *rex.Client) error { return srv.SetReachable("") },
-					func() { page.reach, page.reachEdited, page.reachErr = "", false, "" })
-			}
-		})
-		rowHint(c, k, locales.RemoteReachableNote(strconv.Itoa(rex.RemotePort)))
+			})
+	}
+	groupRow(c, k, "reachable-address").Children(func() {
+		if st.ReachableAt != "" {
+			rowLine(c, k, locales.RemoteReachableAddress(), func() {
+				if textField(c.Key("reach"), k, &page.reach, fieldRegular).Placeholder("192.0.2.10").
+					Label(locales.RemoteReachableAddress()).Font(monoFamily()).Width(160).Changed() {
+					page.reachEdited, page.reachErr = true, ""
+				}
+				if ui.Button(c.Key("reach-save"), locales.RemoteLanSave()).Label(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()).Disabled(!page.reachEdited || page.busy).Clicked() {
+					ip, err := rex.NormalizeReachable(strings.TrimSpace(page.reach))
+					if err != nil || ip == "" {
+						page.reachErr = locales.RemoteReachableInvalid()
+						return
+					}
+					a.remoteDo(func(srv *rex.Client) error { return srv.SetReachable(ip) },
+						func() { page.reach, page.reachEdited = ip, false })
+				}
+			})
+		}
 		if page.reachErr != "" {
 			rowError(c, k, page.reachErr)
 		}
@@ -823,7 +834,7 @@ func (a *App) remoteReachable(c *ui.Context, k *colors, st rex.RemoteStatus) {
 	})
 }
 
-// remoteFirewall is the line under Reachable at while Windows Firewall
+// remoteFirewall is the line under LAN reachable while Windows Firewall
 // blocks its port, with Allow, which adds a rule as administrator and asks
 // the server to check again; or, when a rule blocks GoRex, where to
 // remove it.

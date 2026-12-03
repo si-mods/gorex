@@ -95,7 +95,7 @@ func remoteCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitUsage, true
 	}
 	usage := func() (int, bool) {
-		fmt.Fprintln(errOut, "gorex remote: status | tailscale on|off | address | key | relay HOST|default | reachable IP|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY")
+		fmt.Fprintln(errOut, "gorex remote: status | tailscale on|off | address | key | relay HOST|default | reachable IP|auto|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY")
 		return ExitUsage, true
 	}
 	if len(args) == 0 {
@@ -179,9 +179,13 @@ func remoteCmd(args []string, out, errOut io.Writer) (int, bool) {
 		if ip == "off" {
 			ip = ""
 		}
-		if _, err := rex.NormalizeReachable(ip); err != nil {
-			fmt.Fprintln(errOut, err)
-			return ExitUsage, true
+		// auto is the server's own address to pick: validating it here
+		// would pick this machine's when the server is another.
+		if ip != "auto" {
+			if _, err := rex.NormalizeReachable(ip); err != nil {
+				fmt.Fprintln(errOut, err)
+				return ExitUsage, true
+			}
 		}
 		run = func(c *rex.Client) error { return c.SetReachable(ip) }
 	case "tailscale":
