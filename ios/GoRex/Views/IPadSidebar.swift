@@ -126,7 +126,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             Spacer(minLength: 4)
         }
         .padding(.horizontal, 12)
-        .padding(.top, headerTopInset + 10)
+        .padding(.top, headerTopInset)
         .padding(.bottom, 8)
     }
 
@@ -605,7 +605,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         return VStack(spacing: 0) {
             glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, headerTopInset + 10)
+                .padding(.top, headerTopInset)
                 .padding(.bottom, 10)
 
             ScrollView(.vertical) {

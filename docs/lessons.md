@@ -127,6 +127,11 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** confirm top status-bar and bottom home-indicator safe areas still paint the app background rather than pure black bars on iPad and unfolded iPhone Duo. SwiftUI `.clipped()` clips to safe-area-inset bounds, cutting off child `.ignoresSafeArea()` backgrounds.
 - **Source:** #1453 added `.clipped()` to `iPadShell`'s `ZStack` for the Duo portrait offset, which clipped the top and bottom safe areas to black bars on iPad.
 
+### Placing interactive buttons inside `safeAreaInsets.top`
+- **Trigger:** the diff ignores `.top` safe area and places a tappable button (`sidebar.left`, header controls) at `y < safeAreaInsets.top` on iOS / unfolded iPhone Duo portrait.
+- **Check:** keep interactive buttons at `y >= safeAreaInsets.top`; iOS's status-bar / top-edge gesture region intercepts touches inside `0 ..< safeAreaInsets.top`, making buttons placed there untappable on device.
+- **Source:** #1463 set `duoPortraitTopInset = 18` when `safeAreaInsets.top` was `59 pt` on unfolded iPhone Duo portrait, which placed the top-left sidebar toggle inside the status-bar hit-test band and broke taps on it.
+
 ## Fixes
 
 ### A remote command read by its output alone

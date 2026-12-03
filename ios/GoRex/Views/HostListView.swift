@@ -258,7 +258,7 @@ struct HostListView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
-            sideBarTopInset = IPadSafeArea.effectiveTopInset(
+            sideBarTopInset = IPadSafeArea.sidebarHeaderTopPadding(
                 left: insets.leading,
                 right: insets.trailing,
                 top: insets.top

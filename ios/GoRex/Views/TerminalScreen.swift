@@ -131,7 +131,7 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = iPadTopBase + 54
+                let topInset = iPadTopBase + (isDuoPortraitTop ? 48 : 54)
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
                     let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
@@ -292,8 +292,8 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, (sideBar || isDuoPortraitTop) && showSidebar != nil ? 14 : 10)
-                    .padding(.top, iPadTopBase + 6)
+                    .padding(.leading, sideBar && showSidebar != nil ? 14 : 10)
+                    .padding(.top, iPadTopBase + (isDuoPortraitTop ? 0 : 6))
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -768,11 +768,10 @@ struct TerminalScreen: View {
 
     /// Effective top inset for the floating iPad/Duo header bar and tiled pane canvas.
     /// - Duo landscape (`sideBar == true`): minimum 24 pt so top-left controls clear the rounded corner.
-    /// - Duo portrait (`statusBar > 40`): compact 18 pt so the top-left header sits alongside the
-    ///   top-right clock/status ring instead of leaving ~59 pt of empty space above it.
+    /// - Duo portrait & iPad: always at least `statusBar` so interactive controls stay below the
+    ///   system status-bar hit-test region.
     private var iPadTopBase: CGFloat {
         if sideBar { return max(statusBar, IPadSafeArea.sideStatusBarMinTopInset) }
-        if statusBar > 40 { return IPadSafeArea.duoPortraitTopInset }
         return statusBar
     }
 
@@ -1327,9 +1326,8 @@ struct TerminalScreen: View {
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
         let shortDir = isIPadRegular ? activeProjectShortDir : nil
-        let duoPortraitRightReserve: CGFloat = isDuoPortraitTop ? 130 : 0
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
-            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82) - duoPortraitRightReserve))
+            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
             : nil
         return HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
