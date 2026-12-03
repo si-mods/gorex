@@ -232,27 +232,35 @@ struct TerminalScreen: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) { stalled = true }
             }
+            // On regular-width iPad, float the session title capsule at the top-leading edge
+            // so it stays left-aligned beside the sidebar (or Show Sidebar button) without
+            // UIKit's `.topBarLeading` width cap truncating the path suffix.
+            .overlay(alignment: .topLeading) {
+                if isIPadRegular {
+                    OwnBody { principalTitlePill }
+                        .matchedTransitionSource(id: "title", in: zoom)
+                        .padding(.leading, showSidebar != nil ? 64 : 10)
+                        .padding(.top, statusBar + 6)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+            }
             // The title is read in a body of its own, as the pill's is: a
             // terminal's title that changes does not draw the screen again.
             .modifier(ScreenTitle(host: host, target: currentTarget))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // On iPhone and compact windows, center the title capsule in `.principal`.
-                // On regular-width iPad, left-align it in `.topBarLeading` right beside
-                // the sidebar toggle (matching IMG_0348 / Rex iPad).
-                if isIPadRegular {
-                    // Suppress the default centered `.navigationTitle` text while the pill sits in `.topBarLeading`.
-                    ToolbarItem(placement: .principal) {
+                // On regular-width iPad, suppress `.navigationTitle` text while the overlay
+                // draws the left-aligned full-width capsule.
+                ToolbarItem(placement: .principal) {
+                    if isIPadRegular {
                         Color.clear.frame(width: 0, height: 0)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .principal) {
+                    } else {
                         OwnBody { principalTitlePill }
                     }
-                    .sharedBackgroundVisibility(.hidden)
-                    .matchedTransitionSource(id: "title", in: zoom)
                 }
+                .sharedBackgroundVisibility(.hidden)
+                .matchedTransitionSource(id: isIPadRegular ? "title-placeholder" : "title", in: zoom)
                 // The mic where the terminal has no key bar, and the
                 // window's menu, New Tab being in the session's sheet and on
                 // ⌘T, the split on ⌘D as the desktop's; the bar's glass
@@ -273,14 +281,6 @@ struct TerminalScreen: View {
                         }
                         .axisBehavior(.horizontalOnly)
                     }
-                    if isIPadRegular {
-                        ToolbarItem(placement: .topBarLeading) {
-                            OwnBody { principalTitlePill }
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                        .matchedTransitionSource(id: "title", in: zoom)
-                        .axisBehavior(.horizontalOnly)
-                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
                     }
@@ -291,13 +291,6 @@ struct TerminalScreen: View {
                             Button("Show Sidebar", systemImage: "sidebar.left", action: showSidebar)
                                 .accessibilityIdentifier("ipad-sidebar-show")
                         }
-                    }
-                    if isIPadRegular {
-                        ToolbarItem(placement: .topBarLeading) {
-                            OwnBody { principalTitlePill }
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                        .matchedTransitionSource(id: "title", in: zoom)
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         barTrailing
@@ -339,7 +332,10 @@ struct TerminalScreen: View {
                 hasMultiplePanes: paneCount > 1
             ))
 
-            .onChange(of: scheme, initial: true) { _, s in ScreenStyle.shared.set(s, by: liveOwner) }
+            .onChange(of: bg, initial: true) { _, nextBg in
+                let s: ColorScheme = nextBg.light ? .light : .dark
+                ScreenStyle.shared.set(s, background: Color(cgColor: nextBg.cgColor), by: liveOwner)
+            }
             .onAppear {
                 gone = false
                 let s = session ?? TerminalSession(host: host, session: currentTarget.session, block: currentTarget.block)
@@ -444,13 +440,11 @@ struct TerminalScreen: View {
         return (s.label, IPadPathFormat.short(proj.dir))
     }
 
-    /// Renders one rounded terminal card inside the iPad tiled canvas, with a top-right `⋯` action menu.
+    /// Renders one Liquid Glass rounded terminal card inside the iPad tiled canvas,
+    /// with a top-right `⋯` action menu and no hard white border.
     @ViewBuilder
     private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
-        let strokeColor: Color = current
-            ? (scheme == .dark ? Color.white.opacity(0.26) : Color.accentColor.opacity(0.45))
-            : Color.primary.opacity(scheme == .dark ? 0.12 : 0.10)
         ZStack(alignment: .topTrailing) {
             ZStack {
                 TerminalRepresentable(
@@ -491,12 +485,13 @@ struct TerminalScreen: View {
                 .padding(.top, 8)
                 .padding(.trailing, 8)
         }
-        .background(background)
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(strokeColor, lineWidth: current ? 1.25 : 0.75)
-                .allowsHitTesting(false)
+        .background {
+            shape
+                .fill(background.opacity(current ? 0.86 : 0.74))
+                .glassEffect(.regular, in: shape)
         }
+        .clipShape(shape)
+        .shadow(color: .black.opacity(current ? 0.22 : 0.08), radius: current ? 12 : 5, y: current ? 4 : 2)
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
@@ -728,7 +723,7 @@ struct TerminalScreen: View {
     }
 
     @ViewBuilder private var barTrailing: some View {
-        if !hasBar { mic }
+        if !hasBar && !isIPadRegular { mic }
         if let ports, !ports.ports.isEmpty {
             Button { portsOpen = true } label: {
                 Image(systemName: "network")
@@ -1220,8 +1215,8 @@ struct TerminalScreen: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
+        .frame(minWidth: 180, maxWidth: isIPadRegular ? 420 : nil, alignment: .leading)
         .fixedSize(horizontal: isIPadRegular, vertical: false)
-        .frame(minWidth: isIPadRegular ? 180 : 180, maxWidth: isIPadRegular ? 360 : nil, alignment: .leading)
         .frame(height: 44)
         .clipped()
         // Interactive glass swells and lights under the finger, as the

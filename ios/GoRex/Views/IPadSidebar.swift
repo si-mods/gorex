@@ -48,9 +48,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { sidebarBackground }
 
-            // Subtle Safari-style vertical hairline separating sidebar from terminal canvas.
+            // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
             Rectangle()
-                .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.12))
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.06))
                 .frame(width: 0.5)
                 .ignoresSafeArea()
         }
@@ -72,12 +72,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     }
 
     private var sidebarBackground: some View {
-        Rectangle()
-            .fill(.regularMaterial)
-            .overlay {
-                Color.page.opacity(colorScheme == .dark ? 0.55 : 0.45)
+        ZStack {
+            (ScreenStyle.shared.background ?? Color.page)
+            if ScreenStyle.shared.background != nil {
+                (colorScheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
             }
-            .ignoresSafeArea()
+        }
+        .ignoresSafeArea()
     }
 
     // MARK: - Expanded Sidebar (252 pt)

@@ -6,6 +6,8 @@ import SwiftUI
 @Observable final class ScreenStyle {
     static let shared = ScreenStyle()
     var terminal: ColorScheme?
+    /// Active terminal canvas background so the iPad vertical sidebar shares the same unified surface.
+    var background: Color?
     /// The system's scheme, from the window scene, which the window's
     /// preferredColorScheme does not change; nil until a window shows.
     var system: ColorScheme?
@@ -13,21 +15,24 @@ import SwiftUI
     /// the new one set its scheme, and must not clear that one.
     @ObservationIgnored private var owner: UUID?
 
-    func set(_ scheme: ColorScheme, by screen: UUID) {
+    func set(_ scheme: ColorScheme, background: Color? = nil, by screen: UUID) {
         owner = screen
         terminal = scheme
+        self.background = background
     }
 
     func clear(by screen: UUID) {
         guard owner == screen else { return }
         owner = nil
         terminal = nil
+        background = nil
     }
 
     /// Clears it, whichever screen set it: the list is back.
     func release() {
         owner = nil
         terminal = nil
+        background = nil
     }
 }
 
