@@ -193,15 +193,17 @@ enum IPadPaneTile {
     static let innerPaddingVertical: CGFloat = 10
 
     /// Maps a normalized `[0, 1] x [0, 1]` pane rectangle into pixel coordinates inside `canvasSize`,
-    /// keeping `outerPadding` on canvas edges and exact `gutter` between neighboring panes.
+    /// keeping `outerPadding` on canvas edges, reserving `trailingInset` for a side status bar
+    /// column (e.g. unfolded iPhone Duo landscape), and exact `gutter` between neighboring panes.
     static func frame(
         for normalized: CGRect,
         in canvasSize: CGSize,
         topInset: CGFloat,
+        trailingInset: CGFloat = 0,
         padding: CGFloat = outerPadding,
         gap: CGFloat = gutter
     ) -> CGRect {
-        let usableW = max(0, canvasSize.width - 2 * padding)
+        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
         let usableH = max(0, canvasSize.height - topInset - 2 * padding)
         guard usableW > 0, usableH > 0 else { return .zero }
 

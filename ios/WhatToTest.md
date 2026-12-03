@@ -12,7 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
-- Extended the Safari-style three-state vertical sidebar, rounded multi-pane tiling canvas, and aligned top bar to unfolded iPhone Duo (with responsive 216 pt / 58 pt sidebar widths and single-pane KeyBar/Composer).
+- Extended the three-state vertical sidebar, rounded multi-pane tiling canvas, and aligned top bar to unfolded iPhone Duo, with responsive sidebar widths and single-pane KeyBar/Composer.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.
 - Placed the iPad header bar cleanly above the rounded pane cards so it never overlaps any pane, and restricted Composer Mode's message box to the focused pane only.
 - On iPad, single-pane tabs now use the same rounded pane card with a top-right ⋯ button as multi-pane tabs, and the window ⋯ menu sits right beside the left-aligned title capsule on one shared top bar baseline.

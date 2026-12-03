@@ -139,6 +139,17 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertFalse(topRight.intersects(bottomRight))
         XCTAssertEqual(IPadPaneTile.innerPaddingHorizontal, 12)
         XCTAssertEqual(IPadPaneTile.innerPaddingVertical, 10)
+
+        // Trailing inset reserves room for iPhone Duo's landscape side status bar column.
+        let sideInsetRect = IPadPaneTile.frame(
+            for: CGRect(x: 0.55, y: 0, width: 0.45, height: 0.5),
+            in: canvas,
+            topInset: 60,
+            trailingInset: 64,
+            padding: 8,
+            gap: 8
+        )
+        XCTAssertEqual(sideInsetRect.maxX, canvas.width - 64 - 8, accuracy: 0.01)
     }
 
     @MainActor func testPathShortening() {

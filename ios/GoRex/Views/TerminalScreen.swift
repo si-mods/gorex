@@ -138,7 +138,12 @@ struct TerminalScreen: View {
                     if !pane.leaving, let rawRect = cellRect, activeZoom == nil || activeZoom == pane.block {
                         let current = pane.session === session
                         let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
-                        let rect = IPadPaneTile.frame(for: normalized, in: pageSize, topInset: topInset)
+                        let rect = IPadPaneTile.frame(
+                            for: normalized,
+                            in: pageSize,
+                            topInset: topInset,
+                            trailingInset: sideBar ? sideRightInset : 0
+                        )
                         tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
                 }
@@ -496,10 +501,10 @@ struct TerminalScreen: View {
     }
 
     /// Simultaneous single- or multi-pane rounded card canvas on iPad and unfolded iPhone Duo
-    /// (docs/IOS-041-ipad-multiplexer.md). Falls back to single-pane + PaneBar if a multi-pane
-    /// detail column is narrower than 480 pt (e.g. unfolded Duo portrait with expanded sidebar).
+    /// (docs/IOS-041-ipad-multiplexer.md). Kept active across all regular×regular widths so
+    /// rotating or toggling the sidebar never tears down live `TerminalRepresentable` views.
     private var isIPadTiled: Bool {
-        isIPadRegular && (paneCount == 1 ? pageSize.width >= 340 : pageSize.width >= 480)
+        isIPadRegular
     }
 
     private func makeTerminalCommands() -> IPadTerminalCommands {
