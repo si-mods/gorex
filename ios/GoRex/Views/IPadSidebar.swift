@@ -4,6 +4,8 @@ import SwiftUI
 struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let mode: IPadSidebarMode
     var headerTopInset: CGFloat = 0
+    var headerLeadingInset: CGFloat = 12
+    var railHeaderTopInset: CGFloat? = nil
     var footerBottomInset: CGFloat = 10
     let hosts: [Host]
     let currentSpace: String
@@ -112,7 +114,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     }
 
     private var expandedHeader: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: headerLeadingInset > 12 ? 6 : 8) {
             glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
 
@@ -125,9 +127,10 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 spacePicker()
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, headerLeadingInset)
+        .padding(.trailing, headerLeadingInset > 12 ? 8 : 12)
         .padding(.top, headerTopInset)
         .padding(.bottom, 8)
     }
@@ -596,7 +599,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         return VStack(spacing: 0) {
             glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, headerTopInset)
+                .padding(.top, railHeaderTopInset ?? headerTopInset)
                 .padding(.bottom, 10)
 
             ScrollView(.vertical) {

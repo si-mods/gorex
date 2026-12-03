@@ -3,8 +3,10 @@
 A build's What to Test, per locale, is what its locale section here gained
 since the last build that uploaded: `ios/scripts/test-notes` sets `en-US`
 from `## en-US
+- Placed the sidebar button beside the iPadOS traffic lights on the same top row in non-fullscreen iPad windows instead of shifting the header down an extra row.
 - Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.` and `zh-Hans` from `## zh-Hans
+- 优化 iPad 非全屏窗口模式下左上角侧边栏按钮布局，改为在同行右移避开系统红绿灯按钮，不再额外空出一整行顶部高度。
 - 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。`.
 
@@ -14,6 +16,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Placed the sidebar button beside the iPadOS traffic lights on the same top row in non-fullscreen iPad windows instead of shifting the header down an extra row.
 - Lowered the 48 pt Composer input bar by 2 pt inside iPad and unfolded iPhone Duo pane cards so its vertical centerline matches the 44 pt sidebar footer buttons and KeyBar exactly.
 - Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Faster reconnection when returning from the background: SSH hosts reconnect right away without re-running remote discovery, and terminals resume cleanly without restarting.
@@ -266,6 +269,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 优化 iPad 非全屏窗口模式下左上角侧边栏按钮布局，改为在同行右移避开系统红绿灯按钮，不再额外空出一整行顶部高度。
 - 将 iPad 与展开态 iPhone Duo 窗格卡片内 48 pt 高的 Composer 输入框微调下移 2 pt，使其垂直中心线与 44 pt 侧边栏底部按钮及 KeyBar 精确对齐。
 - 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 优化切回前台时的重连速度：SSH 主机无需等待 Tailscale 重置或重复探测远端路径即可立即重连，自建 DERP/Tailnet 终端回前台时不再抢跑失败后重试。

@@ -24,6 +24,7 @@ struct SpacePicker: View {
     enum Place {
         case list
         case bar
+        case sidebar
     }
 
     let spaces: [String]
@@ -73,6 +74,11 @@ struct SpacePicker: View {
                 // own glass is behind it, and two glass effects nest.
                 label
                     .glassEffect(.regular.interactive(), in: .capsule)
+            } else if place == .sidebar {
+                // Inside IPadVerticalSidebar's HStack, allow the label to shrink
+                // and truncate cleanly rather than forcing the sidebar wider than
+                // its column width (especially in compact non-fullscreen windows).
+                label
             } else {
                 // A name longer than the room ends in an ellipsis, leaving
                 // the search and the toggle their places. Fixed horizontal
@@ -89,21 +95,23 @@ struct SpacePicker: View {
     }
 
     private var label: some View {
-        let bar = place == .bar
-        return HStack(spacing: 10) {
+        let compact = place != .list
+        return HStack(spacing: place == .sidebar ? 6 : 10) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(color(current) ?? Color.secondary.opacity(0.5))
                 .frame(width: 14, height: 14)
             Text(verbatim: SpaceName.shown(current))
-                .font(bar ? .title3.bold() : .title2.bold())
+                .font(compact ? .title3.bold() : .title2.bold())
                 .lineLimit(1)
+                .minimumScaleFactor(place == .sidebar ? 0.8 : 1)
+                .truncationMode(.tail)
                 .contentTransition(.opacity)
             Image(systemName: "chevron.down")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, bar ? 12 : 16)
+        .padding(.horizontal, place == .sidebar ? 2 : (compact ? 12 : 16))
         .frame(minHeight: 44)
     }
 }
