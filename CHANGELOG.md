@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.76.1
+
+### Features
+
+* **ios:** iPad multi-pane tiling canvas, desktop sidebar, and menu bar ([#1439](https://github.com/si-mods/gorex/pull/1439))
+* **ios:** Safari-style three-state vertical sidebar on iPad ([#1438](https://github.com/si-mods/gorex/pull/1438))
+* **ios:** per-pane top-right action menu on iPad tiled cards ([#1441](https://github.com/si-mods/gorex/pull/1441))
+
+### Bug Fixes
+
+* **ios:** add inner padding to iPad tiled pane cards ([#1440](https://github.com/si-mods/gorex/pull/1440))
+* **ios:** left-align session title capsule on iPad ([#1442](https://github.com/si-mods/gorex/pull/1442))
+* **ios:** match iPad tiled pane padding background to terminal surface ([#1444](https://github.com/si-mods/gorex/pull/1444))
+* **ios:** polish iPad title width, Liquid Glass panes, unified sidebar, remove top-right mic ([#1443](https://github.com/si-mods/gorex/pull/1443))
+* **rexapi:** keep block_creator.list under a client's 64 KiB message cap ([#1445](https://github.com/si-mods/gorex/pull/1445))
+
 ## 0.76.0
 
 ### Features
