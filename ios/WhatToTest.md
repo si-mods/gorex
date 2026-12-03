@@ -10,6 +10,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Left-aligned the session title capsule in the iPad top bar so it sits cleanly beside the sidebar edge or sidebar toggle button.
 - Each tiled pane card on iPad now has a top-right ⋯ glass menu button to Split Right, Split Down, Zoom/Unzoom Pane, or Close Pane directly on that pane.
 - Fixed iPad tiled pane cards missing inner padding between the rounded border and terminal text.
 - On iPad, multi-pane tabs now tile all panes side-by-side in rounded cards you can tap to focus, with project path suffixes in the sidebar and header, a floating bottom glass bar, and menu bar commands.
@@ -239,6 +240,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- iPad 端顶栏的会话标题胶囊现已改为左对齐，紧贴侧边栏边缘或侧边栏展开按钮。
 - iPad 平铺视图中每个窗格卡片右上角现已新增圆形玻璃「⋯」操作按钮，可直接对该窗格执行向右分屏、向下分屏、放大/还原窗格或关闭窗格。
 - 修复 iPad 多窗格平铺卡片缺少内边距、终端文字紧贴圆角边框的问题。
 - iPad 端现已支持多窗格同屏圆角平铺（点击任意窗格即刻切换焦点），侧边栏与顶栏胶囊新增路径与项目信息、底部悬浮玻璃工具条，并接入 iPadOS 26 顶部菜单栏快捷键。
