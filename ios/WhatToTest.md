@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Reclaimed wasted top header space on unfolded iPhone Duo in portrait by aligning the header bar beside the top-right status ring, and fixed bottom pane card shadows clipping at the safe-area edge.
 - Inset the top-left sidebar toggle and top header bar on unfolded iPhone Duo in landscape so the rounded screen corner no longer clips the button.
 - Fixed black safe-area bars on iPad and unfolded iPhone Duo, made expanding the sidebar push the canvas right on iPad too, and dropped the extra project name line in the header.
 - Extended the three-state vertical sidebar, rounded multi-pane tiling canvas, and aligned top bar to unfolded iPhone Duo, with responsive sidebar widths and single-pane KeyBar/Composer.
@@ -250,6 +251,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 优化展开态 iPhone Duo 竖屏顶栏间距，将顶栏与右上角状态环齐平以减少顶部留白，并修复底部窗格卡片阴影在安全区边缘被截断的问题。
 - 调整展开态 iPhone Duo 横屏下左上角侧边栏按钮与顶栏的顶部间距，避免被屏幕大圆角裁切。
 - 修复 iPad 和展开态 iPhone Duo 上下安全区黑边，展开侧边栏时统一向右推开终端画布，并移除顶栏胶囊中多余的项目名称副行。
 - 三态垂直侧边栏、多窗格圆角平铺画布与左对齐顶栏现已适配展开态 iPhone Duo（竖屏自适应 216 pt / 58 pt 侧栏宽度，仅焦点窗格显示底部按键栏与消息框）。

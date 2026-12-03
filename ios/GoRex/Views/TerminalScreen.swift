@@ -148,34 +148,36 @@ struct TerminalScreen: View {
                     }
                 }
             } else {
-                ForEach(pages) { pane in
-                    let current = pane.session === session
-                    // Under the fingers too, layout snaps.
-                    TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
-                                          paneInset: 0,
-                                          keyBarShift: keyBarShift,
-                                          composerTrailingReserve: composerTrailingReserve,
-                                          paneRailVisible: paneRailVisible,
-                                          onPage: !pane.kept, current: current,
-                                          onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
-                                          onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
-                                          onHoldVoiceFinish: { if current { finishDictation() } },
-                                          onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
-                                          onPaneDrag: { dragPane($0, $1, $2) },
-                                          canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
-                        .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
-                        // A pane kept off the page is hidden, and so is off the
-                        // page before the page's size is known.
-                        .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
-                        .allowsHitTesting(current)
-                        .accessibilityHidden(!current)
+                ZStack {
+                    ForEach(pages) { pane in
+                        let current = pane.session === session
+                        // Under the fingers too, layout snaps.
+                        TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
+                                              paneInset: 0,
+                                              keyBarShift: keyBarShift,
+                                              composerTrailingReserve: composerTrailingReserve,
+                                              paneRailVisible: paneRailVisible,
+                                              onPage: !pane.kept, current: current,
+                                              onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                                              onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
+                                              onHoldVoiceFinish: { if current { finishDictation() } },
+                                              onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
+                                              onPaneDrag: { dragPane($0, $1, $2) },
+                                              canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
+                            .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
+                            // A pane kept off the page is hidden, and so is off the
+                            // page before the page's size is known.
+                            .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
+                            .allowsHitTesting(current)
+                            .accessibilityHidden(!current)
+                    }
                 }
+                .clipped()
             }
         }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .onAppear { Toasts.shared.mount(toastSlot) }
             .onDisappear { Toasts.shared.unmount(toastSlot) }
-            .clipped()
             .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, insets: Self.windowInsets))
             .ignoresSafeArea(.keyboard)
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
@@ -196,12 +198,14 @@ struct TerminalScreen: View {
                     }
             }
             // What goes up under the status bar blurs and fades into the
-            // background, for the clock over it.
+            // background, for the clock over it (non-tiled phone layouts only).
             .overlay(alignment: .top) {
-                TopEdge(color: UIColor(cgColor: bg.cgColor))
-                    .frame(height: statusBar + 10)
-                    .ignoresSafeArea(.container, edges: .top)
-                    .allowsHitTesting(false)
+                if !isIPadTiled {
+                    TopEdge(color: UIColor(cgColor: bg.cgColor))
+                        .frame(height: statusBar + 10)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .allowsHitTesting(false)
+                }
             }
             .modifier(TerminalAgentAccessibility(host: host, target: currentTarget, session: session, paneBlocks: window?.panes ?? []))
             // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
@@ -288,7 +292,7 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, sideBar && showSidebar != nil ? 14 : 10)
+                    .padding(.leading, (sideBar || isDuoPortraitTop) && showSidebar != nil ? 14 : 10)
                     .padding(.top, iPadTopBase + 6)
                     .ignoresSafeArea(.container, edges: .top)
                 }
@@ -757,11 +761,19 @@ struct TerminalScreen: View {
         return [.top, column]
     }
 
+    /// Whether this window is unfolded iPhone Duo portrait (`top > 40`, status ring in top-right corner).
+    private var isDuoPortraitTop: Bool {
+        !sideBar && statusBar > 40
+    }
+
     /// Effective top inset for the floating iPad/Duo header bar and tiled pane canvas.
-    /// On unfolded iPhone Duo landscape (`sideBar == true`), `statusBar` is 0, so reserve
-    /// `IPadSafeArea.sideStatusBarMinTopInset` to keep top-leading controls clear of the display corner.
+    /// - Duo landscape (`sideBar == true`): minimum 24 pt so top-left controls clear the rounded corner.
+    /// - Duo portrait (`statusBar > 40`): compact 18 pt so the top-left header sits alongside the
+    ///   top-right clock/status ring instead of leaving ~59 pt of empty space above it.
     private var iPadTopBase: CGFloat {
-        sideBar ? max(statusBar, IPadSafeArea.sideStatusBarMinTopInset) : statusBar
+        if sideBar { return max(statusBar, IPadSafeArea.sideStatusBarMinTopInset) }
+        if statusBar > 40 { return IPadSafeArea.duoPortraitTopInset }
+        return statusBar
     }
 
     /// Whether the insets put the status bar in a column at one side: a wide
@@ -1315,8 +1327,9 @@ struct TerminalScreen: View {
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
         let shortDir = isIPadRegular ? activeProjectShortDir : nil
+        let duoPortraitRightReserve: CGFloat = isDuoPortraitTop ? 130 : 0
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
-            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
+            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82) - duoPortraitRightReserve))
             : nil
         return HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))

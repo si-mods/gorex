@@ -3,7 +3,7 @@ import SwiftUI
 /// Safari-style iPad vertical sidebar supporting expanded (252 pt) and compact icon rail (64 pt) states.
 struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let mode: IPadSidebarMode
-    var extraTopPadding: CGFloat = 0
+    var headerTopInset: CGFloat = 0
     let hosts: [Host]
     let currentSpace: String
     let spaces: [String]
@@ -47,6 +47,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: .top)
             .background { sidebarBackground }
 
             // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
@@ -125,7 +126,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             Spacer(minLength: 4)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 10 + extraTopPadding)
+        .padding(.top, headerTopInset + 10)
         .padding(.bottom, 8)
     }
 
@@ -604,7 +605,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         return VStack(spacing: 0) {
             glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, 10 + extraTopPadding)
+                .padding(.top, headerTopInset + 10)
                 .padding(.bottom, 10)
 
             ScrollView(.vertical) {
