@@ -1298,8 +1298,9 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     var onHoldVoiceCancel: (() -> Void)? {
         didSet { composer?.onHoldVoiceCancel = onHoldVoiceCancel }
     }
-    /// Whether this host sits inside a rounded iPad/Duo tiled pane card, where ComposerBar
-    /// uses a 4 pt bottom gap (matching KeyBar) to align with the sidebar footer buttons.
+    /// Whether this host sits inside a rounded iPad/Duo tiled pane card, where the 48 pt
+    /// ComposerBar uses a 2 pt bottom gap (`4 inner + 2 gap + 24 half-height = 30 pt`) so its
+    /// vertical centerline aligns to 0 pt with the 44 pt sidebar footer (`8 + 22 = 30 pt`).
     var inTiledCard = false {
         didSet {
             guard inTiledCard != oldValue else { return }
@@ -1307,7 +1308,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         }
     }
     private var composerBottom: NSLayoutConstraint?
-    private var composerGap: CGFloat { inTiledCard ? 4 : ComposerBar.gap }
+    private var composerGap: CGFloat { inTiledCard ? 2 : ComposerBar.gap }
     /// Visual height + gap occupied by the compose bar, or 0 when absent.
     private var visualComposerInset: CGFloat {
         guard let c = composer else { return 0 }
