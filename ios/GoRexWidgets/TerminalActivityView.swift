@@ -189,13 +189,13 @@ struct TerminalActivityFace: View {
 }
 
 /// The Lock Screen's card: the program, the host, the state and the timer
-/// in a small row; what the program says in large bold type, two lines
-/// always kept for it; the window's title, or paused what brings it back,
-/// in a small row under it. Each row has a fixed height, so the card is
-/// as tall in every state. It is drawn on two shades of the tile's hue,
-/// with the glyph large and faint at the right, cut by the card's edge;
-/// every row stops before it. It draws its own padding and background,
-/// white on dark in either scheme.
+/// in a small row; the window's title in large bold type, two lines always
+/// kept for it; what the program says (its OSC 7501 status message or
+/// title), or paused what brings it back, in a small row under it. Each
+/// row has a fixed height, so the card is as tall in every state. It is
+/// drawn on two shades of the tile's hue, with the glyph large and faint
+/// at the right, cut by the card's edge; every row stops before it. It
+/// draws its own padding and background, white on dark in either scheme.
 struct TerminalActivityCard: View {
     let attributes: TerminalActivity
     let state: TerminalActivity.ContentState
@@ -250,7 +250,7 @@ struct TerminalActivityCard: View {
                 } else {
                     HStack(spacing: 8) {
                         Text(verbatim: footer)
-                            .foregroundStyle(.white.opacity(0.58))
+                            .foregroundStyle(.white.opacity(0.72))
                             .privacySensitive()
                         Spacer(minLength: 0)
                         if state.showsActions {
@@ -301,17 +301,15 @@ struct TerminalActivityCard: View {
         }
     }
 
-    /// What it says largest: the line, else the state's name, else the
-    /// window's title or the host for a shell that has said nothing.
+    /// What it says largest: the window's title, else the host name.
     private var hero: String {
-        if !state.line.isEmpty { return state.line }
-        if let r = state.record { return TerminalActivityHeading.name(r.state) }
-        return state.title.isEmpty ? attributes.hostName : state.title
+        state.title.isEmpty ? attributes.hostName : state.title
     }
 
-    /// The window's title, unless the hero shows it already.
+    /// What the program says: its OSC 7501 message, else the record's title.
     private var footer: String {
-        state.line.isEmpty && state.record == nil ? "" : state.title
+        if !state.line.isEmpty { return state.line }
+        return state.record?.title ?? ""
     }
 
     /// A state's color: the attention color for blocked, Rex's done blue

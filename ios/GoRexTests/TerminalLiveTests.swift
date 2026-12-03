@@ -95,22 +95,17 @@ nonisolated final class TerminalLiveTests: XCTestCase {
         XCTAssertNil(TerminalLive.state(title: "", program: nil, records: [], seen: nil, connected: false).record)
     }
 
-    /// The line is the screen's last that is not blank, its trailing spaces
-    /// gone, cut to 80 characters and 240 bytes, whole characters.
-    func testLastLine() {
-        XCTAssertEqual(TerminalActivity.lastLine("one\ntwo  \n   \n\n"), "two")
-        XCTAssertEqual(TerminalActivity.lastLine("  indented\n"), "  indented")
-        XCTAssertEqual(TerminalActivity.lastLine(""), "")
-        XCTAssertEqual(TerminalActivity.lastLine("\n \n"), "")
-        XCTAssertEqual(TerminalActivity.lastLine("a\r\nb\r\n"), "b")
+    /// cut trims text to at most max characters and max bytes, whole
+    /// characters only.
+    func testCut() {
         let long = String(repeating: "界", count: 100)
-        XCTAssertEqual(TerminalActivity.lastLine("x\n" + long), String(repeating: "界", count: 80))
+        XCTAssertEqual(TerminalActivity.cut(long, TerminalActivity.maxLine, bytes: TerminalActivity.maxLineBytes), String(repeating: "界", count: 80))
         let emoji = String(repeating: "👩‍💻", count: 90)
-        XCTAssertEqual(TerminalActivity.lastLine(emoji), String(repeating: "👩‍💻", count: 21), "11 bytes each")
+        XCTAssertEqual(TerminalActivity.cut(emoji, TerminalActivity.maxLine, bytes: TerminalActivity.maxLineBytes), String(repeating: "👩‍💻", count: 21), "11 bytes each")
         // Characters of many combining marks: what does not fit goes whole.
         let marks = "e" + String(repeating: "\u{301}", count: 30)
-        XCTAssertEqual(TerminalActivity.lastLine(String(repeating: marks, count: 10)), String(repeating: marks, count: 3))
-        XCTAssertEqual(TerminalActivity.lastLine("ab" + String(repeating: "\u{301}", count: 200)), "a")
+        XCTAssertEqual(TerminalActivity.cut(String(repeating: marks, count: 10), TerminalActivity.maxLine, bytes: TerminalActivity.maxLineBytes), String(repeating: marks, count: 3))
+        XCTAssertEqual(TerminalActivity.cut("ab" + String(repeating: "\u{301}", count: 200), TerminalActivity.maxLine, bytes: TerminalActivity.maxLineBytes), "a")
         XCTAssertEqual(TerminalActivity.cut("short"), "short")
     }
 
@@ -143,345 +138,56 @@ nonisolated final class TerminalLiveTests: XCTestCase {
     }
 
     /// The line and a record's text reach the activity filtered: a Nerd
-    /// Font icon leaves no box, an escape sequence no text.
+    /// Font icon leaves no box, an escape sequence no text, and a rule-only
+    /// message is dropped.
     @MainActor func testStateShowsFilteredText() {
-        XCTAssertEqual(TerminalActivity.lastLine("\u{1B}[32m✓ done\u{1B}[0m  "), "✓ done")
-        XCTAssertEqual(TerminalActivity.lastLine("main \u{E0B2}"), "main")
         let r = Host.ProgramStatus(id: "a", state: "blocked", title: "\u{E0B1} Edit?",
                                    msg: "\u{1B}[1mAllow\u{1B}[0m \u{1B}]8;;x\u{07}edits?")
         let s = TerminalLive.state(title: "\u{E0B0}api", program: nil, records: [r], seen: nil, connected: true)
         XCTAssertEqual(s.title, "api")
         XCTAssertEqual(s.record?.title, "Edit?")
         XCTAssertEqual(s.line, "Allow edits?")
-    }
 
-    /// The line the screen reads passes the same filter as a record's,
-    /// and a rule alone is none: on the card it draws lines of nothing.
-    @MainActor func testScreenLineShownFiltered() {
-        let d = FakeDriver(), w = Waits(), t = Tasks()
-        let clock = Date(timeIntervalSince1970: 1_800_000_000)
-        let l = live(d, w, t) { clock }
-        var records = [Host.ProgramStatus]()
-        var screen = "main \u{E0B2}"
-        l.show(source(state: { TerminalLive.state(title: "api", program: nil, records: records, seen: nil, connected: true) },
-                      lines: { done in done(screen) }), owner: UUID())
-        w.run()
-        XCTAssertEqual(l.sent?.line, "main", "the screen's line is filtered as a record's is")
-
-        // A box's edge caught mid-draw, or a separator a command printed.
-        screen = String(repeating: "─", count: 100)
-        l.outputChanged(); w.run(); w.run()
-        XCTAssertEqual(l.sent?.line, "", "a rule alone is no line")
-
-        // A message of rules is none either: the screen's line is there.
-        screen = "building it"
-        records = [.init(id: "a", state: "working", msg: "──────", updated: clock)]
-        l.outputChanged(); w.run(); w.run()
-        XCTAssertEqual(l.sent?.line, "building it")
-
-        // A box's edge that carries a title is a rule as well.
-        records = []
-        screen = "──────────── api session ────────────"
-        l.outputChanged(); w.run(); w.run()
-        XCTAssertEqual(l.sent?.line, "", "a titled edge is no line either")
-
-        // Devin's status dot is U+23FA, which iOS draws as a button where
-        // Unicode asks for the text style: the line asks for the text.
-        screen = "\u{23FA} ~/project"
-        l.outputChanged(); w.run(); w.run()
-        XCTAssertEqual(l.sent?.line, "\u{23FA}\u{FE0E} ~/project")
-    }
-
-    /// A screen's rows, and the cursor's row: the one marked with a "|".
-    private static func screen(_ text: String) -> (rows: [String], cursor: Int?) {
-        var rows = text.components(separatedBy: "\n"), cursor: Int?
-        for (i, r) in rows.enumerated() where r.contains("|") {
-            cursor = i
-            rows[i] = r.replacingOccurrences(of: "|", with: " ")
-        }
-        return (rows, cursor)
-    }
-
-    private static func line(_ text: String) -> String {
-        let s = screen(text)
-        return TerminalActivity.screenLine(s.rows, cursor: s.cursor)
-    }
-
-    /// Claude Code: its spinner over the input between rules, or in a
-    /// box, with its mode and status lines under it.
-    func testScreenLineClaudeCode() {
-        XCTAssertEqual(Self.line("""
-        ● Read 3 files (ctrl+o to expand)
-
-        ● Update(internal/api/server.go)
-          ⎿  Updated internal/api/server.go with 4 additions
-
-        ✻ Refactoring… (1m 15s · esc to interrupt)
-
-        ────────────────────────────────────────────────────────────
-        > |
-        ────────────────────────────────────────────────────────────
-          ⏵⏵ bypass permissions on (shift+tab to cycle)
-                                                     ◯ IDE disconnected
-        """), "✻ Refactoring… (1m 15s · esc to interrupt)")
-
-        XCTAssertEqual(Self.line("""
-        ✶ Thinking… (12s · ↑ 1.2k tokens · esc to interrupt)
-
-        ╭──────────────────────────────────────────────────────╮
-        │ > fix the flaky test in store_test.go|                │
-        ╰──────────────────────────────────────────────────────╯
-          ? for shortcuts
-        """), "✶ Thinking… (12s · ↑ 1.2k tokens · esc to interrupt)")
-
-        // An input of two lines, the cursor on the second.
-        XCTAssertEqual(Self.line("""
-        ● Done. All 42 tests pass.
-
-        ────────────────────────────────────────
-        > now update the changelog
-          and the docs|
-        ────────────────────────────────────────
-          ⏵⏵ accept edits on (shift+tab to cycle)
-        """), "● Done. All 42 tests pass.")
-
-        // Text in a box above the input is skipped too.
-        XCTAssertEqual(Self.line("""
-        ✻ Compacting conversation… (40s)
-        ╭────────────────────────╮
-        │ Tip: press # to note │
-        ╰────────────────────────╯
-        ────────────────────────────
-        > |
-        ────────────────────────────
-          ? for shortcuts
-        """), "✻ Compacting conversation… (40s)")
-    }
-
-    /// Codex: its progress line, its input after a prompt, its context line.
-    func testScreenLineCodex() {
-        XCTAssertEqual(Self.line("""
-        • Explored
-          └ Read main.go, handler.go
-
-        • Working (23s • esc to interrupt)
-
-        › Summarize recent commits|
-
-          100% context left · ? for shortcuts
-        """), "• Working (23s • esc to interrupt)")
-    }
-
-    /// Devin: its status bar under the input, which today's line showed.
-    func testScreenLineDevin() {
-        XCTAssertEqual(Self.line("""
-          Edited src/app.ts (+12 -3)
-
-        ⠹ Running tests… (8s)
-
-        ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-        ❯ |
-        ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-        SWE-2 High · bypass    ctrl+o details · opt+t thinking
-        """), "⠹ Running tests… (8s)")
-
-        // The input's top edge carries the window's title; it is an edge
-        // still, not the line.
-        XCTAssertEqual(Self.line("""
-          Edited src/app.ts (+12 -3)
-
-        ⠹ Running tests… (8s)
-        ──────────── api session ────────────
-        ❯ |
-        ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-        SWE-2 High · bypass    ctrl+o details · opt+t thinking
-        """), "⠹ Running tests… (8s)")
-    }
-
-    /// Pi: its working line over an editor between rules, a footer of two.
-    func testScreenLinePi() {
-        XCTAssertEqual(Self.line("""
-         Reading src/index.ts
-
-        ⠙ Working... (esc to interrupt)
-        ─────────────────────────────────────────
-         |
-        ─────────────────────────────────────────
-        ~/project (main)
-        ↑12k ↓3.4k $0.042  23.1%/200k  model-name
-        """), "⠙ Working... (esc to interrupt)")
-    }
-
-    /// A shell at its prompt shows the prompt's line; a command printing,
-    /// its last output; blank rows under the cursor don't count.
-    func testScreenLineShell() {
-        XCTAssertEqual(Self.line("""
-        alice@alice-laptop ~ % ls
-        Makefile  README.md  src
-        alice@alice-laptop ~ % |
-
-
-        """), "alice@alice-laptop ~ %")
-        XCTAssertEqual(Self.line("""
-        $ go test ./...
-        ok   example.com/app/store   0.412s
-        ok   example.com/app/api     1.208s
-        |
-
-        """), "ok   example.com/app/api     1.208s")
-        // A rule a command printed is a line like another.
-        XCTAssertEqual(Self.line("""
-        $ ./build.sh
-        ────────────
-        |
-        """), "────────────")
-    }
-
-    /// No cursor, a cursor out of the rows, or nothing above the input:
-    /// the screen's last line that is not blank, as before.
-    func testScreenLineFallback() {
-        XCTAssertEqual(TerminalActivity.screenLine([], cursor: nil), "")
-        XCTAssertEqual(TerminalActivity.screenLine(["", "  ", ""], cursor: 1), "")
-        XCTAssertEqual(TerminalActivity.screenLine(["one", "two", ""], cursor: nil), "two")
-        XCTAssertEqual(TerminalActivity.screenLine(["one", "two"], cursor: 5), "two")
-        XCTAssertEqual(Self.line("""
-        ──────
-        > |
-        ──────
-        status bar
-        """), "status bar")
-        let long = String(repeating: "界", count: 100)
-        XCTAssertEqual(TerminalActivity.screenLine([long, "|", "bar"], cursor: 1), String(repeating: "界", count: 80))
-    }
-
-    /// A screen of 40 rows with text on the rows given, as captured.
-    private static func rows(_ text: [Int: String]) -> [String] {
-        (0..<40).map { text[$0] ?? "" }
-    }
-
-    private static let rule = String(repeating: "─", count: 100)
-
-    /// Claude Code idle, as captured in a 100×40 terminal, names made up:
-    /// its cursor on the input's row (2, 36), shown. Working, it may hide
-    /// the cursor and leave it under its last line: the input still finds
-    /// the line.
-    func testScreenLineClaudeCodeCaptured() {
-        var screen = Self.rows([
-            1: " ▐▛███▜▌   Claude Code v2.1.0", 2: "▝▜█████▛▘  Model · Example Org", 3: "  ▘▘ ▝▝    ~/project",
-            34: String(repeating: " ", count: 60) + "✔ Update installed · Restart to update",
-            35: Self.rule, 36: "❯ ", 37: Self.rule,
-            38: "  🏢 Example Org  🖥 alice-laptop  📁 ~/project  🤖 Model  📟 v2.1.0",
-            39: "  ⏵⏵ bypass permissions on (shift+tab to cycle)",
-        ])
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 36), "\u{2714}\u{FE0E} Update installed · Restart to update")
-        screen[34] = "✻ Refactoring… (1m 15s · esc to interrupt)"
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 36), "✻ Refactoring… (1m 15s · esc to interrupt)")
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 39), "✻ Refactoring… (1m 15s · esc to interrupt)", "cursor on the last status line")
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: nil), "✻ Refactoring… (1m 15s · esc to interrupt)")
-    }
-
-    /// Devin idle, as captured: drawn from the top, not full-screen, its
-    /// cursor after its prompt ❭ (2, 10), shown, and its status bar under
-    /// the input, which the line showed before.
-    func testScreenLineDevinCaptured() {
-        let screen = Self.rows([
-            1: "⠀⣴⣾⣶⡄⠀⠀⠀⠀", 2: "⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI", 3: "⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.0", 4: "⠀⠻⢿⠿⠃⠀⠀⠀⠀",
-            6: " Pro · 40% remaining (resets in 1d 19h)", 8: " \u{23FA} ~/project",
-            9: "──────────── iOS project ────────────", 10: "❭ Ask Devin to build features, fix bugs, or work on your code", 11: Self.rule,
-            12: "SWE-2 High · bypass                                     Press Ctrl+O to view the full thinking trace",
-        ])
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 10), "\u{23FA}\u{FE0E} ~/project")
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 13), "\u{23FA}\u{FE0E} ~/project", "cursor under the status bar")
-    }
-
-    /// Pi idle, as captured: an editor with no prompt between rules, the
-    /// cursor in it (0, 35), hidden, a footer of three lines under it.
-    func testScreenLinePiCaptured() {
-        var screen = Self.rows([
-            1: " ▀▀█  v1.3.0", 2: " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
-            3: " Press ctrl+o to show full startup help and loaded resources.",
-            5: " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
-            7: "[Skills]", 8: "  example-skill", 10: "[Extensions]", 11: "  example-extension",
-            14: Self.rule, 15: " Update Available", 16: " New version 1.6.0 is available. Run pi update", 17: " Changelog: https://pi.dev/changelog", 18: Self.rule,
-            34: Self.rule, 36: Self.rule,
-            37: "~/project", 38: "0.0%/1.0M (auto)                                                     auto/model-name • high", 39: "🖥alice-laptop",
-        ])
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 35), "Changelog: https://pi.dev/changelog")
-        screen[33] = " ⠙ Working... (esc to interrupt)"
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 35), "⠙ Working... (esc to interrupt)")
-    }
-
-    /// Codex asked to sign in, as captured, its cursor hidden at (1, 36):
-    /// no input, so its last line.
-    func testScreenLineCodexSignIn() {
-        let screen = Self.rows([
-            0: "  Welcome to Codex, OpenAI's command-line coding agent",
-            2: "  Sign in with ChatGPT to use Codex as part of your paid plan", 3: "  or connect an API key for usage-based billing",
-            5: "> 1. Sign in with ChatGPT", 6: "     Usage included with Plus, Pro, Business, and Enterprise plans",
-            8: "  2. Sign in with Device Code", 9: "     Sign in from another device with a one-time code",
-            11: "  3. Sign in another way", 12: "     Use an OpenAI API key", 14: "  Press enter to continue",
-        ])
-        XCTAssertEqual(TerminalActivity.screenLine(screen, cursor: 36), "  Press enter to continue")
-    }
-
-    /// A shell whose prompt is ❯ (Starship) is a shell: no rules round it;
-    /// nor does a table a command printed make an input.
-    func testScreenLineShellNotAnInput() {
-        XCTAssertEqual(Self.line("""
-        ~/project on main
-        ❯ make
-        ok
-        ~/project on main
-        ❯ |
-        """), "❯")
-        XCTAssertEqual(Self.line("""
-        ❯ make
-        built in 2s
-        |
-        """), "built in 2s")
-        XCTAssertEqual(Self.line("""
-        ┌──────┐
-        │ a  b │
-        └──────┘
-        $ |
-        """), "$")
+        let rule = Host.ProgramStatus(id: "a", state: "working", msg: "──────")
+        XCTAssertEqual(TerminalLive.state(title: "api", program: nil, records: [rule], seen: nil, connected: true).line, "")
+        let titled = Host.ProgramStatus(id: "a", state: "working", msg: "──── api session ────")
+        XCTAssertEqual(TerminalLive.state(title: "api", program: nil, records: [titled], seen: nil, connected: true).line, "")
     }
 
     /// The most urgent record's message is the line, in any state; done or
-    /// failed, the last message it had; else the screen's. A blank one is
-    /// none, and line breaks are spaces.
+    /// failed, the last message it had; otherwise empty (no screen scraping).
+    /// A blank message is none, and line breaks are spaces.
     @MainActor func testRecordMessageIsTheLine() {
         func line(_ r: [Host.ProgramStatus], seen: Date? = nil) -> String {
-            TerminalLive.state(title: "api", program: nil, records: r, seen: seen, line: "status bar", connected: true).line
+            TerminalLive.state(title: "api", program: nil, records: r, seen: seen, connected: true).line
         }
         let at = Date(timeIntervalSince1970: 10)
         XCTAssertEqual(line([.init(id: "a", state: "blocked", app: "claude-code", title: "Permission", msg: "Allow Bash: rm -rf build?\nyes / no", updated: at)]),
                        "Allow Bash: rm -rf build? yes / no")
-        XCTAssertEqual(line([.init(id: "a", state: "blocked", msg: nil, updated: at)]), "status bar")
+        XCTAssertEqual(line([.init(id: "a", state: "blocked", msg: nil, updated: at)]), "")
         XCTAssertEqual(line([.init(id: "a", state: "working", msg: "Waiting for the dev build", lastMsg: "Older", updated: at)]), "Waiting for the dev build")
-        XCTAssertEqual(line([.init(id: "a", state: "working", msg: " \n ", lastMsg: "Older", updated: at)]), "status bar", "lastMsg only once done")
+        XCTAssertEqual(line([.init(id: "a", state: "working", msg: " \n ", lastMsg: "Older", updated: at)]), "", "lastMsg only once done")
         XCTAssertEqual(line([.init(id: "a", state: "idle", msg: "Ready", updated: at)]), "Ready")
         XCTAssertEqual(line([.init(id: "a", state: "done", lastMsg: "Correct the lint count", updated: at)]), "Correct the lint count")
         XCTAssertEqual(line([.init(id: "a", state: "error", msg: "Build failed", lastMsg: "Older", updated: at)]), "Build failed")
-        XCTAssertEqual(line([.init(id: "a", state: "done", lastMsg: "Correct the lint count", updated: at)], seen: at), "status bar", "a seen done record does not count")
+        XCTAssertEqual(line([.init(id: "a", state: "done", lastMsg: "Correct the lint count", updated: at)], seen: at), "", "a seen done record does not count")
         // The most urgent record's own: the blocked one, not the working one's.
         XCTAssertEqual(line([.init(id: "w", state: "working", msg: "Reading files", updated: at),
                              .init(id: "b", state: "blocked", msg: "Allow edit?", updated: at)]), "Allow edit?")
         XCTAssertEqual(line([.init(id: "w", state: "working", msg: "Reading files", updated: at),
                              .init(id: "d", state: "done", lastMsg: "Wrote it", updated: at)], seen: at), "Reading files", "seen done skipped")
-        XCTAssertEqual(line([]), "status bar")
+        XCTAssertEqual(line([]), "")
         XCTAssertEqual(TerminalLive.state(title: "", program: nil, records: [], seen: nil, connected: true).line, "")
     }
 
-    /// Through the activity: a record's message wins over the line the
-    /// screen read; done, its last message; with none, the screen's.
-    @MainActor func testRecordMessageWinsOverScreen() {
+    /// Through the activity: a record's message drives the line; done uses
+    /// its last message; with no record or blank message, the line is empty.
+    @MainActor func testRecordMessageUpdatesThroughActivity() {
         let d = FakeDriver(), w = Waits(), t = Tasks()
         let clock = Date(timeIntervalSince1970: 1_800_000_000)
         let l = live(d, w, t) { clock }
         var records = [Host.ProgramStatus(id: "a", state: "working", app: "claude-code", msg: "Waiting for the dev build", updated: clock)]
-        l.show(source(state: { TerminalLive.state(title: "api", program: nil, records: records, seen: nil, connected: true) },
-                      lines: { done in done("SWE-2 High · bypass") }), owner: UUID())
+        l.show(source(state: { TerminalLive.state(title: "api", program: nil, records: records, seen: nil, connected: true) }), owner: UUID())
         w.run()
         XCTAssertEqual(l.sent?.line, "Waiting for the dev build")
 
@@ -491,15 +197,15 @@ nonisolated final class TerminalLiveTests: XCTestCase {
             w.run()
         }
         step { records[0].msg = "   " }
-        XCTAssertEqual(l.sent?.line, "SWE-2 High · bypass", "a blank message is none")
+        XCTAssertEqual(l.sent?.line, "", "a blank message is none")
         step { records[0].state = "blocked"; records[0].msg = "Allow Bash: make test?" }
         XCTAssertEqual(l.sent?.line, "Allow Bash: make test?")
         step { records[0].state = "done"; records[0].msg = nil; records[0].lastMsg = "Correct the lint count" }
         XCTAssertEqual(l.sent?.line, "Correct the lint count")
         step { records = [] }
-        XCTAssertEqual(l.sent?.line, "SWE-2 High · bypass", "no record: the screen's")
+        XCTAssertEqual(l.sent?.line, "", "no record: empty line")
         XCTAssertEqual(d.updates.map(\.state.line),
-                       ["SWE-2 High · bypass", "Allow Bash: make test?", "Correct the lint count", "SWE-2 High · bypass"])
+                       ["", "Allow Bash: make test?", "Correct the lint count", ""])
     }
 
     /// A done or error record the activity shows is reported seen as the
@@ -573,7 +279,8 @@ nonisolated final class TerminalLiveTests: XCTestCase {
                                               block: String(repeating: "b", count: 64))
             var r = Self.record(String(repeating: "i", count: 64), "blocked", at: 1_800_000_000, title: wide, app: String(repeating: "a", count: 64), progress: 100)
             r.kind = "permission"
-            let s = TerminalLive.state(title: wide, program: String(repeating: "p", count: 64), records: [r], seen: nil, line: wide, connected: true)
+            r.msg = wide
+            let s = TerminalLive.state(title: wide, program: String(repeating: "p", count: 64), records: [r], seen: nil, connected: true)
             for (field, max) in [(s.title, 400), (s.record?.title ?? "", 400), (s.line, 240), (attributes.hostName, 400)] {
                 XCTAssertLessThanOrEqual(field.utf8.count, max)
                 XCTAssertGreaterThan(field.utf8.count, max - 61, "cut no shorter than one character needs")
@@ -585,10 +292,9 @@ nonisolated final class TerminalLiveTests: XCTestCase {
         XCTAssertEqual(TerminalLive.state(title: String(repeating: "x", count: 300), program: nil, records: [], seen: nil, connected: true).title.count, 200)
     }
 
-    @MainActor private func source(block: String = "b1", state: @escaping () -> TerminalActivity.ContentState,
-                                   lines: @escaping (@escaping @MainActor @Sendable (String) -> Void) -> Void = { _ in }) -> TerminalLive.Source {
+    @MainActor private func source(block: String = "b1", state: @escaping () -> TerminalActivity.ContentState) -> TerminalLive.Source {
         .init(attributes: TerminalActivity(host: UUID(uuidString: "00000000-0000-4000-8000-00000000a11c")!, hostName: "alice-laptop", session: "s1", block: block),
-              state: state, readLine: lines)
+              state: state)
     }
 
     @Observable @MainActor final class Model {
@@ -617,51 +323,35 @@ nonisolated final class TerminalLiveTests: XCTestCase {
 
     /// Updates come at most once per two seconds, the changes meanwhile
     /// joining one; one of the same state is not sent. A change of what the
-    /// state reads, and output that changes the line, both update.
+    /// state reads updates by itself.
     @MainActor func testUpdatesCoalesce() {
         let d = FakeDriver(), w = Waits(), t = Tasks()
         var clock = Date(timeIntervalSince1970: 1_800_000_000)
         let l = live(d, w, t) { clock }
         let m = Model()
-        var screen = "$ make"
-        var reads = 0
         let owner = UUID()
-        l.show(source(state: { .init(title: m.title, line: "", connected: m.connected) }, lines: { done in
-            reads += 1
-            done(screen)
-        }), owner: owner)
+        l.show(source(state: { .init(title: m.title, line: "", connected: m.connected) }), owner: owner)
         XCTAssertEqual(d.calls, ["start b1"])
-        XCTAssertEqual(reads, 1)
-        // The line read at the start came at once: its update waits two seconds.
-        XCTAssertEqual(w.all.count, 1)
-        XCTAssertEqual(w.all.first?.wait, 2)
+        XCTAssertTrue(w.all.isEmpty)
 
-        // Changes meanwhile join it.
+        // Changes meanwhile join one update after the interval.
         m.title = "api 2"
-        l.outputChanged()
+        l.changed()
         l.changed()
         XCTAssertEqual(w.all.count, 1)
+        XCTAssertEqual(w.all.first?.wait, 2)
         clock += 2
-        screen = "$ make test"
         w.run()
         XCTAssertEqual(d.calls, ["start b1", "update"], "one update for all of them")
         XCTAssertEqual(d.updates.last?.state.title, "api 2")
         XCTAssertNil(d.updates.last?.stale)
-
-        // The output read a new line, which updates two seconds after the last.
-        XCTAssertEqual(reads, 2)
-        XCTAssertEqual(w.all.first?.wait, 2)
-        clock += 0.5
-        w.run()
-        XCTAssertEqual(d.updates.count, 2)
-        XCTAssertEqual(d.updates.last?.state.line, "$ make test")
 
         // Nothing changed: no update.
         clock += 5
         l.changed()
         XCTAssertEqual(w.all.first?.wait, 0, "the interval has passed")
         w.run()
-        XCTAssertEqual(d.updates.count, 2)
+        XCTAssertEqual(d.updates.count, 1)
 
         // A change the state observes asks for an update by itself.
         m.connected = false
@@ -673,7 +363,7 @@ nonisolated final class TerminalLiveTests: XCTestCase {
         wait(for: [changed], timeout: 5)
         w.run()
         XCTAssertEqual(d.updates.last?.state.connected, false)
-        XCTAssertEqual(d.updates.count, 3)
+        XCTAssertEqual(d.updates.count, 2)
     }
 
     /// Back within the grace, the streams were never suspended; the task
@@ -883,20 +573,37 @@ nonisolated final class TerminalLiveTests: XCTestCase {
         XCTAssertEqual(d.started.map(\.block), ["b1", "b3"])
     }
 
-    /// The screen is read for the line only while an activity shows.
-    @MainActor func testNoReadWithoutActivity() {
+    /// Turning Live Activities off in Settings ends the running activity
+    /// immediately; turning it back on starts it again for the open screen.
+    @MainActor func testToggleLiveActivitiesSetting() {
+        let defaults = UserDefaults.standard
+        let old = defaults.object(forKey: TerminalLive.enabledKey)
+        defer {
+            if let old { defaults.set(old, forKey: TerminalLive.enabledKey) }
+            else { defaults.removeObject(forKey: TerminalLive.enabledKey) }
+        }
+        defaults.removeObject(forKey: TerminalLive.enabledKey)
+        XCTAssertTrue(TerminalLive.isEnabled, "enabled by default")
+        TerminalLive.isEnabled = false
+        XCTAssertFalse(TerminalLive.isEnabled)
+        TerminalLive.isEnabled = true
+        XCTAssertTrue(TerminalLive.isEnabled)
+
         let d = FakeDriver(), w = Waits(), t = Tasks()
         let l = live(d, w, t) { Date(timeIntervalSince1970: 1_800_000_000) }
-        d.enabled = false
-        var reads = 0
-        l.show(source(state: { .init(title: "api", line: "", connected: true) }, lines: { _ in reads += 1 }), owner: UUID())
-        l.outputChanged()
-        w.run()
-        XCTAssertEqual(reads, 0)
-        d.enabled = true
-        l.active()
+        l.show(source(state: { .init(title: "api", line: "", connected: true) }), owner: UUID())
         XCTAssertEqual(d.started.count, 1)
-        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(d.running)
+
+        d.enabled = false
+        l.setEnabled(false)
+        XCTAssertFalse(d.running)
+        XCTAssertEqual(d.calls.last, "end")
+
+        d.enabled = true
+        l.setEnabled(true)
+        XCTAssertEqual(d.started.count, 2)
+        XCTAssertTrue(d.running)
     }
 
     /// A program that finishes while the app is in the background is not

@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Live Activities now show the session title as the main headline with structured status messages underneath, and can be toggled on or off in Settings.
 - Kept Composer's Send button and centered KeyBar visible when the expanded sidebar pushes panes right, and aligned the sidebar footer buttons with the KeyBar's baseline on iPhone Duo.
 - Kept all iPad and unfolded iPhone Duo sidebar buttons at full 44 pt size, synced header top alignment across sidebar and terminal, and removed double bottom padding above the home-indicator safe area.
 - Refined iPad and unfolded iPhone Duo optical alignment: unified the 44 pt sidebar toggle and top baseline, aligned the title pill flush with pane cards, and baseline-aligned short paths.
@@ -255,6 +256,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 锁屏实时活动现在以会话标题为主标题、下方仅显示程序上报的状态消息（不再抓取终端折行残片），并可在「设置」中随时开启或关闭实时活动。
 - 修复展开侧边栏向右推开窗格时 Composer 发送按钮被推出屏外的问题，并将 iPhone Duo 左侧底部按钮组与右侧终端按键栏对齐到同一水平视觉基线。
 - 统一 iPad 与展开态 iPhone Duo 左侧边栏按钮为 44 pt 标准尺寸，顶栏与侧边栏共用同一安全区基线，底部边距改用安全区与间距取最大值以消除重复留白。
 - 优化 iPad 与展开态 iPhone Duo 主要工具栏和按钮的视觉对齐：统一侧边栏切换按钮为 44 pt 同基线不跳动、标题胶囊与窗格卡片左缘齐平，并按文字基线对齐短路径后缀。

@@ -33,13 +33,18 @@ final class TerminalLive {
 
     /// The terminal it shows. state reads the host and the stream as of
     /// the moment, with the line only when a record's message is it; a
-    /// change of what it read updates the activity. readLine reads the
-    /// screen's line (TerminalActivity.screenLine), maybe later, maybe
-    /// never, as a terminal not drawn yet has no screen.
+    /// change of what it read updates the activity.
     struct Source {
         let attributes: TerminalActivity
         let state: () -> TerminalActivity.ContentState
-        let readLine: (_ done: @escaping @MainActor @Sendable (String) -> Void) -> Void
+    }
+
+    /// The stored switch for Live Activities; on until the user turns it off.
+    static let enabledKey = "liveActivities"
+
+    static var isEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
     /// Runs work after a wait, in seconds; a test runs it when it chooses.
@@ -67,9 +72,6 @@ final class TerminalLive {
     private var key: ObjectIdentifier { ObjectIdentifier(self) }
     /// The screen whose activity the user dismissed: it starts none again.
     private var declined: UUID?
-    /// The line read last, and whether output came since it was read.
-    private var line = ""
-    private var lineDirty = false
     /// The state sent last, and when.
     private(set) var sent: TerminalActivity.ContentState?
     private var lastUpdate: Date?
@@ -106,12 +108,10 @@ final class TerminalLive {
             if owner != nil { driver.end() }
             owner = o
             sent = nil
-            line = ""
             due = nil
             seenReported = nil
         }
         source = s
-        lineDirty = true
         if !same || !driver.running { start() }
         publish()
     }
@@ -132,10 +132,19 @@ final class TerminalLive {
         paused = false
     }
 
-    /// The terminal printed: its last line may have changed.
-    func outputChanged() {
-        lineDirty = true
-        changed()
+    /// The user toggled Live Activities in Settings: end any running activity
+    /// immediately when turned off, or start/publish for the active screen
+    /// when turned back on.
+    func setEnabled(_ on: Bool) {
+        if !on {
+            due = nil
+            driver.end()
+            sent = nil
+        } else if owner != nil, source != nil, !paused {
+            declined = nil
+            if !driver.running { start() }
+            publish(force: true)
+        }
     }
 
     /// The app left the foreground: the streams stay open for the grace,
@@ -236,26 +245,12 @@ final class TerminalLive {
             sent = s
             lastUpdate = now()
         }
-        // A new line comes as a change, in the next update.
-        if lineDirty {
-            lineDirty = false
-            let o = owner
-            source.readLine { [weak self] l in
-                guard let self, self.owner == o, l != self.line else { return }
-                self.line = l
-                self.changed()
-            }
-        }
     }
 
     private func state(_ source: Source) -> TerminalActivity.ContentState {
-        // A line the state has, a record's message, wins; a rule alone is
-        // none: a box's edge or a separator a command printed says nothing.
+        // A rule alone is none: a box's edge or a separator says nothing.
         var s = source.state()
-        if s.line.isEmpty || TerminalActivity.rule(s.line) {
-            let l = line.shownText.trimmingCharacters(in: .whitespaces)
-            s.line = TerminalActivity.rule(l) ? "" : l
-        }
+        if TerminalActivity.rule(s.line) { s.line = "" }
         return s
     }
 
@@ -271,21 +266,21 @@ final class TerminalLive {
     }
 
     /// The activity's state of a block's terminal: the window's title, the
-    /// tile, the block's most urgent record, the line cut short: the
-    /// record's message, in any state, which says what the program does or
-    /// waits for; else, done or failed, the last message it had; else,
-    /// for a program that reports none, the screen's.
+    /// tile, the block's most urgent record, and the record's message cut
+    /// short (or, done or failed, the last message it had); empty when no
+    /// record reports a message.
     static func state(title: String, program: String?, records: [Host.ProgramStatus], seen: Date?,
-                      line screen: String = "", connected: Bool) -> TerminalActivity.ContentState {
+                      connected: Bool) -> TerminalActivity.ContentState {
         let u = Host.ProgramStatus.mostUrgent(records, seen: seen)
         let r = u.flatMap { $0.state == "idle" ? nil : $0 }
         func text(_ s: String?) -> String? {
             let t = s?.split(whereSeparator: \.isNewline).joined(separator: " ").shownText
                 .trimmingCharacters(in: .whitespaces)
-            return t?.isEmpty == false ? t : nil
+            guard let t, !t.isEmpty, !TerminalActivity.rule(t) else { return nil }
+            return t
         }
         let finished = u?.state == "done" || u?.state == "error"
-        let line = text(u?.msg) ?? (finished ? text(u?.lastMsg) : nil) ?? screen.shownText
+        let line = text(u?.msg) ?? (finished ? text(u?.lastMsg) : nil) ?? ""
         func shown(_ s: String) -> String { TerminalActivity.cut(s.shownText.trimmingCharacters(in: .whitespaces)) }
         return .init(title: shown(title), program: WidgetPublisher.program(r?.app, block: program),
                      record: r.map { .init(id: $0.id, state: $0.state, kind: $0.kind, progress: $0.progress, title: $0.title.map(shown), updated: $0.updated) },
