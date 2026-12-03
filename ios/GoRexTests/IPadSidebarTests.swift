@@ -24,21 +24,24 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertTrue(IPadSafeArea.isSideStatusBar(left: 0, right: 59, top: 0))
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 59, top: 0), 24)
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 59, top: 0), 24)
-        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 59, top: 0), 34)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 59, top: 0), 30)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 59, top: 0), 30)
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 59, right: 0, top: 0), 24)
 
         // iPad (status bar on top, no side status bar): no extra top padding.
         XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 24))
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 24), 0)
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 24), 24)
-        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24), 34)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 24), 30)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24), 30)
 
         // Unfolded iPhone Duo portrait: must stay >= safeAreaInsets.top (59 pt) so status bar never swallows taps.
         XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 59))
         XCTAssertTrue(IPadSafeArea.isDuoPortraitTop(left: 0, right: 0, top: 59))
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 59), 0)
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 59)
-        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 59), 61)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 59), 59)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 59), 59)
     }
 
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {

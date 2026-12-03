@@ -35,7 +35,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
     @State private var renameText = ""
 
-    private static var buttonSize: CGFloat { 38 }
+    private static var headerButtonSize: CGFloat { 44 }
+    private static var buttonSize: CGFloat { 40 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -111,7 +112,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
     private var expandedHeader: some View {
         HStack(spacing: 8) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
+            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
 
             if inbox {
@@ -494,7 +495,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         }
                     }
 
-                HStack(spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(title.isEmpty ? " " : title.asText)
                         .font(.subheadline.weight(selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.86))
@@ -592,7 +593,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
     // MARK: - Compact Icon Rail (64 pt)
@@ -603,7 +604,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             : IPadRailBuilder.items(hosts: hosts, space: currentSpace, book: book, expanded: expanded, collapsed: collapsed, current: current)
 
         return VStack(spacing: 0) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
+            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
                 .accessibilityIdentifier("ipad-sidebar-hide")
                 .padding(.top, headerTopInset)
                 .padding(.bottom, 10)
@@ -654,7 +655,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .accessibilityIdentifier("ipad-sidebar-expand")
             }
             .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
         }
     }
 

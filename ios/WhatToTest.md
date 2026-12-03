@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Refined iPad and unfolded iPhone Duo optical alignment: unified the 44 pt sidebar toggle and top baseline, aligned the title pill flush with pane cards, and baseline-aligned short paths.
 - Fixed the top-left sidebar toggle button becoming untappable on unfolded iPhone Duo in portrait by keeping it below the system status-bar safe area.
 - Reclaimed wasted top header space on unfolded iPhone Duo in portrait by aligning the header bar beside the top-right status ring, and fixed bottom pane card shadows clipping at the safe-area edge.
 - Inset the top-left sidebar toggle and top header bar on unfolded iPhone Duo in landscape so the rounded screen corner no longer clips the button.
@@ -252,6 +253,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 优化 iPad 与展开态 iPhone Duo 主要工具栏和按钮的视觉对齐：统一侧边栏切换按钮为 44 pt 同基线不跳动、标题胶囊与窗格卡片左缘齐平，并按文字基线对齐短路径后缀。
 - 修复展开态 iPhone Duo 竖屏下左上角侧边栏切换按钮因落入状态栏安全区而无法点击的问题。
 - 优化展开态 iPhone Duo 竖屏顶栏间距，将顶栏与右上角状态环齐平以减少顶部留白，并修复底部窗格卡片阴影在安全区边缘被截断的问题。
 - 调整展开态 iPhone Duo 横屏下左上角侧边栏按钮与顶栏的顶部间距，避免被屏幕大圆角裁切。
