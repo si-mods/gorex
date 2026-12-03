@@ -190,14 +190,16 @@ func (a *App) toggleInbox() {
 	a.inboxOpen = !a.inboxOpen
 }
 
-// inboxBadgeColors returns the background and text ink for an Inbox count
-// badge: danger red with white text when any item failed, else attention
-// orange with dark ink.
+// inboxBadgeColors returns the background and contrasting text ink for an Inbox
+// count badge: danger when any item failed, else attention, with foreground
+// derived from the fill via inkOnFill so themes with darker or lighter
+// semantic colors stay readable.
 func inboxBadgeColors(k *colors, hasError bool) (bg, fg ui.Color) {
+	bg = k.attention
 	if hasError {
-		return k.danger, ui.Hex("#ffffff")
+		bg = k.danger
 	}
-	return k.attention, ui.Hex("#10151c")
+	return bg, inkOnFill(bg)
 }
 
 // inboxButton renders the badged Inbox toggle button, scanning items on demand.

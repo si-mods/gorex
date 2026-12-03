@@ -324,7 +324,7 @@ func (a *App) panesWithBottom(c *ui.Context, k *colors, left, right, bottom floa
 // the buttons that make the first — a new tab, and the command palette.
 func (a *App) emptyNoTab(c *ui.Context, k *colors) {
 	emptyPage(c, k, func(p *ui.Painter, r ui.Rect, k *colors) {
-		drawEmptyScene(p, r, k, true, c.Theme().Dark)
+		drawEmptyScene(p, r, k, true)
 	}, locales.EmptyNoTab(), locales.EmptyNoTabNote(),
 		emptyAction{locales.CmdNewTab(), func() { a.newProjectTab() }},
 		emptyAction{locales.CmdCommandPalette(), func() { a.openPalette() }})

@@ -76,7 +76,7 @@ const (
 // window — a tab strip of bars and one card with placeholder bars — and,
 // when the state has a next step, a round + button at the card's corner.
 // It is canvas operations, not an SVG, so it takes the window's colors.
-func drawEmptyScene(p *ui.Painter, r ui.Rect, k *colors, next, dark bool) {
+func drawEmptyScene(p *ui.Painter, r ui.Rect, k *colors, next bool) {
 	// The window's card: a surface shape with a soft shadow.
 	p.Shadow(r, k.radius(radiusM), 0, 4, 16, 0, k.shadow)
 	p.Fill(r, k.surface, k.radius(radiusM))
@@ -99,12 +99,8 @@ func drawEmptyScene(p *ui.Painter, r ui.Rect, k *colors, next, dark bool) {
 	d := float32(20)
 	plus := ui.Rect{X: card.X + card.W - d - 4, Y: card.Y + card.H - d - 4, W: d, H: d}
 	p.Fill(plus, k.emptyMark, k.capsule(d))
-	// The plus is on emptyMark, not on the accent: its ink is not a theme's
-	// accentText.
-	ink := ui.Hex("#ffffff")
-	if dark {
-		ink = ui.Hex("#10151c")
-	}
+	// The plus is on emptyMark, not on the accent: derive ink from emptyMark.
+	ink := inkOnFill(k.emptyMark)
 	cx, cy := plus.X+d/2, plus.Y+d/2
 	p.Line(cx-4, cy, cx+4, cy, 1.6, ink)
 	p.Line(cx, cy-4, cx, cy+4, 1.6, ink)

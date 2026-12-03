@@ -50,7 +50,7 @@ Three issues affect how GoRex Desktop surfaces program activity across tabs and 
 
 ### Desktop Inbox entry and presentation
 
-- **Sidebar mode** (`left` or `right` tab placement, sidebar visible): an Inbox icon button (`assets/icons/inbox.svg`) sits in the sidebar footer beside Settings and New Project, showing a capsule count badge when `attentionCount > 0` (`k.danger` with white text when `hasError`, else `k.attention` with dark ink). Toggling it sets `a.inboxMode` and swaps the sidebar's scrollable list between `projectsList` and `inboxList`.
+- **Sidebar mode** (`left` or `right` tab placement, sidebar visible): an Inbox icon button (`assets/icons/inbox.svg`) sits in the sidebar footer beside Settings and New Project, showing a capsule count badge when `attentionCount > 0` (`k.danger` when `hasError`, else `k.attention`, with foreground ink derived via `inkOnFill` so themed fills keep contrast). Toggling it sets `a.inboxMode` and swaps the sidebar's scrollable list between `projectsList` and `inboxList`.
 - **Horizontal tab bar or hidden sidebar** (`above`, `below`, or `prefs.SidebarHidden`): the same badged Inbox button appears beside `titleButtons` and opens an Inbox popover (`popoverBase` with `glassPanel`, `popoverShadow`, `radiusXL`, 340 DIP wide) rendering the same `inboxList`.
 - **Hierarchy inside `inboxList`** (flat two-tier layout inspired by T3 Code's inbox sidebar):
   - Quiet top header with "Needs You" title and muted count when `attentionCount > 0`.

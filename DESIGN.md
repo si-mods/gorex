@@ -35,6 +35,14 @@ new color is a new field in both sets, named by its role (`panelSel`,
 (`programs.go`) and the user's own colors (workspace colors, terminal
 themes) are data, not part of this set.
 
+Text or glyphs drawn directly on a solid semantic fill (`k.attention`,
+`k.danger`, `k.emptyMark`) must derive their foreground ink with
+`inkOnFill(bg)` (`style.go`), never a literal `#ffffff` or `#10151c`:
+themes override semantic colors to darker or lighter shades where a
+fixed ink loses contrast. `TestDesignTokens` (`tokens_test.go`) fails on
+`ui.Hex`, `ui.RGB`, and `ui.RGBA` color literals outside the color
+definitions and brand data files.
+
 ## Shaders
 
 GoRex draws its glass, its window background and its inactive controls

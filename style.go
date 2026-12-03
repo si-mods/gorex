@@ -561,6 +561,19 @@ func inkLadder(face ui.Color) *colors {
 	return k
 }
 
+// inkOnFill returns white or dark ink for bold text or glyphs drawn directly on
+// a solid semantic fill (such as a badge, pill, or filled icon). White is
+// chosen whenever it achieves at least 3:1 contrast (covering mid-tone reds,
+// oranges, and blues like #ef4444 or #b97a1e where pure WCAG midpoint picks
+// black); brighter fills have >7:1 contrast with black.
+func inkOnFill(fill ui.Color) ui.Color {
+	white := ui.RGBA(255, 255, 255, 1)
+	if contrast(white, fill) >= faceMutedContrast {
+		return white
+	}
+	return ui.RGBA(0, 0, 0, 1)
+}
+
 // withLadder returns k with the text ladder of ref: k itself when ref is k,
 // else a copy.
 func withLadder(k, ref *colors) *colors {

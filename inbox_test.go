@@ -65,6 +65,36 @@ func TestInboxBadgeText(t *testing.T) {
 	}
 }
 
+func TestInboxBadgeColors(t *testing.T) {
+	white := ui.RGBA(255, 255, 255, 1)
+	cases := []struct {
+		name      string
+		k         colors
+		hasError  bool
+		wantLight bool // true when foreground ink should be white
+	}{
+		{"builtin light attention", lightColors, false, false},
+		{"builtin dark attention", darkColors, false, false},
+		{"builtin light danger", lightColors, true, true},
+		{"builtin dark danger", darkColors, true, true},
+		{"dark themed attention", colors{attention: ui.Hex("#b97a1e"), danger: ui.Hex("#ef4444")}, false, true},
+		{"deep themed attention", colors{attention: ui.Hex("#78350f"), danger: ui.Hex("#ef4444")}, false, true},
+		{"light themed danger", colors{attention: ui.Hex("#f59e0b"), danger: ui.Hex("#fca5a5")}, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bg, fg := inboxBadgeColors(&tc.k, tc.hasError)
+			if r := contrast(fg, bg); r < faceMutedContrast {
+				t.Errorf("contrast(%v, %v) = %.2f, want >= %.1f", fg, bg, r, faceMutedContrast)
+			}
+			gotLight := fg == white
+			if gotLight != tc.wantLight {
+				t.Errorf("fg = %v (light=%v), want light=%v on bg %v", fg, gotLight, tc.wantLight, bg)
+			}
+		})
+	}
+}
+
 func TestSummarizeInbox(t *testing.T) {
 	if got := summarizeInbox(nil); got != (inboxSummary{}) {
 		t.Fatalf("empty summary = %+v, want zero", got)

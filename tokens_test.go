@@ -37,11 +37,53 @@ func TestDesignTokens(t *testing.T) {
 		// tokens: DESIGN.md, Spacing and Shadows, "Not on panes". The
 		// insets size the terminal's grid.
 		exempt := map[string]bool{"paneCard": true, "floatCell": true}
+		// Color-system definitions and brand/program data files hold color
+		// literals by design (DESIGN.md, Colors).
+		colorLiteralFiles := map[string]bool{
+			"style.go":           true,
+			"tokens.go":          true,
+			"space.go":           true,
+			"programs.go":        true,
+			"programs_brands.go": true,
+			"program_icon.go":    true,
+		}
+		// Existing non-token chrome/shader/QR color literals that predate the
+		// color-literal check. New UI code must use k.* tokens or inkOnFill.
+		colorLiteralExempt := map[string]bool{
+			"agenthighlight.go:drawAgentTileMark": true,
+			"dim.go:PaintEffect":                  true,
+			"extpane.go:packProgram":              true,
+			"floatview.go:floatCell":              true,
+			"hostqr.go:pairQRCode":                true,
+			"notify.go:drawTileImage":             true,
+			"panekind.go:":                        true,
+			"settingsview.go:":                    true,
+			"spaces.go:colorDot":                  true,
+			"tabs.go:drawDoneDotOffset":           true,
+			"tabs.go:drawTile":                    true,
+			"view.go:":                            true,
+			"view.go:windowControls":              true,
+			"workspaceview.go:dangerButton":       true,
+		}
 		var enclosing string
+		var fnDepth int
 		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				if fnDepth > 0 {
+					fnDepth--
+					if fnDepth == 0 {
+						enclosing = ""
+					}
+				}
+				return true
+			}
 			if fn, ok := n.(*ast.FuncDecl); ok {
 				enclosing = fn.Name.Name
+				fnDepth = 1
 				return true
+			}
+			if fnDepth > 0 {
+				fnDepth++
 			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -92,6 +134,30 @@ func TestDesignTokens(t *testing.T) {
 				return 0, false
 			}
 			switch name := sel.Sel.Name; {
+			case name == "Hex" || name == "RGB" || name == "RGBA":
+				pkg, ok := sel.X.(*ast.Ident)
+				if !ok || pkg.Name != "ui" {
+					break
+				}
+				if colorLiteralFiles[path] || colorLiteralExempt[path+":"+enclosing] {
+					break
+				}
+				if name == "Hex" && len(call.Args) == 1 {
+					if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						t.Errorf("%s: ui.Hex(%s) is a color literal, not a token from colors (style.go) or inkOnFill", at(), lit.Value)
+					}
+				}
+				if (name == "RGB" && len(call.Args) == 3) || (name == "RGBA" && len(call.Args) == 4) {
+					allLit := true
+					for _, a := range call.Args[:3] {
+						if _, ok := num(a); !ok {
+							allLit = false
+						}
+					}
+					if allLit {
+						t.Errorf("%s: ui.%s(...) is a color literal, not a token from colors (style.go) or inkOnFill", at(), name)
+					}
+				}
 			case name == "FontSize":
 				if x, ok := num(call.Args[0]); ok && x != 0 {
 					t.Errorf("%s: FontSize(%v) is a literal, not a token from tokens.go", at(), x)
