@@ -1804,8 +1804,8 @@ final class KeyBar: UIView, UIScrollViewDelegate {
             fill,
             row.widthAnchor.constraint(lessThanOrEqualToConstant: 440),
             centerX,
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
         ])
     }
 
