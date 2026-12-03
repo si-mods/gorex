@@ -3,6 +3,7 @@
 package rex
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,8 +33,12 @@ type fakeSSHServer struct {
 	hostSigner ssh.Signer
 	allowedPub ssh.PublicKey
 	socketPath string
-	rexAddr    string
-	ln         net.Listener
+	// tcpJSON is what the ssh-tcp.json probe prints, and tcpToken what a
+	// direct-tcpip client must send first; no socket when socketPath is "".
+	tcpJSON  string
+	tcpToken string
+	rexAddr  string
+	ln       net.Listener
 }
 
 func startFakeSSHServer(t *testing.T, allowedPub ssh.PublicKey, socketPath string, rexAddr string) *fakeSSHServer {
@@ -103,6 +109,18 @@ func (s *fakeSSHServer) serveConn(raw net.Conn, cfg *ssh.ServerConfig) {
 				continue
 			}
 			go s.handleSession(ch, requests)
+		case "direct-tcpip":
+			var msg directTCPIPMsg
+			if err := ssh.Unmarshal(newCh.ExtraData(), &msg); err != nil {
+				_ = newCh.Reject(ssh.Prohibited, "bad tcpip payload")
+				continue
+			}
+			ch, requests, err := newCh.Accept()
+			if err != nil {
+				continue
+			}
+			go ssh.DiscardRequests(requests)
+			go s.bridgeTCP(ch)
 		case "direct-streamlocal@openssh.com":
 			var msg streamLocalMsg
 			if err := ssh.Unmarshal(newCh.ExtraData(), &msg); err != nil {
@@ -137,14 +155,56 @@ func (s *fakeSSHServer) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) 
 		if req.WantReply {
 			_ = req.Reply(true, nil)
 		}
+		var payload struct{ Command string }
+		_ = ssh.Unmarshal(req.Payload, &payload)
+		command := payload.Command
 		exitStatus := uint32(1)
-		if s.socketPath != "" {
+		switch {
+		case strings.Contains(command, "ssh-tcp.json"):
+			if s.tcpJSON != "" {
+				_, _ = io.WriteString(ch, s.tcpJSON+"\n")
+				exitStatus = 0
+			}
+		case s.socketPath != "":
 			_, _ = io.WriteString(ch, s.socketPath+"\n")
 			exitStatus = 0
 		}
 		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{exitStatus}))
 		return
 	}
+}
+
+// directTCPIPMsg is the payload of a direct-tcpip channel open.
+type directTCPIPMsg struct {
+	Host       string
+	Port       uint32
+	OriginHost string
+	OriginPort uint32
+}
+
+// bridgeTCP takes the token a client sends first, then bridges to the
+// fake rex server's TCP address.
+func (s *fakeSSHServer) bridgeTCP(ch ssh.Channel) {
+	defer ch.Close()
+	var r io.Reader = ch
+	if s.tcpToken != "" {
+		br := bufio.NewReader(ch)
+		line, err := br.ReadString('\n')
+		if err != nil || strings.TrimSpace(line) != s.tcpToken {
+			return
+		}
+		r = br
+	}
+	up, err := net.Dial("tcp", s.rexAddr)
+	if err != nil {
+		return
+	}
+	defer up.Close()
+	go func() {
+		_, _ = io.Copy(up, r)
+		_ = up.Close()
+	}()
+	_, _ = io.Copy(ch, up)
 }
 
 func (s *fakeSSHServer) bridgeRex(ch ssh.Channel) {
@@ -423,4 +483,61 @@ func TestConnectSSHWindowsEmptyAgentFallsBackToIdentityFile(t *testing.T) {
 	if err != nil || h.Host.Name != "alice-macbook" {
 		t.Fatalf("Hello() = (%+v, %v), want alice-macbook", h, err)
 	}
+}
+
+// TestWindowsSSHTCPFallback: the server writes ssh-tcp.json where its
+// sshd cannot open a Unix socket, and the client reaches the loopback
+// listener through direct-tcpip, sending the token first.
+func TestWindowsSSHTCPFallback(t *testing.T) {
+	origInspect := winInspectSSHConfig
+	origDialAgent := winDialAgentPipe
+	t.Cleanup(func() {
+		winInspectSSHConfig = origInspect
+		winDialAgentPipe = origDialAgent
+		CloseAllSSHHosts()
+	})
+
+	rexAddr := startFakeRexHelloServer(t, "alice-pc")
+	_, portStr, _ := net.SplitHostPort(rexAddr)
+	_, clientPub, keyFile := generateTestClientKey(t)
+	srv := startFakeSSHServer(t, clientPub, "", rexAddr)
+	srv.tcpJSON = fmt.Sprintf(`{"port":%s,"token":"test-token"}`, portStr)
+	srv.tcpToken = "test-token"
+	khFile := writeKnownHostsFile(t, srv.host, srv.port, srv.hostSigner.PublicKey())
+
+	winDialAgentPipe = func(context.Context) (net.Conn, error) { return nil, errors.New("no agent") }
+	winInspectSSHConfig = func(_ context.Context, _ SSHAddress) (SSHConfig, error) {
+		return SSHConfig{
+			Hostname:            srv.host,
+			Port:                srv.port,
+			User:                "alice",
+			IdentityFiles:       []string{keyFile},
+			UserKnownHostsFiles: []string{khFile},
+		}, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	sshURL := fmt.Sprintf("ssh://alice@%s:%d", srv.host, srv.port)
+	c, err := connectSSH(ctx, sshURL)
+	if err != nil {
+		t.Fatalf("connectSSH over tcp fallback: %v", err)
+	}
+	h, err := c.Hello()
+	if err != nil || h.Host.Name != "alice-pc" {
+		t.Fatalf("Hello() over tcp fallback = (%+v, %v)", h, err)
+	}
+	c.Close()
+	CloseSSHHost(sshURL)
+
+	// A wrong token is refused: the channel closes and hello fails.
+	srv.tcpToken = "not-the-token"
+	c2, err := connectSSH(ctx, sshURL)
+	if err == nil {
+		if _, err := c2.Hello(); err == nil {
+			t.Error("a wrong token served hello")
+		}
+		c2.Close()
+	}
+	CloseSSHHost(sshURL)
 }
