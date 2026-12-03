@@ -39,7 +39,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var renameText = ""
 
     private static var headerButtonSize: CGFloat { 44 }
-    private static var buttonSize: CGFloat { 44 }
+    private static var buttonSize: CGFloat { 48 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -555,7 +555,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         Image(systemName: searching || !query.isEmpty ? "xmark" : "magnifyingglass")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
-                            .frame(width: 38, height: Self.buttonSize)
+                            .frame(width: 40, height: Self.buttonSize)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -566,14 +566,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 InboxToolbarButton(inbox: inbox) {
                     withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
                 }
-                .frame(width: 38, height: Self.buttonSize)
+                .frame(width: 40, height: Self.buttonSize)
                 .accessibilityIdentifier("ipad-sidebar-inbox")
 
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 38, height: Self.buttonSize)
+                        .frame(width: 40, height: Self.buttonSize)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
