@@ -237,3 +237,133 @@ export function chooseFolder(o: SheetOptions): Promise<Chosen | undefined> {
     (o.named ? name : path).focus();
   });
 }
+
+export interface SpaceHostChoice {
+  id: string;
+  name: string;
+  checked: boolean;
+  projects: number;
+}
+
+function buildHostChecklist(choices: SpaceHostChoice[]): { wrap: HTMLElement; checked: Map<string, boolean> } {
+  const checked = new Map<string, boolean>(choices.map((h) => [h.id, h.checked]));
+  const wrap = el("div", "space-hosts-list");
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
+  wrap.style.gap = "6px";
+  wrap.style.maxHeight = "220px";
+  wrap.style.overflowY = "auto";
+  wrap.style.marginTop = "6px";
+  for (const h of choices) {
+    const row = el("label", "space-host-row");
+    row.style.display = "flex";
+    row.style.alignItems = "center";
+    row.style.gap = "8px";
+    row.style.padding = "4px 6px";
+    row.style.borderRadius = "6px";
+    row.style.cursor = "pointer";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = h.checked;
+    const nameEl = el("span", undefined, h.name);
+    nameEl.style.flex = "1";
+    const hintEl = el("span", "muted", h.projects > 0 ? t("spaceHostsHiddenHint", { n: h.projects }) : "");
+    hintEl.style.fontSize = "12px";
+    hintEl.style.opacity = "0.75";
+    hintEl.hidden = h.checked || h.projects === 0;
+    cb.onchange = () => {
+      checked.set(h.id, cb.checked);
+      hintEl.hidden = cb.checked || h.projects === 0;
+    };
+    row.append(cb, nameEl, hintEl);
+    wrap.append(row);
+  }
+  return { wrap, checked };
+}
+
+/** Dialog for picking which hosts appear in an existing space. */
+export function askSpaceHosts(title: string, choices: SpaceHostChoice[], okLabel: string): Promise<Map<string, boolean> | undefined> {
+  return new Promise((resolve) => {
+    const d = el("dialog", "sheet") as HTMLDialogElement;
+    d.setAttribute("aria-label", title);
+    const h = el("h2", undefined, title);
+    const { wrap, checked } = buildHostChecklist(choices);
+    const row = el("div", "confirm-buttons");
+    const cancel = el("button", "host-add", t("commonCancel")) as HTMLButtonElement;
+    cancel.type = "button";
+    const ok = el("button", "host-add primary", okLabel) as HTMLButtonElement;
+    ok.type = "button";
+    row.append(cancel, ok);
+    d.append(h, wrap, row);
+    let answer: Map<string, boolean> | undefined;
+    cancel.onclick = () => d.close();
+    ok.onclick = () => {
+      answer = checked;
+      d.close();
+    };
+    d.addEventListener("close", () => {
+      d.remove();
+      resolve(answer);
+    });
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+/** Dialog for New Space… with an optional host checklist when multiple hosts exist. */
+export function askNewSpace(hosts: { id: string; name: string }[]): Promise<{ name: string; hidden: Set<string> } | undefined> {
+  return new Promise((resolve) => {
+    const d = el("dialog", "sheet") as HTMLDialogElement;
+    const title = t("spaceNewTitle");
+    d.setAttribute("aria-label", title);
+    const h = el("h2", undefined, title);
+    const input = el("input", "sheet-field") as HTMLInputElement;
+    input.type = "text";
+    input.placeholder = t("spaceNameLabel");
+    input.setAttribute("aria-label", t("spaceNameLabel"));
+    input.style.width = "100%";
+    const body = el("div", "sheet-body");
+    body.append(input);
+    let checkedMap = new Map<string, boolean>();
+    if (hosts.length > 1) {
+      const lbl = el("div", "muted", t("spaceHostsLabel"));
+      lbl.style.marginTop = "12px";
+      lbl.style.fontSize = "12px";
+      const list = buildHostChecklist(hosts.map((host) => ({ id: host.id, name: host.name, checked: true, projects: 0 })));
+      checkedMap = list.checked;
+      body.append(lbl, list.wrap);
+    }
+    const row = el("div", "confirm-buttons");
+    const cancel = el("button", "host-add", t("commonCancel")) as HTMLButtonElement;
+    cancel.type = "button";
+    const ok = el("button", "host-add primary", t("spaceCreate")) as HTMLButtonElement;
+    ok.type = "button";
+    ok.disabled = true;
+    const sync = () => {
+      ok.disabled = !input.value.trim();
+    };
+    input.oninput = sync;
+    input.onkeydown = (e) => {
+      if (e.key === "Enter" && !ok.disabled) ok.click();
+    };
+    row.append(cancel, ok);
+    d.append(h, body, row);
+    let answer: { name: string; hidden: Set<string> } | undefined;
+    cancel.onclick = () => d.close();
+    ok.onclick = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      const hidden = new Set<string>();
+      for (const [id, on] of checkedMap) if (!on) hidden.add(id);
+      answer = { name, hidden };
+      d.close();
+    };
+    d.addEventListener("close", () => {
+      d.remove();
+      resolve(answer);
+    });
+    document.body.append(d);
+    d.showModal();
+    input.focus();
+  });
+}

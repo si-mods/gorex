@@ -661,4 +661,25 @@ nonisolated final class ProjectTests: XCTestCase {
         await until("online") { h.status == .online }
         return (rex, h)
     }
+
+    @Test func spaceBookVisibilityOverridesAndCleanup() {
+        let suite = "gorex.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let book = SpaceBook(defaults: defaults, listingsURL: dir.appendingPathComponent("cache.json"))
+
+        #expect(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]) == true)
+        #expect(book.isHostHidden("h1", in: "Home", hostHidden: ["Work"]) == false)
+
+        book.queueVisibility(host: "h1", space: "Work", hidden: false)
+        #expect(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]) == false)
+
+        book.queueVisibility(host: "h1", space: "Work", hidden: true)
+        book.rename("Work", to: "Job", on: ["h1"])
+        #expect(book.isHostHidden("h1", in: "Job", hostHidden: []) == true)
+
+        book.delete("Job", on: ["h1"])
+        #expect(book.visibility["h1"] == nil)
+    }
 }

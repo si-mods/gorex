@@ -38,6 +38,33 @@ type model struct {
 	// spaces are the space names offered though no project carries them
 	// (layout.Store.Spaces).
 	spaces []string
+	// hiddenSpaces are the space names where this host is hidden
+	// (layout.Store.HiddenSpaces); "" is Default.
+	hiddenSpaces []string
+}
+
+// spaceNames returns all space names carried by this host's projects
+// followed by its offered empty spaces, without duplicates.
+func (m *model) spaceNames() []string {
+	names := []string{}
+	for _, s := range m.sessions {
+		if s.dir != "" && s.project != nil && !slices.Contains(names, s.project.Space) {
+			names = append(names, s.project.Space)
+		}
+	}
+	for _, n := range m.spaces {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // mSession is a GoRex workspace as a Rex session.
@@ -235,7 +262,7 @@ func (mp *mapper) build(raw json.RawMessage, host string, owners map[string]stri
 	if ws := desktopWorkspace(spaces, desktop); len(ws.Tabs) != 0 {
 		spaces = append(spaces, ws)
 	}
-	m := &model{byID: map[string]*mSession{}, blocks: map[string]*mBlock{}, host: host, self: mp.self, machines: mp.machines, spaces: store.Spaces}
+	m := &model{byID: map[string]*mSession{}, blocks: map[string]*mBlock{}, host: host, self: mp.self, machines: mp.machines, spaces: store.Spaces, hiddenSpaces: store.HiddenSpaces}
 	for i := range spaces {
 		ws := &spaces[i]
 		workspace := ws.ID

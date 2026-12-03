@@ -11,7 +11,7 @@ import (
 // keeps its workspaces.
 func TestProjectRoundTrip(t *testing.T) {
 	used := time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
-	st := Store{Version: Version, Windows: []string{"p"}, Spaces: []string{"Life"}, Sessions: []Workspace{
+	st := Store{Version: Version, Windows: []string{"p"}, Spaces: []string{"Life"}, HiddenSpaces: []string{"", "Work"}, Sessions: []Workspace{
 		{ID: "p", Name: "windflow", Color: "blue", Space: "Work", Dir: "/home/me/code/windflow", Used: used},
 		{ID: "q", Name: NoProjectName},
 	}, Adopt: []Adoption{{ID: "a", Host: "h1", Machine: "m1", Project: &AdoptProject{Name: "x", Dir: "/srv/x"},
@@ -27,8 +27,8 @@ func TestProjectRoundTrip(t *testing.T) {
 	if w := got.NoProject(); w == nil || w.ID != "q" || w.Space != "" {
 		t.Fatalf("the tabs with no project read back are %+v", w)
 	}
-	if len(got.Adopt) != 1 || got.Adopt[0].Project == nil || got.Adopt[0].Tabs[0].Split.SID != "s1" || len(got.Spaces) != 1 {
-		t.Fatalf("the adoptions and spaces read back are %+v, %v", got.Adopt, got.Spaces)
+	if len(got.Adopt) != 1 || got.Adopt[0].Project == nil || got.Adopt[0].Tabs[0].Split.SID != "s1" || len(got.Spaces) != 1 || len(got.HiddenSpaces) != 2 || got.HiddenSpaces[0] != "" || got.HiddenSpaces[1] != "Work" {
+		t.Fatalf("the adoptions, spaces and hidden_spaces read back are %+v, %v, %v", got.Adopt, got.Spaces, got.HiddenSpaces)
 	}
 	if got.Project("/home/me/code/windflow/") == nil || got.Project("/home/me/code") != nil {
 		t.Fatal("Project finds the project by its folder")

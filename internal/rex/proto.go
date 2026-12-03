@@ -181,7 +181,7 @@ const CapabilitySessionLabels = "session.labels"
 // (docs/MOD-021-restore-agent-panes.md).
 const CapabilityRestore = "restore.run"
 
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
@@ -533,9 +533,14 @@ type LayoutCommand struct {
 	// and its tabs, each a split of sessions of this machine.
 	Adopt *layout.Adoption `json:"adopt,omitempty"`
 	// From and To are the space names spaces.rename renames; From is the
-	// space spaces.delete deletes.
+	// space spaces.delete deletes or spaces.visibility toggles.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
+	// Hidden and Offer are spaces.visibility's flags: Hidden hides this host
+	// in space From; Offer adds non-empty From to Store.Spaces when !Hidden
+	// and no project carries it yet (docs/MOD-023-space-hosts.md).
+	Hidden bool `json:"hidden,omitempty"`
+	Offer  bool `json:"offer,omitempty"`
 	// Host is a host of the window's, by its address as hosts.json has
 	// it, of the teleport commands, whose Target is the session there; of
 	// space.home, the home host by its ID (layout.Workspace.Host); of

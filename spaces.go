@@ -38,6 +38,134 @@ type spaceRename struct {
 	To   string `json:"to"`
 }
 
+// spaceVisibilityOp is a per-space host visibility change that waits for a
+// host to connect or serves as a local override for hosts without
+// CapabilitySpaceVisibility (docs/MOD-023-space-hosts.md).
+type spaceVisibilityOp struct {
+	Space  string `json:"space"`
+	Hidden bool   `json:"hidden"`
+	Offer  bool   `json:"offer,omitempty"`
+}
+
+func hostVisibilityKey(h *hostConn) string {
+	if h == nil {
+		return ""
+	}
+	return h.ID
+}
+
+// hostHiddenInSpace reports whether host h (nil for this machine) is hidden
+// in space ("" for Default). Pending/local overrides take precedence over
+// the last layout received from the host.
+func (st *store) hostHiddenInSpace(h *hostConn, space string) bool {
+	if st == nil {
+		return false
+	}
+	key := hostVisibilityKey(h)
+	for _, op := range prefs.SpaceVisibility[key] {
+		if op.Space == space {
+			return op.Hidden
+		}
+	}
+	if h == nil {
+		return slices.Contains(st.base.HiddenSpaces, space)
+	}
+	if h.lay != nil {
+		return slices.Contains(h.lay.base.HiddenSpaces, space)
+	}
+	return false
+}
+
+// setHostSpaceHidden sets whether host h (nil for this machine) is hidden in
+// space. Connected hosts supporting CapabilitySpaceVisibility receive
+// spaces.visibility immediately; offline or older hosts record it in
+// prefs.SpaceVisibility for replay on connect or local filtering.
+func (st *store) setHostSpaceHidden(h *hostConn, space string, hidden, offer bool) {
+	if st == nil {
+		return
+	}
+	updateHidden := func(list *[]string) {
+		if hidden {
+			if !slices.Contains(*list, space) {
+				*list = append(slices.Clone(*list), space)
+			}
+		} else {
+			*list = slices.DeleteFunc(slices.Clone(*list), func(n string) bool { return n == space })
+		}
+	}
+	updateOffered := func(list *[]string) {
+		if !hidden && offer && space != "" && !slices.Contains(*list, space) {
+			*list = append(slices.Clone(*list), space)
+		}
+	}
+	if h == nil {
+		updateHidden(&st.base.HiddenSpaces)
+		updateOffered(&st.base.Spaces)
+	} else {
+		l := hostSyncOf(h)
+		updateHidden(&l.base.HiddenSpaces)
+		updateOffered(&l.base.Spaces)
+	}
+	key := hostVisibilityKey(h)
+	canSend := h == nil && st.hello.Can(rex.CapabilitySpaceVisibility) ||
+		h != nil && serverMade(h) && h.hello.Can(rex.CapabilitySpaceVisibility)
+	if canSend {
+		if ops := prefs.SpaceVisibility[key]; len(ops) > 0 {
+			ops = slices.DeleteFunc(ops, func(op spaceVisibilityOp) bool { return op.Space == space })
+			if len(ops) == 0 {
+				delete(prefs.SpaceVisibility, key)
+			} else {
+				prefs.SpaceVisibility[key] = ops
+			}
+			saveSettings()
+		}
+		st.sendOn(h, rex.LayoutCommand{Op: "spaces.visibility", From: space, Hidden: hidden, Offer: offer}, nil)
+		return
+	}
+	if prefs.SpaceVisibility == nil {
+		prefs.SpaceVisibility = map[string][]spaceVisibilityOp{}
+	}
+	ops := slices.DeleteFunc(prefs.SpaceVisibility[key], func(op spaceVisibilityOp) bool { return op.Space == space })
+	ops = append(ops, spaceVisibilityOp{Space: space, Hidden: hidden, Offer: offer})
+	prefs.SpaceVisibility[key] = ops
+	saveSettings()
+}
+
+// sendSpaceVisibility replays queued visibility updates to host h once it
+// connects with CapabilitySpaceVisibility.
+func (st *store) sendSpaceVisibility(h *hostConn) {
+	if h == nil || !serverMade(h) || !h.hello.Can(rex.CapabilitySpaceVisibility) {
+		return
+	}
+	ops := prefs.SpaceVisibility[h.ID]
+	if len(ops) == 0 {
+		return
+	}
+	delete(prefs.SpaceVisibility, h.ID)
+	saveSettings()
+	for _, op := range ops {
+		st.sendOn(h, rex.LayoutCommand{Op: "spaces.visibility", From: op.Space, Hidden: op.Hidden, Offer: op.Offer}, func(res rex.LayoutCommand) {
+			if res.Code != "" {
+				log.Printf("gorex: setting space visibility %q on %s: %s", op.Space, h.label(), res.Error)
+			}
+		})
+	}
+}
+
+// hostSpaceProjectCount returns how many projects host h has in space.
+func (a *App) hostSpaceProjectCount(h *hostConn, space string) int {
+	if a.st == nil {
+		return 0
+	}
+	n := 0
+	for _, w := range a.st.hostWorkspaces(h) {
+		if w.Dir != "" && w.Space == space {
+			n++
+		}
+	}
+	return n
+}
+
 // shownSpace is the space the windows show, "" for Default.
 func shownSpace() string { return prefs.Space }
 
@@ -167,14 +295,27 @@ func (a *App) firstOfSpace(name string) *Workspace {
 		return nil
 	}
 	for _, h := range a.allHosts() {
+		if !a.hostShown(h, name) {
+			continue
+		}
 		for _, w := range sortedWorkspaces(a.st.hostWorkspaces(h)) {
 			if w.Dir != "" && w.Space == name && !w.offline() && w.app == nil {
 				return w
 			}
 		}
 	}
-	if w := a.st.noProjectOf(a.currentHost()); w != nil && w.app == nil {
-		return w
+	if cur := a.currentHost(); a.hostShown(cur, name) {
+		if w := a.st.noProjectOf(cur); w != nil && w.app == nil {
+			return w
+		}
+	}
+	for _, h := range a.allHosts() {
+		if !a.hostShown(h, name) {
+			continue
+		}
+		if w := a.st.noProjectOf(h); w != nil && !w.offline() && w.app == nil {
+			return w
+		}
 	}
 	return nil
 }
@@ -182,6 +323,12 @@ func (a *App) firstOfSpace(name string) *Workspace {
 // newSpace adds a space made here, shown at once; it stays in the picker,
 // empty, until a project moves into it.
 func (a *App) newSpace(name string) {
+	a.newSpaceWithHosts(name, nil)
+}
+
+// newSpaceWithHosts adds a space made here and applies any per-host
+// visibility choices (hidden keyed by hostVisibilityKey).
+func (a *App) newSpaceWithHosts(name string, hidden map[string]bool) {
 	name = layout.Label(name)
 	if name == "" {
 		return
@@ -190,6 +337,23 @@ func (a *App) newSpace(name string) {
 		s.Made = true
 	} else {
 		prefs.Spaces = append(prefs.Spaces, clientSpace{Name: name, Made: true})
+	}
+	if a.st != nil {
+		hasHidden := false
+		for _, v := range hidden {
+			if v {
+				hasHidden = true
+				break
+			}
+		}
+		for _, h := range a.allHosts() {
+			isHidden := hidden[hostVisibilityKey(h)]
+			if isHidden {
+				a.st.setHostSpaceHidden(h, name, true, false)
+			} else if hasHidden {
+				a.st.setHostSpaceHidden(h, name, false, true)
+			}
+		}
 	}
 	saveSettings()
 	a.showSpaceNamed(name)
@@ -223,6 +387,29 @@ func (a *App) renameSpace(from, to string) {
 		if w.Space == from {
 			w.Space = to
 		}
+	}
+	renameHidden := func(list *[]string) {
+		if i := slices.Index(*list, from); i >= 0 {
+			next := slices.Delete(slices.Clone(*list), i, i+1)
+			if !slices.Contains(next, to) {
+				next = slices.Insert(next, i, to)
+			}
+			*list = next
+		}
+	}
+	renameHidden(&st.base.HiddenSpaces)
+	for _, h := range st.hosts {
+		if h.lay != nil {
+			renameHidden(&h.lay.base.HiddenSpaces)
+		}
+	}
+	for hk, ops := range prefs.SpaceVisibility {
+		for i := range ops {
+			if ops[i].Space == from {
+				ops[i].Space = to
+			}
+		}
+		prefs.SpaceVisibility[hk] = ops
 	}
 	if prefs.Space == from {
 		prefs.Space = to
@@ -259,6 +446,23 @@ func (a *App) deleteSpace(name string) {
 	for _, w := range st.workspaces {
 		if w.Dir != "" && w.Space == name {
 			w.Space = ""
+		}
+	}
+	dropHidden := func(list *[]string) {
+		*list = slices.DeleteFunc(slices.Clone(*list), func(n string) bool { return n == name })
+	}
+	dropHidden(&st.base.HiddenSpaces)
+	for _, h := range st.hosts {
+		if h.lay != nil {
+			dropHidden(&h.lay.base.HiddenSpaces)
+		}
+	}
+	for hk, ops := range prefs.SpaceVisibility {
+		ops = slices.DeleteFunc(ops, func(op spaceVisibilityOp) bool { return op.Space == name })
+		if len(ops) == 0 {
+			delete(prefs.SpaceVisibility, hk)
+		} else {
+			prefs.SpaceVisibility[hk] = ops
 		}
 	}
 	saveSettings()
@@ -347,10 +551,14 @@ type spaceUI struct {
 	// dialog is "new", "edit" or "delete" while the dialog of New
 	// Space…, Edit Spaces… or Delete Space… shows; name is the new
 	// space's name, or the one to delete; names the edit's fields by the
-	// space's name.
-	dialog string
-	name   string
-	names  map[string]string
+	// space's name; newHidden records unchecked hosts in New Space…;
+	// editHosts/editHostsOpen expand one space's host checklist in Edit Spaces….
+	dialog        string
+	name          string
+	names         map[string]string
+	newHidden     map[string]bool
+	editHosts     string
+	editHostsOpen bool
 }
 
 // spacePicker is the space's button atop the sidebar and in the title
@@ -410,7 +618,10 @@ func (a *App) spaceMenuHead(c *ui.Context, k *colors) ui.Element {
 		ui.Box(c).Grow(1)
 		if linkButton(c.Key("space-edit"), k, locales.MenuEdit()).Label(locales.SpaceEdit()).Clicked() {
 			a.closeMenus()
-			a.later(c, func() { a.spaces.dialog, a.spaces.names = "edit", map[string]string{} })
+			a.later(c, func() {
+				a.spaces.dialog, a.spaces.names = "edit", map[string]string{}
+				a.spaces.editHostsOpen = false
+			})
 		}
 	})
 	return head
@@ -478,7 +689,9 @@ func (a *App) spaceMenuNew(c *ui.Context, k *colors, m *ui.MenuStyle) ui.Element
 	}
 	if row.Clicked() {
 		a.closeMenus()
-		a.later(c, func() { a.spaces.dialog, a.spaces.name = "new", "" })
+		a.later(c, func() {
+			a.spaces.dialog, a.spaces.name, a.spaces.newHidden = "new", "", map[string]bool{}
+		})
 	}
 	row.Children(func() {
 		ui.Box(c).Size(12, 12).Shrink(0).Children(func() { glyphIcon(c, "plus", 11, ink) })
@@ -568,6 +781,21 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 		if s.dialog == "new" {
 			in := textField(c.Key("space-name"), k, &s.name, fieldRegular).Label(locales.SpaceNameLabel()).Placeholder(locales.SpaceNameHint()).AutoFocus()
 			done := in.Submitted()
+			if hosts := a.allHosts(); len(hosts) > 1 {
+				if s.newHidden == nil {
+					s.newHidden = map[string]bool{}
+				}
+				ui.Text(c, locales.SpaceHosts()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted).Margin(12, 0, 6, 0)
+				ui.Column(c.Key("space-new-hosts")).Gap(4).Children(func() {
+					for _, h := range hosts {
+						key := hostVisibilityKey(h)
+						checked := !s.newHidden[key]
+						if a.spaceHostCheckRow(c, k, "new-host-"+hostKey(h), a.hostName(h), checked, 0) {
+							s.newHidden[key] = checked
+						}
+					}
+				})
+			}
 			ui.Row(c).Gap(8).Justify(ui.End).Margin(14, 0, 0, 0).Children(func() {
 				if ui.Button(c, locales.SessionCancel()).Clicked() {
 					open = false
@@ -578,8 +806,12 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 			})
 			if done && strings.TrimSpace(s.name) != "" {
 				name := s.name
+				hidden := map[string]bool{}
+				for k, v := range s.newHidden {
+					hidden[k] = v
+				}
 				open = false
-				a.later(c, func() { a.newSpace(name) })
+				a.later(c, func() { a.newSpaceWithHosts(name, hidden) })
 			}
 			return
 		}
@@ -626,56 +858,142 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 }
 
 // spaceEditRow is a space's row of Edit Spaces…: its colors, its name in
-// a field (Default's is not renamed), and its moves up and down.
+// a field (Default's is not renamed), its host filter toggle, and its moves
+// up and down.
 func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 	s := &a.spaces
-	ui.Row(c.Key("edit-" + name)).Gap(6).AlignItems(ui.Center).Children(func() {
-		// A click opens the colors below the dot, as a right click does. The
-		// two menus are on two elements: one element cannot have both.
-		ui.Box(c.Key("color")).Size(22, 22).Shrink(0).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
-			mark := ui.Box(c).Size(22, 22).Center().Radius(k.capsule(22)).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
-			mark.Children(func() { spaceSwatchMark(c, k, spaceColor(name), 12) })
-			mark.Menu(func(m *ui.Menu) { spaceColorMenu(m, name) })
+	hosts := a.allHosts()
+	expanded := s.editHostsOpen && s.editHosts == name
+	ui.Column(c.Key("edit-wrap-" + name)).Gap(4).Children(func() {
+		ui.Row(c.Key("edit-" + name)).Gap(6).AlignItems(ui.Center).Children(func() {
+			// A click opens the colors below the dot, as a right click does. The
+			// two menus are on two elements: one element cannot have both.
+			ui.Box(c.Key("color")).Size(22, 22).Shrink(0).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
+				mark := ui.Box(c).Size(22, 22).Center().Radius(k.capsule(22)).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
+				mark.Children(func() { spaceSwatchMark(c, k, spaceColor(name), 12) })
+				mark.Menu(func(m *ui.Menu) { spaceColorMenu(m, name) })
+			})
+			if name == "" {
+				ui.Text(c, spaceLabel(name)).FontSize(fontBody).TextColor(k.text).Grow(1).Padding(0, 6)
+			} else {
+				if _, ok := s.names[name]; !ok {
+					s.names[name] = name
+				}
+				v := s.names[name]
+				in := textField(c.Key("field"), k, &v, fieldCompact).Grow(1).MinWidth(0).Label(locales.SpaceNameLabel())
+				s.names[name] = v
+				if in.Submitted() {
+					a.later(c, a.applySpaceNames)
+				}
+			}
+			if len(hosts) > 1 {
+				shownCount := 0
+				for _, h := range hosts {
+					if !a.st.hostHiddenInSpace(h, name) {
+						shownCount++
+					}
+				}
+				chipLabel := locales.SpaceHostsAll()
+				if shownCount < len(hosts) {
+					chipLabel = locales.SpaceHostsCount(shownCount, len(hosts))
+				}
+				chip := ui.Row(c.Key("hosts-btn")).Height(24).Padding(0, 8).Gap(4).Radius(k.radius(radiusS)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Shrink(0).
+					Role(ui.RoleButton).Label(locales.SpaceHosts() + ": " + chipLabel)
+				if expanded || chip.Hovered() {
+					chip.Background(hoverFace(k))
+				} else {
+					chip.Border(1, k.panelBorder)
+				}
+				if chip.Clicked() {
+					if expanded {
+						s.editHostsOpen = false
+					} else {
+						s.editHosts, s.editHostsOpen = name, true
+					}
+				}
+				chip.Children(func() {
+					ui.Text(c, chipLabel).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine()
+					chev := "chevron-down"
+					if expanded {
+						chev = "chevron-up"
+					}
+					glyphIcon(c, chev, 11, k.textFaint).Shrink(0)
+				})
+			}
+			up := iconButton(c, k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
+			if i <= 1 {
+				up.Disabled(true)
+				dimmed(up, 0.4)
+			} else if up.Clicked() {
+				a.st.moveSpace(name, -1)
+			}
+			down := iconButton(c, k, "chevron-down", locales.SpaceMoveDown(), 24, 13).Tooltip(locales.SpaceMoveDown())
+			if i == 0 || i >= len(a.st.spaceNames())-1 {
+				down.Disabled(true)
+				dimmed(down, 0.4)
+			} else if down.Clicked() {
+				a.st.moveSpace(name, 1)
+			}
+			if name == "" {
+				// Default is not deleted: a box keeps the rows' columns.
+				ui.Box(c).Size(24, 24).Shrink(0)
+			} else if del := iconButton(c, k, "trash-2", locales.SpaceDelete(), 24, 13).Tooltip(locales.SpaceDelete()); del.Clicked() {
+				a.later(c, func() {
+					// The other fields' renames go first; this one's is dropped.
+					delete(s.names, name)
+					a.applySpaceNames()
+					s.dialog, s.name = "delete", name
+				})
+			}
 		})
-		if name == "" {
-			ui.Text(c, spaceLabel(name)).FontSize(fontBody).TextColor(k.text).Grow(1).Padding(0, 6)
-		} else {
-			if _, ok := s.names[name]; !ok {
-				s.names[name] = name
-			}
-			v := s.names[name]
-			in := textField(c.Key("field"), k, &v, fieldCompact).Grow(1).MinWidth(0).Label(locales.SpaceNameLabel())
-			s.names[name] = v
-			if in.Submitted() {
-				a.later(c, a.applySpaceNames)
-			}
-		}
-		up := iconButton(c, k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
-		if i <= 1 {
-			up.Disabled(true)
-			dimmed(up, 0.4)
-		} else if up.Clicked() {
-			a.st.moveSpace(name, -1)
-		}
-		down := iconButton(c, k, "chevron-down", locales.SpaceMoveDown(), 24, 13).Tooltip(locales.SpaceMoveDown())
-		if i == 0 || i >= len(a.st.spaceNames())-1 {
-			down.Disabled(true)
-			dimmed(down, 0.4)
-		} else if down.Clicked() {
-			a.st.moveSpace(name, 1)
-		}
-		if name == "" {
-			// Default is not deleted: a box keeps the rows' columns.
-			ui.Box(c).Size(24, 24).Shrink(0)
-		} else if del := iconButton(c, k, "trash-2", locales.SpaceDelete(), 24, 13).Tooltip(locales.SpaceDelete()); del.Clicked() {
-			a.later(c, func() {
-				// The other fields' renames go first; this one's is dropped.
-				delete(s.names, name)
-				a.applySpaceNames()
-				s.dialog, s.name = "delete", name
+		if expanded && len(hosts) > 1 {
+			ui.Column(c.Key("hosts-list-"+name)).Gap(4).Padding(6, 8, 6, 28).Radius(k.radius(radiusM)).Background(hoverFace(k).Alpha(0.5)).Children(func() {
+				for _, h := range hosts {
+					hidden := a.st.hostHiddenInSpace(h, name)
+					projs := a.hostSpaceProjectCount(h, name)
+					if a.spaceHostCheckRow(c, k, "edit-host-"+name+"-"+hostKey(h), a.hostName(h), !hidden, projs) {
+						nextHidden := !hidden
+						hh := h
+						a.later(c, func() {
+							a.st.setHostSpaceHidden(hh, name, nextHidden, false)
+							if nextHidden && name == shownSpace() {
+								for _, o := range a.peers() {
+									if o.ws != nil && !o.hostShown(o.ws.host, name) {
+										if next := o.firstOfSpace(name); next != nil {
+											o.showWorkspace(next)
+										}
+									}
+								}
+							}
+						})
+					}
+				}
 			})
 		}
 	})
+}
+
+// spaceHostCheckRow renders one toggleable host row for New Space… / Edit Spaces….
+func (a *App) spaceHostCheckRow(c *ui.Context, k *colors, key, label string, checked bool, projects int) bool {
+	row := ui.Row(c.Key(key)).Height(28).Padding(0, 8).Gap(8).Radius(k.radius(radiusS)).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		Role(ui.RoleCheckBox).Label(label).AccessSelected(checked)
+	if row.Hovered() {
+		row.Background(hoverFace(k))
+	}
+	row.Children(func() {
+		box := ui.Box(c).Size(15, 15).Radius(4).Center().Shrink(0)
+		if checked {
+			box.Background(k.accent)
+			box.Children(func() { glyphIcon(c, "check", 11, ui.RGB(255, 255, 255)) })
+		} else {
+			box.Border(1.2, k.textFaint)
+		}
+		ui.Text(c, label).FontSize(fontBody).TextColor(k.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		if !checked && projects > 0 {
+			ui.Text(c, locales.SpaceHostsHiddenHint(projects)).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Shrink(0)
+		}
+	})
+	return row.Clicked()
 }
 
 // colorChoice is an item of a color menu: its label, the color it sets

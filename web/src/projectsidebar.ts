@@ -46,6 +46,7 @@ function listedSessions(vs: HostView[], space: string): { view?: any }[] {
   const out: { view?: any }[] = [];
   const shown = app.shown();
   for (const v of vs) {
+    if (ops.isHostHidden(v.model.host, space, v.model)) continue;
     const c = v.online ? app.conn(v.model.host) : undefined;
     if (!c) continue;
     const mine = v.model.projects.map((p) => ({ ...p, space: ops.store.mapSpace(v.model.host, p.space) }));
@@ -68,6 +69,7 @@ function shownFaces(vs: HostView[], space: string): Set<string> {
   const app = sidebarApp();
   const shown = app.shown();
   for (const v of vs) {
+    if (ops.isHostHidden(v.model.host, space, v.model)) continue;
     const c = v.online ? app.conn(v.model.host) : undefined;
     if (!c || shown?.conn !== c) continue;
     const mine = v.model.projects.map((p) => ({ ...p, space: ops.store.mapSpace(v.model.host, p.space) }));
@@ -138,6 +140,7 @@ export function spaceMenu(): MenuItem[] {
   items.push(
     "separator",
     { label: t("spaceNewMenu"), run: () => void ops.newSpace() },
+    ...(sidebarApp().hosts().length > 1 ? [{ label: t("spaceHostsMenu"), run: () => void ops.editSpaceHosts(now) }] : []),
     { label: t("spaceRenameMenu"), disabled: !now, run: () => void ops.renameSpace(now) },
     ...(now ? [{ label: t("spaceDeleteMenu"), run: () => void ops.deleteSpace(now) }] : []),
     {
@@ -211,9 +214,12 @@ export function projectTree(nav: HTMLElement): boolean {
   nextFaces = new Set();
   const now = ops.space(vs);
   const byHost = new Map(vs.map((v) => [v.model.host, v]));
+  let shownHosts = 0;
   for (const h of app.hosts()) {
     const c = app.conn(h.id);
     const v = byHost.get(h.id);
+    if (ops.isHostHidden(h.id, now, v?.model)) continue;
+    shownHosts++;
     if (v) {
       hostSection(nav, h, c, v, now);
     } else if (c && !c.v2) {
@@ -228,6 +234,16 @@ export function projectTree(nav: HTMLElement): boolean {
       hostHead(nav, h, c);
       problemLine(nav, c);
     }
+  }
+  if (shownHosts === 0 && app.hosts().length > 0) {
+    const empty = el("div", "empty-state");
+    empty.style.padding = "20px 12px";
+    empty.style.textAlign = "center";
+    const btn = el("button", "ghost", t("spaceHostsMenu")) as HTMLButtonElement;
+    btn.type = "button";
+    btn.onclick = () => void ops.editSpaceHosts(now);
+    empty.append(el("p", "muted", t("spaceNoHosts")), btn);
+    nav.append(empty);
   }
   folds.clear();
   return true;

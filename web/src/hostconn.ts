@@ -313,6 +313,22 @@ export class HostConn {
 
   /** The space names this host offers, those of its projects first (gorex.space.list); "" is Default. */
   offered: string[] = [];
+  /** The space names where this host is hidden (gorex.space.list); "" is Default. */
+  hiddenSpaces: string[] = [];
+
+  /** Whether this host supports gorex.space.set_visibility. */
+  get hasSpaceVisibility(): boolean {
+    return !!this.control?.features.has("gorex.space_visibility");
+  }
+
+  /** Hides or shows this host in a space (gorex.space.set_visibility). */
+  async spaceSetVisibility(space: string, hidden: boolean, offer = false): Promise<string[]> {
+    const r = (await this.call("gorex.space.set_visibility", offer ? { space, hidden, offer: true } : { space, hidden })).payload;
+    this.hiddenSpaces = (Array.isArray(r?.hidden_spaces) ? r.hidden_spaces : []).filter((x: unknown): x is string => typeof x === "string");
+    if (!hidden && offer && space && !this.offered.includes(space)) this.offered = [...this.offered, space];
+    this.events?.sessions?.(this, false);
+    return this.hiddenSpaces;
+  }
 
   /** Reads gorex.space.list; a failure keeps what was read. */
   async readSpaces(): Promise<void> {
@@ -320,6 +336,7 @@ export class HostConn {
     try {
       const r = (await this.call("gorex.space.list")).payload;
       this.offered = (Array.isArray(r?.spaces) ? r.spaces : []).filter((x: unknown): x is string => typeof x === "string");
+      this.hiddenSpaces = (Array.isArray(r?.hidden_spaces) ? r.hidden_spaces : []).filter((x: unknown): x is string => typeof x === "string");
       this.events.sessions(this, false);
     } catch (e) {
       console.warn("space list", e);
@@ -455,6 +472,12 @@ export class HostConn {
         if (s && (p.revision ?? Infinity) > (s.view?.revision ?? -1)) {
           this.refresh(s.id);
         }
+        break;
+      }
+      case "gorex.spaces_changed": {
+        if (Array.isArray(p?.spaces)) this.offered = p.spaces.filter((x: unknown): x is string => typeof x === "string");
+        if (Array.isArray(p?.hidden_spaces)) this.hiddenSpaces = p.hidden_spaces.filter((x: unknown): x is string => typeof x === "string");
+        this.events.sessions(this, false);
         break;
       }
       case "block_event":

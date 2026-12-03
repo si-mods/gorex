@@ -8132,6 +8132,82 @@ func (msgs Messages) SpaceDeleteConfirm() string {
 	return Catalog.Format(msgs.locale, "spaceDeleteConfirm", nil)
 }
 
+// SpaceHosts says "Hosts"
+// in the language the app shows.
+//
+// New Space and Edit Spaces dialogs: heading for picking which hosts appear
+// in a space.
+func SpaceHosts() string { return In(i18n.Locale()).SpaceHosts() }
+
+// SpaceHosts says "Hosts"
+// in the language of msgs.
+//
+// New Space and Edit Spaces dialogs: heading for picking which hosts appear
+// in a space.
+func (msgs Messages) SpaceHosts() string {
+	return Catalog.Format(msgs.locale, "spaceHosts", nil)
+}
+
+// SpaceHostsAll says "All hosts"
+// in the language the app shows.
+//
+// Edit Spaces: summary chip when every host appears in the space.
+func SpaceHostsAll() string { return In(i18n.Locale()).SpaceHostsAll() }
+
+// SpaceHostsAll says "All hosts"
+// in the language of msgs.
+//
+// Edit Spaces: summary chip when every host appears in the space.
+func (msgs Messages) SpaceHostsAll() string {
+	return Catalog.Format(msgs.locale, "spaceHostsAll", nil)
+}
+
+// SpaceHostsCount says "{shown}/{total} hosts"
+// in the language the app shows.
+//
+// Edit Spaces: summary chip when a subset of hosts appears in the space.
+func SpaceHostsCount(shown int, total int) string {
+	return In(i18n.Locale()).SpaceHostsCount(shown, total)
+}
+
+// SpaceHostsCount says "{shown}/{total} hosts"
+// in the language of msgs.
+//
+// Edit Spaces: summary chip when a subset of hosts appears in the space.
+func (msgs Messages) SpaceHostsCount(shown int, total int) string {
+	return Catalog.Format(msgs.locale, "spaceHostsCount", map[string]any{"shown": shown, "total": total})
+}
+
+// SpaceNoHosts says "No hosts selected for this space."
+// in the language the app shows.
+//
+// Sidebar empty state when every host is unchecked for the active space.
+func SpaceNoHosts() string { return In(i18n.Locale()).SpaceNoHosts() }
+
+// SpaceNoHosts says "No hosts selected for this space."
+// in the language of msgs.
+//
+// Sidebar empty state when every host is unchecked for the active space.
+func (msgs Messages) SpaceNoHosts() string {
+	return Catalog.Format(msgs.locale, "spaceNoHosts", nil)
+}
+
+// SpaceHostsHiddenHint says "{n, plural, one {# project hidden} other {# projects hidden}}"
+// in the language the app shows.
+//
+// Edit Spaces: subtle note next to an unchecked host that still holds
+// projects in the space.
+func SpaceHostsHiddenHint(n int) string { return In(i18n.Locale()).SpaceHostsHiddenHint(n) }
+
+// SpaceHostsHiddenHint says "{n, plural, one {# project hidden} other {# projects hidden}}"
+// in the language of msgs.
+//
+// Edit Spaces: subtle note next to an unchecked host that still holds
+// projects in the space.
+func (msgs Messages) SpaceHostsHiddenHint(n int) string {
+	return Catalog.Format(msgs.locale, "spaceHostsHiddenHint", map[string]any{"n": n})
+}
+
 // ToastActionFailed says "Couldn't run {action}: {reason}."
 // in the language the app shows.
 //

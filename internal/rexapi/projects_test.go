@@ -340,3 +340,30 @@ func TestProjectUpdateIconAndPromptsAPI(t *testing.T) {
 		t.Errorf("bad prompts error = %v, want bad_request", e)
 	}
 }
+
+// TestSpaceVisibilityAPI checks gorex.space.set_visibility, hidden_spaces in
+// gorex.space.list, and welcome feature gorex.space_visibility.
+func TestSpaceVisibilityAPI(t *testing.T) {
+	f := startFixture(t)
+	c := f.dialControl()
+	c.hello(apiRevision)
+	if fs, _ := c.welcome["features"].([]any); !slices.Contains(fs, any(featureSpaceVisibility)) {
+		t.Fatalf("welcome features %v lack %s", fs, featureSpaceVisibility)
+	}
+	res := callChecked(t, c, "gorex.space.set_visibility", map[string]any{"space": "Work", "hidden": true})
+	if got := res["hidden_spaces"].([]any); !slices.Equal(got, []any{"Work"}) {
+		t.Fatalf("hidden_spaces = %v, want [Work]", got)
+	}
+	callChecked(t, c, "gorex.space.set_visibility", map[string]any{"space": "Home", "hidden": false, "offer": true})
+	list := callChecked(t, c, "gorex.space.list", nil)
+	if got := list["hidden_spaces"].([]any); !slices.Equal(got, []any{"Work"}) {
+		t.Fatalf("space.list hidden_spaces = %v, want [Work]", got)
+	}
+	if got := list["spaces"].([]any); !slices.Contains(got, any("Home")) {
+		t.Fatalf("space.list spaces = %v, want Home offered", got)
+	}
+	res = callChecked(t, c, "gorex.space.set_visibility", map[string]any{"space": "Work", "hidden": false})
+	if got := res["hidden_spaces"].([]any); len(got) != 0 {
+		t.Fatalf("hidden_spaces after show = %v, want empty", got)
+	}
+}
