@@ -1024,6 +1024,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 self?.tick.impactOccurred()
                 self?.terminal?.sendCtrlC()
             }, for: .touchUpInside)
+        case .altM:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.sendAltM()
+            }, for: .touchUpInside)
         case .paste:
             b.addAction(UIAction { [weak self] _ in
                 self?.tick.impactOccurred()
@@ -1046,6 +1051,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 },
                 UIAction(title: String(localized: "Shift+Tab"), image: UIImage(systemName: "arrow.left.to.line")) { [weak self] _ in
                     self?.terminal?.sendShiftTab()
+                },
+                UIAction(title: String(localized: "Alt+M"), image: UIImage(systemName: "m.circle")) { [weak self] _ in
+                    self?.terminal?.sendAltM()
                 },
                 UIDeferredMenuElement.uncached { [weak self] done in
                     var tail: [UIMenuElement] = []

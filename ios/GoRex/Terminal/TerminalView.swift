@@ -759,6 +759,13 @@ final class TerminalView: UIView, TerminalOutput {
         press([.named("tab", shift: true, ctrl: false, alt: false)])
     }
 
+    /// Sends Alt+M directly to the terminal (e.g. model switcher in Antigravity),
+    /// for the composer's quick-keys bar and More Keys menu.
+    func sendAltM() {
+        forget()
+        press(KeyEvent.typing("m", alt: true))
+    }
+
     /// Types a key of the bar that types text, as the keyboard would.
     func type(_ text: String) {
         changing { insertText(text) }

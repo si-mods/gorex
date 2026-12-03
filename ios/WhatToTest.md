@@ -12,6 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Added an Alt+M quick key in Settings > Terminal > Layout and the ⋯ More Keys menu so you can send Alt+M directly to Antigravity or other terminal apps.
 - Moved the Developer Mode status pill on iPad and unfolded iPhone Duo to the top-right of the header bar so it no longer covers terminal text, expanding down from the corner when tapped.
 - Live Activities now show the session title as the main headline with structured status messages underneath, and can be toggled on or off in Settings.
 - Kept Composer's Send button and centered KeyBar visible when the expanded sidebar pushes panes right, and aligned the sidebar footer buttons with the KeyBar's baseline on iPhone Duo.
@@ -257,6 +258,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 在「设置 › 终端 › 布局」的快捷按键与「⋯」更多按键菜单中新增了「Alt+M」预置快捷键，开启后可一键向 Antigravity 等终端程序发送 Alt+M。
 - 将 iPad 与展开态 iPhone Duo 上的开发者模式状态胶囊移至顶栏右上角空白区，与顶栏按钮同一基线对齐，不再遮挡终端内容，点击后从右上角向下展开。
 - 锁屏实时活动现在以会话标题为主标题、下方仅显示程序上报的状态消息（不再抓取终端折行残片），并可在「设置」中随时开启或关闭实时活动。
 - 修复展开侧边栏向右推开窗格时 Composer 发送按钮被推出屏外的问题，并将 iPhone Duo 左侧底部按钮组与右侧终端按键栏对齐到同一水平视觉基线。
