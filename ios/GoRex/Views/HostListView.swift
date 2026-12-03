@@ -242,7 +242,7 @@ struct HostListView: View {
             withAnimation(still ? nil : .snappy) { ipadSearching = true }
         }
         let sidebarWidth = state.mode.width(for: containerWidth)
-        let pushes = state.mode.pushesDetail(for: containerWidth)
+        let pushes = state.mode.pushesDetail
         return ZStack(alignment: .leading) {
             iPadDetailColumn(hidden: state.mode == .hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -255,7 +255,6 @@ struct HostListView: View {
                     .transition(still ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
-        .clipped()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))

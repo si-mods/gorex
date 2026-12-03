@@ -573,12 +573,12 @@ struct TerminalScreen: View {
         .equatable()
     }
 
-    /// Project metadata for the active session, used by the iPad header capsule.
-    private var activeProject: (name: String, shortDir: String?)? {
+    /// Short project directory path for the active session, used by the iPad and Duo header capsule.
+    private var activeProjectShortDir: String? {
         guard let s = host.sessions.first(where: { $0.id == currentTarget.session }),
               let proj = s.project
         else { return nil }
-        return (s.label, IPadPathFormat.short(proj.dir))
+        return IPadPathFormat.short(proj.dir)
     }
 
     /// Renders one rounded terminal card inside the iPad tiled canvas,
@@ -1308,7 +1308,7 @@ struct TerminalScreen: View {
         let k = ProgramTiles.scale
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
-        let projectInfo = isIPadRegular ? activeProject : nil
+        let shortDir = isIPadRegular ? activeProjectShortDir : nil
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
             ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
             : nil
@@ -1321,36 +1321,21 @@ struct TerminalScreen: View {
                 }
                 .scaleEffect(small)
                 .frame(width: 21 * k * small, height: 16 * k * small)
-            if let projectInfo {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(title.asText)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let shortDir = projectInfo.shortDir {
-                            Text(verbatim: shortDir)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-                    Text(verbatim: projectInfo.name)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .id(currentTarget.block)
-                .transition(.push(from: edge))
-            } else {
+            HStack(spacing: 6) {
                 Text(title.asText)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .id(currentTarget.block)
-                    .transition(.push(from: edge))
+                if let shortDir {
+                    Text(verbatim: shortDir)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
+            .id(currentTarget.block)
+            .transition(.push(from: edge))
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
