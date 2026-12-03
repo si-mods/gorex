@@ -301,6 +301,28 @@ func TestBlockCreatorList(t *testing.T) {
 	}
 }
 
+// TestBlockCreatorListFitsAClientRead: the list stays under the 64 KiB a
+// client may cap one message at (65,536 bytes, the least a welcome's
+// limits.max_message_bytes allows). A client that reads past its cap
+// closes the connection with 1009 and reconnects; Rex's app did, forever,
+// on this method's 100 KB answer.
+func TestBlockCreatorListFitsAClientRead(t *testing.T) {
+	f := startFixture(t)
+	f.setLayout(emptyStore())
+	c := f.dialControl()
+	c.hello(apiRevision)
+	res := callChecked(t, c, "block_creator.list", nil)
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The response around the result, a requester and a short id, is
+	// well under 500 bytes; the least a client may accept is 65,536.
+	if len(b) > 65000 {
+		t.Fatalf("block_creator.list is %d bytes: a client may cap a message at 65,536", len(b))
+	}
+}
+
 // TestBlockEvents: the events a terminal sends reach the connections that
 // hear of them.
 func TestBlockEvents(t *testing.T) {
