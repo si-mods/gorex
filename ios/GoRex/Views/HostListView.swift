@@ -315,7 +315,11 @@ struct HostListView: View {
                         target: t,
                         host: host,
                         go: go,
-                        showSidebar: restore
+                        showSidebar: restore,
+                        openSettings: {
+                            settingsSource = .settings
+                            settings = true
+                        }
                     )
                     .id(t)
                     .transition(.opacity)
