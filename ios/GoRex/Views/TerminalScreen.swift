@@ -292,7 +292,7 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, sideBar && showSidebar != nil ? 14 : 10)
+                    .padding(.leading, showSidebar != nil ? 12 : IPadPaneTile.outerPadding)
                     .padding(.top, iPadTopBase + (isDuoPortraitTop ? 0 : 6))
                     .ignoresSafeArea(.container, edges: .top)
                 }
@@ -1338,7 +1338,7 @@ struct TerminalScreen: View {
                 }
                 .scaleEffect(small)
                 .frame(width: 21 * k * small, height: 16 * k * small)
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title.asText)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)

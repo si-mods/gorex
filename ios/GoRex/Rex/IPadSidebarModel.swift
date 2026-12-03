@@ -65,11 +65,18 @@ enum IPadSafeArea {
         return top
     }
 
+    /// Shared top offset from the screen's top edge for the 44 pt top chrome row
+    /// (`IPadVerticalSidebar` header and `TerminalScreen` floating header bar) so both
+    /// sit on the exact same vertical centerline across iPad, Duo landscape, and Duo portrait.
+    static func headerTopOffset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        let base = effectiveTopInset(left: left, right: right, top: top)
+        let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 0 : 6
+        return base + extra
+    }
+
     /// Total top padding from the top edge of the screen for `IPadVerticalSidebar`'s header.
     static func sidebarHeaderTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
-        let base = effectiveTopInset(left: left, right: right, top: top)
-        let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 2 : 10
-        return base + extra
+        headerTopOffset(left: left, right: right, top: top)
     }
 }
 
