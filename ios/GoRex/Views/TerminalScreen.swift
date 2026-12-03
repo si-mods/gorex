@@ -15,6 +15,9 @@ struct TerminalScreen: View {
     /// Window-level safe area insets forwarded from `HostListView`'s `iPadShell` so the sidebar
     /// and terminal header share the exact same top/bottom safe-area baseline.
     let shellSafeArea: EdgeInsets?
+    /// Horizontal offset applied when the expanded sidebar pushes the detail canvas right,
+    /// so Composer's Send button and centered KeyBar stay inside the visible screen.
+    let pushedTrailingOverflow: CGFloat
     /// Opens Settings from the iPad top-bar window menu (docs/IOS-041-ipad-multiplexer.md).
     let openSettings: (() -> Void)?
     /// Made once, as the screen appears: SwiftUI makes the screen again
@@ -110,12 +113,13 @@ struct TerminalScreen: View {
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, openSettings: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
         self.shellSafeArea = shellSafeArea
+        self.pushedTrailingOverflow = pushedTrailingOverflow
         self.openSettings = openSettings
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
         // From the first frame, so the bar does not show and then go.
@@ -596,6 +600,11 @@ struct TerminalScreen: View {
     @ViewBuilder
     private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
+        let paneOverflowRight = IPadPaneTile.offscreenTrailing(
+            paneRect: rect,
+            canvasWidth: pageSize.width,
+            pushedOffsetX: pushedTrailingOverflow
+        )
         ZStack(alignment: .topTrailing) {
             ZStack {
                 TerminalRepresentable(
@@ -609,8 +618,8 @@ struct TerminalScreen: View {
                     composerMode: composerMode && current,
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
-                    keyBarShift: 0,
-                    composerTrailingReserve: 0,
+                    keyBarShift: paneOverflowRight > 0 ? -paneOverflowRight / 2 : 0,
+                    composerTrailingReserve: paneOverflowRight,
                     paneRailVisible: false,
                     hideKeyBar: !current,
                     onPage: true,
@@ -624,7 +633,8 @@ struct TerminalScreen: View {
                 )
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
-                .padding(.vertical, IPadPaneTile.innerPaddingVertical)
+                .padding(.top, IPadPaneTile.innerPaddingVertical)
+                .padding(.bottom, hasBar ? 4 : IPadPaneTile.innerPaddingVertical)
 
                 if !current {
                     Color.clear
