@@ -27,6 +27,7 @@ struct HostListView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var containerWidth: CGFloat = 0
     @State private var shellSafeArea = EdgeInsets()
+    @State private var shellTopCornerHeight: CGFloat = 0
     /// The terminal open, pushed or beside the list: one at most.
     @State private var path: [TerminalTarget] = []
     /// The hosts and the sessions folded away.
@@ -267,6 +268,9 @@ struct HostListView: View {
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
             shellSafeArea = insets
         }
+        .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.topLeading.height } action: { height in
+            shellTopCornerHeight = height
+        }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
         .onChange(of: expanded) { _, s in
@@ -294,7 +298,8 @@ struct HostListView: View {
             headerTopInset: IPadSafeArea.sidebarHeaderTopPadding(
                 left: shellSafeArea.leading,
                 right: shellSafeArea.trailing,
-                top: shellSafeArea.top
+                top: shellSafeArea.top,
+                topCornerHeight: shellTopCornerHeight
             ),
             footerBottomInset: IPadSafeArea.sidebarFooterBottomInset(
                 bottom: shellSafeArea.bottom,
@@ -350,6 +355,7 @@ struct HostListView: View {
                         go: go,
                         showSidebar: restore,
                         shellSafeArea: shellSafeArea,
+                        shellTopCornerHeight: shellTopCornerHeight,
                         pushedTrailingOverflow: pushedTrailingOverflow,
                         openSettings: {
                             settingsSource = .settings
@@ -472,7 +478,8 @@ struct HostListView: View {
         IPadSafeArea.headerTopOffset(
             left: shellSafeArea.leading,
             right: shellSafeArea.trailing,
-            top: shellSafeArea.top
+            top: shellSafeArea.top,
+            topCornerHeight: shellTopCornerHeight
         )
     }
 
