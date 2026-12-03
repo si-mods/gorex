@@ -1298,10 +1298,20 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     var onHoldVoiceCancel: (() -> Void)? {
         didSet { composer?.onHoldVoiceCancel = onHoldVoiceCancel }
     }
+    /// Whether this host sits inside a rounded iPad/Duo tiled pane card, where ComposerBar
+    /// uses a 4 pt bottom gap (matching KeyBar) to align with the sidebar footer buttons.
+    var inTiledCard = false {
+        didSet {
+            guard inTiledCard != oldValue else { return }
+            composerBottom?.constant = -composerGap
+        }
+    }
+    private var composerBottom: NSLayoutConstraint?
+    private var composerGap: CGFloat { inTiledCard ? 4 : ComposerBar.gap }
     /// Visual height + gap occupied by the compose bar, or 0 when absent.
     private var visualComposerInset: CGFloat {
         guard let c = composer else { return 0 }
-        return (c.bounds.height > 0 ? c.bounds.height : ComposerBar.baseHeight) + ComposerBar.gap
+        return (c.bounds.height > 0 ? c.bounds.height : ComposerBar.baseHeight) + composerGap
     }
     /// Composer inset reported to `TerminalScreen` (which adds `KeyBar.height`
     /// when `hasBar` is true). Subtracting `KeyBar.height` while the phone key
@@ -1407,11 +1417,13 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         addSubview(c)
         let bottom = keyboardLayoutGuide.topAnchor
         let trailing = c.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(10 + composerTrailingReserve))
+        let bottomPin = c.bottomAnchor.constraint(equalTo: bottom, constant: -composerGap)
         composerTrailing = trailing
+        composerBottom = bottomPin
         NSLayoutConstraint.activate([
             c.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             trailing,
-            c.bottomAnchor.constraint(equalTo: bottom, constant: -ComposerBar.gap),
+            bottomPin,
         ])
         composer = c
         syncKeyBarForComposer(animated: false)
@@ -1419,7 +1431,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         terminal.composerCover = ComposerBar.baseInset
         c.onHeightChange = { [weak self] h in
             guard let self else { return }
-            let inset = h + ComposerBar.gap
+            let inset = h + self.composerGap
             terminal.composerCover = inset
             placeBottomEdge()
             let reported = reportedComposerInset

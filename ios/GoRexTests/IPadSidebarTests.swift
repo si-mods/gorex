@@ -50,12 +50,12 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 0), IPadPaneTile.outerPadding)
         XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 4), 4)
 
-        // Sidebar footer aligns with the 44 pt KeyBar capsules on iPhone Duo (cardBottom + 8)
-        // and with the card bottom on iPad (no KeyBar).
+        // Sidebar footer aligns with the KeyBar / ComposerBar inside tiled cards (cardBottom + 8)
+        // on both iPad and iPhone Duo.
         XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 21, hasKeyBar: true), 29)
         XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: true), 16)
-        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 21, hasKeyBar: false), 21)
-        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: false), 10)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 20, hasKeyBar: false), 28)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: false), 16)
 
         // When expanded sidebar pushes detail right, compute exact off-screen trailing overflow
         // so Composer's Send button and centered KeyBar stay inside the visible screen.

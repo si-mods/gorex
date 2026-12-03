@@ -92,13 +92,10 @@ enum IPadSafeArea {
     }
 
     /// Bottom inset for `IPadVerticalSidebar`'s 44 pt footer buttons so they sit on the exact
-    /// same horizontal optical baseline as the terminal's 44 pt KeyBar capsules on iPhone Duo
-    /// (`cardBottom + 4 inner + 4 KeyBar row = cardBottom + 8`) and flush with the card bottom on iPad.
-    static func sidebarFooterBottomInset(bottom: CGFloat, hasKeyBar: Bool) -> CGFloat {
-        if hasKeyBar {
-            return max(bottom, IPadPaneTile.outerPadding) + 8
-        }
-        return effectiveBottomInset(bottom: bottom)
+    /// same horizontal optical baseline as the terminal's 44 pt KeyBar / ComposerBar inside the
+    /// rounded pane card (`cardBottom + 4 inner + 4 bar inset = cardBottom + 8`) on both iPad and Duo.
+    static func sidebarFooterBottomInset(bottom: CGFloat, hasKeyBar: Bool = true) -> CGFloat {
+        max(bottom, IPadPaneTile.outerPadding) + 8
     }
 
     /// Maximum width for the iPad top-bar title capsule so it never collides with
