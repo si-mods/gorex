@@ -106,9 +106,11 @@ type session struct {
 	pendingRows   int
 	// status is what the program reported of itself; icon is its custom
 	// icon (OSC 7502); ran, that a look found a program in the foreground.
-	status programStatus
-	icon   programIcon
-	ran    bool
+	status        programStatus
+	statusTimer   *time.Timer
+	statusTimerAt time.Time
+	icon          programIcon
+	ran           bool
 	// reaped tells that the process ended, with code; exited, that what
 	// it printed was read too.
 	reaped bool
@@ -645,6 +647,7 @@ func (s *session) run(wait func() int) {
 		s.clearPendingResizeLocked()
 		s.clearSizeLockLocked()
 		s.status.drop()
+		s.syncStatusTimerLocked()
 		s.icon.drop()
 		if s.resumeState != nil {
 			s.resumeState.reset()
@@ -898,6 +901,7 @@ func (s *session) emit(data []byte, graphics []graphicsSeq, n int) {
 	s.mu.Lock()
 	beforeStatus := s.status.updates
 	queries := s.status.feed(data)
+	s.syncStatusTimerLocked()
 	statusChanged := s.status.updates != beforeStatus
 	beforeIcon := s.icon.updates
 	iconQueries := s.icon.feed(data)
@@ -1366,6 +1370,7 @@ func (s *session) see(now SessionInfo) {
 	// program is idle all along.
 	if now.Idle && was.PID != 0 && !was.Idle {
 		s.status.drop()
+		s.syncStatusTimerLocked()
 		s.icon.drop()
 	}
 	if now.Title != was.Title || now.Program != was.Program || now.Dir != was.Dir || now.Idle != was.Idle || !slices.Equal(now.Args, was.Args) ||
@@ -1390,6 +1395,55 @@ func (s *session) facts() (in SessionInfo, sampled bool) {
 func (s *session) seeStatus(at time.Time) {
 	s.mu.Lock()
 	changed := s.status.see(at)
+	s.mu.Unlock()
+	if changed {
+		s.notify()
+	}
+}
+
+// syncStatusTimerLocked arms or cancels statusTimer to match the next
+// deferred status record. s.mu is held.
+func (s *session) syncStatusTimerLocked() {
+	if s.exited {
+		if s.statusTimer != nil {
+			s.statusTimer.Stop()
+			s.statusTimer = nil
+			s.statusTimerAt = time.Time{}
+		}
+		return
+	}
+	readyAt, ok := s.status.nextFlush()
+	if !ok {
+		if s.statusTimer != nil {
+			s.statusTimer.Stop()
+			s.statusTimer = nil
+			s.statusTimerAt = time.Time{}
+		}
+		return
+	}
+	if s.statusTimer != nil && s.statusTimerAt.Equal(readyAt) {
+		return
+	}
+	if s.statusTimer != nil {
+		s.statusTimer.Stop()
+	}
+	wait := max(readyAt.Sub(s.status.clock()), 0)
+	s.statusTimerAt = readyAt
+	s.statusTimer = time.AfterFunc(wait, s.flushStatus)
+}
+
+func (s *session) flushStatus() {
+	s.mu.Lock()
+	if s.exited {
+		s.statusTimer = nil
+		s.statusTimerAt = time.Time{}
+		s.mu.Unlock()
+		return
+	}
+	s.statusTimer = nil
+	s.statusTimerAt = time.Time{}
+	changed := s.status.flush(s.status.clock())
+	s.syncStatusTimerLocked()
 	s.mu.Unlock()
 	if changed {
 		s.notify()
