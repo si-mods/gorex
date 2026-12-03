@@ -339,3 +339,25 @@ func TestNoProxyToOwnRelay(t *testing.T) {
 		}
 	}
 }
+
+// NormalizeReachable takes auto for this machine's private IPv4 address,
+// and says so when it has none.
+func TestNormalizeReachableAuto(t *testing.T) {
+	was := privateIPv4
+	t.Cleanup(func() { privateIPv4 = was })
+	privateIPv4 = func() string { return "192.0.2.10" }
+	if got, err := NormalizeReachable("auto"); err != nil || got != "192.0.2.10" {
+		t.Errorf("auto: %q, %v", got, err)
+	}
+	privateIPv4 = func() string { return "" }
+	if got, err := NormalizeReachable("auto"); err == nil || got != "" {
+		t.Errorf("auto with no address: %q, %v", got, err)
+	}
+	// Off stays off, and an address as it is.
+	if got, err := NormalizeReachable(""); err != nil || got != "" {
+		t.Errorf("off: %q, %v", got, err)
+	}
+	if got, err := NormalizeReachable(" 192.0.2.11 "); err != nil || got != "192.0.2.11" {
+		t.Errorf("address: %q, %v", got, err)
+	}
+}

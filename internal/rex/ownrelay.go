@@ -24,6 +24,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,10 +58,19 @@ var (
 )
 
 // NormalizeReachable checks the address of Reachable at, one IP address
-// of this machine, and returns it in its canonical form; "" is off.
+// of this machine, and returns it in its canonical form; "" is off, and
+// "auto" picks the machine's private IPv4 address, the one its
+// local network reaches it by.
 func NormalizeReachable(s string) (string, error) {
+	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", nil
+	}
+	if s == "auto" {
+		if ip := privateIPv4(); ip != "" {
+			return ip, nil
+		}
+		return "", errors.New("rex: this machine has no private IPv4 address for Reachable at; set one, as 192.0.2.10, or off")
 	}
 	ip, err := netip.ParseAddr(s)
 	if err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() {
