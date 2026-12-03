@@ -244,11 +244,12 @@ struct HostListView: View {
         }
         let sidebarWidth = state.mode.width(for: containerWidth)
         let pushes = state.mode.pushesDetail
+        let pushedOffsetX: CGFloat = pushes ? sidebarWidth : 0
         return ZStack(alignment: .leading) {
-            iPadDetailColumn(hidden: state.mode == .hidden)
+            iPadDetailColumn(hidden: state.mode == .hidden, pushedTrailingOverflow: pushedOffsetX)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.leading, pushes ? 0 : sidebarWidth)
-                .offset(x: pushes ? sidebarWidth : 0)
+                .offset(x: pushedOffsetX)
 
             if state.mode.isVisible {
                 iPadSidebarColumn(mode: state.mode)
@@ -289,7 +290,10 @@ struct HostListView: View {
                 right: shellSafeArea.trailing,
                 top: shellSafeArea.top
             ),
-            footerBottomInset: IPadSafeArea.effectiveBottomInset(bottom: shellSafeArea.bottom),
+            footerBottomInset: IPadSafeArea.sidebarFooterBottomInset(
+                bottom: shellSafeArea.bottom,
+                hasKeyBar: UIDevice.current.userInterfaceIdiom != .pad
+            ),
             hosts: visibleHosts,
             currentSpace: currentSpace,
             spaces: spaces,
@@ -324,7 +328,7 @@ struct HostListView: View {
         )
     }
 
-    private func iPadDetailColumn(hidden: Bool) -> some View {
+    private func iPadDetailColumn(hidden: Bool, pushedTrailingOverflow: CGFloat = 0) -> some View {
         let restore: (() -> Void)? = hidden ? { toggleIPadSidebarVisibility() } : nil
         return NavigationStack {
             Group {
@@ -335,6 +339,7 @@ struct HostListView: View {
                         go: go,
                         showSidebar: restore,
                         shellSafeArea: shellSafeArea,
+                        pushedTrailingOverflow: pushedTrailingOverflow,
                         openSettings: {
                             settingsSource = .settings
                             settings = true

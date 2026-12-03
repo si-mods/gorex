@@ -90,6 +90,16 @@ enum IPadSafeArea {
     static func extraBottomPadding(bottomSafeArea: CGFloat, minimum: CGFloat = IPadPaneTile.outerPadding) -> CGFloat {
         max(0, minimum - bottomSafeArea)
     }
+
+    /// Bottom inset for `IPadVerticalSidebar`'s 44 pt footer buttons so they sit on the exact
+    /// same horizontal optical baseline as the terminal's 44 pt KeyBar capsules on iPhone Duo
+    /// (`cardBottom + 4 inner + 4 KeyBar row = cardBottom + 8`) and flush with the card bottom on iPad.
+    static func sidebarFooterBottomInset(bottom: CGFloat, hasKeyBar: Bool) -> CGFloat {
+        if hasKeyBar {
+            return max(bottom, IPadPaneTile.outerPadding) + 8
+        }
+        return effectiveBottomInset(bottom: bottom)
+    }
 }
 
 /// Pure state transitions for the three-state iPad vertical sidebar.
@@ -287,6 +297,17 @@ enum IPadPaneTile {
         let w = max(1, normalized.width * usableW - leftInset - rightInset)
         let h = max(1, normalized.height * usableH - topGap - bottomGap)
         return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    /// How many points of a tiled pane extend past the visible trailing edge of the window
+    /// when the expanded sidebar pushes the detail canvas right by `pushedOffsetX`.
+    static func offscreenTrailing(
+        paneRect: CGRect,
+        canvasWidth: CGFloat,
+        pushedOffsetX: CGFloat
+    ) -> CGFloat {
+        guard pushedOffsetX > 0, canvasWidth > 0 else { return 0 }
+        return max(0, (paneRect.maxX + pushedOffsetX) - canvasWidth)
     }
 }
 

@@ -49,6 +49,21 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 21), 0)
         XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 0), IPadPaneTile.outerPadding)
         XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 4), 4)
+
+        // Sidebar footer aligns with the 44 pt KeyBar capsules on iPhone Duo (cardBottom + 8)
+        // and with the card bottom on iPad (no KeyBar).
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 21, hasKeyBar: true), 29)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: true), 16)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 21, hasKeyBar: false), 21)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: false), 10)
+
+        // When expanded sidebar pushes detail right, compute exact off-screen trailing overflow
+        // so Composer's Send button and centered KeyBar stay inside the visible screen.
+        let singlePane = CGRect(x: 8, y: 78, width: 935, height: 570)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: singlePane, canvasWidth: 951, pushedOffsetX: 252), 244)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: singlePane, canvasWidth: 951, pushedOffsetX: 0), 0)
+        let leftSplitPane = CGRect(x: 8, y: 78, width: 460, height: 570)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: leftSplitPane, canvasWidth: 951, pushedOffsetX: 252), 0)
     }
 
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {
