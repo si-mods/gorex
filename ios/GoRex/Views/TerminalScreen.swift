@@ -127,16 +127,15 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = statusBar + 2
+                let topInset = statusBar + 54
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
                     let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
                     if !pane.leaving, let rawRect = cellRect, activeZoom == nil || activeZoom == pane.block {
                         let current = pane.session === session
                         let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
-                        let isTopRow = normalized.minY <= 0.001
                         let rect = IPadPaneTile.frame(for: normalized, in: pageSize, topInset: topInset)
-                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, isTopRow: isTopRow, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
+                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
                 }
             } else {
@@ -280,8 +279,8 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, 18)
-                    .padding(.top, statusBar + 16)
+                    .padding(.leading, 10)
+                    .padding(.top, statusBar + 6)
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -588,7 +587,7 @@ struct TerminalScreen: View {
     /// Renders one rounded terminal card inside the iPad tiled canvas,
     /// with a top-right `⋯` action menu and seamless terminal-colored inner padding.
     @ViewBuilder
-    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, isTopRow: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
+    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
         ZStack(alignment: .topTrailing) {
             ZStack {
@@ -600,7 +599,7 @@ struct TerminalScreen: View {
                     mic: mic,
                     voice: voiceCapsule,
                     dictating: said != nil && current,
-                    composerMode: composerMode,
+                    composerMode: composerMode && current,
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
                     keyBarShift: 0,
@@ -617,8 +616,7 @@ struct TerminalScreen: View {
                 )
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
-                .padding(.top, isTopRow ? 58 : IPadPaneTile.innerPaddingVertical)
-                .padding(.bottom, IPadPaneTile.innerPaddingVertical)
+                .padding(.vertical, IPadPaneTile.innerPaddingVertical)
 
                 if !current {
                     Color.clear
@@ -628,8 +626,8 @@ struct TerminalScreen: View {
             }
 
             tiledPaneMenu(block: pane.block, zoomed: zoomed)
-                .padding(.top, isTopRow ? 14 : 8)
-                .padding(.trailing, isTopRow ? 14 : 8)
+                .padding(.top, 8)
+                .padding(.trailing, 8)
         }
         .background(background)
         .clipShape(shape)
