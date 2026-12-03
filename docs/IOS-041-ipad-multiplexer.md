@@ -10,7 +10,7 @@ metadata:
 
 Status: built (#1439).
 
-This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to regular-width iPad windows: simultaneous multi-pane tiling, a refined floating header capsule with project context, a high-density desktop-style vertical sidebar (while keeping the three-state expanded / 64 pt icon rail / hidden architecture), and native iPadOS 26 menu bar commands.
+This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to `regular × regular` screens (iPad and unfolded iPhone Duo): simultaneous multi-pane tiling, a refined left-aligned floating header capsule with project context and Tab/Session menu, a high-density desktop-style vertical sidebar (with responsive 216 pt / 58 pt widths below 860 pt for unfolded Duo portrait), and native iPadOS 26 menu bar commands.
 
 ## Problem
 

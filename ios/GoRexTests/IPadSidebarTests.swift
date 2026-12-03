@@ -5,6 +5,16 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSidebarMode.expanded.width, 252)
         XCTAssertEqual(IPadSidebarMode.rail.width, 64)
         XCTAssertEqual(IPadSidebarMode.hidden.width, 0)
+        // Responsive widths on unfolded iPhone Duo portrait (669 pt) vs Duo landscape / iPad (>= 860 pt).
+        XCTAssertEqual(IPadSidebarMode.expanded.width(for: 669), 216)
+        XCTAssertEqual(IPadSidebarMode.rail.width(for: 669), 58)
+        XCTAssertEqual(IPadSidebarMode.hidden.width(for: 669), 0)
+        XCTAssertEqual(IPadSidebarMode.expanded.width(for: 951), 252)
+        XCTAssertEqual(IPadSidebarMode.rail.width(for: 951), 64)
+        XCTAssertTrue(IPadSidebarMode.expanded.pushesDetail(for: 669))
+        XCTAssertFalse(IPadSidebarMode.rail.pushesDetail(for: 669))
+        XCTAssertFalse(IPadSidebarMode.hidden.pushesDetail(for: 669))
+        XCTAssertFalse(IPadSidebarMode.expanded.pushesDetail(for: 951))
         XCTAssertTrue(IPadSidebarMode.expanded.isVisible)
         XCTAssertTrue(IPadSidebarMode.rail.isVisible)
         XCTAssertFalse(IPadSidebarMode.hidden.isVisible)
@@ -133,6 +143,17 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertFalse(topRight.intersects(bottomRight))
         XCTAssertEqual(IPadPaneTile.innerPaddingHorizontal, 12)
         XCTAssertEqual(IPadPaneTile.innerPaddingVertical, 10)
+
+        // Trailing inset reserves room for iPhone Duo's landscape side status bar column.
+        let sideInsetRect = IPadPaneTile.frame(
+            for: CGRect(x: 0.55, y: 0, width: 0.45, height: 0.5),
+            in: canvas,
+            topInset: 60,
+            trailingInset: 64,
+            padding: 8,
+            gap: 8
+        )
+        XCTAssertEqual(sideInsetRect.maxX, canvas.width - 64 - 8, accuracy: 0.01)
     }
 
     @MainActor func testPathShortening() {

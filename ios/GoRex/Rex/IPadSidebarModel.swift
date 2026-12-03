@@ -7,13 +7,26 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
     case rail
     case hidden
 
-    /// Sidebar column width in points.
+    /// Default sidebar column width in points (full iPad / wide landscape).
     var width: CGFloat {
+        width(for: 1024)
+    }
+
+    /// Responsive sidebar column width for regular×regular screens (unfolded iPhone Duo and iPad).
+    func width(for containerWidth: CGFloat) -> CGFloat {
+        let compactWide = containerWidth > 0 && containerWidth < 860
         switch self {
-        case .expanded: 252
-        case .rail: 64
-        case .hidden: 0
+        case .expanded: return compactWide ? 216 : 252
+        case .rail: return compactWide ? 58 : 64
+        case .hidden: return 0
         }
+    }
+
+    /// On narrow regular×regular windows (e.g. unfolded iPhone Duo portrait, `< 860 pt`),
+    /// expanding the 216 pt sidebar pushes the full-width detail canvas off to the right
+    /// instead of squeezing the tiled terminal panes.
+    func pushesDetail(for containerWidth: CGFloat) -> Bool {
+        self == .expanded && containerWidth > 0 && containerWidth < 860
     }
 
     var isVisible: Bool { self != .hidden }
@@ -187,15 +200,17 @@ enum IPadPaneTile {
     static let innerPaddingVertical: CGFloat = 10
 
     /// Maps a normalized `[0, 1] x [0, 1]` pane rectangle into pixel coordinates inside `canvasSize`,
-    /// keeping `outerPadding` on canvas edges and exact `gutter` between neighboring panes.
+    /// keeping `outerPadding` on canvas edges, reserving `trailingInset` for a side status bar
+    /// column (e.g. unfolded iPhone Duo landscape), and exact `gutter` between neighboring panes.
     static func frame(
         for normalized: CGRect,
         in canvasSize: CGSize,
         topInset: CGFloat,
+        trailingInset: CGFloat = 0,
         padding: CGFloat = outerPadding,
         gap: CGFloat = gutter
     ) -> CGRect {
-        let usableW = max(0, canvasSize.width - 2 * padding)
+        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
         let usableH = max(0, canvasSize.height - topInset - 2 * padding)
         guard usableW > 0, usableH > 0 else { return .zero }
 

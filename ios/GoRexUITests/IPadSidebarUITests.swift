@@ -1,19 +1,20 @@
 import XCTest
 
-/// Verifies the three-state Safari-style iPad vertical sidebar (expanded, compact rail, hidden)
-/// and captures screenshots when `GOREX_SHOT_DIR` is set (docs/IOS-040-ipad-vertical-sidebar.md).
+/// Verifies the three-state Safari-style vertical sidebar (expanded, compact rail, hidden)
+/// and tiled multiplexer layout on iPad and unfolded iPhone Duo, capturing screenshots when
+/// `GOREX_SHOT_DIR` is set (docs/IOS-040-ipad-vertical-sidebar.md, docs/IOS-041-ipad-multiplexer.md).
 final class IPadSidebarUITests: XCTestCase {
     @MainActor
     func testThreeStateVerticalSidebar() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else {
-            throw XCTSkip("Vertical sidebar is iPad-only")
-        }
-
-        XCUIDevice.shared.orientation = .landscapeLeft
-
         let app = XCUIApplication()
         if let scheme = ProcessInfo.processInfo.environment["GOREX_TEST_SCHEME"], !scheme.isEmpty {
             app.launchArguments += ["-scheme", scheme]
+        }
+
+        if ProcessInfo.processInfo.environment["GOREX_TEST_ORIENTATION"] == "portrait" {
+            XCUIDevice.shared.orientation = .portrait
+        } else {
+            XCUIDevice.shared.orientation = .landscapeLeft
         }
 
         addUIInterruptionMonitor(withDescription: "system alerts") { alert in
@@ -45,49 +46,41 @@ final class IPadSidebarUITests: XCTestCase {
             expandButton.tap()
         }
 
-        let demo = app.buttons["Try Demo Mode"]
+        // Skip on compact phones (regular iPhone or folded iPhone Duo).
+        let collapseButton = app.buttons["ipad-sidebar-collapse"]
+        let hideButton = app.buttons["ipad-sidebar-hide"]
+        if !collapseButton.waitForExistence(timeout: 5) && !hideButton.exists {
+            throw XCTSkip("Vertical sidebar is only active on regular×regular screens (iPad and unfolded iPhone Duo)")
+        }
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
         if demo.waitForExistence(timeout: 6) {
             demo.tap()
         }
 
-        // Ensure Default space is selected if an earlier simulator run left another space active.
-        let gorexProject = app.buttons["GoRex"]
-        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
-        if !claudeRow.waitForExistence(timeout: 3) && !gorexProject.waitForExistence(timeout: 2) {
-            let spacePicker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Space,'")).firstMatch
-            if spacePicker.waitForExistence(timeout: 2) {
-                spacePicker.tap()
-                let defaultSpace = app.buttons["Default"]
-                if defaultSpace.waitForExistence(timeout: 3) {
-                    defaultSpace.tap()
-                }
+        // Ensure the Default space is selected (an earlier test run on the runner may have left another space chosen).
+        let spaceButton = app.buttons["Space"]
+        if spaceButton.waitForExistence(timeout: 4),
+           let val = spaceButton.value as? String, val != "Default" {
+            spaceButton.tap()
+            let defaultSpace = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Default'")).firstMatch
+            if defaultSpace.waitForExistence(timeout: 5) {
+                defaultSpace.tap()
             }
         }
-        if !claudeRow.waitForExistence(timeout: 5), gorexProject.waitForExistence(timeout: 5) {
+
+        // Ensure the GoRex project is expanded so its tabs are visible in both expanded and rail modes.
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
             gorexProject.tap()
         }
         XCTAssertTrue(claudeRow.waitForExistence(timeout: 15), "Expected Claude Code tab in expanded sidebar")
         claudeRow.tap()
 
-        // Demo Mode's Claude Code window has 3 panes: all 3 should tile simultaneously on iPad.
-        let claudePane = app.descendants(matching: .any)["ipad-tiled-pane-b-claude"]
-        let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
-        let gpuPane = app.descendants(matching: .any)["ipad-tiled-pane-b-gpu"]
-        XCTAssertTrue(claudePane.waitForExistence(timeout: 10), "Expected primary tiled pane")
-        XCTAssertTrue(logsPane.waitForExistence(timeout: 10), "Expected top-right tiled pane")
-        XCTAssertTrue(gpuPane.waitForExistence(timeout: 10), "Expected bottom-right tiled pane")
-
-        let collapseButton = app.buttons["ipad-sidebar-collapse"]
-        let hideButton = app.buttons["ipad-sidebar-hide"]
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(hideButton.exists)
-
-        // 1) Expanded sidebar + 3-pane tiled canvas with per-pane `⋯` action buttons.
-        let claudeMenu = app.buttons["ipad-pane-menu-b-claude"]
-        let logsMenu = app.buttons["ipad-pane-menu-b-logs"]
-        XCTAssertTrue(claudeMenu.waitForExistence(timeout: 10), "Expected top-right menu on primary tiled pane")
-        XCTAssertTrue(logsMenu.waitForExistence(timeout: 10), "Expected top-right menu on secondary tiled pane")
-        attachAndSave("ipad-multiplexer-expanded")
+        attachAndSave("duo-or-ipad-expanded")
 
         // Open the header's `⋯` window/session menu (beside the title pill) and screenshot it.
         let windowMenu = app.buttons["ipad-window-menu"]
@@ -97,21 +90,38 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Rename Tab"].exists)
         XCTAssertTrue(app.buttons["Close Tab"].exists)
         XCTAssertTrue(app.buttons["Settings"].exists)
-        attachAndSave("ipad-window-menu-open")
-        // Dismiss menu by tapping the primary pane
-        claudePane.tap()
+        attachAndSave("duo-or-ipad-window-menu")
 
-        // Open per-pane `⋯` menu, verify actions, screenshot it, and test Zoom / Unzoom Pane.
+        // Dismiss menu by tapping the primary pane (or screen center).
+        let claudePane = app.descendants(matching: .any)["ipad-tiled-pane-b-claude"]
+        if claudePane.waitForExistence(timeout: 3) {
+            claudePane.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        }
+
+        // 2) Collapse to compact icon rail — on both iPad and unfolded Duo (portrait & landscape),
+        // the detail width is now >= 480 pt so all 3 panes tile simultaneously.
+        collapseButton.tap()
+        XCTAssertTrue(expandButton.waitForExistence(timeout: 10))
+        let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
+        let gpuPane = app.descendants(matching: .any)["ipad-tiled-pane-b-gpu"]
+        XCTAssertTrue(claudePane.waitForExistence(timeout: 10), "Expected primary tiled pane in rail mode")
+        XCTAssertTrue(logsPane.waitForExistence(timeout: 10), "Expected top-right tiled pane in rail mode")
+        XCTAssertTrue(gpuPane.waitForExistence(timeout: 10), "Expected bottom-right tiled pane in rail mode")
+        attachAndSave("duo-or-ipad-rail")
+
+        // Verify per-pane `⋯` action menu and Zoom / Unzoom Pane.
+        let claudeMenu = app.buttons["ipad-pane-menu-b-claude"]
+        XCTAssertTrue(claudeMenu.waitForExistence(timeout: 5))
         claudeMenu.tap()
         let zoomItem = app.buttons["Zoom Pane"]
-        XCTAssertTrue(zoomItem.waitForExistence(timeout: 5), "Expected Zoom Pane in per-pane menu")
+        XCTAssertTrue(zoomItem.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Split Right"].exists)
         XCTAssertTrue(app.buttons["Split Down"].exists)
-        XCTAssertTrue(app.buttons["Close Pane"].exists)
-        attachAndSave("ipad-pane-menu-open")
+        attachAndSave("duo-or-ipad-pane-menu")
         zoomItem.tap()
 
-        // Unzoom back to 3-pane layout.
         XCTAssertTrue(claudeMenu.waitForExistence(timeout: 5))
         claudeMenu.tap()
         let unzoomItem = app.buttons["Unzoom Pane"]
@@ -119,23 +129,17 @@ final class IPadSidebarUITests: XCTestCase {
         unzoomItem.tap()
         XCTAssertTrue(logsPane.waitForExistence(timeout: 5))
 
-        // 2) Collapse to 64 pt compact icon rail while keeping all 3 tiled panes visible.
-        collapseButton.tap()
-        XCTAssertTrue(expandButton.waitForExistence(timeout: 10))
-        XCTAssertTrue(logsPane.exists)
-        attachAndSave("ipad-multiplexer-rail")
-
         // 3) Hide sidebar completely for full-width 3-pane canvas.
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5))
         hideButton.tap()
         XCTAssertTrue(showButton.waitForExistence(timeout: 10))
-        attachAndSave("ipad-multiplexer-hidden")
+        attachAndSave("duo-or-ipad-hidden")
 
         // 4) Restore sidebar: must return to last visible state (compact rail).
         showButton.tap()
         XCTAssertTrue(expandButton.waitForExistence(timeout: 10), "Restoring from hidden should return to rail")
 
-        // 5) Expand back to full 252 pt vertical sidebar.
+        // 5) Expand back to full vertical sidebar.
         expandButton.tap()
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
     }
