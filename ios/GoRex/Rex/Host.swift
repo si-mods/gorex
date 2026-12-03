@@ -829,6 +829,10 @@ final class Host: Identifiable {
     /// have taken the listener in a suspension no resume has seen. The
     /// app sets it.
     static var proxyFailed: () -> Void = {}
+    /// Waits for an in-flight foreground transport reset before resuming a
+    /// terminal stream, so it does not race TailnetResetSockets and fall back
+    /// to a fresh open. The app sets it.
+    static var awaitResume: (HostConfig.Transport) async -> Void = { _ in }
     /// The coordinator of the activities' push tokens (PushTokens,
     /// docs/NET-003-push-relay.md); a test's stands in.
     static var pushTokens: () -> PushTokens = { PushTokens.shared }
@@ -980,11 +984,12 @@ final class Host: Identifiable {
         }
         let began = ContinuousClock.now
         ConnectionLog.note("\(name): opening via \(config.reach(tailnetOn: TailnetSettings.isOn).rawValue)")
+        let isReconnect = token != nil
         Task {
             do {
                 try await c.open(token: token)
                 token = c.reconnectToken
-                try await bootstrap(c)
+                try await bootstrap(c, isReconnect: isReconnect)
                 let elapsed = began.duration(to: .now)
                 connectDurationMs = max(0, Int(elapsed / .milliseconds(1)))
                 reconnectSince = nil
@@ -1135,8 +1140,10 @@ final class Host: Identifiable {
     }
 
     /// session.bootstrap for every session, then session.attach for those
-    /// it didn't attach, so that every window can be opened.
-    private func bootstrap(_ c: ControlConnection) async throws {
+    /// it didn't attach, so that every window can be opened. On a reconnect,
+    /// background attaches and metadata lists wait briefly so the active
+    /// terminal's RESUME and own_block get the pipe first.
+    private func bootstrap(_ c: ControlConnection, isReconnect: Bool = false) async throws {
         let (seq, r, raw) = try await c.call("session.bootstrap", ["event_scope": "all"])
         let all = (r["attach_all"] as? [String: Any])?["sessions"] as? [[String: Any]] ?? []
         sessions = all.compactMap { s in
@@ -1149,10 +1156,21 @@ final class Host: Identifiable {
             setView(view)
         }
         for e in gate.open(at: seq) { apply(e) }
-        for s in sessions where s.view == nil { attach(s.id) }
-        listSpaces()
-        listAgents()
         registerPush()
+        let deferred = { [weak self, weak c] in
+            guard let self, let c, c === self.control else { return }
+            for s in self.sessions where s.view == nil { self.attach(s.id) }
+            self.listSpaces()
+            self.listAgents()
+        }
+        if isReconnect {
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                deferred()
+            }
+        } else {
+            deferred()
+        }
     }
 
     /// The spaces the host offers though no project of it carries one, as
@@ -2452,25 +2470,74 @@ final class HostStore {
         }
     }
 
-    /// Back in the foreground. After a suspension (suspended), resume
-    /// gets the engine going again first; while the built-in Tailscale
-    /// runs on as before, the hosts on it then connect anew, as their
-    /// connections to its proxy can look open while their tailnet side
-    /// died. Started anew, its old run's connections end with it, and the
-    /// hosts connect, on a new session, once it runs (docs/IOS-001-tailnet.md,
-    /// Lifecycle). The tailcat hosts connect anew either way: their
-    /// clients outlive the tailnet's runs. The others reconnect if needed,
-    /// at once.
-    func foreground(suspended: Bool, resume: () async -> Bool) async {
+    /// Back in the foreground. After a suspension (suspended), ssh://,
+    /// tailcat, and built-in Tailscale hosts each resume as soon as their own
+    /// transport resets — SSH hosts do not wait for Tailscale/tailcat UDP
+    /// resets, and tailcat hosts do not wait for the built-in Tailscale
+    /// device. When priorityHostID is set (the terminal currently on screen),
+    /// that host resumes immediately while other hosts in the same transport
+    /// group stagger briefly so they don't compete on DERP/SSH handshakes.
+    func foreground(
+        suspended: Bool,
+        priorityHostID: UUID? = nil,
+        stagger: Duration = .zero,
+        sshResume: (() async -> Void)? = nil,
+        tailcatResume: (() async -> Void)? = nil,
+        resume: @escaping () async -> Bool
+    ) async {
         let forced = { (h: Host) in suspended && h.config.reach(tailnetOn: TailnetSettings.isOn) != .system }
         hosts.filter { !forced($0) }.forEach { $0.reconnectIfNeeded() }
         guard suspended else { return }
         let proxied = hosts.filter(forced)
-        let kept = await resume()
-        proxied.filter { kept || $0.config.tailcat != nil || $0.config.ssh != nil }.forEach {
-            $0.resume()
-            ConnectionLog.note("\($0.config.name): resumed after a suspension")
+        let resumeGroup: ([Host]) -> Void = { group in
+            let active = group.filter { $0.id == priorityHostID }
+            let others = group.filter { $0.id != priorityHostID }
+            let start = { (h: Host) in
+                h.resume()
+                ConnectionLog.note("\(h.config.name): resumed after a suspension")
+            }
+            if active.isEmpty || stagger == .zero {
+                group.forEach(start)
+            } else {
+                active.forEach(start)
+                if !others.isEmpty {
+                    Task {
+                        try? await Task.sleep(for: stagger)
+                        others.forEach(start)
+                    }
+                }
+            }
         }
+        let sshHosts = proxied.filter { $0.config.ssh != nil }
+        let tailcatHosts = proxied.filter { $0.config.tailcat != nil }
+        let tailnetHosts = proxied.filter { $0.config.ssh == nil && $0.config.tailcat == nil }
+        if sshResume != nil || tailcatResume != nil {
+            if !sshHosts.isEmpty, let sshResume {
+                await sshResume()
+                resumeGroup(sshHosts)
+            }
+            if !tailcatHosts.isEmpty, let tailcatResume {
+                let tailcatTask = Task {
+                    await tailcatResume()
+                    resumeGroup(tailcatHosts)
+                }
+                let tailnetTask = Task {
+                    let kept = await resume()
+                    if kept { resumeGroup(tailnetHosts) }
+                    if sshResume == nil { resumeGroup(sshHosts) }
+                }
+                await tailcatTask.value
+                await tailnetTask.value
+                return
+            }
+        }
+        let kept = await resume()
+        var remaining = tailnetHosts.filter { _ in kept }
+        if tailcatResume == nil { remaining.append(contentsOf: tailcatHosts) }
+        if sshResume == nil { remaining.append(contentsOf: sshHosts) }
+        // Preserve original host order for deterministic behavior when unsplit.
+        let ids = Set(remaining.map(\.id))
+        resumeGroup(proxied.filter { ids.contains($0.id) })
     }
 
     /// The phone changed network (NetworkPath). Unless in the background

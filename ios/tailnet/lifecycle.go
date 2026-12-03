@@ -10,6 +10,7 @@ package tailnet
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -17,10 +18,12 @@ import (
 	"unsafe"
 
 	"gorex/internal/tailcatpool"
+	"gorex/internal/tailnode"
 
 	"github.com/tailscale/tailcat"
 	"github.com/tailscale/wireguard-go/device"
 	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tsd"
 	"tailscale.com/types/key"
 	"tailscale.com/wgengine"
@@ -62,19 +65,19 @@ var (
 	unstickEvery = 250 * time.Millisecond
 )
 
-// ResetSockets opens the UDP sockets of the device and of the tailcat
-// clients anew, for the app back from the background: iOS reclaims a
-// suspended app's sockets, WireGuard's receive loops end on the read
-// error, and Tailscale never starts them again, leaving every peer on
-// DERP. Open connections go on. The resets run side by side: a tailcat
-// client whose reset doesn't finish is dropped, and the next dial makes
-// a new one. A device that doesn't run yet, as one signing in, is left
-// alone: its sockets open with its run. It fails when the device runs and
-// its reset didn't finish in time; the device then needs a new start,
-// which leaves a stuck one to close by itself.
-func ResetSockets() error {
-	tailcatDone := resetTailcat()
-	defer tailcatDone()
+// ResetTailcat opens the UDP sockets of each started tailcat client anew
+// and warms its relay/disco path in the background, without waiting for
+// the built-in Tailscale device.
+func ResetTailcat() {
+	resetTailcat()()
+}
+
+// ResetTailnet opens the UDP sockets of the built-in Tailscale device
+// anew and warms online peers' disco paths in the background, without
+// waiting for tailcat clients. A device that doesn't run yet is left
+// alone. It fails when the device runs and its reset didn't finish in
+// time; the device then needs a new start.
+func ResetTailnet() error {
 	n, err := running()
 	if err != nil {
 		return nil // no device to reset
@@ -96,8 +99,51 @@ func ResetSockets() error {
 			stuck = true
 		}
 		mu.Unlock()
+		return err
+	}
+	if err == nil && st != nil {
+		go warmTailnetPeers(n, st)
 	}
 	return err
+}
+
+// warmTailnetPeers starts disco path discovery to online tailnet peers
+// after a socket reset so the first dial finds a live path sooner.
+func warmTailnetPeers(n *tailnode.Node, st *ipnstate.Status) {
+	const maxWarm = 4
+	warmed := 0
+	for _, p := range st.Peer {
+		if warmed >= maxWarm {
+			return
+		}
+		if p == nil || !p.Online || len(p.TailscaleIPs) == 0 {
+			continue
+		}
+		var ip netip.Addr
+		for _, a := range p.TailscaleIPs {
+			if a.Is4() {
+				ip = a
+				break
+			}
+		}
+		if !ip.IsValid() {
+			ip = p.TailscaleIPs[0]
+		}
+		warmed++
+		go func(dst netip.Addr) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = n.Ping(ctx, dst, 0)
+		}(ip)
+	}
+}
+
+// ResetSockets opens the UDP sockets of the device and of the tailcat
+// clients anew, side by side.
+func ResetSockets() error {
+	tailcatDone := resetTailcat()
+	defer tailcatDone()
+	return ResetTailnet()
 }
 
 // errStuck is a reset that didn't finish: a goroutine still waits on
@@ -125,16 +171,18 @@ func resetSockets(sys *tsd.System, peers []key.NodePublic) error {
 			staged = append(staged, p)
 		}
 	}
-	// The close waits for the receive loops. One reading a socket a
-	// racing rebind (a link change) handed it, or waiting for a buffer
-	// that packets staged for a peer with no session hold, never sees it:
-	// close the sockets again and drop the staged packets until it does.
-	if err := await(func() error { dev.BindClose(); return nil }, func() {
+	// Close the old UDP sockets and flush staged packets right away so
+	// receive loops exit without waiting for the first unstickEvery tick.
+	// Keep unstick on the ticker in case a racing rebind hands out a new
+	// socket while BindClose waits.
+	unstick := func() {
 		closeSockets(mc)
 		for _, p := range staged {
 			p.FlushStagedPackets()
 		}
-	}); err != nil {
+	}
+	unstick()
+	if err := await(func() error { dev.BindClose(); return nil }, unstick); err != nil {
 		return err
 	}
 	mc.Rebind()

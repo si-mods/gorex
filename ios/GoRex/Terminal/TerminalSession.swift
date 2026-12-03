@@ -242,13 +242,18 @@ final class TerminalSession {
         rejoin()
     }
 
-    private func rejoin() {
+    private func rejoin(retried: Bool = false) {
         setReconnecting(true)
         host.reconnectIfNeeded()
         generation += 1
         let g = generation
         Task {
             do {
+                let transport = host.config.reach(tailnetOn: TailnetSettings.isOn)
+                if transport != .system {
+                    await Host.awaitResume(transport)
+                    guard g == generation, !closed else { return }
+                }
                 // The session of the moment: a session of the built-in
                 // Tailscale's proxy of a past run is invalid, and a task on
                 // it aborts the app.
@@ -263,6 +268,19 @@ final class TerminalSession {
                 if owns { await claim() } else { await giveBack() }
             } catch {
                 guard g == generation else { return }
+                // A transient transport error (e.g. proxy or socket still
+                // settling) retries RESUME once quickly before falling back
+                // to a full open + snapshot. A protocol refusal
+                // (DataConnection.Failure) means the server dropped the
+                // stream, so start over at once.
+                if !retried && !(error is DataConnection.Failure) {
+                    log.info("resume transient failure, retrying once: \(error.localizedDescription, privacy: .public)")
+                    ConnectionLog.note("terminal \(block): resume transient failure (\(error.diagnosis)), retrying RESUME")
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard g == generation, !closed else { return }
+                    rejoin(retried: true)
+                    return
+                }
                 log.info("resume failed, starting over: \(error.localizedDescription, privacy: .public)")
                 ConnectionLog.note("terminal \(block): resume failed: \(error.diagnosis), starting over")
                 retry(fresh: true)
