@@ -166,7 +166,7 @@ func dangerButton(c *ui.Context, k *colors, label string) ui.Element {
 	}
 	b.Background(bg).Transition(hoverFade)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(ui.Hex("#ffffff"))
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(inkOnFill(bg))
 	})
 	return b
 }

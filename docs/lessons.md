@@ -533,3 +533,8 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Trigger:** a workflow step (`shell: bash`) reads a command's output in `$(...)` where "nothing found" is the normal case: `grep` for a forbidden pattern, collecting matches to report.
 - **Check:** GitHub's bash runs with `-eo pipefail`, so a no-match exit 1 aborts the step before any message and every pull request fails in seconds. Run the step's script under `bash -eo pipefail` on a clean input before merging; `grep ... || true` inside a `{ }` group, or an `if` condition, tolerates it.
 - **Source:** the local-path check from #1306 failed every pull request with only "Process completed with exit code 1" (run 46236980554 on #1305); this PR wraps the `grep`.
+
+### Hardcoded foreground ink on a themed semantic fill
+- **Trigger:** desktop UI code draws text or a glyph on a semantic fill (`k.attention`, `k.danger`, `k.emptyMark`) with a literal color (`ui.Hex("#ffffff")`, `ui.Hex("#10151c")`) instead of deriving contrast from the fill.
+- **Check:** use `inkOnFill(bg)` (`style.go`) so darker or lighter theme overrides keep readable contrast; `go test . -run "TestDesignTokens|TestInboxBadgeColors"` enforces no new color literals in UI code and checks badge contrast across dark and light themed fills.
+- **Source:** #1421 hardcoded `ui.Hex("#10151c")` on `k.attention` in `inboxBadgeColors`, which looked fine on the default bright amber (`#f59e0b`) but rendered dark ink on a dark amber badge in themes with a darker `attention` color; fixed in this PR.
