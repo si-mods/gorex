@@ -72,11 +72,12 @@ type settings struct {
 	// that no project carries yet; the rows the sidebar opened or closed;
 	// the project each window shows, by its place; and the renames of
 	// spaces that wait for a host to connect (spaces.go).
-	Space        string                   `json:"space,omitempty"`
-	Spaces       []clientSpace            `json:"spaces,omitempty"`
-	Open         map[string]bool          `json:"sidebarOpen,omitempty"`
-	Shown        []string                 `json:"shownProjects,omitempty"`
-	SpaceRenames map[string][]spaceRename `json:"spaceRenames,omitempty"`
+	Space           string                         `json:"space,omitempty"`
+	Spaces          []clientSpace                  `json:"spaces,omitempty"`
+	Open            map[string]bool                `json:"sidebarOpen,omitempty"`
+	Shown           []string                       `json:"shownProjects,omitempty"`
+	SpaceRenames    map[string][]spaceRename       `json:"spaceRenames,omitempty"`
+	SpaceVisibility map[string][]spaceVisibilityOp `json:"spaceVisibility,omitempty"`
 	// HideDockBadge turns off the count of the panes that need the user on
 	// the app icon.
 	HideDockBadge bool `json:"hideDockBadge,omitempty"`

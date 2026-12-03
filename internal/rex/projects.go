@@ -31,6 +31,10 @@ const CapabilityProjects = "projects.v2"
 // a client sends one without it spaces.rename to Default instead.
 const CapabilitySpacesDelete = "spaces.delete"
 
+// CapabilitySpaceVisibility is what a server that makes spaces.visibility
+// does (docs/MOD-023-space-hosts.md).
+const CapabilitySpaceVisibility = "spaces.visibility"
+
 // migrateLayout makes the layout the server loaded, of v0.38.0 to v0.40.x,
 // one of this version (layout.Migrate), once: as a server starts and as
 // one resumes after an upgrade. It starts and ends no session. The layout
@@ -336,6 +340,12 @@ func renameSpace(st *layout.Store, c LayoutCommand) LayoutCommand {
 			st.Spaces = slices.Insert(st.Spaces, i, to)
 		}
 	}
+	if i := slices.Index(st.HiddenSpaces, from); i >= 0 && from != "" {
+		st.HiddenSpaces = slices.Delete(st.HiddenSpaces, i, i+1)
+		if to != "" && !slices.Contains(st.HiddenSpaces, to) {
+			st.HiddenSpaces = slices.Insert(st.HiddenSpaces, i, to)
+		}
+	}
 	carried(st, to)
 	return res
 }
@@ -348,6 +358,34 @@ func deleteSpace(st *layout.Store, c LayoutCommand) LayoutCommand {
 		return LayoutCommand{}
 	}
 	return renameSpace(st, LayoutCommand{From: c.From})
+}
+
+// setSpaceVisibility makes spaces.visibility: hides or shows this host in
+// space From ("" for Default). When !Hidden and Offer is true, a non-empty
+// space name not yet carried by any project is added to st.Spaces so empty
+// spaces sync across clients (docs/MOD-023-space-hosts.md).
+func setSpaceVisibility(st *layout.Store, c LayoutCommand) LayoutCommand {
+	space := layout.Label(c.From)
+	if c.Hidden {
+		if !slices.Contains(st.HiddenSpaces, space) {
+			st.HiddenSpaces = append(st.HiddenSpaces, space)
+		}
+		return LayoutCommand{}
+	}
+	st.HiddenSpaces = slices.DeleteFunc(st.HiddenSpaces, func(n string) bool { return n == space })
+	if c.Offer && space != "" {
+		has := false
+		for _, w := range st.Sessions {
+			if w.Dir != "" && w.Space == space {
+				has = true
+				break
+			}
+		}
+		if !has && !slices.Contains(st.Spaces, space) {
+			st.Spaces = append(st.Spaces, space)
+		}
+	}
+	return LayoutCommand{}
 }
 
 // adopt makes project.adopt: the tabs of Adopt, each a split of this

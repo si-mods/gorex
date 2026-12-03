@@ -451,6 +451,34 @@ func TestSpacesDelete(t *testing.T) {
 	}
 }
 
+// TestSpacesVisibility toggles a host's hidden spaces (including Default),
+// offers empty spaces on visible hosts, and follows space renames and deletes.
+func TestSpacesVisibility(t *testing.T) {
+	_, c := applyFixture(t)
+	command(t, c, LayoutCommand{Op: "spaces.visibility", From: "Work", Hidden: true})
+	command(t, c, LayoutCommand{Op: "spaces.visibility", From: "", Hidden: true})
+	command(t, c, LayoutCommand{Op: "spaces.visibility", From: "Work", Hidden: true}) // idempotent
+	if got := storeOf(t, c).HiddenSpaces; !slices.Equal(got, []string{"Work", ""}) {
+		t.Fatalf("hidden_spaces = %v, want [Work \"\"]", got)
+	}
+	command(t, c, LayoutCommand{Op: "spaces.visibility", From: "Life", Hidden: false, Offer: true})
+	if got := storeOf(t, c).Spaces; !slices.Equal(got, []string{"Life"}) {
+		t.Fatalf("offered spaces = %v, want [Life]", got)
+	}
+	command(t, c, LayoutCommand{Op: "spaces.rename", From: "Work", To: "Job"})
+	if got := storeOf(t, c).HiddenSpaces; !slices.Equal(got, []string{"Job", ""}) {
+		t.Fatalf("hidden_spaces after rename = %v, want [Job \"\"]", got)
+	}
+	command(t, c, LayoutCommand{Op: "spaces.delete", From: "Job"})
+	if got := storeOf(t, c).HiddenSpaces; !slices.Equal(got, []string{""}) {
+		t.Fatalf("hidden_spaces after delete = %v, want [\"\"]", got)
+	}
+	command(t, c, LayoutCommand{Op: "spaces.visibility", From: "", Hidden: false})
+	if got := storeOf(t, c).HiddenSpaces; len(got) != 0 {
+		t.Fatalf("hidden_spaces after show = %v, want empty", got)
+	}
+}
+
 // TestRepairHostPanesAtLoad loads a layout of projects that keeps another
 // host's panes, as a client of before projects put back, and repairs it as
 // a server does as it starts: this machine's panes stay where they are,

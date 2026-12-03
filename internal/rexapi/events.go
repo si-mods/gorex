@@ -1,6 +1,14 @@
 package rexapi
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
+
+type spacesChangedPayload struct {
+	Spaces       []string `json:"spaces"`
+	HiddenSpaces []string `json:"hidden_spaces"`
+}
 
 // change is one event a model change makes, and the session it belongs
 // to. A server-level event, such as session_created, has server set.
@@ -93,6 +101,10 @@ func diffModels(old, new *model) []change {
 			events = append(events, change{server: true, typ: "session_destroyed",
 				payload: sessionIDPayload{SessionID: was.id}})
 		}
+	}
+	if !slices.Equal(old.spaceNames(), new.spaceNames()) || !slices.Equal(old.hiddenSpaces, new.hiddenSpaces) {
+		events = append(events, change{server: true, typ: "gorex.spaces_changed",
+			payload: spacesChangedPayload{Spaces: new.spaceNames(), HiddenSpaces: nonNilStrings(new.hiddenSpaces)}})
 	}
 	return events
 }

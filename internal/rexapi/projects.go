@@ -29,6 +29,10 @@ const featureProjects = "gorex.projects"
 // none talks to a host of v0.38.0 to v0.40.x.
 const featureProjectsVersion = 2
 
+// featureSpaceVisibility is the welcome's feature of a gateway whose server
+// keeps per-space host visibility (rex.CapabilitySpaceVisibility).
+const featureSpaceVisibility = "gorex.space_visibility"
+
 // desktopSpace is the space of the desktop's sessions of no tab
 // (desktopWorkspace), which no layout keeps: no project.
 const desktopSpace = "gorex-desktop-terminals"
@@ -496,18 +500,48 @@ func methodGorexSpaceList(c *control, a args) (any, *apiError) {
 	if aerr != nil {
 		return nil, aerr
 	}
-	names := []string{}
-	for _, s := range m.sessions {
-		if s.dir != "" && s.project != nil && !slices.Contains(names, s.project.Space) {
-			names = append(names, s.project.Space)
-		}
+	return map[string]any{"spaces": m.spaceNames(), "hidden_spaces": nonNilStrings(m.hiddenSpaces)}, nil
+}
+
+// methodGorexSpaceSetVisibility hides or shows this host in a space
+// (docs/MOD-023-space-hosts.md). When !hidden and offer is true, a non-empty
+// space name not yet carried by a project is offered in Store.Spaces.
+func methodGorexSpaceSetVisibility(c *control, a args) (any, *apiError) {
+	if aerr := c.projectsCan(); aerr != nil {
+		return nil, aerr
 	}
-	for _, n := range m.spaces {
-		if !slices.Contains(names, n) {
-			names = append(names, n)
-		}
+	if !c.g.hello.Can(rex.CapabilitySpaceVisibility) {
+		return nil, errNotSupported("the GoRex server does not keep space host visibility; update GoRex")
 	}
-	return map[string][]string{"spaces": names}, nil
+	if aerr := a.only("space", "hidden", "offer"); aerr != nil {
+		return nil, aerr
+	}
+	space, hasSpace, aerr := a.str("space")
+	if aerr != nil {
+		return nil, aerr
+	}
+	if !hasSpace {
+		return nil, errBadRequest("space is required")
+	}
+	hidden, hasHidden, aerr := a.boolean("hidden")
+	if aerr != nil {
+		return nil, aerr
+	}
+	if !hasHidden {
+		return nil, errBadRequest("hidden is required")
+	}
+	offer, _, aerr := a.boolean("offer")
+	if aerr != nil {
+		return nil, aerr
+	}
+	if _, aerr := c.g.command(rex.LayoutCommand{Op: "spaces.visibility", From: space, Hidden: hidden, Offer: offer}); aerr != nil {
+		return nil, aerr
+	}
+	m, aerr := c.g.afterCommand(nil)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return map[string]any{"hidden_spaces": nonNilStrings(m.hiddenSpaces)}, nil
 }
 
 // projectSchema is the schema of a session's project in the help
@@ -670,11 +704,28 @@ var projectEntries = []map[string]any{
 		"{\n  \"projects\": 3\n}",
 		"An empty name fails with bad_request. A name of no project deletes the name alone, answering projects 0.",
 	),
-	projectEntry("gorex.space.list", "List the space names of this host: those its projects carry, then those it offers though none does, as the spaces of a GoRex of before projects.",
+	projectEntry("gorex.space.list", "List the space names of this host: those its projects carry, then those it offers though none does, as well as the space names where this host is hidden.",
 		map[string]any{}, nil,
-		map[string]any{"type": "object", "properties": map[string]any{"spaces": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "required": []any{"spaces"}, "additionalProperties": false},
-		"{}", "{\n  \"spaces\": [\"\", \"Work\", \"Life\"]\n}",
+		map[string]any{"type": "object", "properties": map[string]any{
+			"spaces":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"hidden_spaces": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		}, "required": []any{"spaces"}, "additionalProperties": false},
+		"{}", "{\n  \"spaces\": [\"\", \"Work\", \"Life\"],\n  \"hidden_spaces\": [\"Life\"]\n}",
 		"An empty name is Default.",
+	),
+	projectEntry("gorex.space.set_visibility", "Hide or show this host in a space (docs/MOD-023-space-hosts.md).",
+		map[string]any{
+			"space":  strProp("The space's name; empty for Default."),
+			"hidden": map[string]any{"type": "boolean", "description": "True to hide this host in the space, false to show it."},
+			"offer":  map[string]any{"type": "boolean", "description": "When true and hidden is false, record a non-empty space name in the host's offered spaces if no project carries it yet."},
+		},
+		[]any{"space", "hidden"},
+		map[string]any{"type": "object", "properties": map[string]any{
+			"hidden_spaces": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		}, "required": []any{"hidden_spaces"}, "additionalProperties": false},
+		"{\n  \"space\": \"Work\",\n  \"hidden\": true\n}",
+		"{\n  \"hidden_spaces\": [\"Work\"]\n}",
+		"Requires feature gorex.space_visibility in welcome.",
 	),
 }
 
@@ -699,7 +750,8 @@ its window ID (` + "`tab_id`" + `) and a pane by its block ID (` + "`pane_id`" +
 - ` + "`gorex.project.move {tab_id, project_id}`" + `: moves a tab with its panes; ` + "`project_id`" + ` "" is the
   tabs with no project.
 - ` + "`gorex.project.update {project_id, name?, color?, space?}`" + `.
-- ` + "`gorex.space.rename {from, to}`" + ` → ` + "`{projects}`" + `; ` + "`gorex.space.list`" + ` → ` + "`{spaces}`" + `.
+- ` + "`gorex.space.rename {from, to}`" + ` → ` + "`{projects}`" + `; ` + "`gorex.space.list`" + ` → ` + "`{spaces, hidden_spaces}`" + `.
+- ` + "`gorex.space.set_visibility {space, hidden, offer?}`" + ` → ` + "`{hidden_spaces}`" + `: hide or show this host in a space (feature ` + "`gorex.space_visibility`" + `).
 - ` + "`gorex.space.delete {name}`" + ` → ` + "`{projects}`" + `: every project of the space goes to Default and the name
   is offered no more; no tab closes. An empty name fails with ` + "`bad_request`" + `.
 `)

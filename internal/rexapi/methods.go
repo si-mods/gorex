@@ -237,13 +237,14 @@ func methodTable() map[string]func(*control, args) (any, *apiError) {
 			"gorex.push.seen":                methodGorexPushSeen,
 			"gorex.push.unregister":          methodGorexPushUnregister,
 			// Projects (projects.go).
-			"gorex.project.create": methodGorexProjectCreate,
-			"gorex.project.adopt":  methodGorexProjectAdopt,
-			"gorex.project.move":   methodGorexProjectMove,
-			"gorex.project.update": methodGorexProjectUpdate,
-			"gorex.space.rename":   methodGorexSpaceRename,
-			"gorex.space.delete":   methodGorexSpaceDelete,
-			"gorex.space.list":     methodGorexSpaceList,
+			"gorex.project.create":       methodGorexProjectCreate,
+			"gorex.project.adopt":        methodGorexProjectAdopt,
+			"gorex.project.move":         methodGorexProjectMove,
+			"gorex.project.update":       methodGorexProjectUpdate,
+			"gorex.space.rename":         methodGorexSpaceRename,
+			"gorex.space.delete":         methodGorexSpaceDelete,
+			"gorex.space.list":           methodGorexSpaceList,
+			"gorex.space.set_visibility": methodGorexSpaceSetVisibility,
 		}
 	})
 	return methodsMap

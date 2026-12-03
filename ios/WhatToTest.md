@@ -18,6 +18,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- You can now pick which hosts appear in each Space from Edit Spaces or when creating a New Space; selections sync across Desktop, Web, and Rex Go without deleting hidden projects.
 - Moved the sidebar toggle button to the left of the session title in the content area when running in a non-fullscreen iPad window, giving the Space picker room beside the traffic lights.
 - Unified the iPad and unfolded iPhone Duo sidebar footer buttons, KeyBar capsules, and Composer input bar to a shared 48 pt height with identical top and bottom edges.
 - Placed the sidebar button beside the iPadOS traffic lights on the same top row in non-fullscreen iPad windows instead of shifting the header down an extra row.
@@ -273,6 +274,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 现在可以在「编辑空间」或「新建空间」中为每个空间勾选要显示的主机，同一台主机可出现在多个空间，设置会自动同步到桌面端、Web 与 Rex Go，且隐藏主机不会删除其项目。
 - 在 iPad 非全屏窗口模式下将侧边栏切换按钮移至右侧内容区会话标题左侧，避免与左上角红绿灯和空间选择器拥挤。
 - 将 iPad 与展开态 iPhone Duo 侧边栏底部按钮组、KeyBar 胶囊与 Composer 输入框统一为 48 pt 高度，顶边、底边与中心线完全齐平。
 - 优化 iPad 非全屏窗口模式下左上角侧边栏按钮布局，改为在同行右移避开系统红绿灯按钮，不再额外空出一整行顶部高度。

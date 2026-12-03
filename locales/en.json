@@ -2740,6 +2740,42 @@
 	"@spaceDeleteConfirm": {
 		"description": "Delete Space dialog: the button that deletes the space."
 	},
+	"spaceHosts": "Hosts",
+	"@spaceHosts": {
+		"description": "New Space and Edit Spaces dialogs: heading for picking which hosts appear in a space."
+	},
+	"spaceHostsAll": "All hosts",
+	"@spaceHostsAll": {
+		"description": "Edit Spaces: summary chip when every host appears in the space."
+	},
+	"spaceHostsCount": "{shown}/{total} hosts",
+	"@spaceHostsCount": {
+		"description": "Edit Spaces: summary chip when a subset of hosts appears in the space.",
+		"placeholders": {
+			"shown": {
+				"type": "int",
+				"example": "2"
+			},
+			"total": {
+				"type": "int",
+				"example": "4"
+			}
+		}
+	},
+	"spaceNoHosts": "No hosts selected for this space.",
+	"@spaceNoHosts": {
+		"description": "Sidebar empty state when every host is unchecked for the active space."
+	},
+	"spaceHostsHiddenHint": "{n, plural, one {# project hidden} other {# projects hidden}}",
+	"@spaceHostsHiddenHint": {
+		"description": "Edit Spaces: subtle note next to an unchecked host that still holds projects in the space.",
+		"placeholders": {
+			"n": {
+				"type": "int",
+				"example": "2"
+			}
+		}
+	},
 	"toastActionFailed": "Couldn't run {action}: {reason}.",
 	"@toastActionFailed": {
 		"description": "Error toast: an action the user asked for failed. action is its title, reason the error.",

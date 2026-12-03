@@ -1350,3 +1350,46 @@ func TestMoveToProjectDeduplicatesNoProject(t *testing.T) {
 	}
 	tt.CloseMenu()
 }
+
+// TestSpaceHostVisibility verifies per-space host selection on Desktop:
+// hiding a host hides it in that space while keeping it visible in other
+// spaces, and offline changes replay once the host reconnects.
+func TestSpaceHostVisibility(t *testing.T) {
+	a, tt, sock, remote := projectsApp(t)
+	proxy := newHostProxy(t, sock)
+	h := a.addHost(savedHost{ID: "h1", Name: "alice-tower", Address: proxy.path})
+	waitFor(t, tt, "remote host connected", func() bool { return serverMade(h) })
+
+	// Create Work with remote host hidden and local host visible.
+	a.newSpaceWithHosts("Work", map[string]bool{hostVisibilityKey(h): true})
+	caughtUp(t, a, tt)
+	if !a.hostShown(nil, "Work") {
+		t.Fatalf("local host should be visible in Work")
+	}
+	if a.hostShown(h, "Work") {
+		t.Fatalf("remote host should be hidden in Work")
+	}
+	if !a.hostShown(h, "") {
+		t.Fatalf("remote host should still be visible in Default")
+	}
+	waitFor(t, tt, "remote hidden_spaces persisted", func() bool {
+		return slices.Contains(savedWorkspaces(t, remote).HiddenSpaces, "Work")
+	})
+
+	// Take remote host offline, unhide it in Work, verify local immediate effect
+	// and pending queue, then reconnect and verify replay.
+	proxy.setDown(true)
+	waitFor(t, tt, "remote offline", func() bool { return !serverMade(h) })
+	a.st.setHostSpaceHidden(h, "Work", false, false)
+	if a.st.hostHiddenInSpace(h, "Work") {
+		t.Fatalf("remote host should not be hidden locally after unhiding offline")
+	}
+	if len(prefs.SpaceVisibility["h1"]) != 1 || prefs.SpaceVisibility["h1"][0].Hidden {
+		t.Fatalf("expected queued unhide op, got %+v", prefs.SpaceVisibility)
+	}
+	proxy.setDown(false)
+	h.poke()
+	waitFor(t, tt, "remote visibility replayed", func() bool {
+		return !slices.Contains(savedWorkspaces(t, remote).HiddenSpaces, "Work") && len(prefs.SpaceVisibility["h1"]) == 0 && a.hostShown(h, "Work")
+	})
+}

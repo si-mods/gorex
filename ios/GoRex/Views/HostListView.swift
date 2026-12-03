@@ -187,19 +187,10 @@ struct HostListView: View {
         // A sheet on a Mac loses the injected objects; the space book
         // goes back in.
         .sheet(isPresented: $editingSpaces) {
-            EditSpaces(spaces: spaces, carried: carried, projects: projects(in:)) { from, to in
-                book.rename(from, to: to, on: spaceHosts)
-            } delete: { name in
-                book.delete(name, on: spaceHosts)
-            }
-            .environment(book)
+            editSpacesSheet()
         }
-        .alert("New Space", isPresented: $addingSpace) {
-            TextField("Name", text: $spaceName)
-            Button("Cancel", role: .cancel) {}
-            Button("Add") { book.add(spaceName, carried: carried) }
-        } message: {
-            Text("The space stays here, empty, until a project moves into it.")
+        .sheet(isPresented: $addingSpace) {
+            newSpaceSheet()
         }
         .alert(existing.map { String(localized: "\($0.name) Is a Project Already") } ?? "", isPresented: Binding { existing != nil } set: { if !$0 { existing = nil } }, presenting: existing) { e in
             Button("Move to \(SpaceName.shown(e.into))") { moveHere(e) }
@@ -577,22 +568,7 @@ struct HostListView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.top, 40)
                             } else {
-                                let hosts = store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: current) }
-                                ForEach(arranged(hosts)) { host in
-                                    sectionDrop(host, current: current, spaces: spaces)
-                                }
-                                // A host let go of under the last section
-                                // lands at the list's end.
-                                Color.clear
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
-                                    .contentShape(Rectangle())
-                                    .onDrop(of: [.text], delegate: RowDrop(
-                                        // Only a host's drag lands here: a
-                                        // row's goes to the page's target.
-                                        validate: { self.hostDrag != nil },
-                                        pass: { passHostToEnd() },
-                                        drop: { dropHost($0) }))
+                                hostListRows(current: current, spaces: spaces, hasSpaces: hasSpaces)
                             }
                         }
                     }
@@ -752,10 +728,101 @@ struct HostListView: View {
         spaces.contains(chosen) ? chosen : ""
     }
 
-    /// Whether a host shows in the space: one online or of before
-    /// projects always; one away when it keeps a project of the space as
-    /// last seen, or when nothing of it was seen, for its state to show.
+    private var hostPickerItems: [EditSpaces.HostItem] {
+        store.hosts.map { EditSpaces.HostItem(id: $0.id.uuidString, name: $0.config.name) }
+    }
+
+    private func editSpacesSheet() -> some View {
+        EditSpaces(
+            spaces: spaces,
+            carried: carried,
+            hosts: hostPickerItems,
+            projects: projects(in:),
+            isHostHidden: { hostID, space in isHostHidden(id: hostID, in: space) },
+            hostProjects: { hostID, space in hostProjectsCount(id: hostID, in: space) },
+            setHostHidden: { hostID, space, hidden in setHostVisibility(id: hostID, in: space, hidden: hidden) },
+            rename: { from, to in book.rename(from, to: to, on: spaceHosts) },
+            delete: { name in book.delete(name, on: spaceHosts) }
+        )
+        .environment(book)
+    }
+
+    private func newSpaceSheet() -> some View {
+        NewSpaceSheet(hosts: hostPickerItems) { name, hiddenIDs in
+            guard let added = book.add(name, carried: carried) else { return }
+            if !hiddenIDs.isEmpty {
+                for h in store.hosts {
+                    let key = h.id.uuidString
+                    let isHidden = hiddenIDs.contains(key)
+                    setHostVisibility(id: key, in: added, hidden: isHidden, offer: !isHidden)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hostListRows(current: String, spaces: [String], hasSpaces: Bool) -> some View {
+        let hosts = store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: current) }
+        if hosts.isEmpty, !store.hosts.isEmpty, hasSpaces {
+            VStack(spacing: 12) {
+                Text("No hosts selected for this space.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Edit Spaces") { editingSpaces = true }
+                    .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
+        } else {
+            ForEach(arranged(hosts)) { host in
+                sectionDrop(host, current: current, spaces: spaces)
+            }
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .contentShape(Rectangle())
+                .onDrop(of: [.text], delegate: RowDrop(
+                    validate: { self.hostDrag != nil },
+                    pass: { passHostToEnd() },
+                    drop: { dropHost($0) }))
+        }
+    }
+
+    /// Whether a host is hidden in space.
+    private func isHostHidden(id hostID: String, in space: String) -> Bool {
+        let host = store.hosts.first { $0.id.uuidString == hostID }
+        let hostHidden: [String]? = if let host, host.status == .online, host.hasProjects {
+            host.hiddenSpaces
+        } else {
+            book.listing(for: hostID)?.hiddenSpaces
+        }
+        return book.isHostHidden(hostID, in: space, hostHidden: hostHidden)
+    }
+
+    private func hostProjectsCount(id hostID: String, in space: String) -> Int {
+        guard let host = store.hosts.first(where: { $0.id.uuidString == hostID }) else { return 0 }
+        return listing(host)?.projects.filter { $0.space == space }.count ?? 0
+    }
+
+    private func setHostVisibility(id hostID: String, in space: String, hidden: Bool, offer: Bool = false) {
+        book.queueVisibility(host: hostID, space: space, hidden: hidden, offer: offer)
+        guard let host = store.hosts.first(where: { $0.id.uuidString == hostID }),
+              host.status == .online, host.hasProjects, host.hasSpaceVisibility else { return }
+        Task {
+            do {
+                try await host.setSpaceVisibility(space, hidden: hidden, offer: offer)
+                book.clearVisibility(host: hostID, space: space)
+            } catch {
+                // Kept in SpaceBook.visibility for retry on reconnect.
+            }
+        }
+    }
+
+    /// Whether a host shows in the space: hidden hosts never show; otherwise
+    /// one online or of before projects always; one away when it keeps a
+    /// project of the space as last seen, or when nothing of it was seen.
     private func shows(_ h: Host, hasSpaces: Bool, current: String) -> Bool {
+        if hasSpaces, isHostHidden(id: h.id.uuidString, in: current) { return false }
         if h.status == .online || !hasSpaces { return true }
         guard let l = book.listing(for: h.id.uuidString) else { return true }
         return l.spaces.contains(current)
@@ -845,18 +912,23 @@ struct HostListView: View {
         }
     }
 
-    /// The renames each host is still to take, and whether it can now.
+    /// The renames and visibility updates each host is still to take, and whether it can now.
     private var renameKey: [String] {
-        store.hosts.map { "\($0.id):\($0.status == .online && $0.hasProjects):\(book.renames[$0.id.uuidString]?.count ?? 0)" }
+        store.hosts.map {
+            let id = $0.id.uuidString
+            return "\($0.id):\($0.status == .online && $0.hasProjects):\($0.hasSpaceVisibility):\(book.renames[id]?.count ?? 0):\(book.visibility[id]?.count ?? 0)"
+        }
     }
 
-    /// Sends each host online the renames and deletions of spaces it is
-    /// still to take, in order; one that fails waits, with those after it,
-    /// for the host to connect again.
+    /// Sends each host online the renames, deletions, and visibility updates
+    /// of spaces it is still to take, in order; one that fails waits, with
+    /// those after it, for the host to connect again.
     private func sendRenames() {
         for h in store.hosts where h.status == .online && h.hasProjects && !renaming.contains(h.id) {
             let key = h.id.uuidString
-            guard let rs = book.renames[key], !rs.isEmpty else { continue }
+            let hasRenames = !(book.renames[key]?.isEmpty ?? true)
+            let hasVisibility = h.hasSpaceVisibility && !(book.visibility[key]?.isEmpty ?? true)
+            guard hasRenames || hasVisibility else { continue }
             renaming.insert(h.id)
             Task {
                 let all = await book.send(to: h)

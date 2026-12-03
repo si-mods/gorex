@@ -3009,6 +3009,42 @@
   "@spaceDeleteMenu": {
     "description": "Space picker menu: delete the space shown; its projects move to Default."
   },
+  "spaceHostsMenu": "Hosts…",
+  "@spaceHostsMenu": {
+    "description": "Space picker menu: choose which hosts appear in the current space."
+  },
+  "spaceHostsTitle": "Hosts in {name}",
+  "@spaceHostsTitle": {
+    "description": "Title of the dialog that picks hosts for a space.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Work"
+      }
+    }
+  },
+  "spaceHostsLabel": "Hosts",
+  "@spaceHostsLabel": {
+    "description": "Heading for the host checklist in New Space and Space Hosts dialogs."
+  },
+  "spaceNoHosts": "No hosts selected for this space.",
+  "@spaceNoHosts": {
+    "description": "Sidebar empty state when every host is hidden in the active space."
+  },
+  "spaceHostsHiddenHint": "{n, plural, one {# project hidden} other {# projects hidden}}",
+  "@spaceHostsHiddenHint": {
+    "description": "Note next to an unchecked host that still holds projects in the space.",
+    "placeholders": {
+      "n": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "spaceSave": "Save",
+  "@spaceSave": {
+    "description": "Confirm button in the Space Hosts dialog."
+  },
   "spaceDeleteTitle": "Delete space {name}?",
   "@spaceDeleteTitle": {
     "description": "Title of the question asked before a space is deleted.",

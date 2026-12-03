@@ -1177,6 +1177,15 @@ final class Host: Identifiable {
     /// those of a layout of before projects, for the picker to list too
     /// (gorex.space.list); none from a host of before projects.
     private(set) var offeredSpaces: [String] = []
+    /// The spaces where this host is hidden (gorex.space.list); "" is Default.
+    private(set) var hiddenSpaces: [String] = []
+
+    static let spaceVisibilityFeature = "gorex.space_visibility"
+
+    /// Whether the connected host supports gorex.space.set_visibility.
+    var hasSpaceVisibility: Bool {
+        isDemo || (control?.features.contains(Self.spaceVisibilityFeature) ?? false)
+    }
 
     /// Reads the spaces the host offers, on the connection of the moment.
     private func listSpaces() {
@@ -1187,6 +1196,8 @@ final class Host: Identifiable {
             let carried = Set(sessions.compactMap(\.project?.space))
             let offered = all.filter { !carried.contains($0) }
             if offered != offeredSpaces { offeredSpaces = offered }
+            let hidden = r["hidden_spaces"] as? [String] ?? []
+            if hidden != hiddenSpaces { hiddenSpaces = hidden }
         }
     }
 
@@ -1318,6 +1329,15 @@ final class Host: Identifiable {
             URLOpenRunner.run(call, host: self, replies: perform)
         case "client_perform_ended":
             if let id = e.payload["call_id"] as? String { perform.end(id) }
+        case "gorex.spaces_changed":
+            if let all = e.payload["spaces"] as? [String] {
+                let carried = Set(sessions.compactMap(\.project?.space))
+                let offered = all.filter { !carried.contains($0) }
+                if offered != offeredSpaces { offeredSpaces = offered }
+            }
+            if let hidden = e.payload["hidden_spaces"] as? [String], hidden != hiddenSpaces {
+                hiddenSpaces = hidden
+            }
         case "block_event":
             guard let block = e.payload["block_id"] as? String else { return }
             let eventName = e.payload["name"] as? String
@@ -2165,6 +2185,30 @@ final class Host: Identifiable {
         }
         listSpaces()
         return r["projects"] as? Int ?? 0
+    }
+
+    /// Hides or shows this host in a space (gorex.space.set_visibility).
+    func setSpaceVisibility(_ space: String, hidden: Bool, offer: Bool = false) async throws {
+        if isDemo {
+            if hidden {
+                if !hiddenSpaces.contains(space) { hiddenSpaces.append(space) }
+            } else {
+                hiddenSpaces.removeAll { $0 == space }
+                if offer, !space.isEmpty, !offeredSpaces.contains(space) {
+                    offeredSpaces.append(space)
+                }
+            }
+            return
+        }
+        var args: [String: Any] = ["space": space, "hidden": hidden]
+        if offer { args["offer"] = true }
+        let r = try await live().call("gorex.space.set_visibility", args).payload
+        if let next = r["hidden_spaces"] as? [String] {
+            hiddenSpaces = next
+        }
+        if !hidden, offer, !space.isEmpty, !offeredSpaces.contains(space) {
+            offeredSpaces.append(space)
+        }
     }
 
     /// The block a tab's row opens, as the host shows it, else as the
