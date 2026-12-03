@@ -34,13 +34,12 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
 /// Top safe-area baseline for regular×regular screens (iPad and unfolded iPhone Duo):
 /// - On unfolded iPhone Duo landscape (`isSideStatusBar`), `safeAreaInsets.top` is 0, so enforce
 ///   a 24 pt baseline to keep top-left controls clear of the physical rounded corner.
-/// - On unfolded iPhone Duo portrait (`top > 40`, not side status bar), the clock + status ring
-///   sits only in the top-right corner, so compact the baseline to 18 pt so the top-left header
-///   aligns beside it instead of leaving ~59 pt of empty space above the header.
+/// - On unfolded iPhone Duo portrait (`top > 40`, not side status bar), never place interactive
+///   controls above `safeAreaInsets.top` (the system status-bar band swallows touches); instead
+///   keep the full `top` inset and trim extra padding below it.
 /// - On iPad (`top ≈ 24`), keep the system top safe area unchanged.
 enum IPadSafeArea {
     static let sideStatusBarMinTopInset: CGFloat = 24
-    static let duoPortraitTopInset: CGFloat = 18
 
     static func isSideStatusBar(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
         let side = max(left, right)
@@ -57,16 +56,20 @@ enum IPadSafeArea {
         return max(0, sideStatusBarMinTopInset - top)
     }
 
-    /// Effective top baseline from the screen's top edge for regular×regular headers
-    /// (shared by `IPadVerticalSidebar` and `TerminalScreen`).
+    /// Effective top baseline from the screen's top edge (never smaller than `top`, so interactive
+    /// controls never sit inside the system status-bar hit-test region).
     static func effectiveTopInset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
         if isSideStatusBar(left: left, right: right, top: top) {
             return max(top, sideStatusBarMinTopInset)
         }
-        if top > 40 {
-            return duoPortraitTopInset
-        }
         return top
+    }
+
+    /// Total top padding from the top edge of the screen for `IPadVerticalSidebar`'s header.
+    static func sidebarHeaderTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        let base = effectiveTopInset(left: left, right: right, top: top)
+        let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 2 : 10
+        return base + extra
     }
 }
 
