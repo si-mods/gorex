@@ -8,7 +8,7 @@ metadata:
 
 # IOS-041: iPad multiplexer layout
 
-Status: accepted. Not implemented.
+Status: built (#1439).
 
 This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to regular-width iPad windows: simultaneous multi-pane tiling, a refined floating header capsule with project context, a high-density desktop-style vertical sidebar (while keeping the three-state expanded / 64 pt icon rail / hidden architecture), and native iPadOS 26 menu bar commands.
 
