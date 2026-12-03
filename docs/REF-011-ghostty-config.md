@@ -3,7 +3,7 @@ name: REF-011
 description: "How GoRex reads Ghostty's config: the files, the options it maps, the ones it leaves out, and precedence against Settings. Use when you change Ghostty config handling or add an option."
 metadata:
   created: "2026-11-24"
-  updated: "2026-11-24"
+  updated: "2026-12-03"
 ---
 
 # REF-011: The Ghostty configuration
@@ -22,4 +22,4 @@ Options GoRex maps fully: the colors and fonts above, `cursor-style`, `cursor-st
 
 ## Precedence
 
-What you set in Settings wins over Ghostty's config, which wins over GoRex's defaults. "Reload Ghostty Config" reads the config again but never replaces a choice made in Settings. "Use Ghostty config" (Terminal) forgets the font, cursor, and copy-on-selection choices. Theme's "Follow Ghostty config" forgets the theme's. A theme chosen in Settings also replaces the config's `background`, `foreground`, `palette`, and the other colors, which belonged to its own theme. Font, theme, copy on selection, and the cursor apply to open panes at once.
+What you set in Settings wins over Ghostty's config, which wins over GoRex's defaults. "Reload Ghostty Config" reads the config again but never replaces a choice made in Settings. Theme's "Follow Ghostty config" forgets the theme's. A theme chosen in Settings also replaces the config's `background`, `foreground`, `palette`, and the other colors, which belonged to its own theme. Font, theme, copy on selection, and the cursor apply to open panes at once.
