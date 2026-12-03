@@ -72,12 +72,30 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(hideButton.exists)
 
-        // 1) Expanded sidebar + 3-pane tiled canvas.
+        // 1) Expanded sidebar + 3-pane tiled canvas with per-pane `⋯` action buttons.
+        let claudeMenu = app.buttons["ipad-pane-menu-b-claude"]
+        let logsMenu = app.buttons["ipad-pane-menu-b-logs"]
+        XCTAssertTrue(claudeMenu.waitForExistence(timeout: 10), "Expected top-right menu on primary tiled pane")
+        XCTAssertTrue(logsMenu.waitForExistence(timeout: 10), "Expected top-right menu on secondary tiled pane")
         attachAndSave("ipad-multiplexer-expanded")
 
-        // Tap an unfocused tiled pane to focus it in place, then return to Claude.
-        logsPane.tap()
-        claudePane.tap()
+        // Open per-pane `⋯` menu, verify actions, screenshot it, and test Zoom / Unzoom Pane.
+        claudeMenu.tap()
+        let zoomItem = app.buttons["Zoom Pane"]
+        XCTAssertTrue(zoomItem.waitForExistence(timeout: 5), "Expected Zoom Pane in per-pane menu")
+        XCTAssertTrue(app.buttons["Split Right"].exists)
+        XCTAssertTrue(app.buttons["Split Down"].exists)
+        XCTAssertTrue(app.buttons["Close Pane"].exists)
+        attachAndSave("ipad-pane-menu-open")
+        zoomItem.tap()
+
+        // Unzoom back to 3-pane layout.
+        XCTAssertTrue(claudeMenu.waitForExistence(timeout: 5))
+        claudeMenu.tap()
+        let unzoomItem = app.buttons["Unzoom Pane"]
+        XCTAssertTrue(unzoomItem.waitForExistence(timeout: 5))
+        unzoomItem.tap()
+        XCTAssertTrue(logsPane.waitForExistence(timeout: 5))
 
         // 2) Collapse to 64 pt compact icon rail while keeping all 3 tiled panes visible.
         collapseButton.tap()

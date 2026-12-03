@@ -93,6 +93,8 @@ struct TerminalScreen: View {
     /// The screen's toast host: the toast shows above the key bar, not
     /// over the header (docs/IOS-034-toasts.md).
     @State private var toastSlot = UUID()
+    /// Block currently zoomed to fill the iPad tiled canvas, if any.
+    @State private var zoomedPane: String?
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil) {
         self.target = target
@@ -118,11 +120,13 @@ struct TerminalScreen: View {
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
                 let topInset = statusBar + 58
+                let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
-                    if !pane.leaving, let cell = cellsByBlock[pane.block] {
+                    if !pane.leaving, let cell = cellsByBlock[pane.block], activeZoom == nil || activeZoom == pane.block {
                         let current = pane.session === session
-                        let rect = IPadPaneTile.frame(for: cell.rect, in: pageSize, topInset: topInset)
-                        tiledPaneView(pane: pane, current: current, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
+                        let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : cell.rect
+                        let rect = IPadPaneTile.frame(for: normalized, in: pageSize, topInset: topInset)
+                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
                 }
             } else {
@@ -417,46 +421,52 @@ struct TerminalScreen: View {
         return (s.label, IPadPathFormat.short(proj.dir))
     }
 
-    /// Renders one rounded terminal card inside the iPad tiled canvas.
+    /// Renders one rounded terminal card inside the iPad tiled canvas, with a top-right `⋯` action menu.
     @ViewBuilder
-    private func tiledPaneView(pane: Pane, current: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
+    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
         let strokeColor: Color = current
             ? (scheme == .dark ? Color.white.opacity(0.26) : Color.accentColor.opacity(0.45))
             : Color.primary.opacity(scheme == .dark ? 0.12 : 0.10)
-        ZStack {
-            TerminalRepresentable(
-                session: pane.session,
-                newTab: newTab,
-                closeTab: closeTab,
-                newSplit: newSplit,
-                mic: mic,
-                voice: voiceCapsule,
-                dictating: said != nil && current,
-                composerMode: composerMode,
-                snaps: switching > 0 || paneDrag != nil,
-                paneInset: 0,
-                keyBarShift: 0,
-                composerTrailingReserve: 0,
-                paneRailVisible: false,
-                onPage: true,
-                current: current,
-                onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
-                onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
-                onHoldVoiceFinish: { if current { finishDictation() } },
-                onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
-                onPaneDrag: { _, _, _ in },
-                canSwipe: { false }
-            )
-            .allowsHitTesting(current)
-            .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
-            .padding(.vertical, IPadPaneTile.innerPaddingVertical)
+        ZStack(alignment: .topTrailing) {
+            ZStack {
+                TerminalRepresentable(
+                    session: pane.session,
+                    newTab: newTab,
+                    closeTab: closeTab,
+                    newSplit: newSplit,
+                    mic: mic,
+                    voice: voiceCapsule,
+                    dictating: said != nil && current,
+                    composerMode: composerMode,
+                    snaps: switching > 0 || paneDrag != nil,
+                    paneInset: 0,
+                    keyBarShift: 0,
+                    composerTrailingReserve: 0,
+                    paneRailVisible: false,
+                    onPage: true,
+                    current: current,
+                    onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                    onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
+                    onHoldVoiceFinish: { if current { finishDictation() } },
+                    onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
+                    onPaneDrag: { _, _, _ in },
+                    canSwipe: { false }
+                )
+                .allowsHitTesting(current)
+                .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
+                .padding(.vertical, IPadPaneTile.innerPaddingVertical)
 
-            if !current {
-                Color.clear
-                    .contentShape(.rect)
-                    .onTapGesture { focusTiledPane(pane.block) }
+                if !current {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { focusTiledPane(pane.block) }
+                }
             }
+
+            tiledPaneMenu(block: pane.block, zoomed: zoomed)
+                .padding(.top, 8)
+                .padding(.trailing, 8)
         }
         .background(background)
         .clipShape(shape)
@@ -466,9 +476,68 @@ struct TerminalScreen: View {
         }
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
-        .accessibilityElement(children: current ? .contain : .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ipad-tiled-pane-\(pane.block)")
         .accessibilityLabel(Text(host.paneTitle(pane.block, in: window ?? SessionView.Window(window_id: "")) ?? pane.block))
+    }
+
+    /// Per-pane top-right `⋯` action menu on iPad tiled cards (Split Right, Split Down, Zoom, Close).
+    private func tiledPaneMenu(block: String, zoomed: Bool) -> some View {
+        Menu {
+            Button("Split Right", systemImage: "rectangle.split.2x1") {
+                splitPane(block, direction: "horizontal")
+            }
+            Button("Split Down", systemImage: "rectangle.split.1x2") {
+                splitPane(block, direction: "vertical")
+            }
+            Divider()
+            Button(
+                zoomed ? "Unzoom Pane" : "Zoom Pane",
+                systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+            ) {
+                toggleZoomPane(block)
+            }
+            Divider()
+            Button("Close Pane", systemImage: "xmark", role: .destructive) {
+                if zoomedPane == block { zoomedPane = nil }
+                closePane(block)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .contentShape(.circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pane Actions")
+        .accessibilityIdentifier("ipad-pane-menu-\(block)")
+    }
+
+    private func splitPane(_ block: String, direction: String) {
+        if zoomedPane != nil { zoomedPane = nil }
+        Task {
+            do {
+                if let b = try await host.newSplit(beside: block, in: currentTarget.session, direction: direction) {
+                    if isIPadTiled {
+                        if let keptPanes { keep(keptPanes) }
+                        focusTiledPane(b)
+                    } else {
+                        switchTo(TerminalTarget(host: host.id, session: currentTarget.session, block: b, title: ""), dir: 1)
+                    }
+                }
+            } catch {
+                Toasts.shared.fail("Can't Split the Pane", error)
+            }
+        }
+    }
+
+    private func toggleZoomPane(_ block: String) {
+        if block != currentTarget.block { focusTiledPane(block) }
+        withAnimation(.spring(duration: 0.24, bounce: 0.08)) {
+            zoomedPane = zoomedPane == block ? nil : block
+        }
     }
 
     /// Promotes an already-visible tiled pane to focused in place without sliding or reconnecting.
