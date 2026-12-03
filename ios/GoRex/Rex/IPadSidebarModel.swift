@@ -22,11 +22,10 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// On narrow regular×regular windows (e.g. unfolded iPhone Duo portrait, `< 860 pt`),
-    /// expanding the 216 pt sidebar pushes the full-width detail canvas off to the right
-    /// instead of squeezing the tiled terminal panes.
-    func pushesDetail(for containerWidth: CGFloat) -> Bool {
-        self == .expanded && containerWidth > 0 && containerWidth < 860
+    /// Expanding the sidebar pushes the full-width detail canvas to the right
+    /// instead of squeezing the tiled terminal panes (iPad and unfolded iPhone Duo).
+    var pushesDetail: Bool {
+        self == .expanded
     }
 
     var isVisible: Bool { self != .hidden }

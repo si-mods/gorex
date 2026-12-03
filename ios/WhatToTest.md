@@ -12,7 +12,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
-- Fixed black bars appearing at the top status bar and bottom home indicator edges on iPad and unfolded iPhone Duo so the sidebar and terminal canvas fill the screen edge-to-edge.
+- On iPad and unfolded iPhone Duo, fixed top/bottom black safe-area bars, made opening the expanded sidebar push the terminal canvas right, and removed the redundant project name line from the header pill.
 - Extended the three-state vertical sidebar, rounded multi-pane tiling canvas, and aligned top bar to unfolded iPhone Duo, with responsive sidebar widths and single-pane KeyBar/Composer.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.
 - Placed the iPad header bar cleanly above the rounded pane cards so it never overlaps any pane, and restricted Composer Mode's message box to the focused pane only.
@@ -249,7 +249,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
-- 修复 iPad 和展开态 iPhone Duo 顶部状态栏与底部指示条区域出现黑边的问题，侧边栏与终端画布现恢复全屏铺满。
+- iPad 与展开态 iPhone Duo 现已修复上下安全区黑边，展开侧边栏时统一向右推开终端画布不挤压窗格，并移除顶栏胶囊中多余的项目名称副行。
 - 三态垂直侧边栏、多窗格圆角平铺画布与左对齐顶栏现已适配展开态 iPhone Duo（竖屏自适应 216 pt / 58 pt 侧栏宽度，仅焦点窗格显示底部按键栏与消息框）。
 - 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。
 - iPad 端顶栏现已置于圆角窗格卡片上方不再压住窗格，且 Composer 模式的消息输入框仅在当前焦点窗格显示，不再每个窗格都重复出现。

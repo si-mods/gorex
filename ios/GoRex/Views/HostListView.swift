@@ -242,7 +242,7 @@ struct HostListView: View {
             withAnimation(still ? nil : .snappy) { ipadSearching = true }
         }
         let sidebarWidth = state.mode.width(for: containerWidth)
-        let pushes = state.mode.pushesDetail(for: containerWidth)
+        let pushes = state.mode.pushesDetail
         return ZStack(alignment: .leading) {
             iPadDetailColumn(hidden: state.mode == .hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
