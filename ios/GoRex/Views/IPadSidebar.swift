@@ -6,6 +6,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     var headerTopInset: CGFloat = 0
     var headerLeadingInset: CGFloat = 12
     var railHeaderTopInset: CGFloat? = nil
+    var showHeaderSidebarToggle: Bool = true
     var footerBottomInset: CGFloat = 10
     let hosts: [Host]
     let currentSpace: String
@@ -115,8 +116,10 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
     private var expandedHeader: some View {
         HStack(spacing: headerLeadingInset > 12 ? 6 : 8) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
-                .accessibilityIdentifier("ipad-sidebar-hide")
+            if showHeaderSidebarToggle {
+                glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
+                    .accessibilityIdentifier("ipad-sidebar-hide")
+            }
 
             if inbox {
                 Text("Needs You")
@@ -129,6 +132,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
             Spacer(minLength: 0)
         }
+        .frame(minHeight: Self.headerButtonSize)
         .padding(.leading, headerLeadingInset)
         .padding(.trailing, headerLeadingInset > 12 ? 8 : 12)
         .padding(.top, headerTopInset)
@@ -597,10 +601,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             : IPadRailBuilder.items(hosts: hosts, space: currentSpace, book: book, expanded: expanded, collapsed: collapsed, current: current)
 
         return VStack(spacing: 0) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
-                .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, railHeaderTopInset ?? headerTopInset)
-                .padding(.bottom, 10)
+            if showHeaderSidebarToggle {
+                glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
+                    .accessibilityIdentifier("ipad-sidebar-hide")
+                    .padding(.top, railHeaderTopInset ?? headerTopInset)
+                    .padding(.bottom, 10)
+            } else {
+                Spacer()
+                    .frame(height: railHeaderTopInset ?? headerTopInset)
+            }
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: 6) {
