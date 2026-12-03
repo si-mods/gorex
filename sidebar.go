@@ -493,7 +493,7 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 		a.sideList = list.Bounds()
 		list.Children(func() {
 			if a.inboxMode {
-				a.inboxList(c, k, inboxItems, inboxSum, false)
+				a.inboxList(c, k, inboxItems, inboxSum, sidebarInboxSurface)
 			} else {
 				ui.Column(c).Gap(2).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
 					a.projectsList(c, k)

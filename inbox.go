@@ -245,6 +245,35 @@ func (a *App) inboxButtonWith(c *ui.Context, k *colors, popover bool, items []in
 	}
 }
 
+// inboxSurface selects how Inbox rows and shelf headers paint active and hover
+// faces: sidebar rows use the sidebar's theme-aware tab faces, while popover
+// rows stay on glassPanel's flat hover fill without pulling sidebar surface
+// helpers into the glass call graph.
+type inboxSurface struct {
+	closePopover bool
+	active       func(ui.Element, *colors) *colors
+	hover        func(ui.Element, *colors) *colors
+}
+
+var sidebarInboxSurface = inboxSurface{
+	active: func(e ui.Element, k *colors) *colors {
+		paintFace(e, k, roleTabActiveBackground, k.tabActive)
+		return surface(k, roleTabActiveBackground).on(k)
+	},
+	hover: func(e ui.Element, k *colors) *colors {
+		paintFace(e, k, roleTabHoverBackground, hoverFace(k))
+		return sidebarHoverColors(k)
+	},
+}
+
+var popoverInboxSurface = inboxSurface{
+	closePopover: true,
+	hover: func(e ui.Element, k *colors) *colors {
+		e.Background(k.hover)
+		return k
+	},
+}
+
 // inboxPopover opens the Inbox list as a glass popover anchored to anchor.
 func (a *App) inboxPopover(c *ui.Context, k *colors, anchor ui.Element, items []inboxItem, sum inboxSummary) {
 	popoverBase(c, anchor, &a.inboxOpen, func(panel ui.Element, _ bool) {
@@ -254,9 +283,9 @@ func (a *App) inboxPopover(c *ui.Context, k *colors, anchor ui.Element, items []
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(12).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
+		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(14).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
 		ui.Scroll(c).MinHeight(0).Children(func() {
-			a.inboxList(c, k, items, sum, true)
+			a.inboxList(c, k, items, sum, popoverInboxSurface)
 		})
 	})
 }
@@ -289,22 +318,26 @@ func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, ui.Color) {
 
 // inboxShelfHeader renders a quiet collapsible shelf header (T3 Code style):
 // muted label, hairline rule, trailing count, and disclosure chevron.
-func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, count int) bool {
+func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, count int, surf inboxSurface) bool {
 	collapsed := a.inboxSectionCollapsed(key)
-	hdr := ui.Row(c.Key("inbox-sec-"+key)).Height(28).Padding(0, 6).Gap(6).Radius(k.radius(radiusS)).
+	hdr := ui.Row(c.Key("inbox-sec-"+key)).Height(28).Padding(0, 8).Gap(6).Radius(k.radius(radiusS)).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
-	if hdr.Hovered() {
-		hdr.Background(k.hover)
+	hk := k
+	if hdr.Hovered() && surf.hover != nil {
+		hk = surf.hover(hdr, k)
+	}
+	if motion(c) != nil {
+		hdr.Transition(hoverFade)
 	}
 	hdr.Children(func() {
-		ui.Text(c, title).FontSize(fontCaption).FontWeight(500).TextColor(k.textMuted).SingleLine()
-		ui.Box(c).Height(1).Grow(1).MinWidth(8).Background(k.panelBorder.Alpha(0.7))
-		ui.Text(c, fmt.Sprint(count)).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
+		ui.Text(c, title).FontSize(fontCaption).FontWeight(500).TextColor(hk.textMuted).SingleLine()
+		ui.Box(c).Height(1).Grow(1).MinWidth(8).Background(hk.panelBorder.Alpha(0.7))
+		ui.Text(c, fmt.Sprint(count)).FontSize(fontCaption).TextColor(hk.textMuted).SingleLine()
 		chev := "chevron-down"
 		if collapsed {
 			chev = "chevron-right"
 		}
-		glyphIcon(c, chev, 12, k.textMuted).Shrink(0)
+		glyphIcon(c, chev, 12, hk.textMuted).Shrink(0)
 	})
 	if hdr.Clicked() {
 		a.toggleInboxSection(key)
@@ -316,7 +349,7 @@ func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, coun
 // by T3 Code's inbox sidebar: a flat active queue of actionable items (blocked,
 // error, unseen done) at the top, followed by collapsible Working and Away
 // shelves below.
-func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSummary, closePopover bool) {
+func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSummary, surf inboxSurface) {
 	attention, working := groupInbox(items)
 	away := a.awayHosts()
 	multiHost := len(a.hosts) > 0
@@ -328,7 +361,7 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 
 	ui.Column(c).Gap(4).Children(func() {
 		// Quiet header row with title and muted count.
-		ui.Row(c).Height(24).Padding(0, 6).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(24).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.InboxTitle()).FontSize(fontCaption).FontWeight(600).TextColor(k.textMuted).SingleLine()
 			if sum.attentionCount > 0 {
 				ui.Text(c, fmt.Sprint(sum.attentionCount)).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
@@ -354,16 +387,16 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 		if len(actionable) > 0 {
 			ui.Column(c).Gap(2).Children(func() {
 				for _, it := range actionable {
-					a.inboxRow(c, k, it, multiHost, false, closePopover)
+					a.inboxRow(c, k, it, multiHost, false, surf)
 				}
 			})
 		}
 
 		if len(working) > 0 {
 			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
-				if !a.inboxShelfHeader(c, k, "working", locales.StatusWorking(), len(working)) {
+				if !a.inboxShelfHeader(c, k, "working", locales.StatusWorking(), len(working), surf) {
 					for _, it := range working {
-						a.inboxRow(c, k, it, multiHost, true, closePopover)
+						a.inboxRow(c, k, it, multiHost, true, surf)
 					}
 				}
 			})
@@ -371,7 +404,7 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 
 		if len(away) > 0 {
 			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
-				if !a.inboxShelfHeader(c, k, "away", locales.InboxAwayHosts(), len(away)) {
+				if !a.inboxShelfHeader(c, k, "away", locales.InboxAwayHosts(), len(away), surf) {
 					for _, h := range away {
 						status, _, _ := hostStatus(h)
 						ui.Row(c.Key("inbox-away-"+h.ID)).Height(28).Padding(0, 8).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -386,16 +419,19 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 	})
 }
 
-func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet, closePopover bool) {
-	active := !closePopover && it.target.app == a && it.target.tab != nil && it.target.tab == a.tab() &&
+func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet bool, surf inboxSurface) {
+	active := !surf.closePopover && it.target.app == a && it.target.tab != nil && it.target.tab == a.tab() &&
 		(it.target.pane == nil || it.target.pane == it.target.tab.Focus)
 	row := ui.Column(c.Key("inbox-row-"+it.id)).Padding(6, 8).Gap(2).Radius(k.radius(radiusM)).
 		Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.heading)
 	ck := k
-	if active {
-		row.Background(k.tabActive)
-	} else if row.Hovered() {
-		row.Background(k.hover)
+	if active && surf.active != nil {
+		ck = surf.active(row, k)
+	} else if !active && row.Hovered() && surf.hover != nil {
+		ck = surf.hover(row, k)
+	}
+	if motion(c) != nil {
+		row.Transition(hoverFade)
 	}
 
 	bounces := motion(c) != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
@@ -445,7 +481,7 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet,
 			})
 			headCol := ck.text
 			headWeight := 500
-			if quiet && !active && !row.Hovered() {
+			if quiet && !active {
 				headCol = ck.textMuted
 				headWeight = 400
 			}
@@ -475,6 +511,7 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet,
 	})
 	if row.Clicked() {
 		target := it.target
+		closePopover := surf.closePopover
 		a.later(c, func() {
 			if closePopover {
 				a.inboxOpen = false
