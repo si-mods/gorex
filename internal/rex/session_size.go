@@ -18,7 +18,10 @@ func (s *session) followAuthorityLocked(prev *attached) bool {
 		return false
 	}
 	a := s.authorityLocked()
-	if a == nil || a == prev || a.cols == 0 || a.rows == 0 {
+	if a == nil || a.cols == 0 || a.rows == 0 {
+		return false
+	}
+	if a == prev && (s.pendingResize != nil || (s.cols == a.cols && s.rows == a.rows)) {
 		return false
 	}
 	s.clearPendingResizeLocked()
@@ -123,6 +126,10 @@ func (s *session) resizeFrom(via net.Conn, peer string, cols, rows int) {
 	}
 	if matched {
 		if a := s.authorityLocked(); a == nil || !askedBy(a, via, peer) {
+			return
+		}
+	} else if via != nil {
+		if a := s.authorityLocked(); a != nil && a.cols > 0 {
 			return
 		}
 	}

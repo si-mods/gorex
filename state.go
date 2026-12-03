@@ -1348,8 +1348,12 @@ func (a *App) take(h *hostConn, byID map[string]rex.SessionInfo) {
 			// of now takes its authority's size itself as the lock
 			// ends; one before does not, and outlives the app: a
 			// Windows server never upgrades in place.
-			if was.SizeLock != "" && in.SizeLock == "" && p.stream != nil {
-				go p.stream.sendSize()
+			if was.SizeLock != "" && in.SizeLock == "" {
+				if p.stream != nil {
+					go p.stream.sendSize()
+				} else if p.remote != nil {
+					go p.remote.sendSize()
+				}
 			}
 			// The layout keeps a host's pane's directory, which this
 			// machine's server does not stamp: a change saves it.
