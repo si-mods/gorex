@@ -44,10 +44,9 @@ type streamLocalMsg struct {
 }
 
 type winSSHTunnel struct {
-	mu         sync.Mutex
-	addr       SSHAddress
-	client     *ssh.Client
-	remoteSock string
+	mu     sync.Mutex
+	addr   SSHAddress
+	client *ssh.Client
 }
 
 type winSSHPool struct {
@@ -94,10 +93,7 @@ func (p *winSSHPool) get(addr SSHAddress) *winSSHTunnel {
 	if t, ok := p.tunnels[key]; ok {
 		return t
 	}
-	t := &winSSHTunnel{
-		addr:       addr,
-		remoteSock: addr.Socket,
-	}
+	t := &winSSHTunnel{addr: addr}
 	p.tunnels[key] = t
 	return t
 }
@@ -126,34 +122,57 @@ func connectSSH(ctx context.Context, rawAddr string) (*Client, error) {
 }
 
 func (t *winSSHTunnel) openStream(ctx context.Context) (net.Conn, error) {
-	client, sock, err := t.ensure(ctx)
+	client, err := t.ensure(ctx)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := dialStreamLocal(ctx, client, sock)
+	conn, err := t.dial(ctx, client)
 	if err == nil {
 		return conn, nil
 	}
-	// Stale SSH connection; reset and retry once.
+	// Stale SSH connection or endpoint; reset and retry once.
 	t.resetIf(client)
-	client, sock, err = t.ensure(ctx)
+	client, err = t.ensure(ctx)
 	if err != nil {
 		return nil, err
 	}
-	conn, err = dialStreamLocal(ctx, client, sock)
+	conn, err = t.dial(ctx, client)
 	if err != nil {
 		t.resetIf(client)
+		return nil, err
+	}
+	return conn, nil
+}
+
+// dial opens a stream to the server: its Unix socket, or the loopback TCP
+// listener in ssh-tcp.json when its sshd cannot open a socket, as
+// Win32-OpenSSH's cannot. The endpoint is asked for each time, so a
+// restarted server's new port and token are picked up.
+func (t *winSSHTunnel) dial(ctx context.Context, client *ssh.Client) (net.Conn, error) {
+	sock := t.addr.Socket
+	if sock == "" {
+		cfg, _ := winInspectSSHConfig(ctx, t.addr)
+		ep, err := discoverWinEndpoint(ctx, client, cfg, t.addr)
+		if err != nil {
+			return nil, err
+		}
+		if sock = ep.unix; sock == "" {
+			return dialSSHTCP(client, ep)
+		}
+	}
+	conn, err := dialStreamLocal(ctx, client, sock)
+	if err != nil {
 		return nil, fmt.Errorf("rex: opening ssh streamlocal %s on %s: %w", sock, t.addr.Host, err)
 	}
 	return conn, nil
 }
 
-func (t *winSSHTunnel) ensure(ctx context.Context) (*ssh.Client, string, error) {
+func (t *winSSHTunnel) ensure(ctx context.Context) (*ssh.Client, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	if t.client != nil && t.remoteSock != "" {
-		return t.client, t.remoteSock, nil
+	if t.client != nil {
+		return t.client, nil
 	}
 	t.closeLocked()
 
@@ -179,19 +198,19 @@ func (t *winSSHTunnel) ensure(ctx context.Context) (*ssh.Client, string, error) 
 
 	hostKeyCB, err := winHostKeyCallback(cfg.UserKnownHostsFiles)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 
 	authMethods, closeAgent := winSSHAuthMethods(ctx, cfg.IdentityFiles)
 	defer closeAgent()
 	if len(authMethods) == 0 {
-		return nil, "", fmt.Errorf("%w (no keys in ssh-agent or ~/.ssh)", ErrSSHAuthUnsupported)
+		return nil, fmt.Errorf("%w (no keys in ssh-agent or ~/.ssh)", ErrSSHAuthUnsupported)
 	}
 
 	targetAddr := net.JoinHostPort(host, strconv.Itoa(port))
 	rawConn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", targetAddr)
 	if err != nil {
-		return nil, "", fmt.Errorf("rex: dialing ssh %s: %w", targetAddr, err)
+		return nil, fmt.Errorf("rex: dialing ssh %s: %w", targetAddr, err)
 	}
 	stop := context.AfterFunc(ctx, func() { _ = rawConn.Close() })
 	sshCfg := &ssh.ClientConfig{
@@ -205,27 +224,16 @@ func (t *winSSHTunnel) ensure(ctx context.Context) (*ssh.Client, string, error) 
 	if err != nil {
 		_ = rawConn.Close()
 		if errors.Is(err, ErrSSHHostKeyChanged) || errors.Is(err, ErrSSHHostKeyUnknown) {
-			return nil, "", err
+			return nil, err
 		}
 		if strings.Contains(err.Error(), "unable to authenticate") {
-			return nil, "", fmt.Errorf("%w: %v", ErrSSHAuthUnsupported, err)
+			return nil, fmt.Errorf("%w: %v", ErrSSHAuthUnsupported, err)
 		}
-		return nil, "", fmt.Errorf("rex: ssh handshake %s: %w", targetAddr, err)
+		return nil, fmt.Errorf("rex: ssh handshake %s: %w", targetAddr, err)
 	}
 	client := ssh.NewClient(cc, chans, reqs)
-
-	remoteSock := t.addr.Socket
-	if remoteSock == "" {
-		remoteSock, err = discoverWinRemoteSocket(ctx, client, cfg, t.addr)
-		if err != nil {
-			_ = client.Close()
-			return nil, "", err
-		}
-	}
-
 	t.client = client
-	t.remoteSock = remoteSock
-	return client, remoteSock, nil
+	return client, nil
 }
 
 func (t *winSSHTunnel) resetIf(c *ssh.Client) {
@@ -246,9 +254,6 @@ func (t *winSSHTunnel) closeLocked() {
 	if t.client != nil {
 		_ = t.client.Close()
 		t.client = nil
-	}
-	if t.addr.Socket == "" {
-		t.remoteSock = ""
 	}
 }
 
@@ -407,25 +412,84 @@ func winSSHAuthMethods(ctx context.Context, identityFiles []string) ([]ssh.AuthM
 	return []ssh.AuthMethod{ssh.PublicKeys(signers...)}, closeAgent
 }
 
-func discoverWinRemoteSocket(ctx context.Context, client *ssh.Client, cfg SSHConfig, addr SSHAddress) (string, error) {
-	sess, err := client.NewSession()
-	if err != nil {
-		return "", fmt.Errorf("rex: starting ssh discovery session on %s: %w", cfg.effectiveTarget(addr), err)
-	}
-	defer sess.Close()
-	stop := context.AfterFunc(ctx, func() { _ = sess.Close() })
-	defer stop()
+// sshEndpoint is where the server of an ssh:// host listens: its Unix
+// socket, or the loopback TCP listener of ssh-tcp.json.
+type sshEndpoint struct {
+	unix  string
+	port  int
+	token string
+}
 
-	var out bytes.Buffer
-	sess.Stdout = &out
-	if err := sess.Run(remoteSocketProbe); err != nil {
+// discoverWinEndpoint asks for a Unix socket first, and for the TCP
+// listener the server writes when its sshd cannot open one.
+func discoverWinEndpoint(ctx context.Context, client *ssh.Client, cfg SSHConfig, addr SSHAddress) (sshEndpoint, error) {
+	if sock, err := discoverWinRemoteSocket(ctx, client, cfg, addr); err == nil && sock != "" {
+		return sshEndpoint{unix: sock}, nil
+	}
+	if info, err := discoverWinSSHTCP(ctx, client); err == nil {
+		return sshEndpoint{port: info.Port, token: info.Token}, nil
+	}
+	return sshEndpoint{}, fmt.Errorf("%w on %s (start GoRex on the host, or give /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(addr))
+}
+
+func discoverWinSSHTCP(ctx context.Context, client *ssh.Client) (sshTCPInfo, error) {
+	for _, command := range []string{sshTCPWinProbe, sshTCPUnixProbe} {
+		out, err := runSSHCommand(ctx, client, command)
+		if err != nil {
+			continue
+		}
+		if info, ok := parseSSHTCP(out); ok {
+			return info, nil
+		}
+	}
+	return sshTCPInfo{}, ErrSSHNoSocket
+}
+
+// dialSSHTCP reaches the server's loopback listener through the SSH
+// session (OpenSSH's direct-tcpip channel, as ssh -L forwards) and sends
+// the token it demands first.
+func dialSSHTCP(client *ssh.Client, ep sshEndpoint) (net.Conn, error) {
+	conn, err := client.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(ep.port)))
+	if err != nil {
+		return nil, fmt.Errorf("rex: opening ssh tcp 127.0.0.1:%d: %w", ep.port, err)
+	}
+	if _, err := io.WriteString(conn, ep.token+"\n"); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("rex: sending the ssh token: %w", err)
+	}
+	return conn, nil
+}
+
+// discoverWinRemoteSocket finds the first GoRex or Rex Unix socket on the
+// host, by the shell probe. A host whose sshd opens no socket, or whose
+// GoRex is newer than the socket, has none.
+func discoverWinRemoteSocket(ctx context.Context, client *ssh.Client, cfg SSHConfig, addr SSHAddress) (string, error) {
+	out, err := runSSHCommand(ctx, client, remoteSocketProbe)
+	if err != nil {
 		return "", fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(addr))
 	}
-	sock := strings.TrimSpace(out.String())
+	sock := strings.TrimSpace(string(out))
 	if sock == "" || !strings.HasPrefix(sock, "/") {
 		return "", fmt.Errorf("%w on %s", ErrSSHNoSocket, cfg.effectiveTarget(addr))
 	}
 	return sock, nil
+}
+
+// runSSHCommand runs a command on the host and returns its output.
+func runSSHCommand(ctx context.Context, client *ssh.Client, command string) ([]byte, error) {
+	sess, err := client.NewSession()
+	if err != nil {
+		return nil, fmt.Errorf("rex: starting ssh discovery session: %w", err)
+	}
+	defer sess.Close()
+	stop := context.AfterFunc(ctx, func() { _ = sess.Close() })
+	defer stop()
+	var out bytes.Buffer
+	sess.Stdout = &out
+	if err := sess.Run(command); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 func dialStreamLocal(ctx context.Context, client *ssh.Client, socket string) (net.Conn, error) {

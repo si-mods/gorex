@@ -29,6 +29,8 @@ type sshTunnel struct {
 	ctlPath    string
 	localSock  string
 	remoteSock string
+	target     sshTarget
+	tcpToken   string
 	cmd        *exec.Cmd
 	done       chan struct{}
 	exitErr    error
@@ -153,57 +155,58 @@ func connectSSH(ctx context.Context, rawAddr string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	localSock, err := t.ensure(ctx)
+	target, err := t.ensure(ctx)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", localSock)
+	conn, err := dialSSHTarget(ctx, target)
 	if err != nil {
 		// Stale socket; reset tunnel once and retry.
 		t.close()
-		localSock, err = t.ensure(ctx)
+		target, err = t.ensure(ctx)
 		if err != nil {
 			return nil, err
 		}
-		conn, err = (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", localSock)
+		conn, err = dialSSHTarget(ctx, target)
 		if err != nil {
 			t.close()
-			return nil, fmt.Errorf("rex: dialing forwarded ssh socket for %s: %w", addr.Host, err)
+			return nil, fmt.Errorf("rex: dialing the forwarded ssh endpoint of %s: %w", addr.Host, err)
 		}
 	}
 	c := newClient(conn, func() (net.Conn, error) {
 		dctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		sock, err := t.ensure(dctx)
+		target, err := t.ensure(dctx)
 		if err != nil {
 			return nil, err
 		}
-		return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(dctx, "unix", sock)
+		return dialSSHTarget(dctx, target)
 	})
 	c.keepalive = true
 	c.remote = true
 	return c, nil
 }
 
-// ensure starts the ControlMaster and local AF_UNIX forward if not already
-// healthy, returning the local Unix socket path.
-func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
+// ensure starts the ControlMaster and forward if not already healthy,
+// returning the local endpoint to dial: a forwarded Unix socket, or the
+// host's loopback TCP listener where its sshd opens no socket.
+func (t *sshTunnel) ensure(ctx context.Context) (sshTarget, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	if t.isHealthy(ctx) {
-		return t.localSock, nil
+		return t.target, nil
 	}
 	t.stopLocked()
 
 	cfg, err := InspectSSHConfig(ctx, t.addr)
 	if err != nil {
-		return "", err
+		return sshTarget{}, err
 	}
 
 	askpass, err := startNonInteractiveAskpass()
 	if err != nil {
-		return "", err
+		return sshTarget{}, err
 	}
 	defer askpass.close()
 
@@ -223,7 +226,7 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("rex: starting ssh for %s: %w", cfg.effectiveTarget(t.addr), err)
+		return sshTarget{}, fmt.Errorf("rex: starting ssh for %s: %w", cfg.effectiveTarget(t.addr), err)
 	}
 	done := make(chan struct{})
 	t.cmd = cmd
@@ -238,29 +241,103 @@ func (t *sshTunnel) ensure(ctx context.Context) (string, error) {
 		prompt := askpass.lastPrompt()
 		stderrText := stderr.String()
 		t.stopLocked()
-		return "", classifySSHError(t.addr, cfg, stderrText, prompt, err)
+		return sshTarget{}, classifySSHError(t.addr, cfg, stderrText, prompt, err)
 	}
 
 	if !hasSocket {
-		remoteSock, err := t.discoverRemoteSocket(ctx, cfg)
+		// A Unix socket first; that failing, the server's loopback TCP
+		// listener, which a host whose sshd opens no socket (Windows)
+		// writes to ssh-tcp.json.
+		if remoteSock, err := t.discoverRemoteSocket(ctx, cfg); err == nil {
+			t.remoteSock = remoteSock
+			if err := t.addForward(ctx, remoteSock); err != nil {
+				stderrText := stderr.String()
+				t.stopLocked()
+				return sshTarget{}, classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
+			}
+			if err := t.waitLocalSocket(ctx, done); err != nil {
+				stderrText := stderr.String()
+				t.stopLocked()
+				return sshTarget{}, classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
+			}
+			t.target = sshTarget{network: "unix", address: t.localSock}
+			return t.target, nil
+		}
+		info, err := t.discoverRemoteSSHTCP(ctx)
 		if err != nil {
 			t.stopLocked()
-			return "", err
+			return sshTarget{}, err
 		}
-		t.remoteSock = remoteSock
-		if err := t.addForward(ctx, remoteSock); err != nil {
+		local, err := freeLocalPort()
+		if err != nil {
+			t.stopLocked()
+			return sshTarget{}, err
+		}
+		if err := t.addTCPForward(ctx, local, info.Port); err != nil {
 			stderrText := stderr.String()
 			t.stopLocked()
-			return "", classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
+			return sshTarget{}, classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
 		}
+		t.tcpToken = info.Token
+		t.target = sshTarget{network: "tcp", address: net.JoinHostPort("127.0.0.1", strconv.Itoa(local)), token: info.Token}
+		return t.target, nil
 	}
 
 	if err := t.waitLocalSocket(ctx, done); err != nil {
 		stderrText := stderr.String()
 		t.stopLocked()
-		return "", classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
+		return sshTarget{}, classifySSHError(t.addr, cfg, stderrText, askpass.lastPrompt(), err)
 	}
-	return t.localSock, nil
+	t.target = sshTarget{network: "unix", address: t.localSock}
+	return t.target, nil
+}
+
+// dialSSHTarget dials the forwarded endpoint, sending the token first
+// when the endpoint is the server's loopback TCP listener.
+func dialSSHTarget(ctx context.Context, target sshTarget) (net.Conn, error) {
+	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, target.network, target.address)
+	if err != nil {
+		return nil, err
+	}
+	if target.token != "" {
+		if _, err := io.WriteString(conn, target.token+"\n"); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("rex: sending the ssh token: %w", err)
+		}
+	}
+	return conn, nil
+}
+
+// freeLocalPort picks a port of the loopback for one forward.
+func freeLocalPort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, fmt.Errorf("rex: a local port for ssh: %w", err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// discoverRemoteSSHTCP reads the file the server writes for clients that
+// reach it over TCP: with the Windows shell, then a Unix one.
+func (t *sshTunnel) discoverRemoteSSHTCP(ctx context.Context) (sshTCPInfo, error) {
+	for _, command := range []string{sshTCPUnixProbe, sshTCPWinProbe} {
+		out, err := t.runCommand(ctx, command)
+		if err != nil {
+			continue
+		}
+		if info, ok := parseSSHTCP(out); ok {
+			return info, nil
+		}
+	}
+	return sshTCPInfo{}, fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, sshTargetLabel(t.addr))
+}
+
+func sshTargetLabel(addr SSHAddress) string {
+	if addr.User != "" {
+		return addr.User + "@" + addr.Host
+	}
+	return addr.Host
 }
 
 func (t *sshTunnel) masterArgs(withForward bool) []string {
@@ -298,8 +375,10 @@ func (t *sshTunnel) isHealthy(ctx context.Context) bool {
 		return false
 	default:
 	}
-	if _, err := os.Stat(t.localSock); err != nil {
-		return false
+	if t.target.network != "tcp" {
+		if _, err := os.Stat(t.localSock); err != nil {
+			return false
+		}
 	}
 	chkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -369,6 +448,20 @@ func (t *sshTunnel) waitLocalSocket(ctx context.Context, done <-chan struct{}) e
 }
 
 func (t *sshTunnel) discoverRemoteSocket(ctx context.Context, cfg SSHConfig) (string, error) {
+	out, err := t.runCommand(ctx, remoteSocketProbe)
+	if err != nil {
+		return "", fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
+	}
+	sock := strings.TrimSpace(string(out))
+	if sock == "" || !strings.HasPrefix(sock, "/") {
+		return "", fmt.Errorf("%w on %s", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
+	}
+	return sock, nil
+}
+
+// runCommand runs a command on the host over the ControlMaster and
+// returns its output.
+func (t *sshTunnel) runCommand(ctx context.Context, command string) ([]byte, error) {
 	args := []string{
 		"-S", t.ctlPath,
 		"-o", "ControlMaster=no",
@@ -380,21 +473,48 @@ func (t *sshTunnel) discoverRemoteSocket(ctx context.Context, cfg SSHConfig) (st
 	if t.addr.User != "" {
 		args = append(args, "-l", t.addr.User)
 	}
-	args = append(args, "--", t.addr.Host, remoteSocketProbe)
-
+	args = append(args, "--", t.addr.Host, command)
 	cmd := exec.CommandContext(ctx, sshBinary, args...)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
 	cmd.Stdin = nil
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("%w on %s (start GoRex on the host or specify /path/to/server.sock in the ssh:// address)", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
+		msg := strings.TrimSpace(errBuf.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("ssh command on %s: %s", sshTargetLabel(t.addr), msg)
 	}
-	sock := strings.TrimSpace(out.String())
-	if sock == "" || !strings.HasPrefix(sock, "/") {
-		return "", fmt.Errorf("%w on %s", ErrSSHNoSocket, cfg.effectiveTarget(t.addr))
+	return out.Bytes(), nil
+}
+
+// addTCPForward forwards one local loopback port to the server's
+// loopback TCP listener on the host.
+func (t *sshTunnel) addTCPForward(ctx context.Context, localPort, remotePort int) error {
+	args := []string{
+		"-S", t.ctlPath,
+		"-O", "forward",
+		"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", localPort, remotePort),
 	}
-	return sock, nil
+	if t.addr.Port > 0 {
+		args = append(args, "-p", strconv.Itoa(t.addr.Port))
+	}
+	if t.addr.User != "" {
+		args = append(args, "-l", t.addr.User)
+	}
+	args = append(args, "--", t.addr.Host)
+	cmd := exec.CommandContext(ctx, sshBinary, args...)
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(errBuf.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("ssh forward failed: %s", msg)
+	}
+	return nil
 }
 
 func (t *sshTunnel) addForward(ctx context.Context, remoteSock string) error {
@@ -430,6 +550,7 @@ func (t *sshTunnel) close() {
 }
 
 func (t *sshTunnel) stopLocked() {
+	t.target, t.tcpToken, t.remoteSock = sshTarget{}, "", ""
 	if t.ctlPath != "" {
 		if _, err := os.Stat(t.ctlPath); err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

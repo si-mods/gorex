@@ -45,13 +45,18 @@ type Server struct {
 	machine  string
 	hostDone chan struct{}
 	ln       net.Listener
-	lock     *os.File
-	exe      string
-	exeTime  time.Time
-	controls int
-	idleFrom time.Time
-	quit     chan struct{}
-	quitOnce sync.Once
+	// sshTCPLn serves ssh:// clients on the loopback, with a token; see
+	// sshtcp.go. sshTCPMu guards it and sshTCPInfo.
+	sshTCPMu   sync.Mutex
+	sshTCPLn   net.Listener
+	sshTCPInfo sshTCPInfo
+	lock       *os.File
+	exe        string
+	exeTime    time.Time
+	controls   int
+	idleFrom   time.Time
+	quit       chan struct{}
+	quitOnce   sync.Once
 	// stopReason is why the server stops, as the journal records it; "" is
 	// a run that did not stop, a crash.
 	stopReason string
@@ -503,6 +508,8 @@ func (s *Server) serve() error {
 	go s.portsLoop()
 	s.sweepStaleAgentDirs()
 	s.remoteLoad()
+	s.sshTCPStart()
+	defer s.sshTCPStop()
 	go func() {
 		<-s.quit
 		s.acceptMu.Lock()

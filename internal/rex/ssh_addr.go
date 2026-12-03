@@ -27,6 +27,23 @@ type SSHAddress struct {
 	Socket string
 }
 
+// sshTarget is what a client dials for an ssh:// host: the forwarded
+// Unix socket, or the forwarded loopback TCP listener of a host whose
+// sshd opens no socket, with the token that listener demands first.
+type sshTarget struct {
+	network string
+	address string
+	token   string
+}
+
+// The file the server writes for clients that reach it over TCP: read
+// with the Windows shell first, then a Unix one, since the host may run
+// either.
+const (
+	sshTCPWinProbe  = `cmd /c if defined GOREX_DIR (type "%GOREX_DIR%\ssh-tcp.json") else (type "%USERPROFILE%\.gorex\ssh-tcp.json")`
+	sshTCPUnixProbe = `cat "${GOREX_DIR:-$HOME/.gorex}/ssh-tcp.json" 2>/dev/null`
+)
+
 // IsSSHAddress reports whether s starts with the ssh:// scheme.
 func IsSSHAddress(s string) bool {
 	s = strings.TrimSpace(s)
