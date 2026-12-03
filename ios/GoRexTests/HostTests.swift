@@ -840,7 +840,7 @@ nonisolated final class HostTests: XCTestCase {
             return nil
         }
         let store = HostStore()
-        let sshHost = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop", name: "alice"))
+        let sshHost = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop"))
         let tailcat = try XCTUnwrap(HostConfig(tailcat: "rexgo://tailcat?a=tcx&n=mac"))
         store.add(sshHost)
         store.add(tailcat)
@@ -881,8 +881,8 @@ nonisolated final class HostTests: XCTestCase {
             return nil
         }
         let store = HostStore()
-        let first = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop", name: "alice"))
-        let second = try XCTUnwrap(HostConfig(ssh: "ssh://bob@bob-desktop", name: "bob"))
+        let first = try XCTUnwrap(HostConfig(ssh: "ssh://alice@alice-laptop"))
+        let second = try XCTUnwrap(HostConfig(ssh: "ssh://bob@bob-desktop"))
         store.add(first)
         store.add(second)
         defer { store.remove(first.id); store.remove(second.id) }
