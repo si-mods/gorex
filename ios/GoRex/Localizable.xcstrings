@@ -829,6 +829,22 @@
         }
       }
     },
+    "Alt+M": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt+M"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt+M"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "zh-Hans": {
