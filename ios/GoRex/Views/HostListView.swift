@@ -337,7 +337,12 @@ struct HostListView: View {
     private func iPadDetailColumn(hidden: Bool, pushedTrailingOverflow: CGFloat = 0) -> some View {
         let restore: (() -> Void)? = hidden ? { toggleIPadSidebarVisibility() } : nil
         return NavigationStack {
-            Group {
+            ZStack {
+                // Keep the unified iPad canvas color behind the crossfade so
+                // NavigationStack's default dark-mode black never bleeds through
+                // when switching sessions from the sidebar.
+                iPadDetailBackdrop
+
                 if let t = path.last, let host = store.host(t.host) {
                     TerminalScreen(
                         target: t,
@@ -374,6 +379,27 @@ struct HostListView: View {
         }
     }
 
+    /// Unified detail canvas backdrop that stays mounted behind `.transition(.opacity)`
+    /// session swaps so NavigationStack/NavigationSplitView's system black never flashes through.
+    private var iPadDetailBackdrop: some View {
+        let targetBg: VTerminal.RGB? = path.last
+            .flatMap { store.host($0.host) }
+            .flatMap { TerminalSession.initialBackground(for: $0) }
+        let baseColor: Color = targetBg.map { Color(cgColor: $0.cgColor) }
+            ?? ScreenStyle.shared.background
+            ?? Color.page
+        let isLight: Bool = targetBg?.light
+            ?? (ScreenStyle.shared.terminal == .light)
+        let hasTerminalSurface = targetBg != nil || ScreenStyle.shared.background != nil
+        return ZStack {
+            baseColor
+            if hasTerminalSurface {
+                (isLight ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
+            }
+        }
+        .ignoresSafeArea()
+    }
+
     private var iPadSidebarShortcuts: some View {
         Group {
             Button("Toggle Sidebar", action: toggleIPadSidebarVisibility)
@@ -391,17 +417,25 @@ struct HostListView: View {
         NavigationSplitView {
             list
         } detail: {
-            // A terminal of its own for each target: the last one
-            // closes as the next opens.
-            if let t = path.last, let host = store.host(t.host) {
-                // A row tapped in the sidebar fades to its terminal
-                // (openRow); every other open cuts.
-                TerminalScreen(target: t, host: host, go: go).id(t)
-                    .transition(.opacity)
-            } else {
-                ContentUnavailableView("No Tab Open", systemImage: "terminal",
-                                       description: Text("Choose a tab in the list."))
-                    .background(Color.page)
+            ZStack {
+                let targetBg: VTerminal.RGB? = path.last
+                    .flatMap { store.host($0.host) }
+                    .flatMap { TerminalSession.initialBackground(for: $0) }
+                (targetBg.map { Color(cgColor: $0.cgColor) } ?? ScreenStyle.shared.background ?? Color.page)
+                    .ignoresSafeArea()
+
+                // A terminal of its own for each target: the last one
+                // closes as the next opens.
+                if let t = path.last, let host = store.host(t.host) {
+                    // A row tapped in the sidebar fades to its terminal
+                    // (openRow); every other open cuts.
+                    TerminalScreen(target: t, host: host, go: go).id(t)
+                        .transition(.opacity)
+                } else {
+                    ContentUnavailableView("No Tab Open", systemImage: "terminal",
+                                           description: Text("Choose a tab in the list."))
+                        .background(Color.page)
+                }
             }
         }
     }

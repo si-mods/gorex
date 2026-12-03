@@ -131,7 +131,9 @@ struct TerminalScreen: View {
     var body: some View {
         // The terminal's background fills the page edge to edge, under the
         // bar and the key bar too; the bar and the text on it take its scheme.
-        let bg = session?.background ?? .black
+        // Resolve the host/theme initial background before onAppear creates
+        // `session` so switching sessions never flashes pure black on frame 0.
+        let bg = session?.background ?? TerminalSession.initialBackground(for: host) ?? .black
         let scheme: ColorScheme = bg.light ? .light : .dark
         // The terminal goes up under the clear bar and the status bar: its
         // grid starts below them, and its scrollback fills the band.

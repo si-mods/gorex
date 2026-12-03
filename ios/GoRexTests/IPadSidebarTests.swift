@@ -289,4 +289,36 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             140
         )
     }
+
+    @MainActor func testInitialBackgroundResolvesSavedHostAndThemeBeforeSessionStarts() {
+        let host = Host(Demo.config())
+        let defaults = UserDefaults.standard
+        let oldTheme = defaults.object(forKey: "theme")
+        let oldBackgrounds = defaults.dictionary(forKey: "backgrounds")
+        defer {
+            if let oldTheme { defaults.set(oldTheme, forKey: "theme") } else { defaults.removeObject(forKey: "theme") }
+            if let oldBackgrounds { defaults.set(oldBackgrounds, forKey: "backgrounds") } else { defaults.removeObject(forKey: "backgrounds") }
+        }
+
+        // Without a cached entry, initialBackground matches what TerminalSession.init resolves
+        // (theme background when ghostty-themes.json is bundled, or nil in hostless test bundles).
+        defaults.removeObject(forKey: "theme")
+        defaults.removeObject(forKey: "backgrounds")
+        let uncachedSession = TerminalSession(host: host, session: "s-work", block: Demo.claude)
+        XCTAssertEqual(TerminalSession.initialBackground(for: host), uncachedSession.background)
+
+        // Cached host background resolves immediately before TerminalSession is created
+        // and matches TerminalSession.init's background so frame 0 never flashes black.
+        let cached = VTerminal.RGB(0x282828)
+        let key = TerminalSession.backgroundKey(for: host)
+        defaults.set([key: cached.packed], forKey: "backgrounds")
+        let cachedSession = TerminalSession(host: host, session: "s-work", block: Demo.claude)
+        XCTAssertEqual(TerminalSession.initialBackground(for: host), cached)
+        XCTAssertEqual(cachedSession.background, cached)
+
+        // Changing the active theme changes the cache key so stale backgrounds do not bleed across themes.
+        defaults.set("Nord", forKey: "theme")
+        XCTAssertNotEqual(TerminalSession.backgroundKey(for: host), key)
+        XCTAssertNotEqual(TerminalSession.initialBackground(for: host), cached)
+    }
 }
