@@ -662,24 +662,24 @@ nonisolated final class ProjectTests: XCTestCase {
         return (rex, h)
     }
 
-    @Test func spaceBookVisibilityOverridesAndCleanup() {
+    @MainActor func testSpaceBookVisibilityOverridesAndCleanup() {
         let suite = "gorex.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let book = SpaceBook(defaults: defaults, listingsURL: dir.appendingPathComponent("cache.json"))
 
-        #expect(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]) == true)
-        #expect(book.isHostHidden("h1", in: "Home", hostHidden: ["Work"]) == false)
+        XCTAssertTrue(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]))
+        XCTAssertFalse(book.isHostHidden("h1", in: "Home", hostHidden: ["Work"]))
 
         book.queueVisibility(host: "h1", space: "Work", hidden: false)
-        #expect(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]) == false)
+        XCTAssertFalse(book.isHostHidden("h1", in: "Work", hostHidden: ["Work"]))
 
         book.queueVisibility(host: "h1", space: "Work", hidden: true)
         book.rename("Work", to: "Job", on: ["h1"])
-        #expect(book.isHostHidden("h1", in: "Job", hostHidden: []) == true)
+        XCTAssertTrue(book.isHostHidden("h1", in: "Job", hostHidden: []))
 
         book.delete("Job", on: ["h1"])
-        #expect(book.visibility["h1"] == nil)
+        XCTAssertNil(book.visibility["h1"])
     }
 }
