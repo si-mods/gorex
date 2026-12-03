@@ -224,7 +224,7 @@ func (a *App) titleBar(c *ui.Context, k *colors) {
 func (a *App) titleButtons(c *ui.Context, k *colors, withSettings bool, more func()) {
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if withSettings {
-			if naturalIconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 18).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
+			if naturalIconButton(c, k, "settings", locales.SidebarSettings(), 30, 18).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
 				a.openSettings()
 			}
 		}

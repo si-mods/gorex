@@ -502,7 +502,7 @@ func (a *App) sidebar(c *ui.Context, k *colors, right bool) {
 		})
 		ui.Row(c).Shrink(0).Padding(4, padR, 8, padL).Gap(2).AlignItems(ui.Center).Children(func() {
 			if !unified {
-				if iconButton(c, k, "settings-2", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
+				if iconButton(c, k, "settings", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).Clicked() {
 					a.openSettings()
 				}
 			}

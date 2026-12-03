@@ -1404,7 +1404,7 @@ document.fonts.addEventListener("loadingdone", () => {
 {
   const open = $("open-settings");
   const label = document.createElement("span");
-  open.replaceChildren(icon("settings-2"), label);
+  open.replaceChildren(icon("settings"), label);
   localize(open, () => {
     const tip = t("sidebarSettings");
     label.textContent = tip;

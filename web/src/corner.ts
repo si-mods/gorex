@@ -90,7 +90,7 @@ export function mountCorner(mount: HTMLElement, openSettings: () => void) {
 
   const settings = el("button", "corner-button corner-icon");
   settings.type = "button";
-  settings.append(icon("settings-2"));
+  settings.append(icon("settings"));
   localize(settings, () => {
     const tip = t("sidebarSettings");
     settings.setAttribute("aria-label", tip);
