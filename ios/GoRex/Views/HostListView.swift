@@ -24,6 +24,8 @@ struct HostListView: View {
     @Environment(HostStore.self) private var store
     @Environment(SpaceBook.self) private var book
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
+    @State private var containerWidth: CGFloat = 0
     /// The terminal open, pushed or beside the list: one at most.
     @State private var path: [TerminalTarget] = []
     /// The hosts and the sessions folded away.
@@ -203,9 +205,9 @@ struct HostListView: View {
         }
     }
 
-    /// Whether to use the Safari-style three-state vertical sidebar (iPad regular width only).
+    /// Whether to use the Safari-style three-state vertical sidebar (iPad and unfolded iPhone Duo).
     private var useIPadSidebar: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && width == .regular
+        width == .regular && height == .regular
     }
 
     private var ipadSidebarState: IPadSidebarState { ipadSidebar }
@@ -242,12 +244,13 @@ struct HostListView: View {
         return HStack(spacing: 0) {
             if state.mode.isVisible {
                 iPadSidebarColumn(mode: state.mode)
-                    .frame(width: state.mode.width)
+                    .frame(width: state.mode.width(for: containerWidth))
                     .transition(still ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
             iPadDetailColumn(hidden: state.mode == .hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
         .onChange(of: expanded) { _, s in
@@ -903,6 +906,8 @@ struct NoHostsView: View {
             VStack(spacing: 12) {
                 Button { tryDemo() } label: {
                     Label("Try Demo Mode", systemImage: "play.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)

@@ -7,12 +7,18 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
     case rail
     case hidden
 
-    /// Sidebar column width in points.
+    /// Default sidebar column width in points (full iPad / wide landscape).
     var width: CGFloat {
+        width(for: 1024)
+    }
+
+    /// Responsive sidebar column width for regular×regular screens (unfolded iPhone Duo and iPad).
+    func width(for containerWidth: CGFloat) -> CGFloat {
+        let compactWide = containerWidth > 0 && containerWidth < 860
         switch self {
-        case .expanded: 252
-        case .rail: 64
-        case .hidden: 0
+        case .expanded: return compactWide ? 216 : 252
+        case .rail: return compactWide ? 58 : 64
+        case .hidden: return 0
         }
     }
 

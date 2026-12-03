@@ -5,6 +5,12 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSidebarMode.expanded.width, 252)
         XCTAssertEqual(IPadSidebarMode.rail.width, 64)
         XCTAssertEqual(IPadSidebarMode.hidden.width, 0)
+        // Responsive widths on unfolded iPhone Duo portrait (669 pt) vs Duo landscape / iPad (>= 860 pt).
+        XCTAssertEqual(IPadSidebarMode.expanded.width(for: 669), 216)
+        XCTAssertEqual(IPadSidebarMode.rail.width(for: 669), 58)
+        XCTAssertEqual(IPadSidebarMode.hidden.width(for: 669), 0)
+        XCTAssertEqual(IPadSidebarMode.expanded.width(for: 951), 252)
+        XCTAssertEqual(IPadSidebarMode.rail.width(for: 951), 64)
         XCTAssertTrue(IPadSidebarMode.expanded.isVisible)
         XCTAssertTrue(IPadSidebarMode.rail.isVisible)
         XCTAssertFalse(IPadSidebarMode.hidden.isVisible)

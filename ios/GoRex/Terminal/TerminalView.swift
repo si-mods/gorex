@@ -731,10 +731,17 @@ final class TerminalView: UIView, TerminalOutput {
         GCKeyboard.coalesced == nil && UIDevice.current.userInterfaceIdiom != .pad
     }
 
+    /// Suppresses the bottom KeyBar on unfocused tiled panes (e.g. unfolded iPhone Duo).
+    var hideBar = false {
+        didSet {
+            if hideBar != oldValue { showBar() }
+        }
+    }
+
     /// Shows the bar where the terminal has it, as a hardware keyboard
     /// comes and goes.
     @objc private func showBar() {
-        bar.isHidden = !Self.hasBar
+        bar.isHidden = !Self.hasBar || hideBar
         (superview as? TerminalHost)?.placeBottomEdge()
         setNeedsLayout()
         slide(duration: 0)

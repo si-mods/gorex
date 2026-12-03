@@ -43,6 +43,7 @@ struct TerminalScreen: View {
     /// Regular width has the split view's sidebar toggle in the bar, which
     /// side mode would hide.
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
     /// What is said while the mic is on, and whether it is finishing.
     @State private var said: Dictation.Said?
     @State private var busy = false
@@ -489,15 +490,16 @@ struct TerminalScreen: View {
             }
     }
 
-    /// Whether this terminal is running in a regular-width iPad window.
+    /// Whether this terminal is running in a regular×regular window (iPad or unfolded iPhone Duo).
     private var isIPadRegular: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && width == .regular
+        width == .regular && height == .regular
     }
 
-    /// Simultaneous single- or multi-pane rounded card canvas on regular-width iPad
-    /// (docs/IOS-041-ipad-multiplexer.md).
+    /// Simultaneous single- or multi-pane rounded card canvas on iPad and unfolded iPhone Duo
+    /// (docs/IOS-041-ipad-multiplexer.md). Falls back to single-pane + PaneBar if a multi-pane
+    /// detail column is narrower than 480 pt (e.g. unfolded Duo portrait with expanded sidebar).
     private var isIPadTiled: Bool {
-        isIPadRegular && pageSize.width >= 500
+        isIPadRegular && (paneCount == 1 ? pageSize.width >= 340 : pageSize.width >= 480)
     }
 
     private func makeTerminalCommands() -> IPadTerminalCommands {
@@ -595,6 +597,7 @@ struct TerminalScreen: View {
                     keyBarShift: 0,
                     composerTrailingReserve: 0,
                     paneRailVisible: false,
+                    hideKeyBar: !current,
                     onPage: true,
                     current: current,
                     onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
@@ -1301,7 +1304,10 @@ struct TerminalScreen: View {
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
         let projectInfo = isIPadRegular ? activeProject : nil
-        HStack(spacing: 10) {
+        let iPadPillMaxWidth: CGFloat? = isIPadRegular
+            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
+            : nil
+        return HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
                 .frame(width: 21 * k, height: 16 * k)
                 .overlay(alignment: .topTrailing) {
@@ -1343,7 +1349,7 @@ struct TerminalScreen: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
-        .frame(minWidth: 180, maxWidth: isIPadRegular ? 420 : nil, alignment: .leading)
+        .frame(minWidth: isIPadRegular ? 140 : 180, maxWidth: iPadPillMaxWidth, alignment: .leading)
         .fixedSize(horizontal: isIPadRegular, vertical: false)
         .frame(height: 44)
         .clipped()
@@ -2119,6 +2125,8 @@ private struct TerminalRepresentable: UIViewRepresentable {
     let composerTrailingReserve: CGFloat
     /// Whether the vertical trailing PaneBar rail is visible along the right edge.
     let paneRailVisible: Bool
+    /// Hides the bottom KeyBar on unfocused tiled panes (unfolded iPhone Duo).
+    var hideKeyBar = false
     /// Whether the terminal shows: one kept off the page draws nothing.
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
@@ -2195,6 +2203,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         v.terminal.bar.rowShift = keyBarShift
         v.composerTrailingReserve = composerTrailingReserve
         v.paneRailVisible = paneRailVisible
+        v.terminal.hideBar = hideKeyBar
         v.terminal.onPage = onPage
         v.accessibilityElementsHidden = !current
         v.terminal.isAccessibilityElement = current
