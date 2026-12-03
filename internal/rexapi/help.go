@@ -471,6 +471,14 @@ const idempotencyKeyDescription = "A key of up to 128 bytes, chosen by the calle
 // methodBlockCreatorList lists the creators GoRex can make blocks with:
 // Rex's terminal, as Rex describes it. A method or option it lists that
 // GoRex lacks fails when it is called, with the code doc.go gives.
+//
+// The creators' methods, events and schemas go without their
+// descriptions: with them the answer is 68,614 bytes at revision 24,
+// past the 64 KiB a client may cap one message at (65,536, the least a
+// welcome's limits.max_message_bytes allows), and Rex's app closes the
+// connection with 1009 and reconnects when it reads one that large. The
+// descriptions are help.all's and session.help's, and the creator's and
+// its flavors' own stay: Rex's schema of this answer requires them.
 func methodBlockCreatorList(c *control, a args) (any, *apiError) {
 	if aerr := a.only(); aerr != nil {
 		return nil, aerr
@@ -509,7 +517,38 @@ func methodBlockCreatorList(c *control, a args) (any, *apiError) {
 		tc["host_id"] = c.g.host
 		creators = append(creators, tc)
 	}
+	for _, raw := range creators {
+		if creator, ok := raw.(map[string]any); ok {
+			if api, ok := creator["api"].(map[string]any); ok {
+				creator["api"] = withoutDescriptions(api)
+			}
+		}
+	}
 	return map[string]any{"creators": creators}, nil
+}
+
+// withoutDescriptions returns v with every "description" key below it
+// left out, in copies of the maps.
+func withoutDescriptions(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		m := make(map[string]any, len(t))
+		for k, e := range t {
+			if k == "description" {
+				continue
+			}
+			m[k] = withoutDescriptions(e)
+		}
+		return m
+	case []any:
+		s := make([]any, len(t))
+		for i, e := range t {
+			s[i] = withoutDescriptions(e)
+		}
+		return s
+	default:
+		return v
+	}
 }
 
 // helpDocument returns the help document as this server serves it, limited
