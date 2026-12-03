@@ -152,8 +152,8 @@ func cancelButton(c *ui.Context, label string) ui.Element {
 	return ui.Button(c, label).Height(32).Radius(k.radius(radiusM))
 }
 
-// dangerButton is a button that destroys: white on red, darker under the
-// pointer and pressed.
+// dangerButton is a button that destroys: contrasting ink on k.danger, darker
+// under the pointer and pressed.
 func dangerButton(c *ui.Context, k *colors, label string) ui.Element {
 	b := ui.Row(c).Height(32).Padding(0, 14).Radius(k.radius(radiusM)).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleButton).Label(label)
