@@ -255,7 +255,6 @@ struct HostListView: View {
                     .transition(still ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
-        .clipped()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))

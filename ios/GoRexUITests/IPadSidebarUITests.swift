@@ -80,7 +80,8 @@ final class IPadSidebarUITests: XCTestCase {
 
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(hideButton.exists)
-        attachAndSave("duo-or-ipad-expanded")
+        let expandedShot = attachAndSave("duo-or-ipad-expanded")
+        assertSafeAreaNotClipped(in: expandedShot)
 
         // Open the header's `⋯` window/session menu (beside the title pill) and screenshot it.
         let windowMenu = app.buttons["ipad-window-menu"]
@@ -145,7 +146,8 @@ final class IPadSidebarUITests: XCTestCase {
     }
 
     @MainActor
-    private func attachAndSave(_ name: String) {
+    @discardableResult
+    private func attachAndSave(_ name: String) -> XCUIScreenshot {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
@@ -158,5 +160,47 @@ final class IPadSidebarUITests: XCTestCase {
             let url = URL(fileURLWithPath: dir).appendingPathComponent(filename)
             try? screenshot.pngRepresentation.write(to: url)
         }
+        return screenshot
+    }
+
+    /// Guards against root-level `.clipped()` cutting off child backgrounds at the top/bottom
+    /// safe-area insets (which exposes pure black window bars under the status bar and home indicator).
+    private func assertSafeAreaNotClipped(in screenshot: XCUIScreenshot) {
+        guard let cgImage = screenshot.image.cgImage else {
+            XCTFail("Expected CGImage from screenshot")
+            return
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 40, height > 40 else { return }
+
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        func rgb(atX x: Int, y: Int) -> (UInt8, UInt8, UInt8) {
+            guard let ctx = CGContext(
+                data: &pixel,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return (0, 0, 0) }
+            ctx.draw(cgImage, in: CGRect(x: -x, y: -(height - 1 - y), width: width, height: height))
+            return (pixel[0], pixel[1], pixel[2])
+        }
+
+        // Sample the middle of the detail canvas at the very top (status bar) and bottom (home indicator)
+        // safe-area strips, away from status bar text/icons and the home indicator pill.
+        let topRGB = rgb(atX: Int(Double(width) * 0.55), y: 4)
+        let bottomRGB = rgb(atX: Int(Double(width) * 0.80), y: height - 4)
+        XCTAssertTrue(
+            topRGB.0 > 4 || topRGB.1 > 4 || topRGB.2 > 4,
+            "Top safe area should not be clipped to pure black, got RGB\(topRGB)"
+        )
+        XCTAssertTrue(
+            bottomRGB.0 > 4 || bottomRGB.1 > 4 || bottomRGB.2 > 4,
+            "Bottom safe area should not be clipped to pure black, got RGB\(bottomRGB)"
+        )
     }
 }
