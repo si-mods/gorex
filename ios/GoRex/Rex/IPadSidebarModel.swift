@@ -31,6 +31,30 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
     var isVisible: Bool { self != .hidden }
 }
 
+/// Top safe-area clearance for regular×regular screens whose status bar sits in a side column
+/// (unfolded iPhone Duo landscape), where `safeAreaInsets.top` is 0 and the physical corner
+/// radius would otherwise clip the top-left sidebar toggle and header controls.
+enum IPadSafeArea {
+    static let sideStatusBarMinTopInset: CGFloat = 24
+
+    static func isSideStatusBar(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
+        let side = max(left, right)
+        return side >= 40 && min(left, right) < 10 && top < side
+    }
+
+    /// Extra top padding for views that already respect the top safe area (e.g. `IPadVerticalSidebar`).
+    static func extraTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        guard isSideStatusBar(left: left, right: right, top: top) else { return 0 }
+        return max(0, sideStatusBarMinTopInset - top)
+    }
+
+    /// Effective top inset from the screen edge for views ignoring the top safe area
+    /// (e.g. `TerminalScreen`'s floating header bar and tiled pane canvas).
+    static func effectiveTopInset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        top + extraTopPadding(left: left, right: right, top: top)
+    }
+}
+
 /// Pure state transitions for the three-state iPad vertical sidebar.
 struct IPadSidebarState: Equatable, Sendable {
     var mode: IPadSidebarMode

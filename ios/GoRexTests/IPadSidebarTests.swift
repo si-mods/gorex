@@ -19,6 +19,24 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertFalse(IPadSidebarMode.hidden.isVisible)
     }
 
+    @MainActor func testSideStatusBarTopInsetClearsDuoCorner() {
+        // Unfolded iPhone Duo landscape: status bar on right (or left) side, top safe area is 0.
+        XCTAssertTrue(IPadSafeArea.isSideStatusBar(left: 0, right: 59, top: 0))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 59, top: 0), 24)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 59, top: 0), 24)
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 59, right: 0, top: 0), 24)
+
+        // iPad (status bar on top, no side status bar): no extra top padding.
+        XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 24))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 24), 0)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 24), 24)
+
+        // Unfolded iPhone Duo portrait (status bar on top): no extra top padding.
+        XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 59))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 59), 0)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 59)
+    }
+
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {
         var state = IPadSidebarState(mode: .expanded, lastVisible: .expanded)
         state.toggleVisibility()
