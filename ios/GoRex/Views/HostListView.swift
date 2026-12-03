@@ -27,7 +27,7 @@ struct HostListView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var containerWidth: CGFloat = 0
     @State private var shellSafeArea = EdgeInsets()
-    @State private var shellTopCornerHeight: CGFloat = 0
+    @State private var shellTopLeadingCorner = CGSize.zero
     /// The terminal open, pushed or beside the list: one at most.
     @State private var path: [TerminalTarget] = []
     /// The hosts and the sessions folded away.
@@ -268,8 +268,8 @@ struct HostListView: View {
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
             shellSafeArea = insets
         }
-        .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.topLeading.height } action: { height in
-            shellTopCornerHeight = height
+        .onGeometryChange(for: CGSize.self) { $0.containerCornerInsets.topLeading } action: { corner in
+            shellTopLeadingCorner = corner
         }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
@@ -298,8 +298,14 @@ struct HostListView: View {
             headerTopInset: IPadSafeArea.sidebarHeaderTopPadding(
                 left: shellSafeArea.leading,
                 right: shellSafeArea.trailing,
+                top: shellSafeArea.top
+            ),
+            headerLeadingInset: IPadSafeArea.headerLeadingInset(topCornerWidth: shellTopLeadingCorner.width),
+            railHeaderTopInset: IPadSafeArea.railHeaderTopPadding(
+                left: shellSafeArea.leading,
+                right: shellSafeArea.trailing,
                 top: shellSafeArea.top,
-                topCornerHeight: shellTopCornerHeight
+                topCornerHeight: shellTopLeadingCorner.height
             ),
             footerBottomInset: IPadSafeArea.sidebarFooterBottomInset(
                 bottom: shellSafeArea.bottom,
@@ -334,7 +340,7 @@ struct HostListView: View {
                 store.exitDemo()
             },
             spacePicker: {
-                picker(spaces: spaces, current: currentSpace, place: .bar)
+                picker(spaces: spaces, current: currentSpace, place: .sidebar)
             }
         )
     }
@@ -355,7 +361,7 @@ struct HostListView: View {
                         go: go,
                         showSidebar: restore,
                         shellSafeArea: shellSafeArea,
-                        shellTopCornerHeight: shellTopCornerHeight,
+                        shellTopCornerWidth: shellTopLeadingCorner.width,
                         pushedTrailingOverflow: pushedTrailingOverflow,
                         openSettings: {
                             settingsSource = .settings
@@ -478,8 +484,7 @@ struct HostListView: View {
         IPadSafeArea.headerTopOffset(
             left: shellSafeArea.leading,
             right: shellSafeArea.trailing,
-            top: shellSafeArea.top,
-            topCornerHeight: shellTopCornerHeight
+            top: shellSafeArea.top
         )
     }
 
