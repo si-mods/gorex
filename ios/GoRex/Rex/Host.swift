@@ -2483,7 +2483,7 @@ final class HostStore {
         stagger: Duration = .zero,
         sshResume: (() async -> Void)? = nil,
         tailcatResume: (() async -> Void)? = nil,
-        resume: () async -> Bool
+        resume: @escaping () async -> Bool
     ) async {
         let forced = { (h: Host) in suspended && h.config.reach(tailnetOn: TailnetSettings.isOn) != .system }
         hosts.filter { !forced($0) }.forEach { $0.reconnectIfNeeded() }
