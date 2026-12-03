@@ -227,3 +227,73 @@ enum IPadPathFormat {
         return trimmed
     }
 }
+
+/// Mutable action sink for `IPadSidebarCommands` so `FocusedSceneValue` stays equal
+/// across `HostListView` body re-evaluations and does not rebuild the iPadOS menu bar.
+final class IPadSidebarActions {
+    var toggleSidebar: () -> Void = {}
+    var toggleCompact: () -> Void = {}
+    var toggleInbox: () -> Void = {}
+    var focusSearch: () -> Void = {}
+}
+
+/// Sidebar-level actions exposed to the iPadOS 26 system menu bar (`View` menu).
+struct IPadSidebarCommands: Equatable {
+    let id: ObjectIdentifier
+    let actions: IPadSidebarActions
+
+    init(actions: IPadSidebarActions) {
+        self.id = ObjectIdentifier(actions)
+        self.actions = actions
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+/// Mutable action sink for `IPadTerminalCommands` so `FocusedSceneValue` only changes
+/// when `hasMultiplePanes` changes, avoiding menu bar redraws on terminal output ticks.
+final class IPadTerminalActions {
+    var newTab: () -> Void = {}
+    var splitPane: () -> Void = {}
+    var closePane: () -> Void = {}
+    var focusNextPane: () -> Void = {}
+    var focusPrevPane: () -> Void = {}
+}
+
+/// Terminal-level actions exposed to the iPadOS 26 system menu bar (`Tab` and `Pane` menus).
+struct IPadTerminalCommands: Equatable {
+    let id: ObjectIdentifier
+    let hasMultiplePanes: Bool
+    let actions: IPadTerminalActions
+
+    init(actions: IPadTerminalActions, hasMultiplePanes: Bool) {
+        self.id = ObjectIdentifier(actions)
+        self.hasMultiplePanes = hasMultiplePanes
+        self.actions = actions
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.hasMultiplePanes == rhs.hasMultiplePanes
+    }
+}
+
+/// Structural snapshot for the iPad header `⋯` menu. Comparing only this value prevents
+/// frequent terminal output, OSC title, and activity updates from rebuilding or dismissing
+/// the open `Menu`.
+struct IPadWindowMenuModel: Equatable {
+    struct MoveTarget: Equatable, Identifiable {
+        let id: String
+        let label: String
+    }
+
+    let hasWindow: Bool
+    let currentSessionID: String
+    let inProject: Bool
+    let moveTargets: [MoveTarget]
+    let hasSettings: Bool
+    let hasSessionActions: Bool
+    let galleryCount: Int?
+    let galleryUnseen: Bool
+}

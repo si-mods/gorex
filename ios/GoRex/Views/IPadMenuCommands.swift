@@ -1,23 +1,5 @@
 import SwiftUI
 
-/// Sidebar-level actions exposed to the iPadOS 26 system menu bar (`View` menu).
-struct IPadSidebarCommands {
-    let toggleSidebar: () -> Void
-    let toggleCompact: () -> Void
-    let toggleInbox: () -> Void
-    let focusSearch: () -> Void
-}
-
-/// Terminal-level actions exposed to the iPadOS 26 system menu bar (`Tab` and `Pane` menus).
-struct IPadTerminalCommands {
-    let newTab: () -> Void
-    let splitPane: () -> Void
-    let closePane: () -> Void
-    let focusNextPane: () -> Void
-    let focusPrevPane: () -> Void
-    let hasMultiplePanes: Bool
-}
-
 private struct IPadSidebarCommandsKey: FocusedValueKey {
     typealias Value = IPadSidebarCommands
 }
@@ -46,49 +28,49 @@ struct IPadMenuCommands: Commands {
 
     var body: some Commands {
         CommandMenu("View") {
-            Button("Toggle Sidebar") { sidebar?.toggleSidebar() }
+            Button("Toggle Sidebar") { sidebar?.actions.toggleSidebar() }
                 .keyboardShortcut("\\", modifiers: .command)
                 .disabled(sidebar == nil)
 
-            Button("Toggle Compact Sidebar") { sidebar?.toggleCompact() }
+            Button("Toggle Compact Sidebar") { sidebar?.actions.toggleCompact() }
                 .keyboardShortcut("\\", modifiers: [.command, .shift])
                 .disabled(sidebar == nil)
 
             Divider()
 
-            Button("Needs You") { sidebar?.toggleInbox() }
+            Button("Needs You") { sidebar?.actions.toggleInbox() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(sidebar == nil)
 
-            Button("Search tabs") { sidebar?.focusSearch() }
+            Button("Search tabs") { sidebar?.actions.focusSearch() }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(sidebar == nil)
         }
 
         CommandMenu("Tab") {
-            Button("New Tab") { terminal?.newTab() }
+            Button("New Tab") { terminal?.actions.newTab() }
                 .keyboardShortcut("t", modifiers: .command)
                 .disabled(terminal == nil)
         }
 
         CommandMenu("Pane") {
-            Button("Split Pane") { terminal?.splitPane() }
+            Button("Split Pane") { terminal?.actions.splitPane() }
                 .keyboardShortcut("d", modifiers: .command)
                 .disabled(terminal == nil)
 
             Divider()
 
-            Button("Previous Pane") { terminal?.focusPrevPane() }
+            Button("Previous Pane") { terminal?.actions.focusPrevPane() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(terminal?.hasMultiplePanes != true)
 
-            Button("Next Pane") { terminal?.focusNextPane() }
+            Button("Next Pane") { terminal?.actions.focusNextPane() }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(terminal?.hasMultiplePanes != true)
 
             Divider()
 
-            Button("Close Pane") { terminal?.closePane() }
+            Button("Close Pane") { terminal?.actions.closePane() }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(terminal?.hasMultiplePanes != true)
         }

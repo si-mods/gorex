@@ -50,9 +50,19 @@ final class IPadSidebarUITests: XCTestCase {
             demo.tap()
         }
 
-        // Ensure the GoRex project is expanded so its tabs are visible in both expanded and rail modes.
+        // Ensure Default space is selected if an earlier simulator run left another space active.
         let gorexProject = app.buttons["GoRex"]
         let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 3) && !gorexProject.waitForExistence(timeout: 2) {
+            let spacePicker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Space,'")).firstMatch
+            if spacePicker.waitForExistence(timeout: 2) {
+                spacePicker.tap()
+                let defaultSpace = app.buttons["Default"]
+                if defaultSpace.waitForExistence(timeout: 3) {
+                    defaultSpace.tap()
+                }
+            }
+        }
         if !claudeRow.waitForExistence(timeout: 5), gorexProject.waitForExistence(timeout: 5) {
             gorexProject.tap()
         }

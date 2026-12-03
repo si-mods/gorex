@@ -143,4 +143,53 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertNil(IPadPathFormat.short(""))
         XCTAssertNil(IPadPathFormat.short(nil))
     }
+
+    @MainActor func testMenuCommandsAndWindowMenuModelStayStableAcrossTicks() {
+        let sidebarActions = IPadSidebarActions()
+        XCTAssertEqual(IPadSidebarCommands(actions: sidebarActions), IPadSidebarCommands(actions: sidebarActions))
+        XCTAssertNotEqual(IPadSidebarCommands(actions: sidebarActions), IPadSidebarCommands(actions: IPadSidebarActions()))
+
+        let terminalActions = IPadTerminalActions()
+        XCTAssertEqual(
+            IPadTerminalCommands(actions: terminalActions, hasMultiplePanes: false),
+            IPadTerminalCommands(actions: terminalActions, hasMultiplePanes: false)
+        )
+        XCTAssertNotEqual(
+            IPadTerminalCommands(actions: terminalActions, hasMultiplePanes: false),
+            IPadTerminalCommands(actions: terminalActions, hasMultiplePanes: true)
+        )
+
+        let m1 = IPadWindowMenuModel(
+            hasWindow: true,
+            currentSessionID: "s1",
+            inProject: true,
+            moveTargets: [.init(id: "s1", label: "GoRex"), .init(id: "s2", label: "Docs")],
+            hasSettings: true,
+            hasSessionActions: true,
+            galleryCount: 0,
+            galleryUnseen: false
+        )
+        let m2 = IPadWindowMenuModel(
+            hasWindow: true,
+            currentSessionID: "s1",
+            inProject: true,
+            moveTargets: [.init(id: "s1", label: "GoRex"), .init(id: "s2", label: "Docs")],
+            hasSettings: true,
+            hasSessionActions: true,
+            galleryCount: 0,
+            galleryUnseen: false
+        )
+        let m3 = IPadWindowMenuModel(
+            hasWindow: true,
+            currentSessionID: "s1",
+            inProject: true,
+            moveTargets: [.init(id: "s1", label: "GoRex"), .init(id: "s2", label: "Docs")],
+            hasSettings: true,
+            hasSessionActions: true,
+            galleryCount: 1,
+            galleryUnseen: true
+        )
+        XCTAssertEqual(m1, m2)
+        XCTAssertNotEqual(m1, m3)
+    }
 }
