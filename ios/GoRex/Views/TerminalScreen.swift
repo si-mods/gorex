@@ -131,7 +131,7 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = statusBar + 54
+                let topInset = iPadTopBase + 54
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
                     let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
@@ -288,8 +288,8 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, 10)
-                    .padding(.top, statusBar + 6)
+                    .padding(.leading, sideBar && showSidebar != nil ? 14 : 10)
+                    .padding(.top, iPadTopBase + 6)
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -757,12 +757,18 @@ struct TerminalScreen: View {
         return [.top, column]
     }
 
+    /// Effective top inset for the floating iPad/Duo header bar and tiled pane canvas.
+    /// On unfolded iPhone Duo landscape (`sideBar == true`), `statusBar` is 0, so reserve
+    /// `IPadSafeArea.sideStatusBarMinTopInset` to keep top-leading controls clear of the display corner.
+    private var iPadTopBase: CGFloat {
+        sideBar ? max(statusBar, IPadSafeArea.sideStatusBarMinTopInset) : statusBar
+    }
+
     /// Whether the insets put the status bar in a column at one side: a wide
     /// inset on one side only, wider than the top. A phone turned sideways has
     /// both sides alike, and an iPad has none.
     private static func sideStatusBar(_ i: UIEdgeInsets) -> Bool {
-        let side = max(i.left, i.right)
-        return side >= 40 && min(i.left, i.right) < 10 && i.top < side
+        IPadSafeArea.isSideStatusBar(left: i.left, right: i.right, top: i.top)
     }
 
     private var panePlacement: PaneBarPlacement {

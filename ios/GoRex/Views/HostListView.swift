@@ -26,6 +26,7 @@ struct HostListView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @State private var containerWidth: CGFloat = 0
+    @State private var sideBarExtraTop: CGFloat = 0
     /// The terminal open, pushed or beside the list: one at most.
     @State private var path: [TerminalTarget] = []
     /// The hosts and the sessions folded away.
@@ -256,6 +257,13 @@ struct HostListView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
+            sideBarExtraTop = IPadSafeArea.extraTopPadding(
+                left: insets.leading,
+                right: insets.trailing,
+                top: insets.top
+            )
+        }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
         .onChange(of: expanded) { _, s in
@@ -280,6 +288,7 @@ struct HostListView: View {
         let visibleHosts = arranged(store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: currentSpace) })
         return IPadVerticalSidebar(
             mode: mode,
+            extraTopPadding: sideBarExtraTop,
             hosts: visibleHosts,
             currentSpace: currentSpace,
             spaces: spaces,
