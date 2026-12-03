@@ -4,6 +4,7 @@ import SwiftUI
 struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let mode: IPadSidebarMode
     var headerTopInset: CGFloat = 0
+    var footerBottomInset: CGFloat = 10
     let hosts: [Host]
     let currentSpace: String
     let spaces: [String]
@@ -36,7 +37,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var renameText = ""
 
     private static var headerButtonSize: CGFloat { 44 }
-    private static var buttonSize: CGFloat { 40 }
+    private static var buttonSize: CGFloat { 44 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -48,7 +49,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(.container, edges: .top)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
             .background { sidebarBackground }
 
             // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
@@ -560,9 +561,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         }
                     } label: {
                         Image(systemName: searching || !query.isEmpty ? "xmark" : "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
-                            .frame(width: 36, height: Self.buttonSize)
+                            .frame(width: 38, height: Self.buttonSize)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -573,14 +574,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 InboxToolbarButton(inbox: inbox) {
                     withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
                 }
-                .frame(width: 36, height: Self.buttonSize)
+                .frame(width: 38, height: Self.buttonSize)
                 .accessibilityIdentifier("ipad-sidebar-inbox")
 
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 36, height: Self.buttonSize)
+                        .frame(width: 38, height: Self.buttonSize)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -593,7 +594,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.bottom, footerBottomInset)
     }
 
     // MARK: - Compact Icon Rail (64 pt)
@@ -655,7 +656,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .accessibilityIdentifier("ipad-sidebar-expand")
             }
             .padding(.top, 8)
-            .padding(.bottom, 10)
+            .padding(.bottom, footerBottomInset)
         }
     }
 

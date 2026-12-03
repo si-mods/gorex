@@ -26,7 +26,7 @@ struct HostListView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @State private var containerWidth: CGFloat = 0
-    @State private var sideBarTopInset: CGFloat = 0
+    @State private var shellSafeArea = EdgeInsets()
     /// The terminal open, pushed or beside the list: one at most.
     @State private var path: [TerminalTarget] = []
     /// The hosts and the sessions folded away.
@@ -258,11 +258,7 @@ struct HostListView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
-            sideBarTopInset = IPadSafeArea.sidebarHeaderTopPadding(
-                left: insets.leading,
-                right: insets.trailing,
-                top: insets.top
-            )
+            shellSafeArea = insets
         }
         .background { iPadSidebarShortcuts }
         .focusedSceneValue(\.ipadSidebarCommands, IPadSidebarCommands(actions: sidebarCommandActions))
@@ -288,7 +284,12 @@ struct HostListView: View {
         let visibleHosts = arranged(store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: currentSpace) })
         return IPadVerticalSidebar(
             mode: mode,
-            headerTopInset: sideBarTopInset,
+            headerTopInset: IPadSafeArea.sidebarHeaderTopPadding(
+                left: shellSafeArea.leading,
+                right: shellSafeArea.trailing,
+                top: shellSafeArea.top
+            ),
+            footerBottomInset: IPadSafeArea.effectiveBottomInset(bottom: shellSafeArea.bottom),
             hosts: visibleHosts,
             currentSpace: currentSpace,
             spaces: spaces,
@@ -333,6 +334,7 @@ struct HostListView: View {
                         host: host,
                         go: go,
                         showSidebar: restore,
+                        shellSafeArea: shellSafeArea,
                         openSettings: {
                             settingsSource = .settings
                             settings = true

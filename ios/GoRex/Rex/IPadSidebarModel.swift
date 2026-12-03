@@ -78,6 +78,18 @@ enum IPadSafeArea {
     static func sidebarHeaderTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
         headerTopOffset(left: left, right: right, top: top)
     }
+
+    /// Bottom inset from the screen's bottom edge (`max(bottomSafeArea, minimum)`), avoiding
+    /// double-padding when a home-indicator safe area is already present.
+    static func effectiveBottomInset(bottom: CGFloat, minimum: CGFloat = 10) -> CGFloat {
+        max(bottom, minimum)
+    }
+
+    /// Extra bottom padding inside a view that already respects the bottom safe area,
+    /// yielding a total distance of `max(bottomSafeArea, minimum)` from the screen edge.
+    static func extraBottomPadding(bottomSafeArea: CGFloat, minimum: CGFloat = IPadPaneTile.outerPadding) -> CGFloat {
+        max(0, minimum - bottomSafeArea)
+    }
 }
 
 /// Pure state transitions for the three-state iPad vertical sidebar.
@@ -256,10 +268,12 @@ enum IPadPaneTile {
         topInset: CGFloat,
         trailingInset: CGFloat = 0,
         padding: CGFloat = outerPadding,
+        bottomPadding: CGFloat? = nil,
         gap: CGFloat = gutter
     ) -> CGRect {
+        let bottomPad = bottomPadding ?? padding
         let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
-        let usableH = max(0, canvasSize.height - topInset - 2 * padding)
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
         guard usableW > 0, usableH > 0 else { return .zero }
 
         let halfGap = gap / 2
