@@ -834,7 +834,7 @@ final class Host: Identifiable {
     static var pushTokens: () -> PushTokens = { PushTokens.shared }
     /// Whether the phone has Live Activities on, as gorex.push.register
     /// reports (registerPush); a test's stands in.
-    static var liveActivitiesOn: () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled }
+    static var liveActivitiesOn: () -> Bool = { TerminalLive.isEnabled && ActivityAuthorizationInfo().areActivitiesEnabled }
     /// Re-checks what the Live Activity of a host shows, so a seen
     /// report that could not go while the host was offline goes now
     /// (gorex.push.seen, TerminalLive.reportSeen). The app sets it.
@@ -1190,6 +1190,12 @@ final class Host: Identifiable {
         let next = session.flatMap { s in block.map { (session: s, block: $0) } }
         guard next?.session != pushTarget?.session || next?.block != pushTarget?.block else { return }
         pushTarget = next
+        registerPush()
+    }
+
+    /// Re-sends gorex.push.register with the current liveActivitiesOn flag
+    /// (e.g. after toggling Live Activities in Settings).
+    func refreshPushRegistration() {
         registerPush()
     }
 

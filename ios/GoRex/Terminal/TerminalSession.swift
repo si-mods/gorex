@@ -14,17 +14,12 @@ protocol TerminalOutput: AnyObject {
     /// it can, for the gallery (docs/IOS-007-pane-gallery.md §3.4); done gets
     /// it and the screen's columns off the main thread.
     func readScreen(_ done: @escaping @Sendable (_ text: String, _ columns: Int) -> Void)
-    /// Reads the screen's rows, one string each, and the cursor's row
-    /// among them, nil where it cannot tell, for the Live Activity's line;
-    /// done gets them off the main thread.
-    func readRows(_ done: @escaping @Sendable (_ rows: [String], _ cursor: Int?) -> Void)
     /// Updates the VoiceOver accessibility label on the terminal view.
     func setAccessibilityLabel(_ label: String?)
 }
 
 extension TerminalOutput {
     func readScreen(_ done: @escaping @Sendable (_ text: String, _ columns: Int) -> Void) {}
-    func readRows(_ done: @escaping @Sendable (_ rows: [String], _ cursor: Int?) -> Void) {}
     func setAccessibilityLabel(_ label: String?) {}
 }
 
@@ -82,9 +77,6 @@ final class TerminalSession {
         }
     }
     @ObservationIgnored private var pending = Data()
-    /// Called as the program prints, for the terminal's Live Activity
-    /// (TerminalLive), which reads the screen's last line.
-    @ObservationIgnored var onOutput: (() -> Void)?
     /// The default colors: the theme chosen in Settings, else the
     /// snapshot's; a theme message from the server replaces them. Until
     /// the stream gives them, the chosen theme, else the background, so
@@ -432,7 +424,6 @@ final class TerminalSession {
 
     private func write(_ bytes: Data) {
         if let output { output.write(bytes) } else { pending += bytes }
-        onOutput?()
     }
 
     private func apply(theme t: [String: Any]) {

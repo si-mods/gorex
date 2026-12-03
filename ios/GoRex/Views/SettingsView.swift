@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import UserNotifications
 
@@ -84,8 +85,9 @@ struct SettingsView: View {
                         }
                     }
                 }
-                if matches("Notifications") {
-                    NotificationsSection()
+                if matches("Notifications") || matches("Live Activities") {
+                    NotificationsSection(showNotifications: matches("Notifications"),
+                                         showLiveActivities: matches("Live Activities"))
                 }
                 if matches("Label") {
                     Section("Client Info") {
@@ -103,7 +105,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.page)
-            .overlay { if shown.isEmpty && !matches("Label") && !matches("Interface") { ContentUnavailableView.search(text: query) } }
+            .overlay { if shown.isEmpty && !matches("Label") && !matches("Interface") && !matches("Notifications") && !matches("Live Activities") { ContentUnavailableView.search(text: query) } }
             .searchable(text: $query, prompt: "Search Settings")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -168,40 +170,76 @@ struct SettingsTile<Content: View>: View {
     }
 }
 
-/// Whether the app may post notifications, as the system has it, read
-/// when Settings appears and when the app becomes active again, as the
-/// user may have changed it in the Settings app. Off offers the way to
-/// the system's page, which is the only place to turn them on again; a
-/// question not asked yet offers to ask it.
+/// Notifications and Live Activities: whether the app may post notifications
+/// (system state) and whether Live Activities are enabled (in-app toggle, or
+/// system state when disabled in iOS Settings). Both refresh on appear and
+/// when the app becomes active again.
 private struct NotificationsSection: View {
+    let showNotifications: Bool
+    let showLiveActivities: Bool
+    @Environment(HostStore.self) private var store
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
+    @AppStorage(TerminalLive.enabledKey) private var liveActivities = true
     @State private var status: UNAuthorizationStatus?
+    @State private var systemLiveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
 
     var body: some View {
         Section {
-            SettingsRow(icon: nil, title: "Notifications") {
-                switch status {
-                case .denied:
-                    Button("Open Settings") {
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+            if showNotifications {
+                SettingsRow(icon: nil, title: "Notifications") {
+                    switch status {
+                    case .denied:
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                        }
+                    case .notDetermined:
+                        Button("Turn On") {
+                            Task {
+                                await Notifier.shared.requestAuthorization()
+                                await refresh()
+                            }
+                        }
+                    case .authorized, .provisional, .ephemeral:
+                        Text("On").foregroundStyle(.secondary)
+                    default:
+                        EmptyView()
                     }
-                case .notDetermined:
-                    Button("Turn On") {
-                        Task {
-                            await Notifier.shared.requestAuthorization()
-                            await refresh()
+                }
+                .listRowBackground(Color.card)
+            }
+            if showLiveActivities {
+                if systemLiveActivities {
+                    Toggle("Live Activities", isOn: $liveActivities)
+                        .listRowBackground(Color.card)
+                        .onChange(of: liveActivities) { _, on in
+                            TerminalLive.shared.setEnabled(on)
+                            for h in store.hosts { h.refreshPushRegistration() }
+                        }
+                } else {
+                    SettingsRow(icon: nil, title: "Live Activities") {
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
                     }
-                case .authorized, .provisional, .ephemeral:
-                    Text("On").foregroundStyle(.secondary)
-                default:
-                    EmptyView()
+                    .listRowBackground(Color.card)
                 }
             }
-            .listRowBackground(Color.card)
         } footer: {
-            if status == .denied { Text("Notifications are off") }
+            if (showNotifications && status == .denied) || showLiveActivities {
+                VStack(alignment: .leading, spacing: 4) {
+                    if showNotifications && status == .denied {
+                        Text("Notifications are off")
+                    }
+                    if showLiveActivities {
+                        if !systemLiveActivities {
+                            Text("Live Activities are off in iOS Settings")
+                        } else {
+                            Text("Show the active terminal in the Dynamic Island and on the Lock Screen.")
+                        }
+                    }
+                }
+            }
         }
         .task { await refresh() }
         .onChange(of: phase) { _, p in
@@ -211,6 +249,7 @@ private struct NotificationsSection: View {
 
     private func refresh() async {
         status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        systemLiveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
     }
 }
 

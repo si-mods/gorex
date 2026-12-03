@@ -62,7 +62,7 @@ final class ActivityKitDriver: TerminalLive.Driver {
         }
     }
 
-    var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+    var enabled: Bool { TerminalLive.isEnabled && ActivityAuthorizationInfo().areActivitiesEnabled }
 
     var running: Bool {
         guard let a = activity else { return false }

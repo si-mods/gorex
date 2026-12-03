@@ -446,7 +446,6 @@ struct TerminalScreen: View {
                 // Every stream closes; the panes kept off the page open
                 // again with the screen.
                 for p in pages {
-                    p.session.onOutput = nil
                     p.session.close()
                 }
                 TerminalLive.shared.close(owner: liveOwner)
@@ -992,22 +991,15 @@ struct TerminalScreen: View {
     private var title: String { Self.windowTitle(host: host, target: currentTarget) }
 
     /// Shows the terminal on the page as the Live Activity (TerminalLive),
-    /// in place of any other; its output updates the line.
+    /// in place of any other.
     private func showActivity() {
         guard let s = session else { return }
-        for p in pages { p.session.onOutput = nil }
-        s.onOutput = { TerminalLive.shared.outputChanged() }
         let (host, target) = (host, currentTarget)
         let attributes = TerminalActivity(host: host.id, hostName: TerminalActivity.cut(host.config.name), session: target.session, block: target.block)
         TerminalLive.shared.show(.init(attributes: attributes, state: { [weak s] in
             let b = host.blocks[target.block]
             return TerminalLive.state(title: Self.windowTitle(host: host, target: target), program: b?.program, records: b?.statuses ?? [],
                                       seen: b?.seen, connected: s.map { $0.state == .live && !$0.reconnecting } ?? false)
-        }, readLine: { [weak s] done in
-            s?.output?.readRows { rows, cursor in
-                let line = TerminalActivity.screenLine(rows, cursor: cursor)
-                Task { @MainActor in done(line) }
-            }
         }), owner: liveOwner)
         // The pushes the host sends are for this terminal (gorex.push).
         host.setPushTarget(session: target.session, block: target.block)

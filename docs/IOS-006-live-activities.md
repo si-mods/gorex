@@ -3,7 +3,7 @@ name: IOS-006
 description: "Rex Go shows a terminal in the Dynamic Island and on the Lock Screen through Live Activities. Use when you change Live Activities or their line."
 metadata:
   created: "2026-11-17"
-  updated: "2026-11-30"
+  updated: "2026-12-03"
 ---
 
 # IOS-006: Rex Go: Live Activities for sessions
@@ -50,18 +50,16 @@ Rex Go app (TerminalLive, BackgroundGrace)                                     �
 ### Run one `TerminalActivity` for the active terminal with an app-wide background grace (phase 1)
 
 - **Attributes & state**: static host id/name, session, block; dynamic window title, program id, most urgent record (`id`, `state`, `kind`, `progress`, `title`, `updated`), `line`, and `connected`. Titles/host truncate at 200 chars / 400 UTF-8 bytes and `line` at 80 chars / 240 bytes (whole characters only), keeping total size well under 4 KB (`TerminalLiveTests`).
-- **Lifecycle & seen**: starts when a terminal opens in foreground (or remotely via push-to-start, adopting via `activityUpdates` so an open screen does not end it) if Live Activities are enabled; updates coalesce to 1 per 2 s (`readRows` on output); ends on screen close, terminal switch, user dismissal, or 8 h limit. `Host.shown` (`Notifier.inFront`) is false in background so `done`/`error` records stay unread until seen in foreground (`gorex.see_block`) or reported by id once shown on the Lock Screen (`gorex.push.seen`, [NET-003](NET-003-push-relay.md)).
+- **Lifecycle & seen**: starts when a terminal opens in foreground (or remotely via push-to-start, adopting via `activityUpdates` so an open screen does not end it) if Live Activities are enabled in both iOS Settings and Rex Go Settings (`liveActivities`, on by default; toggling it off ends any active Live Activity and re-registers connected hosts with `live_activities: false`); updates coalesce to 1 per 2 s; ends on screen close, terminal switch, user dismissal, or 8 h limit. `Host.shown` (`Notifier.inFront`) is false in background so `done`/`error` records stay unread until seen in foreground (`gorex.see_block`) or reported by id once shown on the Lock Screen (`gorex.push.seen`, [NET-003](NET-003-push-relay.md)).
 - **Background grace**: replaced by app-wide [`IOS-012`](IOS-012-background-and-network-changes.md) (`BackgroundGrace`). On `.background`, streams and Tailscale stay alive until 5 s before `backgroundTimeRemaining` expires, 25 s after the 1 s read (≤26 s total), a memory warning, or expiration handler (dictation and pending pane switches stop immediately). Updates set `staleDate = graceEnd + 5 s`; on expiry, streams suspend and one final update sets `connected: false` and `staleDate = now`. Returning during grace cancels it (`BackgroundGrace.awake`) without resetting connections.
-- **Presentations**: Compact leading (program tile), Compact trailing (state glyph / progress ring / timer), Minimal (tile), Expanded bottom region under camera (#901: tile, title, state-first second row so long host names never clip state, system monospaced `line`), and Lock Screen `TerminalActivityCard` (127 pt tall, 3 fixed rows: 16 pt top with state word + timer/progress, 21 pt bold 2-line `line`, 16 pt bottom showing window title or `"Paused — open Rex Go"`). Background uses an OKLCH two-stop gradient (`L` 0.40/0.20, `C` 0.85/0.55 capped at 0.16; neutral `<0.035` gets cool graphite `C` 0.012 `H` 260) with a 190 pt right-offset faint glyph (12% / 6% paused), 2 pt attention rim when blocked, `.privacySensitive()` text, and Dynamic Type capped at xLarge.
+- **Presentations**: Compact leading (program tile), Compact trailing (state glyph / progress ring / timer), Minimal (tile), Expanded bottom region under camera (#901: tile, title, state-first second row so long host names never clip state, system monospaced `line`), and Lock Screen `TerminalActivityCard` (127 pt tall, 3 fixed rows: 16 pt top with state word + timer/progress, 21 pt bold 2-line session/window title, 16 pt bottom showing structured OSC 7501 status message/title or `"Paused — open Rex Go"`). Background uses an OKLCH two-stop gradient (`L` 0.40/0.20, `C` 0.85/0.55 capped at 0.16; neutral `<0.035` gets cool graphite `C` 0.012 `H` 260) with a 190 pt right-offset faint glyph (12% / 6% paused), 2 pt attention rim when blocked, `.privacySensitive()` text, and Dynamic Type capped at xLarge.
 
-### Extract a readable status `line` and sanitize all terminal text
+### Use structured OSC 7501 messages for `line` and sanitize all terminal text
 
-- `TerminalLive.state` / `TerminalActivity.screenLine` selects `line` in priority order (reading Ghostty rows one by one to avoid soft-wrap joins, cursor row from IME `TerminalView.drawnBottom`):
-  1. Most urgent unseen record's non-blank `msg` (any state, including `idle`).
-  2. For `done`/`error`, its non-blank `last_msg`.
-  3. Above a TUI input block at bottom (≤10 rows between U+2500–U+259F box rules with ≤5 footer lines containing cursor or prompt `> › ❯ ❭ ▌ » ▶`, or lowest non-shell prompt `› ❭ ▌` below blank/rule with ≤5 footer lines), skipping blanks, box-drawing/titled rules, and boxed lines. (Tested against 100×40 captures of Claude Code, Devin, and Pi; Codex showed sign-in; a table quote matching a prompt is a known miss.)
-  4. Above cursor row when text sits below the cursor.
-  5. Last non-blank line at/above cursor (preserves plain shell prompts including `❯`), else last non-empty screen line.
+- `TerminalLive.state` selects `line` strictly from OSC 7501 status records (matching host-side `internal/push/state.go`; no raw screen scraping, which produced out-of-context wrapped line fragments on narrow phone screens):
+  1. Most urgent unseen record's non-blank, non-rule `msg` (any state, including `idle`).
+  2. For `done`/`error`, its non-blank, non-rule `last_msg`.
+  3. Empty string otherwise (`TerminalActivityCard` falls back to `record.title` in its bottom row, or leaves it blank for idle/plain shells).
 - `String.shownText` (`ios/Shared/ShownText.swift`) sanitizes `line`, titles, record text, and OSC 9/777 notifications (`Notifier.post`): strips CSI/OSC/DCS/ESC, C0/C1 controls (keeping tab/newlines), bidi/zero-width chars, PUA glyphs, noncharacters, and U+FFFD; keeps emoji/CJK/combining marks; appends U+FE0E to text-default emoji (⏺, ❤); treats rule-only lines as blank.
 
 ### Answer permission prompts from the Lock Screen via `AppIntent` (phase 2b)
@@ -93,7 +91,7 @@ Rex Go app (TerminalLive, BackgroundGrace)                                     �
 
 ## Tests
 
-- **Unit (`TerminalLiveTests`)**: content-state ranking/counts/seen, 2 s coalescing, 4 KB payload cap with max-length strings, `screenLine` against 100×40 agent captures, `shownText`, `testCardHeight` (127 pt < 160 pt); host sender against fake relay and relay against fake APNs (HTTP/2, errors, unregistered tokens).
+- **Unit (`TerminalLiveTests`)**: content-state ranking/counts/seen, 2 s coalescing, 4 KB payload cap with max-length strings, Live Activities Settings toggle (`isEnabled` / `setEnabled`), `shownText`, `testCardHeight` (127 pt < 160 pt); host sender against fake relay and relay against fake APNs (HTTP/2, errors, unregistered tokens).
 - **Simulator (Mac mini)**: start, update, stale, end, and `xcrun simctl push` / Push Notifications Console.
 - **Device**: lock with working agent -> trigger blocked -> verify island/Lock Screen update; disconnect host -> verify paused; test past 8 h.
 
