@@ -31,10 +31,11 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 24), 0)
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 24), 24)
 
-        // Unfolded iPhone Duo portrait (status bar on top): no extra top padding.
+        // Unfolded iPhone Duo portrait (tall top inset, clock+ring in top-right): compact 18 pt top baseline.
         XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 59))
+        XCTAssertTrue(IPadSafeArea.isDuoPortraitTop(left: 0, right: 0, top: 59))
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 59), 0)
-        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 59)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 18)
     }
 
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {

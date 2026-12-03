@@ -31,27 +31,42 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
     var isVisible: Bool { self != .hidden }
 }
 
-/// Top safe-area clearance for regular×regular screens whose status bar sits in a side column
-/// (unfolded iPhone Duo landscape), where `safeAreaInsets.top` is 0 and the physical corner
-/// radius would otherwise clip the top-left sidebar toggle and header controls.
+/// Top safe-area baseline for regular×regular screens (iPad and unfolded iPhone Duo):
+/// - On unfolded iPhone Duo landscape (`isSideStatusBar`), `safeAreaInsets.top` is 0, so enforce
+///   a 24 pt baseline to keep top-left controls clear of the physical rounded corner.
+/// - On unfolded iPhone Duo portrait (`top > 40`, not side status bar), the clock + status ring
+///   sits only in the top-right corner, so compact the baseline to 18 pt so the top-left header
+///   aligns beside it instead of leaving ~59 pt of empty space above the header.
+/// - On iPad (`top ≈ 24`), keep the system top safe area unchanged.
 enum IPadSafeArea {
     static let sideStatusBarMinTopInset: CGFloat = 24
+    static let duoPortraitTopInset: CGFloat = 18
 
     static func isSideStatusBar(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
         let side = max(left, right)
         return side >= 40 && min(left, right) < 10 && top < side
     }
 
-    /// Extra top padding for views that already respect the top safe area (e.g. `IPadVerticalSidebar`).
+    static func isDuoPortraitTop(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
+        !isSideStatusBar(left: left, right: right, top: top) && top > 40
+    }
+
+    /// Extra top padding for views that already respect the top safe area (legacy helper).
     static func extraTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
         guard isSideStatusBar(left: left, right: right, top: top) else { return 0 }
         return max(0, sideStatusBarMinTopInset - top)
     }
 
-    /// Effective top inset from the screen edge for views ignoring the top safe area
-    /// (e.g. `TerminalScreen`'s floating header bar and tiled pane canvas).
+    /// Effective top baseline from the screen's top edge for regular×regular headers
+    /// (shared by `IPadVerticalSidebar` and `TerminalScreen`).
     static func effectiveTopInset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
-        top + extraTopPadding(left: left, right: right, top: top)
+        if isSideStatusBar(left: left, right: right, top: top) {
+            return max(top, sideStatusBarMinTopInset)
+        }
+        if top > 40 {
+            return duoPortraitTopInset
+        }
+        return top
     }
 }
 
