@@ -183,6 +183,8 @@ enum IPadPaneTile {
     static let cornerRadius: CGFloat = 12
     static let outerPadding: CGFloat = 8
     static let gutter: CGFloat = 8
+    static let innerPaddingHorizontal: CGFloat = 12
+    static let innerPaddingVertical: CGFloat = 10
 
     /// Maps a normalized `[0, 1] x [0, 1]` pane rectangle into pixel coordinates inside `canvasSize`,
     /// keeping `outerPadding` on canvas edges and exact `gutter` between neighboring panes.
