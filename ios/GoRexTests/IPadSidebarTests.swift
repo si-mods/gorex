@@ -259,4 +259,34 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(m1, m2)
         XCTAssertNotEqual(m1, m3)
     }
+
+    @MainActor func testTitlePillMaxWidthReservesDeveloperModeAndPorts() {
+        // Wide iPad landscape keeps full 380 pt title capsule even with Developer Mode on.
+        XCTAssertEqual(
+            IPadSafeArea.titlePillMaxWidth(pageWidth: 1194, showSidebarButton: true, developerMode: true),
+            380
+        )
+
+        // Narrower iPad portrait with expanded sidebar reserves space for the trailing Developer Mode pill.
+        let withoutDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: false)
+        let withDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: true)
+        XCTAssertEqual(withoutDev, 380)
+        XCTAssertEqual(withDev, 304)
+        XCTAssertLessThan(withDev, withoutDev)
+
+        // Ports button reserves another 54 pt when visible alongside Developer Mode.
+        let withPortsAndDev = IPadSafeArea.titlePillMaxWidth(
+            pageWidth: 582,
+            showSidebarButton: false,
+            hasPortsButton: true,
+            developerMode: true
+        )
+        XCTAssertEqual(withPortsAndDev, 250)
+
+        // Never shrinks below the 140 pt minimum width.
+        XCTAssertEqual(
+            IPadSafeArea.titlePillMaxWidth(pageWidth: 200, showSidebarButton: true, hasPortsButton: true, developerMode: true),
+            140
+        )
+    }
 }

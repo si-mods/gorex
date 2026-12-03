@@ -100,6 +100,20 @@ enum IPadSafeArea {
         }
         return effectiveBottomInset(bottom: bottom)
     }
+
+    /// Maximum width for the iPad top-bar title capsule so it never collides with
+    /// adjacent chrome buttons or the top-trailing Developer Mode pill.
+    static func titlePillMaxWidth(
+        pageWidth: CGFloat,
+        showSidebarButton: Bool,
+        hasPortsButton: Bool = false,
+        developerMode: Bool = false
+    ) -> CGFloat {
+        let chromeReserve: CGFloat = (showSidebarButton ? 136 : 82)
+            + (hasPortsButton ? 54 : 0)
+            + (developerMode ? 196 : 0)
+        return min(380, max(140, pageWidth - chromeReserve))
+    }
 }
 
 /// Pure state transitions for the three-state iPad vertical sidebar.

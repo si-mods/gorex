@@ -61,6 +61,8 @@ struct TerminalScreen: View {
     /// Live Settings > Terminal Composer Mode switch so already-open terminals
     /// show or hide the compose bar immediately when toggled.
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
+    /// Reserves trailing top-bar room on iPad when Developer Mode's pill sits there.
+    @AppStorage("developerMode") private var developerMode = false
     /// Live height + gap of the compose bar when Composer Mode is on, so
     /// PaneBar and Reconnecting sit cleanly above it.
     @State private var composerInset: CGFloat = TerminalView.composerMode
@@ -1349,8 +1351,14 @@ struct TerminalScreen: View {
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
         let shortDir = isIPadRegular ? activeProjectShortDir : nil
+        let hasPorts = ports.map { !$0.ports.isEmpty } ?? false
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
-            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
+            ? IPadSafeArea.titlePillMaxWidth(
+                pageWidth: pageSize.width,
+                showSidebarButton: showSidebar != nil,
+                hasPortsButton: hasPorts,
+                developerMode: developerMode
+            )
             : nil
         return HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
