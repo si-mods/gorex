@@ -3,7 +3,7 @@ name: REF-003
 description: "How one session gets one terminal size when several clients attach: authority, focus claims and the idle policy. Use when you change sizes or attach."
 metadata:
   created: "2026-10-29"
-  updated: "2026-11-30"
+  updated: "2026-12-03"
 ---
 
 # REF-003: Session size with several clients
@@ -61,7 +61,7 @@ The iPhone app (`ios/`) connects through the Rex API gateway (`internal/rexapi`,
 
 - **Ownership and lease**: opening a terminal or reconnecting calls `session.own_block` with mode `take` (`TerminalSession.claim`). The gateway takes `lockSize` with the phone's last requested size and renews it every `5 seconds` (`renewEvery`) against a `30 second` lease (`sizeLease`).
 - **Phone resizes**: after rotation, pinch-zoom, or layout change, the phone waits `100 ms` (`TerminalSession.fit`) and sends `resize`. The gateway records `desired` and applies it immediately if the client owns the block or no client owns it (`resizeBlock`, `LockedResize`), otherwise holds it until ownership. The phone never resizes for the soft keyboard and ignores stream `resize` messages.
-- **Desktop while locked**: `lockSize` overrides window focus claims and resizes (`followAuthorityLocked`); `SessionInfo.SizedBy` is empty and `SizeLock` names the phone's client. Typing or pasting in a local pane unlocks at the pane's size (`App.takeSize`, `UnlockSize(sid, "", cols, rows)`), but a remote-host pane (`p.host != nil`) cannot unlock until the lock ends.
+- **Desktop while locked**: `lockSize` overrides window focus claims and resizes (`followAuthorityLocked`); `SessionInfo.SizedBy` is empty and `SizeLock` names the phone's client. Typing or pasting in any pane—local or remote-host (`p.host != nil`)—unlocks at the pane's size (`App.takeSize`, `UnlockSize(sid, "", cols, rows)`).
 - **Release and retake**: within `5 s`, the gateway's next renewal (`renewOwned`) fails and clears the owner (`block_owner_changed`, reason `taken`), while keeping the phone's `take` claim; a `30 s` lease expiry ends the same way. If a `take` claimant later sends input (`write`, or key/paste via `block.event` or `client.key`), the gateway retakes the lock before delivering input (`takeOnInput`, reason `input`); `request`-only or non-claimant clients do not retake on input.
 - **Disconnect and election**: closing the terminal calls `session.disown_block`. Dropping the connection (such as iOS backgrounding) releases blocks (`releaseBlocks`, reason `lost`) and remembers them so a timely reconnect restores unclaimed blocks (`restoreBlocks`). Waiting API clients inherit the lock in order: newest `take`, then newest `request` (`electLocked`). With no next owner, `UnlockSize(sid, "", 0, 0)` and `endSizeLockLocked` restore the window authority's recorded size immediately across all local and remote windows.
 
@@ -90,5 +90,4 @@ Desktop windows and iOS handle mismatched grids differently because a desktop pa
 
 - **Clipped non-authority pane**: a desktop window that does not hold authority renders the authority's grid and clips right columns and bottom rows (including inline agent prompts) until the pane grows or reclaims size; GoRex never scales fonts to fit.
 - **Machine-level presence**: presence tracks OS-wide input, not per-window input, so activity in another app counts as present (in practice, that other app also takes window focus).
-- **Remote-host unlock gap**: a desktop viewing a session over a remote host (`p.host != nil`) cannot break an active Rex API size lock by typing; it regains control only when the lock is released or its `30 s` lease expires.
 - **Scrollback width mismatch**: programs that keep old-width scrollback across a resize retain that wrapping permanently because `resync` resets only the visible screen.

@@ -352,3 +352,81 @@ func TestDividerHoldEndsAtItsSize(t *testing.T) {
 		t.Errorf("the history is %d bytes, cut: a hold that took no size mended one", len(got))
 	}
 }
+
+// TestRemotePaneUnlocksSizeLockOnKey: typing in a remote-host pane breaks an
+// active size lock on that remote session and restores the pane's own size.
+func TestRemotePaneUnlocksSizeLockOnKey(t *testing.T) {
+	a, tt := newTestApp(t)
+	h, _, p := remotePane(t, a, tt, t.TempDir())
+	waitFor(t, tt, "the remote pane's stream", func() bool {
+		return p.remote != nil && p.remote.ClientID() != ""
+	})
+	remoteClient := h.current()
+	if remoteClient == nil {
+		t.Fatal("no remote client")
+	}
+	var ownCols, ownRows int
+	waitFor(t, tt, "the remote session to take the pane's size", func() bool {
+		if infos, err := remoteClient.List(); err == nil {
+			byID := make(map[string]rex.SessionInfo, len(infos))
+			for _, in := range infos {
+				byID[in.ID] = in
+			}
+			a.take(h, byID)
+		}
+		tt.Frame()
+		cols, rows := p.term.Size()
+		askedCols, askedRows := p.askedSize()
+		if cols == 0 || p.info.Cols != cols || p.info.Rows != rows || cols != askedCols || rows != askedRows {
+			return false
+		}
+		ownCols, ownRows = cols, rows
+		return true
+	})
+
+	// Lock the remote session from another kept connection, as Rex API does.
+	phone, err := rex.ConnectSocketKeepalive(h.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { phone.Close() })
+	if _, err := phone.Hello(); err != nil {
+		t.Fatal(err)
+	}
+	if err := phone.LockSize(p.SID, "phone", 54, 42); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { phone.UnlockSize(p.SID, "phone", 0, 0) })
+	waitSessionSize(t, tt, remoteClient, p.SID, "54x42")
+	waitFor(t, tt, "the remote pane to observe the size lock", func() bool {
+		if infos, err := remoteClient.List(); err == nil {
+			byID := make(map[string]rex.SessionInfo, len(infos))
+			for _, in := range infos {
+				byID[in.ID] = in
+			}
+			a.take(h, byID)
+		}
+		tt.Frame()
+		cols, rows := p.term.Size()
+		return p.info.SizeLock == "phone" && cols == 54 && rows == 42
+	})
+
+	// Typing in the remote pane unlocks the size lock and restores the pane's size.
+	a.focusReq = p
+	a.tab().setFocus(p)
+	tt.Frame()
+	tt.Key(0, ui.KeyX)
+	waitSessionSize(t, tt, remoteClient, p.SID, fmt.Sprintf("%dx%d", ownCols, ownRows))
+	waitFor(t, tt, "the remote pane to take its size back", func() bool {
+		if infos, err := remoteClient.List(); err == nil {
+			byID := make(map[string]rex.SessionInfo, len(infos))
+			for _, in := range infos {
+				byID[in.ID] = in
+			}
+			a.take(h, byID)
+		}
+		tt.Frame()
+		cols, rows := p.term.Size()
+		return p.info.SizeLock == "" && cols == ownCols && rows == ownRows
+	})
+}

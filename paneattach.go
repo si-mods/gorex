@@ -184,9 +184,7 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	// pane's size again.
 	opts.OnPaste = func(d transfer.Data) bool {
 		p.clearAgentLocal()
-		if p.host == nil {
-			a.takeSize(p)
-		}
+		a.takeSize(p)
 		p.claimSize()
 		if a.pasteToHost(p, d) {
 			return true
@@ -225,9 +223,7 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	// shortcuts.
 	opts.OnKey = func(mods ui.Modifiers, key ui.Key) bool {
 		if mods&ui.Super == 0 && !isModifierOnlyKey(key) {
-			if p.host == nil {
-				a.takeSize(p)
-			}
+			a.takeSize(p)
 			p.claimSize()
 		}
 		if a.dispatchKey(mods, key) {
@@ -310,12 +306,19 @@ func (a *App) takeSize(p *Pane) {
 	if p.info.SizeLock == "" || p.term == nil {
 		return
 	}
+	client := a.client
+	if p.host != nil {
+		client = p.host.current()
+	}
+	if client == nil {
+		return
+	}
 	p.info.SizeLock = ""
 	cols, rows := p.askedSize()
 	if cols <= 0 || rows <= 0 {
 		cols, rows = p.term.Size()
 	}
-	client, sid := a.client, p.SID
+	sid := p.SID
 	go func() {
 		if err := client.UnlockSize(sid, "", cols, rows); err != nil {
 			log.Printf("taking the size back: %v", err)

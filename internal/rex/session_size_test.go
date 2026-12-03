@@ -623,3 +623,64 @@ func TestSessionSizeResizesCounter(t *testing.T) {
 		t.Fatalf("after second resize: resizes=%d calls=%v, want 2", got, calls())
 	}
 }
+
+// TestFollowAuthorityRestoresDriftedSize: when the session's size drifted
+// away from the authority's recorded size (for example via an external
+// resize), focusing or typing in the authority restores its size instead of
+// staying stuck.
+func TestFollowAuthorityRestoresDriftedSize(t *testing.T) {
+	settleFor(t, 30*time.Millisecond)
+	s := newResizeSession(t)
+	deskVia, _ := net.Pipe()
+	defer deskVia.Close()
+	desk := addAttached(s, 1, deskVia, 120, 40)
+	s.resizeForAttach(120, 40)
+	waitApplied(t, s, 120, 40)
+	s.admit(desk, []byte("a"))
+
+	// An external resize moves the session away from the authority's size.
+	s.resizeNow(54, 42)
+	waitApplied(t, s, 54, 42)
+
+	// Focusing the same authority restores 120x40 immediately.
+	s.focusFrom(deskVia, "")
+	if c, r := appliedSize(t, s); c != 120 || r != 40 {
+		t.Fatalf("focusFrom left drifted size %dx%d, want 120x40", c, r)
+	}
+
+	// Drift again and verify typing also restores 120x40.
+	s.resizeNow(54, 42)
+	waitApplied(t, s, 54, 42)
+	s.admit(desk, []byte("b"))
+	if c, r := appliedSize(t, s); c != 120 || r != 40 {
+		t.Fatalf("admit left drifted size %dx%d, want 120x40", c, r)
+	}
+}
+
+// TestUnmatchedKeptResizeKeepsAuthoritySize: a resize from a kept control
+// connection that has no attached stream on the session (such as an unowned
+// Rex API resize) does not clobber an attached desktop authority's size,
+// while still applying when no sized client is attached.
+func TestUnmatchedKeptResizeKeepsAuthoritySize(t *testing.T) {
+	settleFor(t, 30*time.Millisecond)
+	s := newResizeSession(t)
+	gwVia, _ := net.Pipe()
+	defer gwVia.Close()
+
+	// With no sized client attached, the kept connection's resize applies.
+	s.resizeFrom(gwVia, "", 90, 20)
+	waitApplied(t, s, 90, 20)
+
+	// Once a sized desktop client is attached, an unmatched kept resize is ignored.
+	deskVia, _ := net.Pipe()
+	defer deskVia.Close()
+	desk := addAttached(s, 1, deskVia, 140, 45)
+	s.admit(desk, []byte("x"))
+	waitApplied(t, s, 140, 45)
+
+	s.resizeFrom(gwVia, "", 54, 42)
+	settled()
+	if c, r := appliedSize(t, s); c != 140 || r != 45 {
+		t.Fatalf("unmatched kept resize overwrote authority size to %dx%d, want 140x45", c, r)
+	}
+}
