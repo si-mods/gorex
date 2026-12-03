@@ -187,32 +187,10 @@ struct HostListView: View {
         // A sheet on a Mac loses the injected objects; the space book
         // goes back in.
         .sheet(isPresented: $editingSpaces) {
-            EditSpaces(
-                spaces: spaces,
-                carried: carried,
-                hosts: store.hosts.map { EditSpaces.HostItem(id: $0.id.uuidString, name: $0.config.name) },
-                projects: projects(in:),
-                isHostHidden: { hostID, space in isHostHidden(id: hostID, in: space) },
-                hostProjects: { hostID, space in hostProjectsCount(id: hostID, in: space) },
-                setHostHidden: { hostID, space, hidden in setHostVisibility(id: hostID, in: space, hidden: hidden) },
-                rename: { from, to in book.rename(from, to: to, on: spaceHosts) },
-                delete: { name in book.delete(name, on: spaceHosts) }
-            )
-            .environment(book)
+            editSpacesSheet()
         }
         .sheet(isPresented: $addingSpace) {
-            NewSpaceSheet(
-                hosts: store.hosts.map { EditSpaces.HostItem(id: $0.id.uuidString, name: $0.config.name) }
-            ) { name, hiddenIDs in
-                guard let added = book.add(name, carried: carried) else { return }
-                if !hiddenIDs.isEmpty {
-                    for h in store.hosts {
-                        let key = h.id.uuidString
-                        let isHidden = hiddenIDs.contains(key)
-                        setHostVisibility(id: key, in: added, hidden: isHidden, offer: !isHidden)
-                    }
-                }
-            }
+            newSpaceSheet()
         }
         .alert(existing.map { String(localized: "\($0.name) Is a Project Already") } ?? "", isPresented: Binding { existing != nil } set: { if !$0 { existing = nil } }, presenting: existing) { e in
             Button("Move to \(SpaceName.shown(e.into))") { moveHere(e) }
@@ -590,34 +568,7 @@ struct HostListView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.top, 40)
                             } else {
-                                let hosts = store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: current) }
-                                if hosts.isEmpty, !store.hosts.isEmpty, hasSpaces {
-                                    VStack(spacing: 12) {
-                                        Text("No hosts selected for this space.")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                        Button("Edit Spaces") { editingSpaces = true }
-                                            .buttonStyle(.bordered)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 40)
-                                } else {
-                                    ForEach(arranged(hosts)) { host in
-                                        sectionDrop(host, current: current, spaces: spaces)
-                                    }
-                                    // A host let go of under the last section
-                                    // lands at the list's end.
-                                    Color.clear
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 44)
-                                        .contentShape(Rectangle())
-                                        .onDrop(of: [.text], delegate: RowDrop(
-                                            // Only a host's drag lands here: a
-                                            // row's goes to the page's target.
-                                            validate: { self.hostDrag != nil },
-                                            pass: { passHostToEnd() },
-                                            drop: { dropHost($0) }))
-                                }
+                                hostListRows(current: current, spaces: spaces, hasSpaces: hasSpaces)
                             }
                         }
                     }
@@ -775,6 +726,66 @@ struct HostListView: View {
 
     private static func current(in spaces: [String], chosen: String) -> String {
         spaces.contains(chosen) ? chosen : ""
+    }
+
+    private var hostPickerItems: [EditSpaces.HostItem] {
+        store.hosts.map { EditSpaces.HostItem(id: $0.id.uuidString, name: $0.config.name) }
+    }
+
+    private func editSpacesSheet() -> some View {
+        EditSpaces(
+            spaces: spaces,
+            carried: carried,
+            hosts: hostPickerItems,
+            projects: projects(in:),
+            isHostHidden: { hostID, space in isHostHidden(id: hostID, in: space) },
+            hostProjects: { hostID, space in hostProjectsCount(id: hostID, in: space) },
+            setHostHidden: { hostID, space, hidden in setHostVisibility(id: hostID, in: space, hidden: hidden) },
+            rename: { from, to in book.rename(from, to: to, on: spaceHosts) },
+            delete: { name in book.delete(name, on: spaceHosts) }
+        )
+        .environment(book)
+    }
+
+    private func newSpaceSheet() -> some View {
+        NewSpaceSheet(hosts: hostPickerItems) { name, hiddenIDs in
+            guard let added = book.add(name, carried: carried) else { return }
+            if !hiddenIDs.isEmpty {
+                for h in store.hosts {
+                    let key = h.id.uuidString
+                    let isHidden = hiddenIDs.contains(key)
+                    setHostVisibility(id: key, in: added, hidden: isHidden, offer: !isHidden)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hostListRows(current: String, spaces: [String], hasSpaces: Bool) -> some View {
+        let hosts = store.hosts.filter { shows($0, hasSpaces: hasSpaces, current: current) }
+        if hosts.isEmpty, !store.hosts.isEmpty, hasSpaces {
+            VStack(spacing: 12) {
+                Text("No hosts selected for this space.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Edit Spaces") { editingSpaces = true }
+                    .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
+        } else {
+            ForEach(arranged(hosts)) { host in
+                sectionDrop(host, current: current, spaces: spaces)
+            }
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .contentShape(Rectangle())
+                .onDrop(of: [.text], delegate: RowDrop(
+                    validate: { self.hostDrag != nil },
+                    pass: { passHostToEnd() },
+                    drop: { dropHost($0) }))
+        }
     }
 
     /// Whether a host is hidden in space.
