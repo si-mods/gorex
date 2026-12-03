@@ -28,12 +28,19 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 59, top: 0), 30)
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 59, right: 0, top: 0), 24)
 
-        // iPad (status bar on top, no side status bar): no extra top padding.
+        // iPad (status bar on top, no side status bar): no extra top padding in fullscreen.
         XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 24))
         XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 24), 0)
         XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 24), 24)
         XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 24), 30)
         XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24), 30)
+
+        // Windowed (non-fullscreen) iPad with iPadOS 26 top-leading traffic lights:
+        // offset header past containerCornerInsets.topLeading.height so sidebar.left never overlaps.
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 24, topCornerHeight: 32), 60)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24, topCornerHeight: 32), 60)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 0, topCornerHeight: 36), 40)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 0, topCornerHeight: 36), 40)
 
         // Unfolded iPhone Duo portrait: must stay >= safeAreaInsets.top (59 pt) so status bar never swallows taps.
         XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 59))

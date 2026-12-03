@@ -3,7 +3,9 @@
 A build's What to Test, per locale, is what its locale section here gained
 since the last build that uploaded: `ios/scripts/test-notes` sets `en-US`
 from `## en-US
+- Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.` and `zh-Hans` from `## zh-Hans
+- 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。`.
 
 A pull request that changes what a tester sees adds one bullet to each
@@ -12,6 +14,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Faster reconnection when returning from the background: SSH hosts reconnect right away without re-running remote discovery, and terminals resume cleanly without restarting.
 - Removed project folder suffixes from iPad sidebar tab rows and replaced ellipsis truncation with a smooth trailing fade-out matching desktop GoRex.
 - Fixed the right-hand terminal area briefly flashing black before settling to the dark gray canvas background when switching sessions from the iPad sidebar.
@@ -262,6 +265,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 优化切回前台时的重连速度：SSH 主机无需等待 Tailscale 重置或重复探测远端路径即可立即重连，自建 DERP/Tailnet 终端回前台时不再抢跑失败后重试。
 - 移除 iPad 侧边栏单条会话标签页的项目路径后缀，并将溢出文字的省略号改为与桌面端一致的尾部渐隐效果。
 - 修复在 iPad 侧边栏点选切换会话时，右侧内容区域背景色先短暂闪黑再过渡到黑灰色的问题，切换过程保持与侧边栏一致的背景色。

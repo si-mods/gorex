@@ -15,6 +15,7 @@ struct TerminalScreen: View {
     /// Window-level safe area insets forwarded from `HostListView`'s `iPadShell` so the sidebar
     /// and terminal header share the exact same top/bottom safe-area baseline.
     let shellSafeArea: EdgeInsets?
+    let shellTopCornerHeight: CGFloat
     /// Horizontal offset applied when the expanded sidebar pushes the detail canvas right,
     /// so Composer's Send button and centered KeyBar stay inside the visible screen.
     let pushedTrailingOverflow: CGFloat
@@ -115,12 +116,13 @@ struct TerminalScreen: View {
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, shellTopCornerHeight: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
         self.shellSafeArea = shellSafeArea
+        self.shellTopCornerHeight = shellTopCornerHeight
         self.pushedTrailingOverflow = pushedTrailingOverflow
         self.openSettings = openSettings
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
@@ -784,7 +786,7 @@ struct TerminalScreen: View {
     /// Resolved window safe-area insets, preferring `shellSafeArea` forwarded from `HostListView`
     /// so `IPadVerticalSidebar` and `TerminalScreen` never disagree on top/bottom baselines.
     private var resolvedSafeArea: (left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat) {
-        if let s = shellSafeArea, s.leading > 0 || s.trailing > 0 || s.top > 0 || s.bottom > 0 {
+        if let s = shellSafeArea, s.leading > 0 || s.trailing > 0 || s.top > 0 || s.bottom > 0 || shellTopCornerHeight > 0 {
             return (s.leading, s.trailing, s.top, s.bottom)
         }
         let w = Self.windowInsets
@@ -807,7 +809,12 @@ struct TerminalScreen: View {
     /// Shared top offset for the 44 pt floating iPad/Duo header bar, identical to `IPadVerticalSidebar`.
     private var iPadHeaderTop: CGFloat {
         let s = resolvedSafeArea
-        return IPadSafeArea.headerTopOffset(left: s.left, right: s.right, top: s.top)
+        return IPadSafeArea.headerTopOffset(
+            left: s.left,
+            right: s.right,
+            top: s.top,
+            topCornerHeight: shellTopCornerHeight
+        )
     }
 
     /// Whether the insets put the status bar in a column at one side: a wide

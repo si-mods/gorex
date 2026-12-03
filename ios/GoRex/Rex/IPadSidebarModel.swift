@@ -67,16 +67,35 @@ enum IPadSafeArea {
 
     /// Shared top offset from the screen's top edge for the 44 pt top chrome row
     /// (`IPadVerticalSidebar` header and `TerminalScreen` floating header bar) so both
-    /// sit on the exact same vertical centerline across iPad, Duo landscape, and Duo portrait.
-    static func headerTopOffset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+    /// sit on the exact same vertical centerline across iPad (fullscreen and windowed),
+    /// Duo landscape, and Duo portrait.
+    ///
+    /// In iPadOS 26+ non-fullscreen windows, the system window controls (traffic lights)
+    /// intrude by `topCornerHeight` (`GeometryProxy.containerCornerInsets.topLeading.height`)
+    /// below `safeAreaInsets.top`; offset past that region so the top-leading `sidebar.left`
+    /// button never overlaps the traffic lights in expanded, rail, or hidden modes.
+    static func headerTopOffset(
+        left: CGFloat,
+        right: CGFloat,
+        top: CGFloat,
+        topCornerHeight: CGFloat = 0
+    ) -> CGFloat {
         let base = effectiveTopInset(left: left, right: right, top: top)
+        if topCornerHeight > 0 {
+            return base + topCornerHeight + 4
+        }
         let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 0 : 6
         return base + extra
     }
 
     /// Total top padding from the top edge of the screen for `IPadVerticalSidebar`'s header.
-    static func sidebarHeaderTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
-        headerTopOffset(left: left, right: right, top: top)
+    static func sidebarHeaderTopPadding(
+        left: CGFloat,
+        right: CGFloat,
+        top: CGFloat,
+        topCornerHeight: CGFloat = 0
+    ) -> CGFloat {
+        headerTopOffset(left: left, right: right, top: top, topCornerHeight: topCornerHeight)
     }
 
     /// Bottom inset from the screen's bottom edge (`max(bottomSafeArea, minimum)`), avoiding
