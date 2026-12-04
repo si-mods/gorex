@@ -186,6 +186,17 @@ nonisolated final class CloudASRTests: XCTestCase {
         } catch let err as CloudASRError {
             XCTAssertEqual(err, .serverError(code: 401, message: "bad api key"))
         }
+
+        // Verify succeeds on 200 and surfaces serverError on 401
+        ASRStub.set(.init(status: 200, body: Data(#"{"text":""}"#.utf8)))
+        try await client.verify()
+        ASRStub.set(.init(status: 401, body: Data(#"{"error":{"message":"invalid key"}}"#.utf8)))
+        do {
+            try await client.verify()
+            XCTFail("Expected serverError")
+        } catch let err as CloudASRError {
+            XCTAssertEqual(err, .serverError(code: 401, message: "invalid key"))
+        }
     }
 
     func testListeningRunnerStreamsAndFinishes() async throws {
@@ -217,6 +228,7 @@ nonisolated final class CloudASRTests: XCTestCase {
         XCTAssertTrue(registered.contains(CloudASR.volcURLKey))
         XCTAssertTrue(registered.contains(CloudASR.volcAppIDKey))
         XCTAssertTrue(registered.contains(CloudASR.volcResourceIDKey))
+        XCTAssertTrue(registered.contains(CloudASR.volcUseNewKeyKey))
         XCTAssertTrue(registered.contains(CloudASR.openAIBaseKey))
         XCTAssertTrue(registered.contains(CloudASR.openAIModelKey))
     }

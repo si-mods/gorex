@@ -55,6 +55,7 @@ final class CloudSettings {
         (CloudASR.volcURLKey, false, nil),
         (CloudASR.volcAppIDKey, false, nil),
         (CloudASR.volcResourceIDKey, false, nil),
+        (CloudASR.volcUseNewKeyKey, true, nil),
         (CloudASR.openAIBaseKey, false, nil),
         (CloudASR.openAIModelKey, false, nil),
     ]

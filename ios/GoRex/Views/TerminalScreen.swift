@@ -511,7 +511,7 @@ struct TerminalScreen: View {
             .alert("Cloud ASR Not Configured", isPresented: $cloudUnconfigured) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Enter your API key for \(Dictation.shared.model.name) in Settings › Terminal.")
+                Text("Enter your API key for \(Dictation.shared.model.name) in Settings › Speech Recognition.")
             }
             .stopsDownload($stopping)
             .alert("Can't Download the Speech Model", isPresented: Binding { Dictation.shared.error != nil } set: { if !$0 { Dictation.shared.error = nil } }) {
