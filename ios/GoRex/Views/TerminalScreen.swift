@@ -1434,18 +1434,14 @@ struct TerminalScreen: View {
                 .id(currentTarget.block)
                 .transition(.push(from: edge))
             }
-            .padding(.leading, isIPadRegular ? 4 : 12)
-            .padding(.trailing, isIPadRegular ? 8 : 16)
+            .padding(.leading, 12)
+            .padding(.trailing, 16)
         }
         .frame(height: 44)
         .clipped()
-        // Interactive glass swells and lights under the finger on phone; on iPad the
-        // content header title sits directly on the canvas without a glass capsule backdrop.
-        .background {
-            if !isIPadRegular {
-                Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule)
-            }
-        }
+        // Apply glassEffect directly on the pill (not inside .background) so
+        // GlassEffectContainer keeps the glass behind the title text and icon.
+        .glassEffect(.regular.interactive(), in: .capsule)
         .contentShape(.capsule)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
