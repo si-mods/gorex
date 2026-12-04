@@ -382,12 +382,10 @@ slide. The timings below are for what a spring does not move.
   cause is a system notification.
   [DSK-013](docs/DSK-013-messages.md) gives the rules and the times.
 - **What does a click on a window behind do?** It brings the window to
-  the front and does nothing else (`ConsumeActivationClick`), so it
-  cannot switch a tab, focus another pane or press a button the user
-  has not seen yet. The cost: the window's own title bar drags it only
-  once it is in front, and on Windows its drawn Minimize and Close
-  buttons act on the second click (Maximize, a system control, on the
-  first).
+  the front and reaches the content on the same click (MyGo's default;
+  `ConsumeActivationClick` stays off), so switching back from another
+  app does not require clicking twice to interact with tabs, panes,
+  title bar dragging or Windows' drawn window controls.
 - **Do** show each color's dot in a menu of colors, and tick the current
   one inside its dot (`colorDot`, `colorChoices`), as iOS marks it.
   **Don't** add the menu's own mark beside the dot: two marks side by
