@@ -52,7 +52,7 @@ final class TitlePillUITests: XCTestCase {
 
         let pill = app.buttons["terminal-title-pill"]
         XCTAssertTrue(pill.waitForExistence(timeout: 10), "Expected principal title pill")
-        sleep(1)
+        waitForPillLabel(pill, containing: "Shell")
 
         let shellWidth = pill.frame.width
         saveShot("pill-short-shell")
@@ -70,7 +70,7 @@ final class TitlePillUITests: XCTestCase {
         XCTAssertTrue(claudeRow.waitForExistence(timeout: 10), "Expected Claude Code tab in Demo host")
         claudeRow.tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10))
-        sleep(1)
+        waitForPillLabel(pill, containing: "Claude Code")
 
         // 2. Wider title ("Claude Code") should grow well beyond "Shell".
         let claudeWidth = pill.frame.width
@@ -81,7 +81,7 @@ final class TitlePillUITests: XCTestCase {
         let gpuPane = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GPU'")).firstMatch
         if gpuPane.waitForExistence(timeout: 5) {
             gpuPane.tap()
-            sleep(1)
+            waitForPillLabel(pill, containing: "GPU")
             let gpuWidth = pill.frame.width
             saveShot("pill-short-gpu")
             XCTAssertLessThan(gpuWidth, 130, "Short 'GPU' pill should contract tightly (got \(gpuWidth) pt)")
@@ -91,7 +91,7 @@ final class TitlePillUITests: XCTestCase {
             let claudePane = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
             if claudePane.waitForExistence(timeout: 5) {
                 claudePane.tap()
-                sleep(1)
+                waitForPillLabel(pill, containing: "Claude Code")
                 let expandedWidth = pill.frame.width
                 XCTAssertGreaterThan(expandedWidth, gpuWidth + 20, "Pill should expand back when switching to 'Claude Code' (got \(expandedWidth) vs \(gpuWidth))")
             }
@@ -103,11 +103,18 @@ final class TitlePillUITests: XCTestCase {
         if dashboardRow.waitForExistence(timeout: 5) {
             dashboardRow.tap()
             XCTAssertTrue(pill.waitForExistence(timeout: 10))
-            sleep(1)
+            waitForPillLabel(pill, containing: "Dashboard")
             let dashboardWidth = pill.frame.width
             saveShot("pill-dashboard")
             XCTAssertGreaterThan(dashboardWidth, shellWidth + 10, "'Dashboard' pill (\(dashboardWidth)) should be wider than 'Shell' (\(shellWidth))")
         }
+    }
+
+    @MainActor
+    private func waitForPillLabel(_ pill: XCUIElement, containing text: String) {
+        let pred = NSPredicate(format: "label CONTAINS %@", text)
+        let exp = expectation(for: pred, evaluatedWith: pill)
+        wait(for: [exp], timeout: 10)
     }
 
     private func saveShot(_ name: String) {
