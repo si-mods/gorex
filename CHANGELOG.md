@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.78.0
+
+### Features
+
+* **spaces:** pick hosts per space across server, desktop, web, and iOS ([#1480](https://github.com/si-mods/gorex/pull/1480))
+
 ## 0.77.0
 
 ### Features
