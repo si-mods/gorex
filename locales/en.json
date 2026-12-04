@@ -3363,5 +3363,141 @@
 	"inboxAwayHosts": "Offline Hosts",
 	"@inboxAwayHosts": {
 		"description": "Footer section header in the Inbox listing disconnected or unreachable remote hosts."
+	},
+	"settingsDeveloper": "Developer",
+	"@settingsDeveloper": {
+		"description": "Settings group: tools for people who build or debug GoRex."
+	},
+	"settingsDeveloperMode": "Developer Mode",
+	"@settingsDeveloperMode": {
+		"description": "Setting: show the floating panel with memory and latency numbers."
+	},
+	"settingsDeveloperModeHint": "Shows a panel over the panes with each tab's memory, each host's latency and each pane's input latency. While it is off, GoRex samples nothing.",
+	"@settingsDeveloperModeHint": {
+		"description": "Hint under the Developer Mode setting."
+	},
+	"devPill": "GoRex {size} · ping {ms} ms",
+	"@devPill": {
+		"description": "Developer Mode pill: the app's resident memory and the slowest connected host's ping.",
+		"placeholders": {
+			"size": {
+				"type": "String",
+				"example": "412 MB"
+			},
+			"ms": {
+				"type": "int",
+				"example": "38"
+			}
+		}
+	},
+	"devPillNoPing": "GoRex {size}",
+	"@devPillNoPing": {
+		"description": "Developer Mode pill while no host has a ping: the app's resident memory.",
+		"placeholders": {
+			"size": {
+				"type": "String",
+				"example": "412 MB"
+			}
+		}
+	},
+	"devPanelLabel": "Developer Mode panel",
+	"@devPanelLabel": {
+		"description": "Accessibility label of the Developer Mode pill and card."
+	},
+	"devCollapse": "Collapse",
+	"@devCollapse": {
+		"description": "Tooltip of the button that folds the Developer Mode card back to the pill."
+	},
+	"devCopy": "Copy",
+	"@devCopy": {
+		"description": "Button on the Developer Mode card: copy the report as text."
+	},
+	"devCopied": "Report copied",
+	"@devCopied": {
+		"description": "Toast after the Developer Mode report was copied."
+	},
+	"devTabs": "Tabs",
+	"@devTabs": {
+		"description": "Developer Mode card group: each tab of the window and its memory."
+	},
+	"devHosts": "Hosts",
+	"@devHosts": {
+		"description": "Developer Mode card group: each connected host with its connect time and ping."
+	},
+	"devPanes": "Panes",
+	"@devPanes": {
+		"description": "Developer Mode card group: each pane with its input latency."
+	},
+	"devSession": "Session",
+	"@devSession": {
+		"description": "Developer Mode memory part: what the session server holds for the session."
+	},
+	"devProgram": "Program",
+	"@devProgram": {
+		"description": "Developer Mode memory part: resident memory of the session's program and its processes."
+	},
+	"devSelf": "GoRex process: {rss} resident, {heap} Go heap",
+	"@devSelf": {
+		"description": "Developer Mode card: memory of the app's own process.",
+		"placeholders": {
+			"rss": {
+				"type": "String",
+				"example": "412 MB"
+			},
+			"heap": {
+				"type": "String",
+				"example": "96 MB"
+			}
+		}
+	},
+	"devProcesses": "{size} in {count, plural, one {# process} other {# processes}}",
+	"@devProcesses": {
+		"description": "Developer Mode: resident memory of a program and how many processes it counts.",
+		"placeholders": {
+			"size": {
+				"type": "String",
+				"example": "120 MB"
+			},
+			"count": {
+				"type": "int",
+				"example": "3"
+			}
+		}
+	},
+	"devParked": "parked",
+	"@devParked": {
+		"description": "Developer Mode: marks a tab that the window keeps for another project."
+	},
+	"devLatency": "input {last} ms, median {median} ms",
+	"@devLatency": {
+		"description": "Developer Mode: the last and the median delay from a key to the pane's next output.",
+		"placeholders": {
+			"last": {
+				"type": "int",
+				"example": "12"
+			},
+			"median": {
+				"type": "int",
+				"example": "14"
+			}
+		}
+	},
+	"devNoLatency": "no input yet",
+	"@devNoLatency": {
+		"description": "Developer Mode: a pane that has no input latency sample yet."
+	},
+	"devAge": "{seconds} s old",
+	"@devAge": {
+		"description": "Developer Mode: the age of values that the last request did not refresh.",
+		"placeholders": {
+			"seconds": {
+				"type": "int",
+				"example": "12"
+			}
+		}
+	},
+	"devNone": "None",
+	"@devNone": {
+		"description": "Developer Mode: a group that has no rows."
 	}
 }

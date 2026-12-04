@@ -3,19 +3,10 @@ package rex
 import (
 	"bytes"
 	"encoding/binary"
-	"sync"
-	"unsafe"
 
-	"github.com/ebitengine/purego"
 	"golang.org/x/sys/unix"
-)
 
-// libproc's functions, loaded on first use.
-var (
-	procOnce          sync.Once
-	procPidinfo       func(pid, flavor int32, arg uint64, buf unsafe.Pointer, size int32) int32
-	procPidfdinfo     func(pid, fd, flavor int32, buf unsafe.Pointer, size int32) int32
-	procListchildpids func(ppid int32, buf unsafe.Pointer, size int32) int32
+	"gorex/internal/procmem"
 )
 
 const (
@@ -27,16 +18,6 @@ const (
 	vnodeInfoSize = 152
 	maxPathLen    = 1024
 )
-
-func loadLibproc() {
-	lib, err := purego.Dlopen("/usr/lib/libSystem.B.dylib", purego.RTLD_NOW|purego.RTLD_GLOBAL)
-	if err != nil {
-		return
-	}
-	purego.RegisterLibFunc(&procPidinfo, lib, "proc_pidinfo")
-	purego.RegisterLibFunc(&procPidfdinfo, lib, "proc_pidfdinfo")
-	purego.RegisterLibFunc(&procListchildpids, lib, "proc_listchildpids")
-}
 
 // inspect returns the name, arguments and working directory of a process.
 var inspect = func(pid int) (p procInfo) {
@@ -51,10 +32,9 @@ var inspect = func(pid int) (p procInfo) {
 		p.name = string(comm)
 	}
 	p.path, p.args, _ = procArgs(pid, false)
-	procOnce.Do(loadLibproc)
-	if procPidinfo != nil {
+	if procmem.Libproc() {
 		var buf [2 * (vnodeInfoSize + maxPathLen)]byte
-		if procPidinfo(int32(pid), procPidVnodePathInfo, 0, unsafe.Pointer(&buf[0]), int32(len(buf))) > 0 {
+		if procmem.PidInfo(pid, procPidVnodePathInfo, 0, buf[:]) > 0 {
 			path := buf[vnodeInfoSize : vnodeInfoSize+maxPathLen]
 			if i := bytes.IndexByte(path, 0); i >= 0 {
 				path = path[:i]
@@ -63,7 +43,7 @@ var inspect = func(pid int) (p procInfo) {
 		}
 		// struct proc_bsdinfo: pbi_uid is a uint32 at offset 20.
 		var bsd [136]byte
-		if procPidinfo(int32(pid), procPidTBSDInfo, 0, unsafe.Pointer(&bsd[0]), int32(len(bsd))) > 0 {
+		if procmem.PidInfo(pid, procPidTBSDInfo, 0, bsd[:]) > 0 {
 			p.uid = int(binary.LittleEndian.Uint32(bsd[20:24]))
 		}
 	}

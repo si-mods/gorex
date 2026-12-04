@@ -12,46 +12,6 @@ import (
 	"strings"
 )
 
-// portPIDs returns root and its descendants, walked through procfs.
-func portPIDs(root int) ([]int, bool) {
-	if root <= 0 {
-		return nil, false
-	}
-	seen := map[int]bool{root: true}
-	out := []int{root}
-	queue := []int{root}
-	ok := true
-	for len(queue) > 0 && len(out) < 4096 {
-		pid := queue[0]
-		queue = queue[1:]
-		// A child belongs to the thread that forked it, so every task of
-		// the process can list some.
-		paths, _ := filepath.Glob("/proc/" + strconv.Itoa(pid) + "/task/*/children")
-		if len(paths) == 0 {
-			if pid == root {
-				return out, false
-			}
-			continue
-		}
-		for _, path := range paths {
-			b, err := os.ReadFile(path)
-			if err != nil {
-				continue
-			}
-			for _, f := range strings.Fields(string(b)) {
-				c, err := strconv.Atoi(f)
-				if err != nil || c <= 0 || seen[c] {
-					continue
-				}
-				seen[c] = true
-				out = append(out, c)
-				queue = append(queue, c)
-			}
-		}
-	}
-	return out, ok
-}
-
 // portListeners returns the TCP sockets that the processes listen on,
 // from /proc/net and the processes' descriptors.
 func portListeners(pids []int) ([]portSocket, bool) {

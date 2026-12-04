@@ -6,7 +6,8 @@ import (
 	"encoding/binary"
 	"net"
 	"strconv"
-	"unsafe"
+
+	"gorex/internal/procmem"
 )
 
 // libproc's flavors of proc_pidinfo, and the values of the structs it
@@ -28,51 +29,9 @@ const (
 	socketInfoTCPState   = 344
 )
 
-// portPIDs returns root and its descendants, walked with libproc.
-func portPIDs(root int) ([]int, bool) {
-	if root <= 0 {
-		return nil, false
-	}
-	procOnce.Do(loadLibproc)
-	if procListchildpids == nil {
-		return []int{root}, false
-	}
-	seen := map[int]bool{root: true}
-	out := []int{root}
-	queue := []int32{int32(root)}
-	ok := true
-	for len(queue) > 0 && len(out) < 4096 {
-		pid := queue[0]
-		queue = queue[1:]
-		buf := make([]int32, 64)
-		n := procListchildpids(pid, unsafe.Pointer(&buf[0]), int32(len(buf)*4))
-		if n < 0 {
-			ok = false
-			continue
-		}
-		if int(n) > len(buf) {
-			buf = make([]int32, n)
-			n = procListchildpids(pid, unsafe.Pointer(&buf[0]), int32(len(buf)*4))
-			if n < 0 {
-				ok = false
-				continue
-			}
-		}
-		for _, c := range buf[:n] {
-			if c > 0 && !seen[int(c)] {
-				seen[int(c)] = true
-				out = append(out, int(c))
-				queue = append(queue, c)
-			}
-		}
-	}
-	return out, ok
-}
-
 // portListeners returns the TCP sockets that the processes listen on.
 func portListeners(pids []int) ([]portSocket, bool) {
-	procOnce.Do(loadLibproc)
-	if procPidinfo == nil || procPidfdinfo == nil {
+	if !procmem.Libproc() {
 		return nil, false
 	}
 	ok := true
@@ -80,14 +39,14 @@ func portListeners(pids []int) ([]portSocket, bool) {
 	fdBytes := make([]byte, 4096)
 	sock := make([]byte, socketFDInfoSize)
 	for _, pid := range pids {
-		n := procPidinfo(int32(pid), procPidListFDs, 0, unsafe.Pointer(&fdBytes[0]), int32(len(fdBytes)))
+		n := procmem.PidInfo(pid, procPidListFDs, 0, fdBytes)
 		if n < 0 {
 			ok = false
 			continue
 		}
 		if int(n) > len(fdBytes) {
 			fdBytes = make([]byte, n)
-			n = procPidinfo(int32(pid), procPidListFDs, 0, unsafe.Pointer(&fdBytes[0]), int32(len(fdBytes)))
+			n = procmem.PidInfo(pid, procPidListFDs, 0, fdBytes)
 			if n < 0 {
 				ok = false
 				continue
@@ -99,7 +58,7 @@ func portListeners(pids []int) ([]portSocket, bool) {
 			if typ != proxFDTypeSocket {
 				continue
 			}
-			if procPidfdinfo(int32(pid), fd, procPidFDSocketInfo, unsafe.Pointer(&sock[0]), int32(len(sock))) <= 0 {
+			if procmem.PidFdInfo(pid, fd, procPidFDSocketInfo, sock) <= 0 {
 				ok = false
 				continue
 			}

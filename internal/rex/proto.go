@@ -63,7 +63,9 @@ import (
 // folder each, and its tabs with no project (CapabilityProjects).
 // Still within 3, the capability "gorex.push": the gateway pushes Live
 // Activity updates through the push relay (CapabilityPush,
-// docs/NET-003-push-relay.md).
+// docs/NET-003-push-relay.md). Still within 3, the capability
+// "session.stats": "stats", which reports what sessions hold in memory and
+// the resident memory of their programs (StatsResult).
 const ProtocolVersion = 3
 
 // CapabilityShutdownRestart is what a server that stops to be replaced — one
@@ -181,7 +183,11 @@ const CapabilitySessionLabels = "session.labels"
 // (docs/MOD-021-restore-agent-panes.md).
 const CapabilityRestore = "restore.run"
 
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore}
+// CapabilitySessionStats is what a server that answers "stats" says it
+// does (StatsResult, docs/DSK-020-developer-mode.md).
+const CapabilitySessionStats = "session.stats"
+
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore, CapabilitySessionStats}
 
 // Request is a line of the control connection, from the client.
 type Request struct {
@@ -334,6 +340,53 @@ type Request struct {
 	// Restore is what "restore.run" runs (CapabilityRestore,
 	// docs/MOD-021-restore-agent-panes.md).
 	Restore *RestoreRequest `json:"restore,omitempty"`
+	// Stats names the sessions "stats" reports on (CapabilitySessionStats).
+	Stats *StatsRequest `json:"stats,omitempty"`
+}
+
+// StatsRequest names the sessions of "stats": none names all of them.
+type StatsRequest struct {
+	Sessions []string `json:"sessions,omitempty"`
+}
+
+// StatsResult is the answer to "stats": an entry for each session asked
+// about that the server has, in the order asked, or of creation for all.
+type StatsResult struct {
+	Sessions []SessionStats `json:"sessions"`
+}
+
+// SessionStats is what a session holds in memory on the server, and the
+// resident memory of its program.
+type SessionStats struct {
+	ID string `json:"id"`
+	// ScrollbackBytes is an estimate of the session's screen and
+	// scrollback in the server's terminal emulator (session.stats), and
+	// GraphicsBytes the Kitty graphics it keeps to replay on attach.
+	ScrollbackBytes int64 `json:"scrollbackBytes"`
+	GraphicsBytes   int64 `json:"graphicsBytes"`
+	// Program is the foreground program's memory, nil while the shell
+	// waits at its prompt, after the session ended, or when the server
+	// may not read the program's process.
+	Program *ProgramStats `json:"program,omitempty"`
+}
+
+// ProgramStats is the resident memory of a session's foreground process
+// and of the processes under it. The sum counts shared pages once for each
+// process that maps them.
+type ProgramStats struct {
+	// PID is the foreground process: on Unix the id of the terminal's
+	// foreground process group, whose processes RSS and TreeRSS count;
+	// for a session started with a command, the command's process.
+	PID int `json:"pid"`
+	// RSS is the foreground process's resident memory, in bytes (on Unix
+	// the group leader's, or a member's once the leader ended), and
+	// TreeRSS that of it and the processes under it, Processes of them.
+	RSS       uint64 `json:"rss"`
+	TreeRSS   uint64 `json:"treeRss"`
+	Processes int    `json:"processes"`
+	// Truncated tells that the tree has more processes than the server
+	// reads (procmem.MaxTree), and TreeRSS counts only those it read.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // RestoreRequest are the parameters of the "restore.run" op

@@ -10049,3 +10049,311 @@ func InboxAwayHosts() string { return In(i18n.Locale()).InboxAwayHosts() }
 func (msgs Messages) InboxAwayHosts() string {
 	return Catalog.Format(msgs.locale, "inboxAwayHosts", nil)
 }
+
+// SettingsDeveloper says "Developer"
+// in the language the app shows.
+//
+// Settings group: tools for people who build or debug GoRex.
+func SettingsDeveloper() string { return In(i18n.Locale()).SettingsDeveloper() }
+
+// SettingsDeveloper says "Developer"
+// in the language of msgs.
+//
+// Settings group: tools for people who build or debug GoRex.
+func (msgs Messages) SettingsDeveloper() string {
+	return Catalog.Format(msgs.locale, "settingsDeveloper", nil)
+}
+
+// SettingsDeveloperMode says "Developer Mode"
+// in the language the app shows.
+//
+// Setting: show the floating panel with memory and latency numbers.
+func SettingsDeveloperMode() string { return In(i18n.Locale()).SettingsDeveloperMode() }
+
+// SettingsDeveloperMode says "Developer Mode"
+// in the language of msgs.
+//
+// Setting: show the floating panel with memory and latency numbers.
+func (msgs Messages) SettingsDeveloperMode() string {
+	return Catalog.Format(msgs.locale, "settingsDeveloperMode", nil)
+}
+
+// SettingsDeveloperModeHint says "Shows a panel over the panes with each tab's memory, each host's latency and each pane's input latency. While it is o…"
+// in the language the app shows.
+//
+// Hint under the Developer Mode setting.
+func SettingsDeveloperModeHint() string { return In(i18n.Locale()).SettingsDeveloperModeHint() }
+
+// SettingsDeveloperModeHint says "Shows a panel over the panes with each tab's memory, each host's latency and each pane's input latency. While it is o…"
+// in the language of msgs.
+//
+// Hint under the Developer Mode setting.
+func (msgs Messages) SettingsDeveloperModeHint() string {
+	return Catalog.Format(msgs.locale, "settingsDeveloperModeHint", nil)
+}
+
+// DevPill says "GoRex {size} · ping {ms} ms"
+// in the language the app shows.
+//
+// Developer Mode pill: the app's resident memory and the slowest connected
+// host's ping.
+func DevPill(size string, ms int) string { return In(i18n.Locale()).DevPill(size, ms) }
+
+// DevPill says "GoRex {size} · ping {ms} ms"
+// in the language of msgs.
+//
+// Developer Mode pill: the app's resident memory and the slowest connected
+// host's ping.
+func (msgs Messages) DevPill(size string, ms int) string {
+	return Catalog.Format(msgs.locale, "devPill", map[string]any{"size": size, "ms": ms})
+}
+
+// DevPillNoPing says "GoRex {size}"
+// in the language the app shows.
+//
+// Developer Mode pill while no host has a ping: the app's resident memory.
+func DevPillNoPing(size string) string { return In(i18n.Locale()).DevPillNoPing(size) }
+
+// DevPillNoPing says "GoRex {size}"
+// in the language of msgs.
+//
+// Developer Mode pill while no host has a ping: the app's resident memory.
+func (msgs Messages) DevPillNoPing(size string) string {
+	return Catalog.Format(msgs.locale, "devPillNoPing", map[string]any{"size": size})
+}
+
+// DevPanelLabel says "Developer Mode panel"
+// in the language the app shows.
+//
+// Accessibility label of the Developer Mode pill and card.
+func DevPanelLabel() string { return In(i18n.Locale()).DevPanelLabel() }
+
+// DevPanelLabel says "Developer Mode panel"
+// in the language of msgs.
+//
+// Accessibility label of the Developer Mode pill and card.
+func (msgs Messages) DevPanelLabel() string {
+	return Catalog.Format(msgs.locale, "devPanelLabel", nil)
+}
+
+// DevCollapse says "Collapse"
+// in the language the app shows.
+//
+// Tooltip of the button that folds the Developer Mode card back to the
+// pill.
+func DevCollapse() string { return In(i18n.Locale()).DevCollapse() }
+
+// DevCollapse says "Collapse"
+// in the language of msgs.
+//
+// Tooltip of the button that folds the Developer Mode card back to the
+// pill.
+func (msgs Messages) DevCollapse() string {
+	return Catalog.Format(msgs.locale, "devCollapse", nil)
+}
+
+// DevCopy says "Copy"
+// in the language the app shows.
+//
+// Button on the Developer Mode card: copy the report as text.
+func DevCopy() string { return In(i18n.Locale()).DevCopy() }
+
+// DevCopy says "Copy"
+// in the language of msgs.
+//
+// Button on the Developer Mode card: copy the report as text.
+func (msgs Messages) DevCopy() string {
+	return Catalog.Format(msgs.locale, "devCopy", nil)
+}
+
+// DevCopied says "Report copied"
+// in the language the app shows.
+//
+// Toast after the Developer Mode report was copied.
+func DevCopied() string { return In(i18n.Locale()).DevCopied() }
+
+// DevCopied says "Report copied"
+// in the language of msgs.
+//
+// Toast after the Developer Mode report was copied.
+func (msgs Messages) DevCopied() string {
+	return Catalog.Format(msgs.locale, "devCopied", nil)
+}
+
+// DevTabs says "Tabs"
+// in the language the app shows.
+//
+// Developer Mode card group: each tab of the window and its memory.
+func DevTabs() string { return In(i18n.Locale()).DevTabs() }
+
+// DevTabs says "Tabs"
+// in the language of msgs.
+//
+// Developer Mode card group: each tab of the window and its memory.
+func (msgs Messages) DevTabs() string {
+	return Catalog.Format(msgs.locale, "devTabs", nil)
+}
+
+// DevHosts says "Hosts"
+// in the language the app shows.
+//
+// Developer Mode card group: each connected host with its connect time and
+// ping.
+func DevHosts() string { return In(i18n.Locale()).DevHosts() }
+
+// DevHosts says "Hosts"
+// in the language of msgs.
+//
+// Developer Mode card group: each connected host with its connect time and
+// ping.
+func (msgs Messages) DevHosts() string {
+	return Catalog.Format(msgs.locale, "devHosts", nil)
+}
+
+// DevPanes says "Panes"
+// in the language the app shows.
+//
+// Developer Mode card group: each pane with its input latency.
+func DevPanes() string { return In(i18n.Locale()).DevPanes() }
+
+// DevPanes says "Panes"
+// in the language of msgs.
+//
+// Developer Mode card group: each pane with its input latency.
+func (msgs Messages) DevPanes() string {
+	return Catalog.Format(msgs.locale, "devPanes", nil)
+}
+
+// DevSession says "Session"
+// in the language the app shows.
+//
+// Developer Mode memory part: what the session server holds for the
+// session.
+func DevSession() string { return In(i18n.Locale()).DevSession() }
+
+// DevSession says "Session"
+// in the language of msgs.
+//
+// Developer Mode memory part: what the session server holds for the
+// session.
+func (msgs Messages) DevSession() string {
+	return Catalog.Format(msgs.locale, "devSession", nil)
+}
+
+// DevProgram says "Program"
+// in the language the app shows.
+//
+// Developer Mode memory part: resident memory of the session's program and
+// its processes.
+func DevProgram() string { return In(i18n.Locale()).DevProgram() }
+
+// DevProgram says "Program"
+// in the language of msgs.
+//
+// Developer Mode memory part: resident memory of the session's program and
+// its processes.
+func (msgs Messages) DevProgram() string {
+	return Catalog.Format(msgs.locale, "devProgram", nil)
+}
+
+// DevSelf says "GoRex process: {rss} resident, {heap} Go heap"
+// in the language the app shows.
+//
+// Developer Mode card: memory of the app's own process.
+func DevSelf(rss string, heap string) string { return In(i18n.Locale()).DevSelf(rss, heap) }
+
+// DevSelf says "GoRex process: {rss} resident, {heap} Go heap"
+// in the language of msgs.
+//
+// Developer Mode card: memory of the app's own process.
+func (msgs Messages) DevSelf(rss string, heap string) string {
+	return Catalog.Format(msgs.locale, "devSelf", map[string]any{"rss": rss, "heap": heap})
+}
+
+// DevProcesses says "{size} in {count, plural, one {# process} other {# processes}}"
+// in the language the app shows.
+//
+// Developer Mode: resident memory of a program and how many processes it
+// counts.
+func DevProcesses(size string, count int) string { return In(i18n.Locale()).DevProcesses(size, count) }
+
+// DevProcesses says "{size} in {count, plural, one {# process} other {# processes}}"
+// in the language of msgs.
+//
+// Developer Mode: resident memory of a program and how many processes it
+// counts.
+func (msgs Messages) DevProcesses(size string, count int) string {
+	return Catalog.Format(msgs.locale, "devProcesses", map[string]any{"size": size, "count": count})
+}
+
+// DevParked says "parked"
+// in the language the app shows.
+//
+// Developer Mode: marks a tab that the window keeps for another project.
+func DevParked() string { return In(i18n.Locale()).DevParked() }
+
+// DevParked says "parked"
+// in the language of msgs.
+//
+// Developer Mode: marks a tab that the window keeps for another project.
+func (msgs Messages) DevParked() string {
+	return Catalog.Format(msgs.locale, "devParked", nil)
+}
+
+// DevLatency says "input {last} ms, median {median} ms"
+// in the language the app shows.
+//
+// Developer Mode: the last and the median delay from a key to the pane's
+// next output.
+func DevLatency(last int, median int) string { return In(i18n.Locale()).DevLatency(last, median) }
+
+// DevLatency says "input {last} ms, median {median} ms"
+// in the language of msgs.
+//
+// Developer Mode: the last and the median delay from a key to the pane's
+// next output.
+func (msgs Messages) DevLatency(last int, median int) string {
+	return Catalog.Format(msgs.locale, "devLatency", map[string]any{"last": last, "median": median})
+}
+
+// DevNoLatency says "no input yet"
+// in the language the app shows.
+//
+// Developer Mode: a pane that has no input latency sample yet.
+func DevNoLatency() string { return In(i18n.Locale()).DevNoLatency() }
+
+// DevNoLatency says "no input yet"
+// in the language of msgs.
+//
+// Developer Mode: a pane that has no input latency sample yet.
+func (msgs Messages) DevNoLatency() string {
+	return Catalog.Format(msgs.locale, "devNoLatency", nil)
+}
+
+// DevAge says "{seconds} s old"
+// in the language the app shows.
+//
+// Developer Mode: the age of values that the last request did not refresh.
+func DevAge(seconds int) string { return In(i18n.Locale()).DevAge(seconds) }
+
+// DevAge says "{seconds} s old"
+// in the language of msgs.
+//
+// Developer Mode: the age of values that the last request did not refresh.
+func (msgs Messages) DevAge(seconds int) string {
+	return Catalog.Format(msgs.locale, "devAge", map[string]any{"seconds": seconds})
+}
+
+// DevNone says "None"
+// in the language the app shows.
+//
+// Developer Mode: a group that has no rows.
+func DevNone() string { return In(i18n.Locale()).DevNone() }
+
+// DevNone says "None"
+// in the language of msgs.
+//
+// Developer Mode: a group that has no rows.
+func (msgs Messages) DevNone() string {
+	return Catalog.Format(msgs.locale, "devNone", nil)
+}
