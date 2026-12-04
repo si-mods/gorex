@@ -203,8 +203,36 @@ type App struct {
 	// view without a window, as in tests.
 	postMu sync.Mutex
 	posted []func()
-	// services keeps redraw requests available to menu callbacks.
-	services ui.Services
+	// ctx and rev keep redraw requests available to menu callbacks and goroutines.
+	ctx *ui.Context
+	rev *ui.Signal[uint64]
+}
+
+// invalidate bumps the window's revision signal so ui.Dynamic rebuilds.
+func (a *App) invalidate() {
+	if a.rev == nil {
+		return
+	}
+	if a.ctx != nil {
+		a.ctx.Post(func() {
+			a.rev.Set(a.rev.Peek() + 1)
+		})
+		return
+	}
+	a.rev.Set(a.rev.Peek() + 1)
+}
+
+// viewRoot is the retained root view mounted once per window.
+func (a *App) viewRoot() {
+	c := ui.Current()
+	a.ctx = c
+	if a.rev == nil {
+		a.rev = ui.NewSignal(uint64(0))
+	}
+	ui.Dynamic(func() {
+		_ = a.rev.Get()
+		a.view()
+	})
 }
 
 func (a *App) post(fn func()) {
@@ -219,9 +247,13 @@ func (a *App) updater() func(func()) {
 	win := a.win
 	return func(fn func()) {
 		if win != nil {
-			win.Update(fn)
+			win.Update(func() {
+				fn()
+				a.invalidate()
+			})
 		} else {
 			a.post(fn)
+			a.invalidate()
 		}
 	}
 }
@@ -229,10 +261,8 @@ func (a *App) updater() func(func()) {
 // later changes the tree of tabs and panes once the frame building now
 // is built, as closing what it is building would pull it from under it.
 func (a *App) later(fn func()) {
-	c := ui.Current()
 	a.post(fn)
-	// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-	c.Invalidate()
+	a.invalidate()
 }
 
 // runPosted makes the changes posted since the last frame.

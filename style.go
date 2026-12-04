@@ -517,10 +517,37 @@ func builtinLadder(dark bool) *colors {
 	return &lightColors
 }
 
+// colorOver composites fg over bg using standard Porter-Duff source-over
+// blending (replacing pre-1.0 ui.Color.Over).
+func colorOver(fg, bg style.Color) style.Color {
+	if fg.A == 255 {
+		return fg
+	}
+	if fg.A == 0 {
+		return bg
+	}
+	fa := float32(fg.A) / 255
+	ba := float32(bg.A) / 255
+	oa := fa + ba*(1-fa)
+	if oa == 0 {
+		return style.Color{}
+	}
+	blend := func(fc, bc uint8) uint8 {
+		v := (float32(fc)*fa + float32(bc)*ba*(1-fa)) / oa
+		return uint8(min(max(v+0.5, 0), 255))
+	}
+	return style.Color{
+		R: blend(fg.R, bg.R),
+		G: blend(fg.G, bg.G),
+		B: blend(fg.B, bg.B),
+		A: uint8(min(max(oa*255+0.5, 0), 255)),
+	}
+}
+
 // ladderReads reports how well ref's ladder reads on face: its worse margin
 // of text over 4.5:1 and textMuted over 3:1, 1 or more where both pass.
 func ladderReads(ref *colors, face style.Color) float64 {
-	return min(contrast(ref.text.Over(face), face)/faceTextContrast, contrast(ref.textMuted.Over(face), face)/faceMutedContrast)
+	return min(contrast(colorOver(ref.text, face), face)/faceTextContrast, contrast(colorOver(ref.textMuted, face), face)/faceMutedContrast)
 }
 
 // pickLadder returns the first of refs whose ladder reads on face, else the
@@ -565,14 +592,12 @@ func inkLadder(face style.Color) *colors {
 		ink, st = style.RGBA(255, 255, 255, 1), darkInk
 	}
 	a := float32(0.72)
-	// TODO(mygo 1.0): .Over is not in 1.0: see docs/ui/migration.md
-	// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
-	for a < 1 && contrast(ink.Alpha(a).Over(face), face) < faceMutedContrast {
+	for a < 1 && contrast(colorOver(ink.Alpha(a), face), face) < faceMutedContrast {
 		a += 0.04
 	}
-	muted := ink.Alpha(min(a, 1)).Over(face)
+	muted := colorOver(ink.Alpha(min(a, 1)), face)
 	k := &colors{
-		text: ink, textMuted: muted, textFaint: ink.Alpha(0.55).Over(face), iconMuted: muted,
+		text: ink, textMuted: muted, textFaint: colorOver(ink.Alpha(0.55), face), iconMuted: muted,
 		hover: ink.Alpha(st.hover), pressed: ink.Alpha(st.pressed),
 	}
 	inkLadders[face] = k
@@ -661,7 +686,7 @@ func themedFace(k *colors, role faceRole) (*colors, style.Color, bool) {
 	if face.A == 0 {
 		return k, face, false
 	}
-	flat := face.Over(k.panel)
+	flat := colorOver(face, k.panel)
 	ref := faceLadder(k, flat, paletteOf(isDark(flat)))
 	if k.text == ref.text && k.textMuted == ref.textMuted && k.textFaint == ref.textFaint && k.iconMuted == ref.iconMuted &&
 		k.hover == ref.hover && k.pressed == ref.pressed {
@@ -703,159 +728,12 @@ func buttonColors(t *ui.Theme, k *colors) {
 		return
 	}
 	text := k.accentText
-	flat := face.Over(k.panel)
+	flat := colorOver(face, k.panel)
 	ref := faceLadder(k, flat, ladderOf(k, isDark(flat))) // surface's ladder
 	if face != k.accent {
 		text = ref.text
 	}
-	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = face, ref.hover.Over(face), ref.pressed.Over(face), text
-}
-
-// TODO(mygo 1.0): ui.ButtonStyle is not in 1.0: see docs/ui/migration.md
-func buttonStyleOf(k *colors) *ui.ButtonStyle {
-	face := k.buttonFace
-	if face.A == 0 {
-		return nil
-	}
-	if _, ok := faceFill(roleButtonBackground, face); !ok {
-		return nil
-	}
-	flat := face.Over(k.panel)
-	ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
-	return &ui.ButtonStyle{
-		Style: func(b ui.Element, primary bool) {
-			if m, ok := statefulFaceMaterial(roleButtonBackground, face, b, primary); ok {
-				b.Padding(4, 12).Radius(k.radius(3)).Border(0, style.Color{}).TextColor(ref.text).Material(m)
-			}
-		},
-	}
-}
-
-// TODO(mygo 1.0): ui.SelectStyle is not in 1.0: see docs/ui/migration.md
-func selectStyleOf(k *colors) *ui.SelectStyle {
-	face := k.dropdownFace
-	if face.A == 0 {
-		return nil
-	}
-	if _, ok := faceFill(roleDropdownBackground, face); !ok {
-		return nil
-	}
-	flat := face.Over(k.panel)
-	ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
-	return &ui.SelectStyle{
-		Trigger: func(b ui.Element) {
-			b.Background(k.field).Border(k.m.border, k.fieldBorder).Radius(k.radius(0)).Padding(4, 4, 4, 8).TextColor(k.text)
-		},
-		Chevron: func() {
-			// TODO(mygo 1.0): .Radius(k.radius(2)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			box := ui.Box().Style(ui.Style{Width: 18, Height: 18, NoShrink: true, Align: style.Center, Justify: style.Center, Radius: k.radius(2)})
-			if m, ok := statefulFaceMaterial(roleDropdownBackground, face, box, false); ok {
-				box.Material(m)
-			} else {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				box.Background(face)
-			}
-			box.Children(func() {
-				ui.Box().Style(ui.Style{Width: 10, Height: 10}).Draw(func(p *ui.Painter, r ui.Rect) {
-					var path ui.Path
-					path.MoveTo(r.X+r.W*0.15, r.Y+r.H*0.32).LineTo(r.X+r.W*0.5, r.Y+r.H*0.68).LineTo(r.X+r.W*0.85, r.Y+r.H*0.32)
-					p.StrokePath(&path, 1.8, ref.text)
-				})
-			})
-		},
-	}
-}
-
-// TODO(mygo 1.0): ui.SegmentedStyle is not in 1.0: see docs/ui/migration.md
-func segmentedStyleOf(k *colors) *ui.SegmentedStyle {
-	if face := k.segmentedFace; face.A > 0 {
-		if _, ok := faceFill(roleSegmentedBackground, face); ok {
-			flat := face.Over(k.panel)
-			ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
-			return &ui.SegmentedStyle{
-				Track: func(track ui.Element) {
-					track.Background(style.Color{}).Border(0, style.Color{}).Padding(0).Gap(4)
-				},
-				Segment: func(seg ui.Element, selected bool) {
-					if m, ok := statefulFaceMaterial(roleSegmentedBackground, face, seg, selected); ok {
-						seg.Padding(4, 12).Radius(k.radius(3)).Border(0, style.Color{}).TextColor(ref.text).Material(m)
-					}
-				},
-			}
-		}
-	}
-	// Recessed track with a lifted active pill so the chosen option reads
-	// clearly over opaque cards in both light and dark appearances.
-	trackBg, pillBg := k.surfacePressed, k.surface
-	if isDark(k.panel) {
-		trackBg, pillBg = k.backdrop, k.pillLift
-	}
-	return &ui.SegmentedStyle{
-		Track: func(track ui.Element) {
-			track.Background(trackBg).Border(k.borderW(), k.panelBorder)
-		},
-		Segment: func(seg ui.Element, selected bool) {
-			if selected {
-				seg.Background(pillBg).Border(k.borderW(), k.panelBorder).TextColor(k.text).FontWeight(600)
-			} else {
-				seg.TextColor(k.textMuted)
-			}
-		},
-	}
-}
-
-// TODO(mygo 1.0): ui.CheckboxStyle is not in 1.0: see docs/ui/migration.md
-func checkboxStyleOf(k *colors) *ui.CheckboxStyle {
-	face := k.checkboxFace
-	if face.A == 0 {
-		return nil
-	}
-	if _, ok := faceFill(roleCheckboxBackground, face); !ok {
-		return nil
-	}
-	mark := style.Hex("#21a121")
-	return &ui.CheckboxStyle{
-		Box: func(box, row ui.Element, state ui.CheckState) {
-			if m, ok := statefulFaceMaterial(roleCheckboxBackground, face, row, state != ui.CheckOff); ok {
-				box.Radius(k.radius(2)).Border(0, style.Color{}).Material(m)
-			}
-		},
-		Mark: func(p *ui.Painter, r ui.Rect, state ui.CheckState) {
-			switch state {
-			case ui.CheckOn:
-				var path ui.Path
-				path.MoveTo(r.X+r.W*0.20, r.Y+r.H*0.52).LineTo(r.X+r.W*0.42, r.Y+r.H*0.74).LineTo(r.X+r.W*0.80, r.Y+r.H*0.28)
-				p.StrokePath(&path, 2.0, mark)
-			case ui.CheckMixed:
-				p.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y + r.H*0.25, W: r.W * 0.5, H: r.H * 0.5}, mark, 0)
-			}
-		},
-	}
-}
-
-// TODO(mygo 1.0): ui.RadioStyle is not in 1.0: see docs/ui/migration.md
-func radioStyleOf(k *colors) *ui.RadioStyle {
-	face := k.radioFace
-	if face.A == 0 {
-		return nil
-	}
-	if _, ok := faceFill(roleRadioBackground, face); !ok {
-		return nil
-	}
-	mark := style.Hex("#21a121")
-	return &ui.RadioStyle{
-		Dot: func(dot, row ui.Element, selected bool) {
-			if m, ok := statefulFaceMaterial(roleRadioBackground, face, row, selected); ok {
-				dot.Border(0, style.Color{}).Material(m)
-			}
-		},
-		Mark: func(p *ui.Painter, r ui.Rect, selected bool) {
-			if selected {
-				d := float32(6)
-				p.Fill(ui.Rect{X: r.X + (r.W-d)/2, Y: r.Y + (r.H-d)/2, W: d, H: d}, mark, d/2)
-			}
-		},
-	}
+	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = face, colorOver(ref.hover, face), colorOver(ref.pressed, face), text
 }
 
 func scrollbarStyleOf(k *colors) ui.ScrollbarStyle {
@@ -895,7 +773,7 @@ type faceColors struct {
 // face has its own palette's lightness, so it gets the palette's ladder.
 func surface(k *colors, role faceRole) faceColors {
 	face := *roleField(k, role)
-	flat := face.Over(k.panel)
+	flat := colorOver(face, k.panel)
 	ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
 	return faceColors{face, ref.text, ref.textMuted, ref.textFaint, ref.iconMuted, ref.hover, ref.pressed}
 }
@@ -1058,16 +936,7 @@ var darkTerm = &terminal.Theme{
 // menu, and font styles onto t. Shared by widgetTheme and menuTheme.
 func applyWidgetControls(t *ui.Theme, k *colors) {
 	t.Font = k.m.font
-	if bs := buttonStyleOf(k); bs != nil {
-		t.Button = bs
-	} else {
-		buttonColors(t, k)
-	}
-	t.Select = selectStyleOf(k)
-	t.Segmented = segmentedStyleOf(k)
-	t.Checkbox = checkboxStyleOf(k)
-	t.Radio = radioStyleOf(k)
-	t.Menu = menuStyleOf(k, t.Dark)
+	buttonColors(t, k)
 }
 
 // widgetTheme is the stock widgets' theme in GoRex's colors, so that the
@@ -1086,6 +955,5 @@ func widgetTheme(base *ui.Theme, k *colors) *ui.Theme {
 	}
 	t.Radius = k.radius(9)
 	t.TooltipDelay = 500 * time.Millisecond
-	t.TooltipWarm = 400 * time.Millisecond
 	return &t
 }

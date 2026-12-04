@@ -104,7 +104,7 @@ func (st *store) secondInstance() {
 
 // baseWindowOptions builds GoRex's standard hidden-titlebar, glass-backed
 // window options shared by workspace and settings windows.
-func baseWindowOptions(title, stateKey string, width, height, minW, minH int, trafficLight mygo.Point, viewFn func(*ui.Context)) mygo.WindowOptions {
+func baseWindowOptions(title, stateKey string, width, height, minW, minH int, trafficLight mygo.Point, viewFn func()) mygo.WindowOptions {
 	opts := mygo.WindowOptions{
 		Title:                title,
 		Width:                width,
@@ -136,7 +136,7 @@ func createWorkspaceWindow(a *App) *mygo.Window {
 	if newWindow != nil {
 		return newWindow(a)
 	}
-	return mygo.NewWindow(baseWindowOptions("GoRex", stateKey(a.slot), 1000, 620, 560, 340, mygo.Point{X: 16, Y: 15}, a.view))
+	return mygo.NewWindow(baseWindowOptions("GoRex", stateKey(a.slot), 1000, 620, 560, 340, mygo.Point{X: 16, Y: 15}, a.viewRoot))
 }
 
 // openWindow opens a window that shows w.

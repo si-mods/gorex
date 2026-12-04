@@ -249,7 +249,7 @@ func faceContrast(sl *themeSlot, pal *[2]colors, role faceRole, frames []shaderF
 	area := image.Rect(int(faceTextInset.X), int(faceTextInset.Y), w-int(faceTextInset.X), h-int(faceTextInset.Y))
 	for i, name := range [2]string{"light", "dark"} {
 		k := &pal[i]
-		flat := roleField(k, role).Over(k.panel)
+		flat := colorOver(*roleField(k, role), k.panel)
 		d := 0
 		if isDark(flat) {
 			d = 1

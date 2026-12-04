@@ -144,8 +144,7 @@ var onBattery atomic.Bool
 // focused, visible, and with motion enabled.
 func canAnimateFocused() bool {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	return !unfocusedBreathing.Load() && motion() != nil && !c.WindowHidden()
+	return !unfocusedBreathing.Load() && motion() != nil && !c.WindowHidden().Get()
 }
 
 // ambientFPS caps continuous UI animations at 15 FPS while on battery power.

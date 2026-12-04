@@ -79,9 +79,8 @@ func glyphIcon(name string, size float32, col s.Color) ui.Element {
 // glyphIconWith is glyphIcon; with natural, SF Symbols keep the relative
 // sizes they have beside each other rather than each filling its box.
 func glyphIconWith(name string, size float32, col s.Color, natural bool) ui.Element {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if src, ok := symbolFor(name, size, col, natural); ok {
-		return ui.Image(src).Style(ui.Style{Width: s.Px(size), Height: s.Px(size)})
+		return ui.Image(func() ui.ImageSource { return src }).Style(ui.Style{Width: s.Px(size), Height: s.Px(size)})
 	}
 	return ui.Icon(icon(name)).Style(ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: col})
 }

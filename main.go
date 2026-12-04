@@ -16,7 +16,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/plugins/updater/native"
 
 	"gorex/internal/cli"
 	"gorex/internal/homedir"
@@ -107,7 +106,7 @@ func main() {
 	}
 	startAppLog()
 	startPprofFromEnv("GOREX_PPROF")
-	mygo.Use(native.Plugin)
+	mygo.Use(updater.Plugin)
 	registerFonts()
 	loadSettings()
 	// The packs load before the menus and the layouts, which ask for

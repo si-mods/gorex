@@ -695,13 +695,22 @@ type shaderWindow struct {
 	pointer [4]float32
 }
 
-type shaderWindowKey struct{}
+var (
+	shaderWindowsMu sync.Mutex
+	shaderWindows   = map[*ui.Context]*shaderWindow{}
+)
 
-// windowShader returns the shaderWindow of the window whose root element
-// is e.
+// windowShader returns the shaderWindow of the current window.
 func windowShader(e ui.Element) *shaderWindow {
-	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-	return ui.Local(e, shaderWindowKey{}, func() shaderWindow { return shaderWindow{} })
+	c := ui.Current()
+	shaderWindowsMu.Lock()
+	defer shaderWindowsMu.Unlock()
+	if sw, ok := shaderWindows[c]; ok {
+		return sw
+	}
+	sw := &shaderWindow{}
+	shaderWindows[c] = sw
+	return sw
 }
 
 // boolFloat is 1 for true, 0 for false, as a uniform holds a flag.
@@ -721,9 +730,7 @@ func boolFloat(b bool) float32 {
 func themeShaderMoves() bool {
 	c := ui.Current()
 	s := activeShaders()
-	// TODO(mygo 1.0): c.WindowActive() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	return s != nil && (s.anyTime || s.anyPointer) && prefs.Ambience == "" && motion() != nil && c.WindowActive() && !c.WindowHidden() && !shaderOnBattery()
+	return s != nil && (s.anyTime || s.anyPointer) && prefs.Ambience == "" && motion() != nil && c.WindowActive().Get() && !c.WindowHidden().Get() && !shaderOnBattery()
 }
 
 // shaderOnBattery reports whether the computer runs on its battery, asked
@@ -785,7 +792,7 @@ func paintFace(e ui.Element, k *colors, role faceRole, face style.Color) ui.Elem
 	if m, ok := faceFill(role, face); ok {
 		return e.Material(m)
 	}
-	return e.Background(face)
+	return e.Style(ui.Style{Background: face})
 }
 
 // faceMaterialOf is the material of the face of role where the system
@@ -842,20 +849,11 @@ func (f faceShader) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) 
 	}
 	frame := currentFrame()
 	if f.hasEl {
-		var hov, prs, foc, dis float32
-		if f.el.Hovered() {
-			hov = 1
-		}
-		if f.el.Pressed() {
-			prs = 1
-		}
+		var foc float32
 		if f.primary || f.el.Focused() {
 			foc = 1
 		}
-		if f.el.IsDisabled() {
-			dis = 1
-		}
-		frame.state = [4]float32{hov, prs, foc, dis}
+		frame.state = [4]float32{0, 0, foc, 0}
 	}
 	f.sl.draw(p, box, radii[0], p.Theme().Dark, 1, frame)
 	// The background's Draw asks for its own part; a face, a material

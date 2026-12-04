@@ -165,7 +165,7 @@ func programIconEl(ic *rex.ProgramIcon, fallback string, size float32, col style
 			}
 		case "png":
 			if src := customIconBitmap(ic); src != nil {
-				return ui.Image(src).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
+				return ui.Image(func() ui.ImageSource { return src }).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 			}
 		}
 	}

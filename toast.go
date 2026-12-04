@@ -123,47 +123,45 @@ func (s *toastSlot) build(k *colors, bannerTop float32) {
 			}
 		}})
 	}
-	ui.ToastViewportBase(func(viewport ui.Element, list []ui.Toast) {
+	ui.ToastViewportBase(func(viewport ui.Element) {
 		bottom := float32(bannerBottom)
 		if bannerTop > 0 {
-			// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-			_, h := c.Size()
+			h := c.Size().Get().Height
 			bottom = h - bannerTop + 8
 		}
-		viewport.Padding(0, 0, bottom, 0).AlignItems(style.Center)
-		for _, t := range list {
-			if m := s.now; m != nil && m.id == t.ID {
-				toastView(k, t, m)
-			}
+		viewport.Style(ui.Style{Padding: style.PadTRBL(0, 0, bottom, 0), Align: style.Center})
+	}, func(tp ui.ToastParts) {
+		if m := s.now; m != nil && m.id == tp.Toast.ID {
+			toastView(k, tp, m)
 		}
 	})
 }
 
 // toastView draws toast t, of m: the banner's panel, with a status's icon
 // or an error's dot, and the text.
-func toastView(k *colors, t ui.Toast, m *toastMsg) {
-	// TODO(mygo 1.0): ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one
-	root := ui.ToastBase(t).Root
-	if anim := motion(); anim != nil {
-		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
-		root.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: bannerMotion, Exit: bannerMotion}, durExitMove))
-	}
+func toastView(k *colors, tp ui.ToastParts, m *toastMsg) {
+	root := tp.Root
 	if m.kind == toastError {
 		// Read out at once: what the user asked for did not happen.
 		root.Role(ui.RoleAlert)
 	}
-	toastShadow(root.Row().Gap(10).Padding(8, 10, 8, 14).Radius(k.radius(radiusL)).Background(k.panel).Border(k.borderW(), k.panelBorder), k).Style(ui.Style{Align: style.Center})
+	toastShadow(root.Style(ui.Style{
+		Direction:   style.Row,
+		Gap:         10,
+		Padding:     style.PadTRBL(8, 10, 8, 14),
+		Radius:      style.Round(k.radius(radiusL)),
+		Background:  k.panel,
+		BorderWidth: k.borderW(),
+		BorderColor: k.panelBorder,
+		Align:       style.Center,
+	}), k)
 	root.Children(func() {
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch m.kind {
 		case toastError:
-			// TODO(mygo 1.0): .Radius(k.capsule(8)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			// TODO(mygo 1.0): .Background(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Width: 8, Height: 8, Radius: k.capsule(8), Background: k.danger, NoShrink: true})
+			ui.Box().Style(ui.Style{Width: style.Px(8), Height: style.Px(8), Radius: style.Round(k.capsule(8)), Background: k.danger, NoShrink: true})
 		case toastStatus:
 			glyphIcon("check", 14, k.textMuted).Style(ui.Style{NoShrink: true})
 		}
-		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(m.text).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxWidth: 520})
+		ui.Text(m.text).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxWidth: style.Px(520)})
 	})
 }

@@ -67,7 +67,7 @@ func (k *colors) borderW() float32 { return k.m.border }
 // its blur scaled, and the blur 0 when the theme asks for hard shadows.
 func (k *colors) lift(e ui.Element, y, blur, spread float32, col s.Color) ui.Element {
 	y, blur = k.shadowAt(y, blur)
-	return e.Shadow(0, y, blur, spread, col)
+	return e.Style(ui.Style{Shadow: s.Shadow{Y: y, Blur: blur, Spread: spread, Color: col}})
 }
 
 // shadowAt is a shadow's offset y and blur under the theme's
@@ -97,27 +97,32 @@ func popoverShadow(e ui.Element, k *colors) ui.Element {
 
 // dialogShadow is the shadow of a dialog or a sheet over a backdrop.
 func dialogShadow(e ui.Element, k *colors) ui.Element {
-	return k.lift(k.lift(e, 24, 60, -8, s.RGBA(0, 0, 0, 0.28)), 2, 6, 0, s.RGBA(0, 0, 0, 0.06))
+	y1, b1 := k.shadowAt(24, 60)
+	y2, b2 := k.shadowAt(2, 6)
+	sh := s.Shadows{
+		{Y: y1, Blur: b1, Spread: -8, Color: s.RGBA(0, 0, 0, 0.28)},
+		{Y: y2, Blur: b2, Color: s.RGBA(0, 0, 0, 0.06)},
+	}
+	return e.Style(ui.Style{Shadows: &sh})
 }
 
 // fieldBevelShadow is the subtle top inset shadow of a recessed macOS text
 // field well.
 func fieldBevelShadow(e ui.Element, k *colors) ui.Element {
 	if isDark(k.field) {
-		return e.InsetShadow(0, 1, 1.5, 0, s.RGBA(0, 0, 0, 0.28))
+		return e.Style(ui.Style{Shadow: s.Shadow{Y: 1, Blur: 1.5, Color: s.RGBA(0, 0, 0, 0.28), Inset: true}})
 	}
-	return e.InsetShadow(0, 1, 1, 0, s.RGBA(0, 0, 0, 0.06))
+	return e.Style(ui.Style{Shadow: s.Shadow{Y: 1, Blur: 1, Color: s.RGBA(0, 0, 0, 0.06), Inset: true}})
 }
 
 // fieldFocusRing is the soft outer accent halo of a focused macOS text or
 // search field.
 func fieldFocusRing(e ui.Element, k *colors) ui.Element {
-	return e.Shadow(0, 0, 0, 3, k.accent.Alpha(0.35))
+	return e.Style(ui.Style{Shadow: s.Shadow{Spread: 3, Color: k.accent.Alpha(0.35)}})
 }
 
 // dialogPanel styles a frosted modal dialog panel of width w with the
 // standard padding, radius, border, and dialog shadow.
 func dialogPanel(panel ui.Element, k *colors, w float32) ui.Element {
-	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	return dialogShadow(glassPanel(panel.Width(w).Padding(20).Radius(k.radius(radiusXXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+	return dialogShadow(glassPanel(panel.Style(ui.Style{Width: s.Px(w), Padding: s.Pad(20), Radius: s.Round(k.radius(radiusXXL))}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
 }

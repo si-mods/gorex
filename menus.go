@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,18 +33,19 @@ type menuStyleKey struct {
 // themes, as markdown's, take a new style for a change of theme. The
 // windows' views may run on their own goroutines, as spaceColors' do, so
 // the map has its lock.
+// menuStyleKey identifies a menu style cache entry.
+// In MyGo 1.0, drawn menus use c.SetMenuPresentation(ui.PopoverMenus) and
+// inherit the window's theme automatically.
+type menuStyle = ui.Style
+
 var (
 	menuStylesMu sync.Mutex
-	menuStyles   = map[menuStyleKey]*ui.MenuStyle{}
+	menuStyles   = map[menuStyleKey]*menuStyle{}
 )
 
-// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // menuStyleOf is the look of a drawn menu in k's colors, in a dark window
-// or a light one: the glass panel of the popovers, rounded as macOS 26's
-// menu, with rows of the same shape. The highlight is k.accent, with the
-// text k.accentText. It gives the same pointer for the same
-// arguments.
-func menuStyleOf(k *colors, dark bool) *ui.MenuStyle {
+// or a light one.
+func menuStyleOf(k *colors, dark bool) *menuStyle {
 	w := k.window()
 	menuStylesMu.Lock()
 	defer menuStylesMu.Unlock()
@@ -55,36 +57,33 @@ func menuStyleOf(k *colors, dark bool) *ui.MenuStyle {
 	if w.menuBorder.A > 0 {
 		border = w.menuBorder
 	}
-	pad, rowH, rowPad, textSize := float32(6), float32(24), float32(10), float32(13)
+	pad := float32(6)
 	if w.m.radius == 0 {
-		pad, rowH, rowPad, textSize = 3, 20, 6, 12
+		pad = 3
 	}
-	m := &ui.MenuStyle{
-		Panel: func(panel ui.Element, level int) {
-			p := panel.Radius(w.radius(radiusL)).Padding(pad).Border(w.borderW(), border)
-			if w.menuBackground.A > 0 {
-				popoverShadow(p.Background(w.menuBackground), w)
-			} else {
-				popoverShadow(glassPanel(p, w), w)
-			}
-		},
-		RowHeight: rowH, RowRadius: concentric(w.radius(radiusL), pad), RowPadding: rowPad,
-		Highlight: w.accent, HighlightText: w.accentText,
-		Text: w.text, TextMuted: w.textMuted,
-		Separator: border,
-		TextSize:  textSize,
+	bg := w.panel
+	if w.menuBackground.A > 0 {
+		bg = w.menuBackground
+	}
+	m := &menuStyle{
+		Background:  bg,
+		Radius:      s.Round(w.radius(radiusL)),
+		Padding:     s.Pad(pad),
+		BorderWidth: w.borderW(),
+		BorderColor: border,
 	}
 	menuStyles[key] = m
 	return m
 }
 
 // setupMenus turns the drawn menus on in c's window, where drawMenus says.
-// Every window's view calls it each frame, before anything opens a menu.
-// The look comes with the theme: widgetTheme's, or menuTheme's.
 func setupMenus() {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.SetDrawMenus is not in 1.0's *ui.Context
-	c.SetDrawMenus(drawMenus)
+	if drawMenus {
+		c.SetMenuPresentation(ui.PopoverMenus)
+	} else {
+		c.SetMenuPresentation(ui.NativeMenus)
+	}
 }
 
 // menuTheme is base with the drawn menus' look in k's colors.

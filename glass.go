@@ -80,8 +80,7 @@ func glassTransparent() bool { return glassOn() && runtime.GOOS == "darwin" }
 // one, or in a test. Elsewhere the page paints as it always did.
 func windowGlass() bool {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	return glassOn() && c.Vibrancy()
+	return glassOn() && c.Vibrancy().Get()
 }
 
 // backgroundAlpha is how opaque the window's background paints in c's
@@ -143,20 +142,21 @@ func (g paneGlass) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 // under the setting, and k.panel without it.
 func glassPanel(e ui.Element, k *colors) ui.Element {
 	if glassOn() {
-		// The system's glass, as the panes under it are: in-window glass
-		// over their holes would read them as black.
-		return e.Material(panelMaterial(k))
+		return systemGlass(e, s.Color{}, paneGlass{face: k.panelGlass, flat: k.panel})
 	}
-	return e.Background(k.panel)
+	return e.Style(ui.Style{Background: k.panel})
 }
 
-// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
-// panelMaterial is the glass of glassPanel: the system's, else MyGo's
-// with k.panelGlass over it, as the frost has. Bare, MyGo's glass shows a
-// dark terminal behind it grey in a light window, and a light one grey in
-// a dark window, and the panel's text does not read on that grey.
-func panelMaterial(k *colors) ui.SystemGlass {
-	return ui.SystemGlass{Fallback: paneGlass{face: k.panelGlass, flat: k.panel}}
+// systemGlass applies native macOS 26 Liquid Glass when supported, or
+// falls back to the given material.
+func systemGlass(e ui.Element, tint s.Color, fallback ui.Material) ui.Element {
+	if ui.Current().NativeGlassSupported() {
+		return e.NativeGlass(ui.NativeGlassSpec{Tint: tint})
+	}
+	if fallback != nil {
+		return e.Material(fallback)
+	}
+	return e
 }
 
 // pillRadius is the corner radius of a tab's row h DIPs high, the same
@@ -186,9 +186,10 @@ func glassPill(e ui.Element, k *colors, h float32) {
 	// dark window, a faint light under it in a light one. Where the system
 	// draws no glass (before macOS 26, on Windows and Linux, in tests) it
 	// is the flat face of light over the window.
-	// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
-	e.Radius(k.capsule(h)).Material(ui.SystemGlass{Tint: k.pillTint, Fallback: faceMaterial{k.pillFace}}).
-		Shadow(0, 1.5, 3.5, 0, k.pillShadow)
+	systemGlass(e.Style(ui.Style{
+		Radius: s.Round(k.capsule(h)),
+		Shadow: s.Shadow{Y: 1.5, Blur: 3.5, Color: k.pillShadow},
+	}), k.pillTint, faceMaterial{k.pillFace})
 }
 
 // The hairline of a lifted pill: its width and the strength of the text
@@ -209,9 +210,16 @@ func liftedPill(e ui.Element, k *colors, h float32) {
 		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Shadow: s.Shadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.liftShadow}, BorderWidth: liftBorderW, BorderColor: k.text.Alpha(liftBorderAlpha)})
 		return
 	}
-	// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
-	e.Radius(k.capsule(h)).Material(ui.SystemGlass{Tint: k.pillTint, Fallback: faceMaterialOf(roleActiveGroupTabBackground, k.pillLift)}).
-		Shadow(0, 1.5, 3.5, 0, k.pillShadow).Shadow(0, 1, 4, 0, k.liftShadow).Border(liftBorderW, k.text.Alpha(liftBorderAlpha))
+	sh := s.Shadows{
+		{Y: 1.5, Blur: 3.5, Color: k.pillShadow},
+		{Y: 1, Blur: 4, Color: k.liftShadow},
+	}
+	systemGlass(e.Style(ui.Style{
+		Radius:      s.Round(k.capsule(h)),
+		Shadows:     &sh,
+		BorderWidth: liftBorderW,
+		BorderColor: k.text.Alpha(liftBorderAlpha),
+	}), k.pillTint, faceMaterialOf(roleActiveGroupTabBackground, k.pillLift))
 }
 
 // faceMaterial is a material of one color: the pill's where the system
@@ -248,9 +256,9 @@ func pillColors(k *colors, pill s.Color, layers ...s.Color) *colors {
 	}
 	face := k.panel
 	for _, l := range layers {
-		face = l.Over(face)
+		face = colorOver(l, face)
 	}
-	face = pill.Over(face)
+	face = colorOver(pill, face)
 	return withLadder(k, faceLadder(k, face, ladderOf(k, isDark(face))))
 }
 
