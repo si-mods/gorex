@@ -146,6 +146,7 @@ private final class KittyImagePreviewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .clear
         let iv = UIImageView(image: image)
         iv.contentMode = .scaleAspectFit
         iv.frame = view.bounds
@@ -157,8 +158,8 @@ private final class KittyImagePreviewController: UIViewController {
         if size.width > 0, size.height > 0 {
             let scale = min(maxSide / size.width, maxSide / size.height, 1)
             preferredContentSize = CGSize(
-                width: max(120, size.width * scale),
-                height: max(120, size.height * scale)
+                width: max(48, round(size.width * scale)),
+                height: max(48, round(size.height * scale))
             )
         }
     }
