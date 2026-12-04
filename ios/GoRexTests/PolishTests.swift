@@ -124,10 +124,23 @@ nonisolated final class PolishTests: XCTestCase {
         let replaced = await p.revise(draft: "把超时改成五秒。", utterance: "不对，改成十秒", vocabulary: [])
         XCTAssertEqual(replaced, .replace("把超时改成十秒。"))
 
-        // Explicit <CLEAR> sentinel
+        // Explicit <CLEAR> sentinel is honored only when the utterance asks to clear
         Stub.set(.init(status: 200, body: Self.reply(Polish.clearSentinel)))
         let cleared = await p.revise(draft: "把超时改成五秒。", utterance: "清空", vocabulary: [])
         XCTAssertEqual(cleared, .clear)
+
+        // Hallucinated <CLEAR> on a translation instruction (e.g. "全部翻译成日语") must NOT wipe the draft
+        Stub.set(.init(status: 200, body: Self.reply(Polish.clearSentinel)))
+        let blockedClear = await p.revise(draft: "把超时改成五秒。", utterance: "全部翻译成日语", vocabulary: [])
+        XCTAssertNil(blockedClear)
+        XCTAssertFalse(Polish.allowsClear(utterance: "全部翻译成日语"))
+        XCTAssertFalse(Polish.allowsClear(utterance: "把五秒改成十秒"))
+        XCTAssertTrue(Polish.allowsClear(utterance: "全部删掉"))
+        XCTAssertTrue(Polish.allowsClear(utterance: "clear all"))
+
+        // Japanese/English translations can expand 2.5-3x in character count
+        let jp = String(repeating: "あ", count: 240)
+        XCTAssertTrue(Polish.acceptsRevision(jp, draft: String(repeating: "中", count: 80), utterance: "全部翻译成日语"))
 
         // Blank, refusal, non-2xx, or timeout falls back to nil (caller appends safely)
         for (name, reply) in [

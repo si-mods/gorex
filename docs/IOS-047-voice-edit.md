@@ -42,10 +42,10 @@ ComposerBar (draft != "") + Mic utterance
 
 ### Revise or append in one Polish pass
 
-- `Polish.revise(draft:utterance:vocabulary:)` sends `<draft>`, `<utterance>`, and optional `<vocabulary>` (words from the terminal screen) to `POST {base}/chat/completions` with a dedicated revision system prompt and a 4 s timeout (`reviseLimit`).
-- If `<utterance>` instructs a correction, replacement, deletion, shortening, rephrasing, or translation of `<draft>`, the model outputs the complete updated draft; if `<utterance>` asks to clear the entire draft, it outputs the exact sentinel `<CLEAR>`.
+- `Polish.revise(draft:utterance:vocabulary:)` sends `<draft>`, `<utterance>`, and optional `<vocabulary>` (words from the terminal screen) to `POST {base}/chat/completions` with a dedicated revision system prompt supporting edits and translation into any requested language, with an 8 s timeout (`reviseLimit`).
+- If `<utterance>` instructs a correction, replacement, deletion, shortening, rephrasing, or translation of `<draft>`, the model outputs the complete updated draft; if `<utterance>` explicitly asks to clear the entire draft, it outputs `<CLEAR>`, which the client only honors when `Polish.allowsClear(utterance:)` confirms a clear/delete-all intent.
 - If `<utterance>` is new content to continue `<draft>`, the model cleans `<utterance>` (terms, filler words, punctuation) and appends it naturally to `<draft>`.
-- `Polish.acceptsRevision(_:draft:utterance:)` rejects empty replies, refusal prefixes, and runaway outputs longer than `1.8 * (draft.count + utterance.count) + 40` characters, returning `nil` so the caller falls back safely to appending the spoken utterance.
+- `Polish.acceptsRevision(_:draft:utterance:)` rejects empty replies, refusal prefixes, and runaway outputs longer than `3.5 * (draft.count + utterance.count) + 80` characters, returning `nil` so the caller falls back safely to appending the spoken utterance.
 
 ### Wire ComposerBar with undoable replacement
 
