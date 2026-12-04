@@ -421,7 +421,7 @@ func (a *App) debug(dir, line string) {
 			case "open":
 				a.dev.expanded, a.dev.focusCard = true, true
 			case "close":
-				a.dev.expanded = false
+				a.devFold()
 			case "rows": // every tab's row open to its three parts
 				a.dev.open = map[string]bool{}
 				for _, t := range a.tabs {

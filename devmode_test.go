@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -47,9 +48,9 @@ func TestDevLatencySamples(t *testing.T) {
 	l.stamp(t0.Add(time.Second + 10*time.Millisecond))
 	l.output(t0.Add(time.Second + 40*time.Millisecond))
 	last, median, ok := l.summary()
-	// Samples: 12, 40 and 30 ms; the last answered key was the second.
-	if !ok || last != 30*time.Millisecond || median != 30*time.Millisecond {
-		t.Errorf("summary = %v, %v, %v; want 30ms, 30ms, true", last, median, ok)
+	// Samples: 12 ms, then 40 ms for the first of the two keys that waited.
+	if !ok || last != 40*time.Millisecond || median != 26*time.Millisecond {
+		t.Errorf("summary = %v, %v, %v; want 40ms, 26ms, true", last, median, ok)
 	}
 	// Only the last latencyKeep samples are kept.
 	for i := 0; i < 3*latencyKeep; i++ {
@@ -139,7 +140,30 @@ func waitDev(t *testing.T, a *App, tt *ui.Tester, posted <-chan struct{}, done f
 	}
 }
 
+// settleDevShell types a builtin that prints "ready" into the active pane's
+// shell, waits for the output, and then for the app's session info to show
+// the session idle (Idle, not Foreground: at its prompt the foreground is
+// the shell itself): until then the shell may still run its startup, with a
+// foreground program the stats answer has no program for.
+func settleDevShell(t *testing.T, a *App, tt *ui.Tester) {
+	t.Helper()
+	p := a.tab().Focus
+	waitFor(t, tt, "the shell", func() bool { return p.term != nil && strings.Contains(p.term.Text(), testShell.prompt) })
+	cmd := "echo rea''dy\r" // the typed text does not hold "ready" itself
+	if runtime.GOOS == "windows" {
+		cmd = "echo rea^dy\r"
+	}
+	p.term.Send([]byte(cmd))
+	waitFor(t, tt, "the shell's output", func() bool { return strings.Contains(p.term.Text(), "ready") })
+	// The window's poll is not running here: ask the server's list as it does.
+	waitFor(t, tt, "the session to be idle", func() bool {
+		refresh(a)
+		return p.info.Idle
+	})
+}
+
 func TestDevPanelOffAndOn(t *testing.T) {
+	t.Setenv("ENV", "") // the shell reads no startup file of the user's
 	a, tt := newTestApp(t)
 	// The test's client has not greeted the server, which is how it learns
 	// the capability.
@@ -156,6 +180,7 @@ func TestDevPanelOffAndOn(t *testing.T) {
 	}
 	t.Cleanup(func() { devStats = oldStats })
 
+	settleDevShell(t, a, tt)
 	posted := watchDevSamples(t)
 	prefs.DeveloperMode = false
 	for i := 0; i < 5; i++ {
@@ -204,11 +229,19 @@ func TestDevPanelOffAndOn(t *testing.T) {
 		t.Error("no stats request with Developer Mode on")
 	}
 
-	// Escape folds the card to the pill.
+	// Escape folds the card to the pill, and the active pane has the
+	// keyboard again.
+	if tt.Focused("Terminal") {
+		t.Error("the pane has the focus while the card is open")
+	}
 	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	tt.Frame()
 	if tt.HasText("Panes") || devPillText(tt) == "" {
 		t.Errorf("Escape did not fold the card; texts %q", tt.Texts())
+	}
+	if !tt.Focused("Terminal") {
+		t.Errorf("the pane has no focus after the card folded")
 	}
 
 	// The switch off removes the pill and drops the sample.
@@ -389,5 +422,67 @@ func TestDevSwitchOffWithoutFrame(t *testing.T) {
 	a.setDeveloperMode(false) // no frame of the window follows
 	if a.dev.on || len(a.dev.noStats) != 0 || a.dev.gen != gen+1 || devActive.Load() {
 		t.Errorf("after the switch went off: panel %+v, active %v", a.dev, devActive.Load())
+	}
+}
+
+// A key typed while the pane still prints, as a spinner or a tail does,
+// is no sample: its next output answers nothing.
+func TestDevLatencyIgnoresBusyPane(t *testing.T) {
+	var l inputLatency
+	t0 := time.Unix(1000, 0)
+	l.output(t0)
+	l.stamp(t0.Add(latencyQuiet - time.Millisecond))
+	l.output(t0.Add(latencyQuiet))
+	if _, _, ok := l.summary(); ok {
+		t.Error("a key inside the quiet time gave a sample")
+	}
+	l.stamp(t0.Add(2 * latencyQuiet)) // 100 ms after the last output
+	l.output(t0.Add(2*latencyQuiet + 20*time.Millisecond))
+	if last, _, ok := l.summary(); !ok || last != 20*time.Millisecond {
+		t.Errorf("a key after the quiet time: %v, %v", last, ok)
+	}
+}
+
+// One chunk of output answers one key; the next answers the next.
+func TestDevLatencyOneKeyPerAnswer(t *testing.T) {
+	var l inputLatency
+	t0 := time.Unix(1000, 0)
+	l.stamp(t0)
+	l.stamp(t0.Add(10 * time.Millisecond))
+	l.output(t0.Add(30 * time.Millisecond))
+	if n := len(l.samples); n != 1 || l.samples[0] != 30*time.Millisecond {
+		t.Fatalf("samples %v, want only the first key's 30ms", l.samples)
+	}
+	if len(l.pending) != 1 {
+		t.Fatalf("pending %v, want the second key", l.pending)
+	}
+}
+
+// Web and extension panes are no part of a total, not an unknown one.
+func TestDevExtPaneIsNoPart(t *testing.T) {
+	a := &App{}
+	sess, prog := a.devPaneParts(&Pane{ext: &extPane{}}, time.Now())
+	if !sess.none || !prog.none || sess.unknown || prog.unknown {
+		t.Errorf("web pane: session %+v, program %+v; want none", sess, prog)
+	}
+	row := devTabRow{session: sess, program: prog}
+	if got := row.total().text(); strings.Contains(got, "≥") || got == "—" {
+		t.Errorf("a tab of a web pane totals %q", got)
+	}
+}
+
+// A command session is Idle while its command runs: a missing program
+// there is unreadable, not none.
+func TestDevCommandSessionUnreadable(t *testing.T) {
+	now := time.Now()
+	a := &App{}
+	a.dev.session = map[string]devSession{"s1": {rex.SessionStats{ID: "s1"}, now}}
+	_, prog := a.devPaneParts(&Pane{SID: "s1", info: rex.SessionInfo{Command: true, Idle: true}}, now)
+	if !prog.unknown || prog.none {
+		t.Errorf("command session: program %+v, want unknown", prog)
+	}
+	_, prog = a.devPaneParts(&Pane{SID: "s1", info: rex.SessionInfo{Idle: true}}, now)
+	if prog.unknown || !prog.none {
+		t.Errorf("shell session: program %+v, want none", prog)
 	}
 }

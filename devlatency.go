@@ -16,6 +16,9 @@ import (
 const (
 	latencyKeep = 20
 	latencyDrop = 5 * time.Second
+	// latencyQuiet is how long a pane has to be without output before a
+	// key counts.
+	latencyQuiet = 100 * time.Millisecond
 )
 
 // devActive tells that Developer Mode is on, for the goroutines that
@@ -32,28 +35,36 @@ type inputLatency struct {
 	mu      sync.Mutex
 	pending []time.Time
 	samples []time.Duration
+	// lastOut is when the pane last had output.
+	lastOut time.Time
 }
 
-// stamp notes a key written at now.
+// stamp notes a key written at now, unless the pane had output within
+// latencyQuiet before it: a spinner, a tail or a streaming program would
+// answer such a key at once, whatever it did with it.
 func (l *inputLatency) stamp(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.expire(now)
+	if now.Sub(l.lastOut) < latencyQuiet {
+		return
+	}
 	if len(l.pending) < latencyKeep {
 		l.pending = append(l.pending, now)
 	}
 }
 
-// output answers every key waiting at now with the output that came: one
-// sample for each.
+// output answers the first key waiting at now with the output that came:
+// one sample for an answer, the keys after it wait for the next.
 func (l *inputLatency) output(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.expire(now)
-	for _, at := range l.pending {
-		l.samples = append(l.samples, now.Sub(at))
+	l.lastOut = now
+	if len(l.pending) > 0 {
+		l.samples = append(l.samples, now.Sub(l.pending[0]))
+		l.pending = slices.Delete(l.pending, 0, 1)
 	}
-	l.pending = l.pending[:0]
 	if n := len(l.samples) - latencyKeep; n > 0 {
 		l.samples = slices.Delete(l.samples, 0, n)
 	}
@@ -67,7 +78,7 @@ func (l *inputLatency) expire(now time.Time) {
 // reset forgets every key and sample, as the switch turning off does.
 func (l *inputLatency) reset() {
 	l.mu.Lock()
-	l.pending, l.samples = nil, nil
+	l.pending, l.samples, l.lastOut = nil, nil, time.Time{}
 	l.mu.Unlock()
 }
 

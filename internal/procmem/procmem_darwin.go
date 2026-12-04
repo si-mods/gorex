@@ -17,6 +17,7 @@ import (
 var (
 	libOnce           sync.Once
 	procPidinfo       func(pid, flavor int32, arg uint64, buf unsafe.Pointer, size int32) int32
+	procPidfdinfo     func(pid, fd, flavor int32, buf unsafe.Pointer, size int32) int32
 	procListchildpids func(ppid int32, buf unsafe.Pointer, size int32) int32
 )
 
@@ -35,7 +36,35 @@ func loadLibproc() {
 		return
 	}
 	purego.RegisterLibFunc(&procPidinfo, lib, "proc_pidinfo")
+	purego.RegisterLibFunc(&procPidfdinfo, lib, "proc_pidfdinfo")
 	purego.RegisterLibFunc(&procListchildpids, lib, "proc_listchildpids")
+}
+
+// Libproc reports whether libproc loaded: PidInfo and PidFdInfo answer -1
+// without it. This package is the one loader of libproc in GoRex.
+func Libproc() bool {
+	libOnce.Do(loadLibproc)
+	return procPidinfo != nil && procPidfdinfo != nil
+}
+
+// PidInfo is libproc's proc_pidinfo of the flavor, filling buf: the bytes
+// it filled, 0 or less when it failed, -1 without libproc or a buffer.
+func PidInfo(pid int, flavor int32, arg uint64, buf []byte) int32 {
+	libOnce.Do(loadLibproc)
+	if procPidinfo == nil || len(buf) == 0 {
+		return -1
+	}
+	return procPidinfo(int32(pid), flavor, arg, unsafe.Pointer(&buf[0]), int32(len(buf)))
+}
+
+// PidFdInfo is libproc's proc_pidfdinfo of the descriptor fd of pid, as
+// PidInfo is proc_pidinfo.
+func PidFdInfo(pid int, fd, flavor int32, buf []byte) int32 {
+	libOnce.Do(loadLibproc)
+	if procPidfdinfo == nil || len(buf) == 0 {
+		return -1
+	}
+	return procPidfdinfo(int32(pid), fd, flavor, unsafe.Pointer(&buf[0]), int32(len(buf)))
 }
 
 // RSS returns the resident memory of process pid, in bytes:
@@ -49,7 +78,7 @@ func RSS(pid int) (uint64, error) {
 		return 0, errNoLibproc
 	}
 	var buf [procTaskInfoSize]byte
-	if n := procPidinfo(int32(pid), procPidTaskInfo, 0, unsafe.Pointer(&buf[0]), int32(len(buf))); n < procTaskInfoSize {
+	if n := PidInfo(pid, procPidTaskInfo, 0, buf[:]); n < procTaskInfoSize {
 		return 0, fmt.Errorf("procmem: no task info of process %d", pid)
 	}
 	return binary.LittleEndian.Uint64(buf[8:16]), nil

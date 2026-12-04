@@ -3,7 +3,7 @@ name: DSK-019
 description: "The desktop app's Developer Mode: a switch in Settings that shows a floating panel with the app's memory, each tab's memory (the session server's copy and the program's processes) and each host's latency. Use when you change the panel, the stats request or the process memory readers."
 metadata:
   created: "2026-12-03"
-  updated: "2026-12-03"
+  updated: "2026-12-04"
 ---
 
 # DSK-019: Developer Mode on the desktop
@@ -53,7 +53,7 @@ panel (each window) ──every 2 s──► app: own process + each pane's copy
 ### Show a collapsed pill, expand it to a card
 
 - The pill floats at the top of the window's pane area, over the panes, like the iOS pill. It shows the app's memory and the slowest connected host's ping, such as `GoRex 412 MB · ping 38 ms`.
-- A click expands the pill to a card. A click on its close button, or Escape while the card has focus, collapses it.
+- A click expands the pill to a card, which takes the keyboard. A click on its close button, or Escape, collapses it and gives the keyboard back to the active pane.
 - The card has three groups: Tabs, Hosts and Panes. Tabs lists every tab of the window, the shown ones and the parked ones. A row shows the tab's name and its total, and expands to its two parts. Hosts lists this computer first, by the sidebar's name for it, then each connected remote host.
 - The card has a Copy button. It copies the report: the app's version, the time, and every row of the card, in English, not localized, for whoever reads a bug report.
 - The look follows `DESIGN.md`: the pill and the card are `frostPanel`s, like other floating surfaces, with the theme's tokens. They add no colors of their own.
@@ -72,7 +72,8 @@ panel (each window) ──every 2 s──► app: own process + each pane's copy
 | Program | The resident memory of the session's foreground job: on Unix every process of the terminal's foreground process group and all processes under them, on Windows the foreground process and its tree. For a session started with a command, the command's process and its tree. | The server |
 
 - A tab's total is the sum of its panes' parts. A part that is unknown makes the total show `≥` before the number: a host without `session.stats`, or a program the server cannot read.
-- A shell at its prompt has no program. Its Program shows none, and it adds nothing unknown to the total. The app tells it from its own session list (`SessionInfo.Foreground`), because the `stats` answer omits `program` in both cases.
+- A shell at its prompt has no program. Its Program shows none, and it adds nothing unknown to the total. The app tells it from its own session list (`SessionInfo.Idle`, and `Command` for a session started with a command), because the `stats` answer omits `program` in both cases.
+- A web or extension pane adds no part, as the app's per-pane memory is not shown.
 - The app's own process shows its resident memory and its Go heap (`runtime/metrics`). This line holds every pane's terminal and web view. The panel does not split it by tab: MyGo's terminal does not expose its scrollback size, and WebKit runs pages in other processes.
 - Resident memory comes from the system: `VmRSS` in `/proc/<pid>/status` on Linux, `pti_resident_size` of `proc_pidinfo` (`PROC_PIDTASKINFO`) on macOS, and `WorkingSetSize` of `GetProcessMemoryInfo` on Windows.
 - The sum of a process tree counts shared pages more than once. The panel says "resident" and does not claim more.
@@ -92,6 +93,7 @@ panel (each window) ──every 2 s──► app: own process + each pane's copy
 ### Measure input latency in the app
 
 - A pane's input latency is the time from the app writing a key press to the pane's next output from the session.
+- A key counts only when the pane printed nothing in the 100 ms before it, so a spinner or streaming output is not taken as an answer. One output answers only the first waiting key.
 - The app keeps the last 20 samples of each pane, and the panel shows the last and the median. A sample older than 5 s without output is dropped: not every key has an answer.
 - Only while Developer Mode is on does the pane stamp its writes.
 

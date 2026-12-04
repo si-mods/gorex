@@ -19,10 +19,15 @@ import (
 // shell at its prompt has bytes and no program, and a session started
 // with a command reports the command's process.
 func TestStatsReportsSessionAndProgram(t *testing.T) {
-	work, program := "/tmp", []string{"sleep", "100"}
+	// The shell create starts with no command is $SHELL: sh, with no
+	// startup file of the user's ($ENV), so that the test does not depend
+	// on the machine's.
+	work, program, sh, typed := "/tmp", []string{"sleep", "100"}, "/bin/sh", "echo rea''dy\n"
 	if runtime.GOOS == "windows" {
-		work, program = os.TempDir(), []string{"ping", "-n", "100", "127.0.0.1"}
+		work, program, sh, typed = os.TempDir(), []string{"ping", "-n", "100", "127.0.0.1"}, "cmd.exe", "echo rea^dy\r"
 	}
+	t.Setenv("SHELL", sh)
+	t.Setenv("ENV", "")
 	startServer(t)
 	c, err := Connect()
 	if err != nil {
@@ -33,13 +38,20 @@ func TestStatsReportsSessionAndProgram(t *testing.T) {
 	if err != nil || !h.Can(CapabilitySessionStats) {
 		t.Fatalf("hello %+v %v", h.Capabilities, err)
 	}
-	// The user's shell, which create starts with no command, waits at its
-	// prompt as it starts: its process is the terminal's foreground.
 	shell, err := c.Create(CreateOptions{Dir: work, Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Kill(shell.ID) })
+	// The shell may run programs of its startup in the foreground: a line
+	// typed runs after them, and its builtin echo starts no process, so
+	// once its output shows, the shell is back at its prompt.
+	stream := c.Stream(shell.ID, 80, 24)
+	t.Cleanup(func() { stream.Close() })
+	if _, err := stream.Write([]byte(typed)); err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, stream, "ready")
 	// A command's process runs from the moment create answers.
 	cmd, err := c.Create(CreateOptions{Command: program, Dir: work, Cols: 80, Rows: 24})
 	if err != nil {

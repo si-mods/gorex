@@ -500,9 +500,9 @@ func devName(label func() (string, string)) string {
 func (a *App) devPaneParts(p *Pane, now time.Time) (session, program devVal) {
 	unknown := devVal{set: true, unknown: true}
 	if p.ext != nil {
-		// A web view's memory is in processes of the system's web engine
-		// that nothing attributes to a pane.
-		return unknown, unknown
+		// A web or extension pane has no session memory to show, and the
+		// panel shows no per-pane memory of the app (DSK-019): no part.
+		return devVal{set: true, none: true}, devVal{set: true, none: true}
 	}
 	key := ""
 	if p.host != nil {
@@ -520,7 +520,9 @@ func (a *App) devPaneParts(p *Pane, now time.Time) (session, program devVal) {
 	switch pr := s.stats.Program; {
 	case pr != nil:
 		program = devVal{n: int64(pr.TreeRSS), set: true, unknown: pr.Truncated, procs: pr.Processes, age: age}
-	case p.info.Idle || p.info.Foreground == 0:
+	case !p.info.Command && (p.info.Idle || p.info.Foreground == 0):
+		// A shell at its prompt. A command session is Idle while its
+		// command runs, so a missing program there is unreadable.
 		program = devVal{set: true, none: true, age: age}
 	default:
 		// A program runs, and the server could not read its process.
@@ -568,7 +570,7 @@ func (a *App) devCard(c *ui.Context, k *colors, m devModel) {
 		a.dev.focusCard = false
 		card.Focus()
 	}
-	card.OnShortcut(0, ui.KeyEscape, func() { a.dev.expanded = false })
+	card.OnShortcut(0, ui.KeyEscape, a.devFold)
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Text(c, locales.SettingsDeveloperMode()).FontSize(fontCallout).FontWeight(600).TextColor(k.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
@@ -577,7 +579,7 @@ func (a *App) devCard(c *ui.Context, k *colors, m devModel) {
 				a.toast.show(&toastMsg{kind: toastStatus, text: locales.DevCopied()})
 			}
 			if iconButton(c.Key("collapse"), k, "x", locales.DevCollapse(), 22, 14).Tooltip(locales.DevCollapse()).Clicked() {
-				a.dev.expanded = false
+				a.devFold()
 			}
 		})
 		ui.Text(c, devSelfText(uiMsgs(), m)).FontSize(fontFootnote).TextColor(k.textMuted).Shrink(0)
@@ -601,6 +603,16 @@ func (a *App) devCard(c *ui.Context, k *colors, m devModel) {
 			})
 		})
 	})
+}
+
+// devFold folds the card to the pill and gives the keyboard back to the
+// active tab's pane, as the find bar does as it closes.
+func (a *App) devFold() {
+	a.dev.expanded = false
+	if t := a.tab(); t != nil && t.Focus != nil && !t.Focus.closed {
+		a.focusReq = t.Focus
+	}
+	a.changed()
 }
 
 // devGroup is a group of the card: its title, and its rows, or None.

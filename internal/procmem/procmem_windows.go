@@ -45,7 +45,11 @@ func RSS(pid int) (uint64, error) {
 }
 
 // lister lists the children of a process from one Toolhelp snapshot of
-// the system's processes.
+// the system's processes. A process keeps the id of its parent after the
+// parent ended, and the system may give that id to a new process: a child
+// that started before the process it names as its parent is not its, and
+// is left out. A child whose start, or whose parent's, cannot be read is
+// kept.
 func lister() (func(pid int) ([]int, error), error) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
@@ -60,7 +64,34 @@ func lister() (func(pid int) ([]int, error), error) {
 			kids[int(e.ParentProcessID)] = append(kids[int(e.ParentProcessID)], int(e.ProcessID))
 		}
 	}
-	return func(pid int) ([]int, error) { return kids[pid], nil }, nil
+	return func(pid int) ([]int, error) {
+		born, ok := started(pid)
+		if !ok {
+			return kids[pid], nil
+		}
+		var out []int
+		for _, c := range kids[pid] {
+			if at, ok := started(c); ok && at < born {
+				continue
+			}
+			out = append(out, c)
+		}
+		return out, nil
+	}, nil
+}
+
+// started returns when a process started, in 100-nanosecond intervals.
+func started(pid int) (int64, bool) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return 0, false
+	}
+	defer windows.CloseHandle(h)
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) != nil {
+		return 0, false
+	}
+	return created.Nanoseconds() / 100, true
 }
 
 // processGroup fails: Windows has no process groups of this kind.

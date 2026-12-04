@@ -6,7 +6,8 @@ import (
 	"encoding/binary"
 	"net"
 	"strconv"
-	"unsafe"
+
+	"gorex/internal/procmem"
 )
 
 // libproc's flavors of proc_pidinfo, and the values of the structs it
@@ -30,8 +31,7 @@ const (
 
 // portListeners returns the TCP sockets that the processes listen on.
 func portListeners(pids []int) ([]portSocket, bool) {
-	procOnce.Do(loadLibproc)
-	if procPidinfo == nil || procPidfdinfo == nil {
+	if !procmem.Libproc() {
 		return nil, false
 	}
 	ok := true
@@ -39,14 +39,14 @@ func portListeners(pids []int) ([]portSocket, bool) {
 	fdBytes := make([]byte, 4096)
 	sock := make([]byte, socketFDInfoSize)
 	for _, pid := range pids {
-		n := procPidinfo(int32(pid), procPidListFDs, 0, unsafe.Pointer(&fdBytes[0]), int32(len(fdBytes)))
+		n := procmem.PidInfo(pid, procPidListFDs, 0, fdBytes)
 		if n < 0 {
 			ok = false
 			continue
 		}
 		if int(n) > len(fdBytes) {
 			fdBytes = make([]byte, n)
-			n = procPidinfo(int32(pid), procPidListFDs, 0, unsafe.Pointer(&fdBytes[0]), int32(len(fdBytes)))
+			n = procmem.PidInfo(pid, procPidListFDs, 0, fdBytes)
 			if n < 0 {
 				ok = false
 				continue
@@ -58,7 +58,7 @@ func portListeners(pids []int) ([]portSocket, bool) {
 			if typ != proxFDTypeSocket {
 				continue
 			}
-			if procPidfdinfo(int32(pid), fd, procPidFDSocketInfo, unsafe.Pointer(&sock[0]), int32(len(sock))) <= 0 {
+			if procmem.PidFdInfo(pid, fd, procPidFDSocketInfo, sock) <= 0 {
 				ok = false
 				continue
 			}
