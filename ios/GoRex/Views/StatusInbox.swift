@@ -59,14 +59,24 @@ struct InboxToolbarButton: View {
 /// The windows of every host by what their programs need: actionable items
 /// (blocked, failed, unseen done) first, then background working tasks.
 struct StatusInbox: View {
+    enum Style {
+        /// Full-width card layout for iPhone and compact sheets.
+        case card
+        /// Dense, borderless two-tier layout for the narrow iPad vertical sidebar (IOS-043).
+        case sidebar
+    }
+
     let query: String
     @Binding var collapsed: Set<String>
     /// What the rows move between the lists in.
     let places: Namespace.ID
+    var style: Style = .card
+    var current: TerminalTarget? = nil
     var showHeader: Bool = true
     var sectionHeaderInset: CGFloat = 0
     let open: (TerminalTarget) -> Void
     @Environment(HostStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let items = store.hosts.flatMap { $0.inbox(matching: query) }
@@ -96,35 +106,194 @@ struct StatusInbox: View {
         }
         // The times go on as the minutes do.
         TimelineView(.everyMinute) { tl in
-            VStack(alignment: .leading, spacing: 24) {
-                if sections.attention.isEmpty && !sections.working.isEmpty && query.isEmpty {
-                    caughtUpBanner
+            if style == .sidebar {
+                sidebarBody(sections: sections, away: away, now: tl.date, multiHost: multiHost)
+            } else {
+                cardBody(sections: sections, away: away, now: tl.date, multiHost: multiHost)
+            }
+        }
+    }
+
+    private func cardBody(
+        sections: (attention: [(state: String, items: [InboxItem])], working: [InboxItem]),
+        away: [Host],
+        now: Date,
+        multiHost: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            if sections.attention.isEmpty && !sections.working.isEmpty && query.isEmpty {
+                caughtUpBanner
+            }
+            ForEach(sections.attention, id: \.state) { g in
+                section(g.state, g.items, now: now, secondary: false, multiHost: multiHost)
+            }
+            if !sections.working.isEmpty {
+                if !sections.attention.isEmpty {
+                    Divider().opacity(0.5)
                 }
-                ForEach(sections.attention, id: \.state) { g in
-                    section(g.state, g.items, now: tl.date, secondary: false, multiHost: multiHost)
-                }
-                if !sections.working.isEmpty {
-                    if !sections.attention.isEmpty {
-                        Divider().opacity(0.5)
+                section("working", sections.working, now: now, secondary: true, multiHost: multiHost)
+            }
+            if !away.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(away) { h in
+                        Label {
+                            Text(verbatim: h.config.name + " · " + (h.status == .connecting ? String(localized: "Connecting…") : String(localized: "Offline")))
+                        } icon: {
+                            Image(systemName: "wifi.slash").symbolRenderingMode(.hierarchical)
+                        }
                     }
-                    section("working", sections.working, now: tl.date, secondary: true, multiHost: multiHost)
                 }
-                if !away.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(away) { h in
-                            Label {
-                                Text(verbatim: h.config.name + " · " + (h.status == .connecting ? String(localized: "Connecting…") : String(localized: "Offline")))
-                            } icon: {
-                                Image(systemName: "wifi.slash").symbolRenderingMode(.hierarchical)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, sectionHeaderInset)
+            }
+        }
+    }
+
+    private func sidebarBody(
+        sections: (attention: [(state: String, items: [InboxItem])], working: [InboxItem]),
+        away: [Host],
+        now: Date,
+        multiHost: Bool
+    ) -> some View {
+        let actionable = sections.attention.flatMap(\.items)
+        return VStack(alignment: .leading, spacing: 12) {
+            if actionable.isEmpty && !sections.working.isEmpty && query.isEmpty {
+                sidebarCaughtUpRow
+            }
+
+            if !actionable.isEmpty {
+                VStack(spacing: 4) {
+                    ForEach(actionable) { item in
+                        sidebarItemButton(item, now: now, secondary: false, multiHost: multiHost)
+                    }
+                }
+            }
+
+            if !sections.working.isEmpty {
+                let key = "inbox.working"
+                let isCollapsed = collapsed.contains(key)
+                VStack(alignment: .leading, spacing: 4) {
+                    sidebarShelfHeader(key: key, title: "Working", count: sections.working.count, isCollapsed: isCollapsed)
+                    if !isCollapsed {
+                        VStack(spacing: 2) {
+                            ForEach(sections.working) { item in
+                                sidebarItemButton(item, now: now, secondary: true, multiHost: multiHost)
                             }
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, sectionHeaderInset)
+                }
+            }
+
+            if !away.isEmpty {
+                let key = "inbox.away"
+                let isCollapsed = collapsed.contains(key)
+                VStack(alignment: .leading, spacing: 4) {
+                    sidebarShelfHeader(key: key, title: "Offline Hosts", count: away.count, isCollapsed: isCollapsed)
+                    if !isCollapsed {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(away) { h in
+                                HStack(spacing: 6) {
+                                    Image(systemName: "wifi.slash")
+                                        .font(.caption2)
+                                        .symbolRenderingMode(.hierarchical)
+                                        .foregroundStyle(.secondary)
+                                    Text(verbatim: h.config.name)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer(minLength: 4)
+                                    Text(h.status == .connecting ? "Connecting…" : "Offline")
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                        .fixedSize()
+                                }
+                                .padding(.horizontal, sectionHeaderInset)
+                                .padding(.vertical, 3)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private var sidebarCaughtUpRow: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.caption)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+            Text("Nothing needs you")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, sectionHeaderInset)
+        .padding(.vertical, 4)
+    }
+
+    private func sidebarShelfHeader(key: String, title: LocalizedStringKey, count: Int, isCollapsed: Bool) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy) {
+                if isCollapsed { collapsed.remove(key) } else { collapsed.insert(key) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 0.5)
+                    .frame(maxWidth: .infinity)
+                Text(verbatim: "\(count)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                    .frame(width: 14, height: 20)
+            }
+            .padding(.horizontal, sectionHeaderInset)
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isCollapsed ? "Expand" : "Collapse")
+    }
+
+    @ViewBuilder private func sidebarItemButton(_ item: InboxItem, now: Date, secondary: Bool, multiHost: Bool) -> some View {
+        if let host = store.hosts.first(where: { $0.id == item.host }) {
+            let selected = isSelected(item)
+            Button {
+                open(TerminalTarget(host: item.host, session: item.session, block: item.block, title: host.title(item.window), explicit: true))
+            } label: {
+                SidebarStatusRow(
+                    host: host,
+                    item: item,
+                    now: now,
+                    secondary: secondary,
+                    showHost: multiHost,
+                    selected: selected,
+                    horizontalPadding: sectionHeaderInset
+                )
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .modifier(MatchedPlace(place: Self.place(item), own: .inbox(item.id), namespace: places))
+        }
+    }
+
+    private func isSelected(_ item: InboxItem) -> Bool {
+        guard let current else { return false }
+        return current.host == item.host && current.session == item.session && item.window.holds(current.block)
     }
 
     private func header(summary: Inbox.Summary) -> some View {
@@ -178,7 +347,7 @@ struct StatusInbox: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
                 Button {
-                    withAnimation(.snappy) { if isCollapsed { collapsed.remove(key) } else { collapsed.insert(key) } }
+                    withAnimation(reduceMotion ? nil : .snappy) { if isCollapsed { collapsed.remove(key) } else { collapsed.insert(key) } }
                 } label: {
                     Image(systemName: "chevron.down").rotationEffect(.degrees(isCollapsed ? -90 : 0)).frame(width: 36, height: 36).contentShape(.circle)
                 }
@@ -328,5 +497,189 @@ private struct StatusRow: View {
     /// working, else the dot of attention, red for an error.
     @ViewBuilder private var mark: some View {
         ProgramStatusMark(state: item.status.state, progress: item.status.progress, dotSize: 8, showDone: true)
+    }
+}
+
+/// Compact, borderless two-tier row for the narrow iPad vertical sidebar
+/// (IOS-043). Stacks heading, optional detail message, and host/project/time
+/// metadata vertically so none of them get crushed on a single line.
+private struct SidebarStatusRow: View {
+    let host: Host
+    let item: InboxItem
+    let now: Date
+    let secondary: Bool
+    let showHost: Bool
+    let selected: Bool
+    let horizontalPadding: CGFloat
+
+    private var title: String { host.title(item.window) }
+
+    var body: some View {
+        let content = item.sidebarContent(
+            title: title,
+            hostName: host.config.name,
+            multiHost: showHost,
+            now: now
+        )
+        let agentActive = host.agentState(for: item.block, at: now) != nil
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let agoOnLine1 = item.status.state == "done"
+        let metaAgo = agoOnLine1 ? nil : content.ago
+        let showSeparateMetaLine: Bool = {
+            if content.detail != nil {
+                return content.context != nil
+            }
+            return content.context != nil || metaAgo != nil
+        }()
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                ProgramTile(program: tile, scale: 1.05, plate: false)
+                    .frame(width: 22, height: 17)
+                    .overlay(alignment: .topTrailing) {
+                        if item.status.state == "done" {
+                            Circle()
+                                .fill(Color.done)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: -2)
+                        } else {
+                            AgentTileBadge(host: host, block: item.block)
+                                .offset(x: 3, y: -3)
+                        }
+                    }
+                    .tileBounce(state: item.status.state)
+                    .frame(width: 22, height: 20)
+
+                Text(content.heading.isEmpty ? " " : content.heading.asText)
+                    .font(.subheadline.weight(selected ? .semibold : (secondary ? .regular : .medium)))
+                    .foregroundStyle(selected ? Color.primary : (secondary ? Color.primary.opacity(0.86) : Color.primary))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: content.heading.asText, active: agentActive)))
+
+                trailingLine1(ago: agoOnLine1 ? content.ago : nil)
+            }
+
+            if let detail = content.detail {
+                if showSeparateMetaLine {
+                    Text(detail.asText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(secondary ? 1 : 2)
+                        .truncationMode(.tail)
+                        .padding(.leading, 30)
+                } else {
+                    HStack(spacing: 6) {
+                        Text(detail.asText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(secondary ? 1 : 2)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 4)
+                        if let metaAgo {
+                            Text(verbatim: metaAgo)
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .fixedSize()
+                        }
+                    }
+                    .padding(.leading, 30)
+                }
+            }
+
+            if showSeparateMetaLine {
+                HStack(spacing: 6) {
+                    if let context = content.context {
+                        Text(verbatim: context)
+                            .font(content.detail == nil ? .caption : .caption2)
+                            .foregroundStyle(content.detail == nil ? .secondary : .tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let metaAgo {
+                            Spacer(minLength: 4)
+                            Text(verbatim: metaAgo)
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .fixedSize()
+                        }
+                    } else if let metaAgo {
+                        Text(verbatim: metaAgo)
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                            .fixedSize()
+                    }
+                }
+                .padding(.leading, 30)
+            }
+        }
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if selected {
+                shape
+                    .fill(Color.clear)
+                    .glassEffect(.regular, in: shape)
+            } else if let tint = attentionTint {
+                shape.fill(tint)
+            }
+        }
+        .overlay {
+            if !selected, let stroke = borderColor {
+                shape.strokeBorder(stroke, lineWidth: 1)
+            }
+        }
+        .contentShape(shape)
+    }
+
+    @ViewBuilder private func trailingLine1(ago: String?) -> some View {
+        switch item.status.state {
+        case "working":
+            ProgramStatusMark(state: "working", progress: item.status.progress, dotSize: 6.5)
+                .fixedSize()
+        case "blocked":
+            Text("Waiting")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.attention)
+                .fixedSize()
+        case "error":
+            Text("Failed")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.red)
+                .fixedSize()
+        default:
+            if let ago {
+                Text(verbatim: ago)
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var attentionTint: Color? {
+        switch item.status.state {
+        case "blocked": Color.attention.opacity(0.08)
+        case "error": Color.red.opacity(0.08)
+        default: nil
+        }
+    }
+
+    private var borderColor: Color? {
+        switch item.status.state {
+        case "blocked": Color.attention.opacity(0.28)
+        case "error": Color.red.opacity(0.28)
+        default: nil
+        }
+    }
+
+    private var tile: Program {
+        if let app = item.status.app, let p = Program.programs[app.lowercased()] { return p }
+        return .of(host.blocks[item.block]?.program)
     }
 }

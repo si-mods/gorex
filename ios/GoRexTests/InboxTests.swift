@@ -128,6 +128,60 @@ nonisolated final class InboxTests: XCTestCase {
         XCTAssertEqual(InboxItem(host: UUID(), session: "s", block: "b", window: .init(window_id: "w"), status: g).detail(title: "zsh"), "")
     }
 
+    /// Sidebar Inbox row content separates heading, detail, host/project context,
+    /// and relative age so none compete on a single truncated line, and avoids
+    /// repeating the project label when it matches the heading or detail.
+    @MainActor func testSidebarContent() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let en = Locale(identifier: "en")
+
+        // Multi-host working item without a detail message shows host · project.
+        let w = InboxItem(
+            host: UUID(),
+            session: "s",
+            block: "b",
+            window: .init(window_id: "w"),
+            status: record("omp", "working", at: now.timeIntervalSince1970 - 120),
+            project: "gorex"
+        )
+        XCTAssertEqual(
+            w.sidebarContent(title: "Aqara Coordinator", hostName: "alice-mac", multiHost: true, now: now, locale: en),
+            .init(heading: "Aqara Coordinator", detail: nil, context: "alice-mac · gorex", ago: "2m")
+        )
+        // Single-host omits the host name and keeps only the project label.
+        XCTAssertEqual(
+            w.sidebarContent(title: "Aqara Coordinator", hostName: "alice-mac", multiHost: false, now: now, locale: en),
+            .init(heading: "Aqara Coordinator", detail: nil, context: "gorex", ago: "2m")
+        )
+        // Project matching the heading is not repeated in context.
+        XCTAssertEqual(
+            w.sidebarContent(title: "gorex", hostName: "alice-mac", multiHost: true, now: now, locale: en),
+            .init(heading: "gorex", detail: nil, context: "alice-mac", ago: "2m")
+        )
+        XCTAssertEqual(
+            w.sidebarContent(title: "gorex", hostName: "alice-mac", multiHost: false, now: now, locale: en),
+            .init(heading: "gorex", detail: nil, context: nil, ago: "2m")
+        )
+        // Search also matches project name.
+        XCTAssertTrue(w.matches("GOREX", title: "Aqara Coordinator"))
+
+        // Actionable item with a detail message keeps detail separate from host · project.
+        var blocked = record("claude", "blocked", at: now.timeIntervalSince1970 - 10)
+        blocked.msg = "Approve bash command?"
+        let b = InboxItem(
+            host: UUID(),
+            session: "s",
+            block: "b",
+            window: .init(window_id: "w"),
+            status: blocked,
+            project: "backend"
+        )
+        XCTAssertEqual(
+            b.sidebarContent(title: "Fix auth", hostName: "dev-box", multiHost: true, now: now, locale: en),
+            .init(heading: "Fix auth", detail: "Approve bash command?", context: "dev-box · backend", ago: "now")
+        )
+    }
+
     /// A host lists its windows by their tiled blocks' records, leaves out
     /// idle ones, opens the block whose record it shows, and drops a done
     /// one once the user saw that block.

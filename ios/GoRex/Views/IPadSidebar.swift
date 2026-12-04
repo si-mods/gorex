@@ -223,6 +223,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         query: query,
                         collapsed: $collapsed,
                         places: places,
+                        style: .sidebar,
+                        current: current,
                         showHeader: false,
                         sectionHeaderInset: IPadSidebarMetrics.rowInnerPadding,
                         open: onSelect

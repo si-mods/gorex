@@ -4000,6 +4000,16 @@
         }
       }
     },
+    "Offline Hosts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线主机"
+          }
+        }
+      }
+    },
     "Offline: %@": {
       "localizations": {
         "zh-Hans": {
@@ -6748,6 +6758,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code 等代理在等你操作时会发来通知，App 在前台或刚切到后台时都有效。"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待中"
           }
         }
       }
