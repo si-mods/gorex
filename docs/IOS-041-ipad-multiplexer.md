@@ -3,14 +3,14 @@ name: IOS-041
 description: "Desktop-style iPad multiplexer experience extending IOS-040: simultaneous multi-pane tiling canvas, enriched floating header pill, high-density sidebar with path suffixes and floating bottom bar, and iPadOS 26 menu bar commands. Use when changing iPad multi-pane layout, sidebar density, or iPadOS menu commands."
 metadata:
   created: "2026-12-03"
-  updated: "2026-12-03"
+  updated: "2026-12-04"
 ---
 
 # IOS-041: iPad multiplexer layout
 
-Status: built (#1439).
+Status: built (#1439), extended to `regular × compact` (large iPhone landscape).
 
-This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to `regular × regular` screens (iPad and unfolded iPhone Duo): simultaneous multi-pane tiling, a refined left-aligned floating header capsule with project context and Tab/Session menu, a high-density desktop-style vertical sidebar (with responsive 216 pt / 58 pt widths below 860 pt for unfolded Duo portrait), and native iPadOS 26 menu bar commands.
+This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) to bring desktop-class terminal multiplexing to regular-width screens: `regular × regular` (iPad and unfolded iPhone Duo) and `regular × compact` (large iPhone in landscape, such as iPhone 17 Pro Max at 956 × 440 pt). It covers simultaneous multi-pane tiling, a refined left-aligned floating header capsule with project context and Tab/Session menu, a high-density desktop-style vertical sidebar (with responsive 216 pt / 58 pt widths below 860 pt), and native iPadOS 26 menu bar commands.
 
 ## Problem
 
@@ -68,6 +68,13 @@ Even with the three-state vertical sidebar from `IOS-040`, regular-width iPad wi
 
 - Publish active window actions through `FocusedValues` (`IPadMenuActions`: toggle sidebar, toggle compact rail, toggle inbox, focus search, new tab, split pane, close pane, next/previous pane).
 - Wire `CommandMenu("View")`, `CommandMenu("Tab")`, and `CommandMenu("Pane")` in `GoRexApp.swift` so iPadOS 26's top menu bar and hardware keyboard discoverability HUD show all actions with their shortcuts (`⌘\`, `⇧⌘\`, `⌘T`, `⌘D`, `⌘W`, `⌘[`, `⌘]`).
+
+### Large iPhone landscape (`regular × compact`) adaptation
+
+Large iPhones in landscape (e.g. iPhone 17 Pro Max at `956 × 440 pt`, safe area `832 × 419 pt`) have regular width (~832 pt) but compact height (~440 pt). Rather than falling back to the legacy system `NavigationSplitView`, they share the same `iPadShell` and rounded card canvas with two compact-height rules:
+
+1. **Compact-rail-first sidebar**: `regular × compact` keeps its own persisted `IPadSidebarState` (`iphoneLandscapeSidebarMode` / `iphoneLandscapeSidebarLastVisible`) defaulting to `.rail` (58 pt) instead of `.expanded`, preserving terminal width on rotation while letting users expand (pushing the canvas right without PTY reflow) or hide the sidebar.
+2. **Conditional simultaneous multi-pane tiling**: `IPadPaneTile.canTileSimultaneously` enables simultaneous multi-pane rendering when every pane frame meets minimum readable dimensions (`>= 220 pt` tall and `>= 220 pt` wide — e.g. 2- or 3-column pure horizontal splits). Whenever a vertical split or narrow column would squeeze any pane below those thresholds, the canvas stays mounted in single-pane focus mode (rendering the active pane at full card size without tearing down live `TerminalRepresentable` views) and displays the inline `PaneSwitcher` bar along the bottom of the card.
 
 ### Code
 

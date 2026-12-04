@@ -152,19 +152,29 @@ struct TerminalScreen: View {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
                 let topInset = iPadHeaderTop + 48
                 let bottomPad = IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom)
-                let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
+                let tileAll = canTileSimultaneously
+                let activeZoom = tileAll ? zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil } : nil
                 ForEach(pages) { pane in
-                    let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
-                    if !pane.leaving, let rawRect = cellRect, activeZoom == nil || activeZoom == pane.block {
-                        let current = pane.session === session
-                        let normalized = activeZoom == pane.block ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
+                    let current = pane.session === session
+                    let cellRect = cellsByBlock[pane.block]?.rect ?? (current ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
+                    let visible = !pane.leaving && cellRect != nil && (tileAll ? (activeZoom == nil || activeZoom == pane.block) : current)
+                    if visible, let rawRect = cellRect {
+                        let normalized = (!tileAll || activeZoom == pane.block) ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
                         let rect = IPadPaneTile.frame(
                             for: normalized,
                             in: pageSize,
                             topInset: topInset,
                             bottomPadding: bottomPad
                         )
-                        tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
+                        tiledPaneView(
+                            pane: pane,
+                            current: current,
+                            zoomed: activeZoom == pane.block,
+                            simultaneous: tileAll,
+                            rect: rect,
+                            background: Color(cgColor: bg.cgColor),
+                            scheme: scheme
+                        )
                     }
                 }
             } else {
@@ -248,7 +258,7 @@ struct TerminalScreen: View {
             // Ignore the horizontal side-status-bar safe area so the rail hugs the
             // physical right edge below the clock (matching KeyBar/ComposerBar).
             .overlay {
-                if paneCount > 1 && !isIPadTiled {
+                if paneCount > 1 && (!isIPadTiled || !canTileSimultaneously) {
                     paneBarOverlay
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: paneOverlayAlignment)
                         .ignoresSafeArea(.container, edges: sideBar ? .horizontal : [])
@@ -525,16 +535,34 @@ struct TerminalScreen: View {
             }
     }
 
-    /// Whether this terminal is running in a regular×regular window (iPad or unfolded iPhone Duo).
+    /// Whether this terminal is running in a regular-width window
+    /// (iPad, unfolded iPhone Duo, or large iPhone in landscape).
     private var isIPadRegular: Bool {
-        width == .regular && height == .regular
+        width == .regular
     }
 
-    /// Simultaneous single- or multi-pane rounded card canvas on iPad and unfolded iPhone Duo
-    /// (docs/IOS-041-ipad-multiplexer.md). Kept active across all regular×regular widths so
-    /// rotating or toggling the sidebar never tears down live `TerminalRepresentable` views.
+    private var isCompactHeight: Bool {
+        height == .compact
+    }
+
+    /// Rounded card canvas on regular-width windows (docs/IOS-041-ipad-multiplexer.md).
+    /// Kept active across all regular widths so rotating or toggling the sidebar never tears
+    /// down live `TerminalRepresentable` views.
     private var isIPadTiled: Bool {
         isIPadRegular
+    }
+
+    /// Whether multi-pane layouts render all panes simultaneously on this canvas.
+    /// Always `true` on `regular × regular` (iPad / unfolded Duo); on `regular × compact`
+    /// (large iPhone landscape), requires every pane to meet minimum readable dimensions.
+    private var canTileSimultaneously: Bool {
+        IPadPaneTile.canTileSimultaneously(
+            rects: paneCellList.map(\.rect),
+            in: pageSize,
+            topInset: iPadHeaderTop + 48,
+            bottomPadding: IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom),
+            compactHeight: isCompactHeight
+        )
     }
 
     private func makeTerminalCommands() -> IPadTerminalCommands {
@@ -614,7 +642,7 @@ struct TerminalScreen: View {
     /// Renders one rounded terminal card inside the iPad tiled canvas,
     /// with a top-right `⋯` action menu and seamless terminal-colored inner padding.
     @ViewBuilder
-    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
+    private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, simultaneous: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
         let rimSpec = GlassPanelRimSpec.resolve(role: .tiledPane(focused: current), isDark: scheme == .dark)
         let paneOverflowRight = IPadPaneTile.offscreenTrailing(
@@ -622,6 +650,13 @@ struct TerminalScreen: View {
             canvasWidth: pageSize.width,
             pushedOffsetX: pushedTrailingOverflow
         )
+        let showsFallbackPaneBar = current && paneCount > 1 && !simultaneous
+        let effectiveKeyBarShift: CGFloat = paneOverflowRight > 0
+            ? -paneOverflowRight / 2
+            : (showsFallbackPaneBar ? keyBarShift : 0)
+        let effectiveComposerReserve: CGFloat = showsFallbackPaneBar
+            ? max(paneOverflowRight, composerTrailingReserve)
+            : paneOverflowRight
         ZStack(alignment: .topTrailing) {
             ZStack {
                 TerminalRepresentable(
@@ -635,9 +670,9 @@ struct TerminalScreen: View {
                     composerMode: composerMode && current,
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
-                    keyBarShift: paneOverflowRight > 0 ? -paneOverflowRight / 2 : 0,
-                    composerTrailingReserve: paneOverflowRight,
-                    paneRailVisible: false,
+                    keyBarShift: effectiveKeyBarShift,
+                    composerTrailingReserve: effectiveComposerReserve,
+                    paneRailVisible: showsFallbackPaneBar && paneRailVisible,
                     hideKeyBar: !current,
                     inTiledCard: true,
                     onPage: true,
@@ -663,7 +698,7 @@ struct TerminalScreen: View {
                 }
             }
 
-            tiledPaneMenu(block: pane.block, zoomed: zoomed)
+            tiledPaneMenu(block: pane.block, zoomed: zoomed, canZoom: simultaneous && paneCount > 1)
                 .padding(.top, 8)
                 .padding(.trailing, 8)
         }
@@ -682,11 +717,12 @@ struct TerminalScreen: View {
     }
 
     /// Per-pane top-right `⋯` action menu on iPad tiled cards (Split Right, Split Down, Zoom, Close).
-    private func tiledPaneMenu(block: String, zoomed: Bool) -> some View {
+    private func tiledPaneMenu(block: String, zoomed: Bool, canZoom: Bool) -> some View {
         TiledPaneMenu(
             block: block,
             zoomed: zoomed,
-            canZoomOrClose: paneCount > 1,
+            canZoom: canZoom,
+            canClose: paneCount > 1,
             onSplitRight: { splitPane(block, direction: "horizontal") },
             onSplitDown: { splitPane(block, direction: "vertical") },
             onToggleZoom: { toggleZoomPane(block) },
@@ -812,9 +848,18 @@ struct TerminalScreen: View {
         IPadSafeArea.isSideStatusBar(left: i.left, right: i.right, top: i.top)
     }
 
+    private var tiledCardHorizontalInset: CGFloat {
+        isIPadTiled ? (IPadPaneTile.outerPadding + IPadPaneTile.innerPaddingHorizontal) : 0
+    }
+
+    private var tiledCardBottomLift: CGFloat {
+        guard isIPadTiled else { return 0 }
+        return IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom) + 4
+    }
+
     private var panePlacement: PaneBarPlacement {
         paneBarPlacement(
-            pageWidth: pageSize.width,
+            pageWidth: max(0, pageSize.width - 2 * tiledCardHorizontalInset),
             paneCount: paneCount,
             hasBar: hasBar,
             composerMode: composerMode,
@@ -861,8 +906,8 @@ struct TerminalScreen: View {
                     maxHorizontalWidth: maxWidth
                 )
             }
-            .padding(.leading, leadingOffset)
-            .padding(.bottom, max(0, (KeyBar.height - PaneBar.height) / 2))
+            .padding(.leading, leadingOffset + tiledCardHorizontalInset)
+            .padding(.bottom, max(0, (KeyBar.height - PaneBar.height) / 2) + tiledCardBottomLift)
             .transition(.opacity.combined(with: .scale(scale: 0.94)))
         case .bottomInlineComposer(_, let maxWidth):
             OwnBody {
@@ -877,8 +922,8 @@ struct TerminalScreen: View {
                     maxHorizontalWidth: maxWidth
                 )
             }
-            .padding(.trailing, 10)
-            .padding(.bottom, ComposerBar.gap + max(0, (ComposerBar.baseHeight - PaneBar.height) / 2))
+            .padding(.trailing, 10 + tiledCardHorizontalInset)
+            .padding(.bottom, ComposerBar.gap + max(0, (ComposerBar.baseHeight - PaneBar.height) / 2) + tiledCardBottomLift)
             .transition(.opacity.combined(with: .scale(scale: 0.94)))
         case .trailingRail:
             OwnBody {
@@ -892,8 +937,8 @@ struct TerminalScreen: View {
                     axis: .vertical
                 )
             }
-            .padding(.trailing, paneRailTrailingPadding(sideBar: sideBar, rightInset: sideRightInset))
-            .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 12)
+            .padding(.trailing, paneRailTrailingPadding(sideBar: sideBar, rightInset: sideRightInset) + tiledCardHorizontalInset)
+            .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 12 + tiledCardBottomLift)
             .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
     }
@@ -2363,27 +2408,30 @@ private struct IPadWindowMenu: View, Equatable {
 private struct TiledPaneMenu: View, Equatable {
     let block: String
     let zoomed: Bool
-    let canZoomOrClose: Bool
+    let canZoom: Bool
+    let canClose: Bool
     let onSplitRight: () -> Void
     let onSplitDown: () -> Void
     let onToggleZoom: () -> Void
     let onClose: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.block == rhs.block && lhs.zoomed == rhs.zoomed && lhs.canZoomOrClose == rhs.canZoomOrClose
+        lhs.block == rhs.block && lhs.zoomed == rhs.zoomed && lhs.canZoom == rhs.canZoom && lhs.canClose == rhs.canClose
     }
 
     var body: some View {
         Menu {
             Button("Split Right", systemImage: "rectangle.split.2x1", action: onSplitRight)
             Button("Split Down", systemImage: "rectangle.split.1x2", action: onSplitDown)
-            if canZoomOrClose {
+            if canZoom {
                 Divider()
                 Button(
                     zoomed ? "Unzoom Pane" : "Zoom Pane",
                     systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                     action: onToggleZoom
                 )
+            }
+            if canClose {
                 Divider()
                 Button("Close Pane", systemImage: "xmark", role: .destructive, action: onClose)
             }

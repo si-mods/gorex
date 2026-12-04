@@ -39,9 +39,12 @@ struct HostListView: View {
     @State private var expanded: Set<String> = []
     @AppStorage("expanded") private var expandedText = ""
     @AppStorage("developerMode") private var developerMode = false
-    /// iPad three-state vertical sidebar state (docs/IOS-040-ipad-vertical-sidebar.md).
+    /// Three-state vertical sidebar state (docs/IOS-040-ipad-vertical-sidebar.md).
     /// Kept in view state like `expanded` so width transitions animate immediately.
+    /// `landscapeSidebar` stores large iPhone landscape (`regular × compact`) separately,
+    /// defaulting to `.rail` so rotating a phone leaves maximum width for the terminal.
     @State private var ipadSidebar: IPadSidebarState
+    @State private var landscapeSidebar: IPadSidebarState
     @State private var sidebarCommandActions = IPadSidebarActions()
     @State private var inbox = false
     @State private var query = ""
@@ -102,17 +105,22 @@ struct HostListView: View {
     init() {
         _expanded = State(initialValue: Set(UserDefaults.standard.string(forKey: "expanded")?
             .split(separator: "\n").map(String.init) ?? []))
-        let mode = UserDefaults.standard.string(forKey: "ipadSidebarMode").flatMap(IPadSidebarMode.init(rawValue:)) ?? .expanded
-        let last = UserDefaults.standard.string(forKey: "ipadSidebarLastVisible").flatMap(IPadSidebarMode.init(rawValue:)) ?? .expanded
-        _ipadSidebar = State(initialValue: IPadSidebarState(mode: mode, lastVisible: last))
+        let loadSidebar = { (compactHeight: Bool) -> IPadSidebarState in
+            let fallback = IPadSidebarState.defaultState(compactHeight: compactHeight)
+            let mode = UserDefaults.standard.string(forKey: IPadSidebarState.modeKey(compactHeight: compactHeight))
+                .flatMap(IPadSidebarMode.init(rawValue:)) ?? fallback.mode
+            let last = UserDefaults.standard.string(forKey: IPadSidebarState.lastVisibleKey(compactHeight: compactHeight))
+                .flatMap(IPadSidebarMode.init(rawValue:)) ?? fallback.lastVisible
+            return IPadSidebarState(mode: mode, lastVisible: last)
+        }
+        _ipadSidebar = State(initialValue: loadSidebar(false))
+        _landscapeSidebar = State(initialValue: loadSidebar(true))
     }
 
     var body: some View {
         Group {
             if useIPadSidebar {
                 iPadShell
-            } else if width == .regular {
-                split
             } else {
                 stack
             }
@@ -204,21 +212,33 @@ struct HostListView: View {
         }
     }
 
-    /// Whether to use the Safari-style three-state vertical sidebar (iPad and unfolded iPhone Duo).
+    /// Whether to use the Safari-style three-state vertical sidebar (iPad, unfolded iPhone Duo,
+    /// and large iPhone in landscape).
     private var useIPadSidebar: Bool {
-        width == .regular && height == .regular
+        width == .regular
     }
 
-    private var ipadSidebarState: IPadSidebarState { ipadSidebar }
+    private var isCompactHeight: Bool {
+        height == .compact
+    }
+
+    private var ipadSidebarState: IPadSidebarState {
+        isCompactHeight ? landscapeSidebar : ipadSidebar
+    }
 
     private func updateIPadSidebar(_ mutate: (inout IPadSidebarState) -> Void) {
-        var next = ipadSidebar
+        let compactHeight = isCompactHeight
+        var next = compactHeight ? landscapeSidebar : ipadSidebar
         mutate(&next)
         withAnimation(still ? nil : .spring(duration: 0.28, bounce: 0.08)) {
-            ipadSidebar = next
+            if compactHeight {
+                landscapeSidebar = next
+            } else {
+                ipadSidebar = next
+            }
         }
-        UserDefaults.standard.set(next.mode.rawValue, forKey: "ipadSidebarMode")
-        UserDefaults.standard.set(next.lastVisible.rawValue, forKey: "ipadSidebarLastVisible")
+        UserDefaults.standard.set(next.mode.rawValue, forKey: IPadSidebarState.modeKey(compactHeight: compactHeight))
+        UserDefaults.standard.set(next.lastVisible.rawValue, forKey: IPadSidebarState.lastVisibleKey(compactHeight: compactHeight))
     }
 
     private func toggleIPadSidebarVisibility() {
@@ -425,34 +445,6 @@ struct HostListView: View {
         .hidden()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    /// The sidebar and the terminal beside it, on a wide window.
-    private var split: some View {
-        NavigationSplitView {
-            list
-        } detail: {
-            ZStack {
-                let targetBg: VTerminal.RGB? = path.last
-                    .flatMap { store.host($0.host) }
-                    .flatMap { TerminalSession.initialBackground(for: $0) }
-                (targetBg.map { Color(cgColor: $0.cgColor) } ?? ScreenStyle.shared.background ?? Color.page)
-                    .ignoresSafeArea()
-
-                // A terminal of its own for each target: the last one
-                // closes as the next opens.
-                if let t = path.last, let host = store.host(t.host) {
-                    // A row tapped in the sidebar fades to its terminal
-                    // (openRow); every other open cuts.
-                    TerminalScreen(target: t, host: host, go: go).id(t)
-                        .transition(.opacity)
-                } else {
-                    ContentUnavailableView("No Tab Open", systemImage: "terminal",
-                                           description: Text("Choose a tab in the list."))
-                        .background(Color.page)
-                }
-            }
-        }
     }
 
     /// The list, and the terminal pushed over it, on a narrow window.
