@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed opening or closing the sidebar on unfolded iPhone Duo in landscape resizing the terminal; the pane now slides smoothly without reflowing text.
 - In non-fullscreen iPad windows, Compact Rail now places the sidebar toggle button on the top bar beside the traffic lights just like hidden mode, keeping the icon rail clean.
 - Fixed closing the active tab from the iPad sidebar context menu leaving the right-hand terminal pane open on a "not found" error; it now switches to an adjacent tab or clears cleanly.
 - Moved the iPad sidebar toggle button to the top-right corner of the sidebar header, matching Apple's iPadOS 26 apps and keeping it clear of the top-left window controls.
@@ -281,6 +282,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复展开态 iPhone Duo 横屏切换侧边栏时触发终端重新调整尺寸与文字重排的问题，现在终端画布仅平滑平移不再 resize。
 - 在 iPad 非全屏窗口模式下，紧凑图标栏（Compact Rail）的侧边栏切换按钮改为放在顶栏红绿灯右侧，与隐藏态位置一致。
 - 修复在 iPad 侧边栏长按关闭当前正在查看的标签页时，右侧内容区仍停留在已关闭会话并报「未找到」的问题，现在会自动切到相邻标签页或清空为空状态。
 - 参照 iPadOS 26 系统官方应用布局，将侧边栏切换按钮移至侧边栏顶栏右上角，自然避开左上角红绿灯窗口控制按钮。

@@ -161,7 +161,6 @@ struct TerminalScreen: View {
                             for: normalized,
                             in: pageSize,
                             topInset: topInset,
-                            trailingInset: resolvedSideBar ? resolvedTrailingInset : 0,
                             bottomPadding: bottomPad
                         )
                         tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
@@ -198,7 +197,7 @@ struct TerminalScreen: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .onAppear { Toasts.shared.mount(toastSlot) }
             .onDisappear { Toasts.shared.unmount(toastSlot) }
-            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, insets: Self.windowInsets))
+            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, tiled: isIPadTiled, insets: Self.windowInsets))
             .ignoresSafeArea(.keyboard)
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
             .background {
@@ -784,8 +783,18 @@ struct TerminalScreen: View {
     /// grid fills the window. A phone gives both sides up, its page being the
     /// window; a wide window gives up the column's own side only, or its page
     /// would reach under the list.
-    private static func edges(side: Bool, row: Bool, insets: UIEdgeInsets) -> Edge.Set {
-        guard side else { return .top }
+    ///
+    /// On the regular×regular tiled canvas (iPad and unfolded iPhone Duo),
+    /// `HostListView.iPadShell` already keeps the detail column inside the
+    /// horizontal safe area and translates it via `.offset(x:)` when the
+    /// sidebar expands. Ignoring `.trailing`/`.leading` here would expand
+    /// `pageSize.width` into the side status bar only while unpushed and
+    /// collapse it back when pushed off-screen, triggering a spurious PTY
+    /// resize on every sidebar toggle. Keeping horizontal safe-area respect
+    /// keeps `pageSize.width` constant while `.background` still fills behind
+    /// the side status bar.
+    static func edges(side: Bool, row: Bool, tiled: Bool = false, insets: UIEdgeInsets) -> Edge.Set {
+        guard !tiled, side else { return .top }
         if row { return .horizontal }
         let column: Edge.Set = insets.left > insets.right ? .leading : .trailing
         return [.top, column]
@@ -799,15 +808,6 @@ struct TerminalScreen: View {
         }
         let w = Self.windowInsets
         return (w.left, w.right, statusBar > 0 ? statusBar : w.top, w.bottom)
-    }
-
-    private var resolvedSideBar: Bool {
-        let s = resolvedSafeArea
-        return sideBar || IPadSafeArea.isSideStatusBar(left: s.left, right: s.right, top: s.top)
-    }
-
-    private var resolvedTrailingInset: CGFloat {
-        max(sideRightInset, resolvedSafeArea.right)
     }
 
     private var resolvedSafeAreaBottom: CGFloat {
