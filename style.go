@@ -20,6 +20,10 @@ type colors struct {
 	bgTop, bgMid, bgLow, bgBottom, bgTint ui.Color
 
 	card, cardFocused, cardBorder, cardBorderFocused ui.Color
+	paneRimOuter, paneRimOuterFocused                ui.Color
+	paneRimInner, paneRimInnerFocused                ui.Color
+	paneRimBevel, paneRimBevelFocused                ui.Color
+	paneDimScrim                                     ui.Color
 	shadow, shadowFocused                            ui.Color
 
 	text, textMuted, textFaint, iconMuted ui.Color
@@ -154,8 +158,10 @@ type inkSteps struct {
 	hover, pressed, tabHover, tabSep, groupFace, panelBorder, folderTileBorder float32
 	// White ink.
 	cardBorder, cardBorderFocused, track, trackBorder, tabActive, pillFace, pillShadow, pillLift float32
+	paneRimInner, paneRimInnerFocused, paneRimBevel, paneRimBevelFocused                         float32
 	// Black ink.
-	liftShadow, folderTileShadow float32
+	liftShadow, folderTileShadow                    float32
+	paneRimOuter, paneRimOuterFocused, paneDimScrim float32
 	// panel and accent at an alpha.
 	panelGlass, panelSel float32
 }
@@ -163,14 +169,18 @@ type inkSteps struct {
 var lightInk = inkSteps{
 	hover: 0.055, pressed: 0.1, tabHover: 0.05, tabSep: 0.13, groupFace: 0.045, panelBorder: 0.08, folderTileBorder: 0.10,
 	cardBorder: 0.72, cardBorderFocused: 1, track: 0.34, trackBorder: 0.45, tabActive: 0.97, pillFace: 0.45, pillShadow: 0.06, pillLift: 0.92,
+	paneRimInner: 0.48, paneRimInnerFocused: 0.78, paneRimBevel: 0.18, paneRimBevelFocused: 0.38,
 	liftShadow: 0.06, folderTileShadow: 0.10,
+	paneRimOuter: 0.07, paneRimOuterFocused: 0.11, paneDimScrim: 0.045,
 	panelGlass: 0.80, panelSel: 0.12,
 }
 
 var darkInk = inkSteps{
 	hover: 0.08, pressed: 0.14, tabHover: 0.10, tabSep: 0.14, groupFace: 0.05, panelBorder: 0.1, folderTileBorder: 0.12,
 	cardBorder: 0.05, cardBorderFocused: 0.14, track: 0.06, trackBorder: 0.06, tabActive: 0.14, pillFace: 0.14, pillShadow: 0, pillLift: 0.24,
+	paneRimInner: 0.11, paneRimInnerFocused: 0.22, paneRimBevel: 0.06, paneRimBevelFocused: 0.14,
 	liftShadow: 0.18, folderTileShadow: 0.32,
+	paneRimOuter: 0.36, paneRimOuterFocused: 0.50, paneDimScrim: 0.14,
 	panelGlass: 0.78, panelSel: 0.18,
 }
 
@@ -195,7 +205,11 @@ func derive(s seeds) colors {
 
 		card: s.card, cardFocused: s.cardFocused,
 		cardBorder: ink(white, st.cardBorder), cardBorderFocused: ink(white, st.cardBorderFocused),
-		shadow: s.shadow, shadowFocused: s.shadowFocused,
+		paneRimOuter: ink(black, st.paneRimOuter), paneRimOuterFocused: ink(black, st.paneRimOuterFocused),
+		paneRimInner: ink(white, st.paneRimInner), paneRimInnerFocused: ink(white, st.paneRimInnerFocused),
+		paneRimBevel: ink(white, st.paneRimBevel), paneRimBevelFocused: ink(white, st.paneRimBevelFocused),
+		paneDimScrim: ink(black, st.paneDimScrim),
+		shadow:       s.shadow, shadowFocused: s.shadowFocused,
 
 		text: s.text, textMuted: s.textMuted, textFaint: s.textFaint, iconMuted: s.iconMuted,
 		hover: ink(contrast, st.hover), pressed: ink(contrast, st.pressed),
