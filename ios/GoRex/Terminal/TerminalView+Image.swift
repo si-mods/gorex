@@ -42,12 +42,13 @@ extension TerminalView: UIContextMenuInteractionDelegate {
     ) -> UIContextMenuConfiguration? {
         guard location.y >= inset, let hit = readKittyImage(at: location) else { return nil }
         hideSelection()
+        pendingImagePreview = hit
         let image = hit.image
         let cgImage = hit.cgImage
         let sourceRect = hit.rect
         return UIContextMenuConfiguration(
             identifier: nil,
-            previewProvider: { KittyImagePreviewController(image: image) },
+            previewProvider: nil,
             actionProvider: { [weak self] _ in
                 var children: [UIMenuElement] = []
 
@@ -121,6 +122,66 @@ extension TerminalView: UIContextMenuInteractionDelegate {
         )
     }
 
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        kittyTargetedPreview()
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        kittyTargetedPreview()
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        willEndFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        if let animator {
+            animator.addCompletion { [weak self] in
+                self?.pendingImagePreview = nil
+            }
+        } else {
+            pendingImagePreview = nil
+        }
+    }
+
+    private func kittyTargetedPreview() -> UITargetedPreview? {
+        guard let hit = pendingImagePreview else { return nil }
+        let maxSide: CGFloat = 320
+        let size = hit.image.size
+        let previewSize: CGSize
+        if size.width > 0, size.height > 0 {
+            let scale = min(maxSide / size.width, maxSide / size.height, 1)
+            previewSize = CGSize(
+                width: max(48, round(size.width * scale)),
+                height: max(48, round(size.height * scale))
+            )
+        } else {
+            previewSize = CGSize(width: 48, height: 48)
+        }
+
+        let iv = UIImageView(image: hit.image)
+        iv.contentMode = .scaleAspectFit
+        iv.backgroundColor = .clear
+        iv.frame = CGRect(origin: .zero, size: previewSize)
+
+        let params = UIPreviewParameters()
+        params.backgroundColor = .clear
+        // Explicit sharp-corner rect removes the system rounded-corner mask.
+        params.visiblePath = UIBezierPath(rect: iv.bounds)
+
+        let center = hit.rect.isEmpty
+            ? CGPoint(x: bounds.midX, y: bounds.midY)
+            : CGPoint(x: hit.rect.midX, y: hit.rect.midY)
+        let target = UIPreviewTarget(container: self, center: center)
+        return UITargetedPreview(view: iv, parameters: params, target: target)
+    }
+
     private func shareKittyImage(_ image: UIImage, from rect: CGRect) {
         let items: [Any] = [image.pngData() ?? image]
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
@@ -129,38 +190,5 @@ extension TerminalView: UIContextMenuInteractionDelegate {
             pop.sourceRect = rect.isEmpty ? CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1) : rect
         }
         PairingPresenter.presentViewController(vc)
-    }
-}
-
-/// Crisp preview controller shown inside the iOS context menu when long-pressing
-/// a Kitty image.
-private final class KittyImagePreviewController: UIViewController {
-    private let image: UIImage
-
-    init(image: UIImage) {
-        self.image = image
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .clear
-        let iv = UIImageView(image: image)
-        iv.contentMode = .scaleAspectFit
-        iv.frame = view.bounds
-        iv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(iv)
-
-        let maxSide: CGFloat = 320
-        let size = image.size
-        if size.width > 0, size.height > 0 {
-            let scale = min(maxSide / size.width, maxSide / size.height, 1)
-            preferredContentSize = CGSize(
-                width: max(48, round(size.width * scale)),
-                height: max(48, round(size.height * scale))
-            )
-        }
     }
 }
