@@ -205,14 +205,22 @@ type App struct {
 	postMu sync.Mutex
 	posted []func()
 	// ctx and rev keep redraw requests available to menu callbacks and goroutines.
-	ctx       *ui.Context
-	rev       *ui.Signal[uint64]
-	invQueued atomic.Bool
+	ctx         *ui.Context
+	rev         *ui.Signal[uint64]
+	invQueued   atomic.Bool
+	invDeferred bool
 }
 
 // invalidate bumps the window's revision signal so ui.Dynamic rebuilds.
+// While a pointer drag (sidebar edge or pane divider) is active, full
+// tree rebuilds are deferred until release so MyGo keeps pointer capture
+// on the dragged element.
 func (a *App) invalidate() {
 	if a.rev == nil {
+		return
+	}
+	if a.edgeDrag || a.dividerNow {
+		a.invDeferred = true
 		return
 	}
 	if a.ctx != nil {
@@ -221,6 +229,10 @@ func (a *App) invalidate() {
 		}
 		a.ctx.Post(func() {
 			a.invQueued.Store(false)
+			if a.edgeDrag || a.dividerNow {
+				a.invDeferred = true
+				return
+			}
 			a.rev.Set(a.rev.Peek() + 1)
 		})
 		return

@@ -900,11 +900,12 @@ func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.
 				a.dividerDrag = true
 				splitSig.Set(splitSig.Peek() + 1)
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if dragging {
 				dragging = false
 				a.dividerDrag = false
 				a.dividerNow = false
+				a.invDeferred = false
 				a.changed()
 				a.invalidate()
 			}

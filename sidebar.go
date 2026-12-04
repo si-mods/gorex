@@ -618,11 +618,12 @@ func (a *App) sidebarEdge(k *colors, right bool, wSig *ui.Signal[float32]) {
 				prefs.SidebarWidth = w
 				wSig.Set(w)
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if !a.edgeDrag {
 				return
 			}
 			a.edgeDrag = false
+			a.invDeferred = false
 			dragging.Set(false)
 			saveSettings()
 			a.invalidate()
