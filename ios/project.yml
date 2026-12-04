@@ -220,6 +220,7 @@ targets:
       - GoRex/Gallery/GalleryStore.swift
       - GoRex/Gallery/PaneGallery.swift
       - GoRex/Terminal/ImageQR.swift
+      - GoRex/Terminal/PhotoLibraryWriter.swift
       - GoRex/Terminal/Archive.swift
       - GoRex/Terminal/FbankFrontend.swift
       - GoRex/Terminal/QwenTokenizer.swift

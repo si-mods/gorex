@@ -58,6 +58,40 @@ nonisolated final class ImageActionsTests: XCTestCase {
         XCTAssertNil(RGBAImage.makeCGImage(rgba: Data([1, 2, 3]), width: 2, height: 2))
     }
 
+    @MainActor func testPhotoSaverChangeBlockRunsOnBackgroundQueueWithoutMainActorTrap() async throws {
+        final class Capture: @unchecked Sendable {
+            let lock = NSLock()
+            var received: Data?
+            var ranOffMainThread = false
+        }
+
+        let payload = Data([0x89, 0x50, 0x4E, 0x47])
+        let capture = Capture()
+
+        try await PhotoLibraryWriter.save(
+            data: payload,
+            perform: { changeBlock in
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        changeBlock()
+                        continuation.resume()
+                    }
+                }
+            },
+            addResource: { bytes in
+                capture.lock.withLock {
+                    capture.received = bytes
+                    capture.ranOffMainThread = !Thread.isMainThread
+                }
+            }
+        )
+
+        capture.lock.withLock {
+            XCTAssertEqual(capture.received, payload)
+            XCTAssertTrue(capture.ranOffMainThread)
+        }
+    }
+
     private func makeQRCodeCGImage(_ text: String) throws -> CGImage {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)

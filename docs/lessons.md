@@ -548,3 +548,9 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Trigger:** desktop UI code draws text or a glyph on a semantic fill (`k.attention`, `k.danger`, `k.emptyMark`) with a literal color (`ui.Hex("#ffffff")`, `ui.Hex("#10151c")`) instead of deriving contrast from the fill.
 - **Check:** use `inkOnFill(bg)` (`style.go`) so darker or lighter theme overrides keep readable contrast; `go test . -run "TestDesignTokens|TestInboxBadgeColors"` enforces no new color literals in UI code and checks badge contrast across dark and light themed fills.
 - **Source:** #1421 hardcoded `ui.Hex("#10151c")` on `k.attention` in `inboxBadgeColors`, which looked fine on the default bright amber (`#f59e0b`) but rendered dark ink on a dark amber badge in themes with a darker `attention` color; fixed in this PR.
+
+### Background ObjC callback closures inside `@MainActor` (Swift 6)
+- **Trigger:** iOS code passes a closure to an Objective-C/system API whose completion or work block runs on a background dispatch queue (such as `PHPhotoLibrary.shared().performChanges`) from inside a `@MainActor` type or function (the default under `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`).
+- **Check:** Swift 6 compiles non-`@Sendable` closures formed inside `@MainActor` with a runtime `_swift_task_checkIsolatedSwift` / `dispatch_assert_queue` trap on the main queue, which crashes with `EXC_BREAKPOINT` as soon as the framework invokes the block off-main. Extract the call into a `nonisolated` helper (with `@Sendable` closure parameters when injectable) and add a unit test that invokes the block on `DispatchQueue.global().async`.
+- **Source:** #1508 called `PHPhotoLibrary.shared().performChanges { ... }` directly inside `@MainActor enum PhotoSaver`, crashing TestFlight build 1.1 (370) in `_dispatch_assert_queue_fail` when saving a Kitty image to Photos; fixed in this PR.
+

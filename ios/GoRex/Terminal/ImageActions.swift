@@ -52,10 +52,7 @@ enum PhotoSaver {
             return
         }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                let req = PHAssetCreationRequest.forAsset()
-                req.addResource(with: .photo, data: data, options: nil)
-            }
+            try await PhotoLibraryWriter.save(data: data)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             Toasts.shared.status(String(localized: "Saved to Photos"))
         } catch {
