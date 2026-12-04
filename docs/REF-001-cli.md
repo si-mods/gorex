@@ -3,7 +3,7 @@ name: REF-001
 description: "The `gorex` command line: the commands that drive sessions without a window, and the agent hooks. Use when you add or change a CLI command."
 metadata:
   created: "2026-10-28"
-  updated: "2026-11-30"
+  updated: "2026-12-04"
 ---
 
 # REF-001: gorex command line
@@ -61,7 +61,7 @@ gorex hosts [ls] [--json]
 gorex [-S HOST] pair [--json]
 gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
 gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY
-gorex server restart | upgrade
+gorex server status [--json] | restart | upgrade
 gorex update
 gorex config path | config check [FILE] | config reload | config get agent-highlight [--json] | config set agent-highlight on|off
 gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]

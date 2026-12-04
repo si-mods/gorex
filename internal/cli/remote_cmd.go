@@ -1,26 +1,31 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"gorex/internal/rex"
+	"gorex/internal/rexapi"
 )
 
-// serverCmd restarts the local server, so that a new one takes its place: it
-// starts the sessions of the layout again, as the server after a crash does.
-// It starts no server itself, which one run from an SSH session would end
-// with it: the app, or the next command, starts it.
+// serverCmd inspects, restarts, or upgrades the local server. Restart starts
+// the sessions of the layout again, as the server after a crash does; it
+// starts no server itself, which one run from an SSH session would end with
+// it: the app, or the next command, starts it.
 func serverCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if serverTarget != "" {
 		fmt.Fprintln(errOut, "gorex server: this changes the local server only")
 		return ExitUsage, true
 	}
 	usage := func() (int, bool) {
-		fmt.Fprintln(errOut, "gorex server: restart | upgrade")
+		fmt.Fprintln(errOut, "gorex server: status [--json] | restart | upgrade")
 		return ExitUsage, true
+	}
+	if len(args) >= 1 && args[0] == "status" {
+		return serverStatusCmd(args[1:], out, errOut)
 	}
 	if len(args) != 1 || (args[0] != "restart" && args[0] != "upgrade") {
 		return usage()
@@ -86,6 +91,57 @@ func serverCmd(args []string, out, errOut io.Writer) (int, bool) {
 		time.Sleep(250 * time.Millisecond)
 	}
 	fmt.Fprintln(out, "stopped; the next server brings the sessions back")
+	return ExitOK, true
+}
+
+// serverStatusCmd queries the local Rex API gateway's server.status method,
+// matching `rex server status --json` so SSH clients can discover listeners.
+func serverStatusCmd(args []string, out, errOut io.Writer) (int, bool) {
+	fs := flagSet("server status", errOut)
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args); err != nil {
+		return ExitUsage, true
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(errOut, "gorex server status: unexpected argument")
+		return ExitUsage, true
+	}
+	raw, apiErr, err := rexapi.CallGateway(rexapi.SocketPath(), "server.status", nil, 10*time.Second)
+	if err != nil {
+		fmt.Fprintln(errOut, "gorex server status:", err)
+		return ExitServer, true
+	}
+	if apiErr != nil {
+		fmt.Fprintf(errOut, "gorex server status: %s: %s\n", apiErr.Code, apiErr.Message)
+		return ExitFailed, true
+	}
+	if *asJSON {
+		var res any
+		if err := json.Unmarshal(raw, &res); err != nil {
+			fmt.Fprintln(errOut, "gorex server status: the gateway's answer is not JSON")
+			return ExitFailed, true
+		}
+		WriteJSON(out, res)
+		return ExitOK, true
+	}
+	var st struct {
+		PID          int               `json:"pid"`
+		SessionCount int               `json:"session_count"`
+		APIRevision  int               `json:"api_revision"`
+		Listeners    []rexapi.Listener `json:"listeners"`
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		fmt.Fprintln(errOut, "gorex server status: the gateway's answer is not JSON")
+		return ExitFailed, true
+	}
+	fmt.Fprintf(out, "running (pid %d, sessions %d, api v%d)\n", st.PID, st.SessionCount, st.APIRevision)
+	for _, l := range st.Listeners {
+		primary := ""
+		if l.Primary {
+			primary = " (primary)"
+		}
+		fmt.Fprintf(out, "  %s%s\n", l.Endpoint, primary)
+	}
 	return ExitOK, true
 }
 

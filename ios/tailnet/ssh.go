@@ -1143,18 +1143,47 @@ func (p *pooledSSH) rexEndpoint(ctx context.Context, id string, h sshHost) (sshE
 // and nushell do not), and a Windows sshd has no sh to wrap it in.
 var rexCLIs = []string{"gorex", "rex"}
 
-// rexStatus asks the host's Rex server where it listens; lanStatus is
-// the rexapi LAN gateway's state, which names whether it has a pairing
-// token; lanTokens prints that token (docs/IOS-024). Each runs after a
-// name of rexCLIs. rexProbe finds the socket among the usual paths
-// when status names none, the same list the design's fallback walks;
-// it exits non-zero when none exists.
+// rexStatus asks the host's Rex server where it listens; rexAPIStatus is
+// the equivalent call for GoRex builds that predate `gorex server status`;
+// lanStatus is the rexapi LAN gateway's state, which names whether it has a
+// pairing token; lanTokens prints that token (docs/IOS-024). rexProbe finds
+// the socket among GoRex's rexapi.sock locations first and upstream rex's
+// usual paths next when status names none, the same list the design's
+// fallback walks; it exits non-zero when none exists.
 const (
-	rexStatus = `server status --json`
-	lanStatus = `rexapi lan status`
-	lanTokens = `rexapi lan token show`
-	rexProbe  = `sh -c 'for p in "$XDG_RUNTIME_DIR/rex/server.sock" "$HOME/.local/share/rex/server.sock" /run/rex/server.sock /var/run/rex/server.sock "$HOME/Library/Application Support/rex/server.sock"; do [ -S "$p" ] && { echo "$p"; break; }; done'`
+	rexStatus    = `server status --json`
+	rexAPIStatus = `rexapi call server.status`
+	lanStatus    = `rexapi lan status`
+	lanTokens    = `rexapi lan token show`
+	rexProbe     = `sh -c 'for p in "$GOREX_REXAPI_SOCKET" "${GOREX_DIR:+$GOREX_DIR/rexapi.sock}" "$HOME/.gorex/rexapi.sock" "$HOME/Library/Application Support/GoRex/rexapi.sock" "${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/GoRex/rexapi.sock}" "$HOME/.config/GoRex/rexapi.sock" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/rex/server.sock}" "$HOME/.local/share/rex/server.sock" /run/rex/server.sock /var/run/rex/server.sock "$HOME/Library/Application Support/rex/server.sock"; do [ -n "$p" ] && [ -S "$p" ] && { echo "$p"; break; }; done'`
 )
+
+// rexStatusCommands are the status queries discovery tries in order, one
+// exec each (so Windows PowerShell 5.1 and nushell need not parse `||`):
+// `gorex server status --json`, `gorex rexapi call server.status` (for
+// existing GoRex hosts without `gorex server status`), then upstream
+// `rex server status --json`.
+var rexStatusCommands = []string{
+	"gorex " + rexStatus,
+	"gorex " + rexAPIStatus,
+	"rex " + rexStatus,
+}
+
+// rexStatusExec runs rexStatusCommands in turn and returns the output of
+// the first command that exits 0.
+func rexStatusExec(ctx context.Context, c *ssh.Client) (string, error) {
+	var err error
+	for _, cmd := range rexStatusCommands {
+		var out string
+		if out, err = sshExec(ctx, c, cmd); err == nil {
+			return out, nil
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+	}
+	return "", err
+}
 
 // rexExec runs the CLI command args under each name of rexCLIs in turn,
 // and returns the output of the first that exits 0 and the name that
@@ -1188,7 +1217,7 @@ var lanProbe = "127.0.0.1:7297"
 // so.
 func discoverEndpoint(ctx context.Context, c *ssh.Client, host string) (sshEndpoint, error) {
 	var st sshStatusResult
-	if out, _, err := rexExec(ctx, c, rexStatus); err == nil {
+	if out, err := rexStatusExec(ctx, c); err == nil {
 		if json.Unmarshal([]byte(out), &st) != nil {
 			st = sshStatusResult{}
 		}

@@ -3,7 +3,7 @@ name: IOS-023
 description: "Rex Go reaches a Rex server over SSH, as upstream Rex's clients do. Use when you change SSH hosts, the engine's SSH client, or the Add Host form's address rules."
 metadata:
   created: "2026-11-25"
-  updated: "2026-11-25"
+  updated: "2026-12-04"
 ---
 
 # IOS-023: Rex Go reaches a host over SSH
@@ -100,9 +100,9 @@ The engine (`ios/tailnet`) speaks SSH through `golang.org/x/crypto/ssh`. The mod
 
 A host whose address has no socket path learns it on its first connect:
 
-1. An exec channel runs `rex server status --json`, which autostarts a personal server as upstream's commands do. The primary Unix listener of the answer is the socket.
-2. With no `rex` on the host's non-interactive `PATH`, the error says Rex is not installed there, as upstream's message does: "no rex socket on <host>". GoRex's `gorex` runs first and `rex` next, each in an exec of its own; only an exec that exits 0 is an answer. A unix listener that is not the primary one is taken when no primary one is listed.
-3. With a `rex` too old to report listeners, or an answer that lists no unix listener, the dial tries the defaults in order, before any tcp listener of the answer ([IOS-024](IOS-024-ssh-tcp.md)): `$XDG_RUNTIME_DIR/rex/server.sock`, `~/.local/share/rex/server.sock`, `/run/rex/server.sock`, `/var/run/rex/server.sock`, `~/Library/Application Support/rex/server.sock`. The last two also reach a shared server when the user is in its group.
+1. An exec channel queries `gorex server status --json`, then `gorex rexapi call server.status` (for GoRex hosts without `gorex server status`), then upstream `rex server status --json`, each in an exec of its own; only an exec that exits 0 is an answer. The primary Unix listener of the answer is the socket, or the first non-primary Unix listener when none is marked primary.
+2. When status fails (for example, `gorex`/`rex` is not on the non-interactive SSH `PATH`), or lists no Unix listener, the dial probes the default socket paths in order, before any TCP listener of the answer ([IOS-024](IOS-024-ssh-tcp.md)): GoRex's `$GOREX_REXAPI_SOCKET`, `$GOREX_DIR/rexapi.sock`, `~/.gorex/rexapi.sock`, `~/Library/Application Support/GoRex/rexapi.sock`, `$XDG_CONFIG_HOME/GoRex/rexapi.sock`, `~/.config/GoRex/rexapi.sock`, followed by upstream Rex's `$XDG_RUNTIME_DIR/rex/server.sock`, `~/.local/share/rex/server.sock`, `/run/rex/server.sock`, `/var/run/rex/server.sock`, `~/Library/Application Support/rex/server.sock`. The last two also reach a shared server when the user is in its group.
+3. When neither status nor the socket probe finds an endpoint (and no TCP gateway answers), the error reports "no rex socket on <host>".
 
 ### Trust
 
