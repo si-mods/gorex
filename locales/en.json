@@ -2378,15 +2378,21 @@
 	"@teleportBusy": {
 		"description": "Disabled teleport item: the pane's teleport is under way."
 	},
-	"teleportFromHost": "Only a pane of this machine can teleport",
-	"@teleportFromHost": {
-		"description": "Disabled teleport item: the pane is a remote host's."
+	"teleportFromTooOld": "GoRex on {host} is too old to teleport from",
+	"@teleportFromTooOld": {
+		"description": "Disabled teleport item: the source host's session server lacks remote teleport.pack.",
+		"placeholders": {
+			"host": {
+				"type": "String",
+				"example": "office-mac"
+			}
+		}
 	},
 	"teleportEnded": "The session has ended",
 	"@teleportEnded": {
 		"description": "Disabled teleport item: the pane's program exited."
 	},
-	"teleportProgram": "{program} is running: only a shell at its prompt, Claude Code or omp can teleport",
+	"teleportProgram": "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport",
 	"@teleportProgram": {
 		"description": "Disabled teleport item: another program is in the foreground.",
 		"placeholders": {
@@ -2423,6 +2429,16 @@
 	"teleportTooOld": "GoRex on {host} is too old to take a teleport",
 	"@teleportTooOld": {
 		"description": "Disabled teleport item: the host's session server lacks the teleport op.",
+		"placeholders": {
+			"host": {
+				"type": "String",
+				"example": "office-mac"
+			}
+		}
+	},
+	"teleportAgyTooOld": "GoRex on {host} is too old to take Antigravity",
+	"@teleportAgyTooOld": {
+		"description": "Disabled teleport item: the target host's session server lacks the teleport.agy capability.",
 		"placeholders": {
 			"host": {
 				"type": "String",

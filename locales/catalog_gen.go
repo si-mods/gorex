@@ -7234,18 +7234,20 @@ func (msgs Messages) TeleportBusy() string {
 	return Catalog.Format(msgs.locale, "teleportBusy", nil)
 }
 
-// TeleportFromHost says "Only a pane of this machine can teleport"
+// TeleportFromTooOld says "GoRex on {host} is too old to teleport from"
 // in the language the app shows.
 //
-// Disabled teleport item: the pane is a remote host's.
-func TeleportFromHost() string { return In(i18n.Locale()).TeleportFromHost() }
+// Disabled teleport item: the source host's session server lacks remote
+// teleport.pack.
+func TeleportFromTooOld(host string) string { return In(i18n.Locale()).TeleportFromTooOld(host) }
 
-// TeleportFromHost says "Only a pane of this machine can teleport"
+// TeleportFromTooOld says "GoRex on {host} is too old to teleport from"
 // in the language of msgs.
 //
-// Disabled teleport item: the pane is a remote host's.
-func (msgs Messages) TeleportFromHost() string {
-	return Catalog.Format(msgs.locale, "teleportFromHost", nil)
+// Disabled teleport item: the source host's session server lacks remote
+// teleport.pack.
+func (msgs Messages) TeleportFromTooOld(host string) string {
+	return Catalog.Format(msgs.locale, "teleportFromTooOld", map[string]any{"host": host})
 }
 
 // TeleportEnded says "The session has ended"
@@ -7262,13 +7264,13 @@ func (msgs Messages) TeleportEnded() string {
 	return Catalog.Format(msgs.locale, "teleportEnded", nil)
 }
 
-// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code or omp can teleport"
+// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
 // in the language the app shows.
 //
 // Disabled teleport item: another program is in the foreground.
 func TeleportProgram(program string) string { return In(i18n.Locale()).TeleportProgram(program) }
 
-// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code or omp can teleport"
+// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
 // in the language of msgs.
 //
 // Disabled teleport item: another program is in the foreground.
@@ -7334,6 +7336,22 @@ func TeleportTooOld(host string) string { return In(i18n.Locale()).TeleportTooOl
 // Disabled teleport item: the host's session server lacks the teleport op.
 func (msgs Messages) TeleportTooOld(host string) string {
 	return Catalog.Format(msgs.locale, "teleportTooOld", map[string]any{"host": host})
+}
+
+// TeleportAgyTooOld says "GoRex on {host} is too old to take Antigravity"
+// in the language the app shows.
+//
+// Disabled teleport item: the target host's session server lacks the
+// teleport.agy capability.
+func TeleportAgyTooOld(host string) string { return In(i18n.Locale()).TeleportAgyTooOld(host) }
+
+// TeleportAgyTooOld says "GoRex on {host} is too old to take Antigravity"
+// in the language of msgs.
+//
+// Disabled teleport item: the target host's session server lacks the
+// teleport.agy capability.
+func (msgs Messages) TeleportAgyTooOld(host string) string {
+	return Catalog.Format(msgs.locale, "teleportAgyTooOld", map[string]any{"host": host})
 }
 
 // TeleportTitle says "Teleporting to {host}"

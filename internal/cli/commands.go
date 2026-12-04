@@ -191,7 +191,7 @@ Usage:
   gorex action run [-s SESSION] [--json] ACTION [KEY=VALUE...]
   gorex do [-S HOST] [-s SESSION] [-c CLIENT] [--json] METHOD [KEY=VALUE...]
   gorex float [new|toggle|hide-all|raise|lower|cycle|move|resize|dock] [-s SESSION] [--json] [KEY=VALUE...]
-  gorex teleport [--json] PANE HOST
+  gorex [-S HOST] teleport [--json] PANE HOST
   gorex rex-import [--rex SOCKET] [--session LABEL|ID] [--shell] [--resize] [--json]
   gorex rex-mirror --session ID --block ID [--label LABEL] [--socket PATH] [--resize]
   gorex version [--json]

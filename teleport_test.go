@@ -142,18 +142,33 @@ func TestTeleportBlocked(t *testing.T) {
 	}
 	tt.CloseMenu()
 	p.info.Idle, p.info.Program = false, "vim"
-	if why := teleportBlocked(p); why != "vim is running: only a shell at its prompt, Claude Code or omp can teleport" {
+	if why := teleportBlocked(p); why != "vim is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport" {
 		t.Errorf("blocked %q", why)
 	}
 	p.info = rex.SessionInfo{Program: "claude", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", Status: &rex.ProgramStatus{State: "working"}}
 	if why := teleportBlocked(p); !strings.Contains(why, "working") {
 		t.Errorf("blocked %q", why)
 	}
-	p.host = &hostConn{}
-	if why := teleportBlocked(p); why != "Only a pane of this machine can teleport" {
-		t.Errorf("blocked %q", why)
+	oldHost := &hostConn{savedHost: savedHost{ID: "h-old", Name: "office-mac"}, client: a.client, hello: rex.Hello{Capabilities: []string{rex.CapabilityTeleport}}}
+	p.info = rex.SessionInfo{Idle: true}
+	p.host = oldHost
+	if why := teleportBlocked(p); why != "GoRex on office-mac is too old to teleport from" {
+		t.Errorf("old source host blocked = %q", why)
+	}
+	p.host = &hostConn{savedHost: savedHost{ID: "h-new", Name: "office-mac"}, client: a.client, hello: rex.Hello{Capabilities: []string{rex.CapabilityTeleport, rex.CapabilityTeleportPack}}}
+	if why := teleportBlocked(p); why != "" {
+		t.Errorf("capable source host blocked = %q", why)
+	}
+	if hosts, _ := a.teleportTargets(p); len(hosts) == 0 || hosts[0] != nil {
+		t.Errorf("remote pane targets = %v, want local (nil) first", hosts)
 	}
 	p.host = nil
+	a.hosts = []*hostConn{oldHost}
+	p.info = rex.SessionInfo{Program: "agy", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", LastOutput: time.Now().Add(-time.Minute)}
+	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take Antigravity" {
+		t.Errorf("agy target without capability why = %v", why)
+	}
+	a.hosts = nil
 }
 
 // TestTeleportOverlay checks the frosted overlay of a teleport under way:

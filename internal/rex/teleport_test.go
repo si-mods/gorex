@@ -4,6 +4,7 @@ package rex
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -212,6 +213,11 @@ func TestTeleportRefusal(t *testing.T) {
 		{SessionInfo{Program: "omp", AgentSession: id, LastOutput: quiet}, ""},
 		{SessionInfo{Program: "omp", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
 		{SessionInfo{Program: "omp", LastOutput: quiet}, TeleportUnknown},
+		{SessionInfo{Program: "agy", AgentSession: id, LastOutput: quiet}, ""},
+		{SessionInfo{Program: "agy", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
+		{SessionInfo{Program: "agy", LastOutput: quiet}, TeleportUnknown},
+		{SessionInfo{Command: true, Shell: "agy", Program: "agy", AgentSession: id, LastOutput: quiet}, ""},
+		{SessionInfo{Command: true, Shell: "zsh", Program: "agy", Idle: true, LastOutput: quiet}, TeleportProgram},
 		// A session's own program, started as gorex new -- ping, though it
 		// is its foreground; a shell started so is a shell.
 		{SessionInfo{Command: true, Shell: "ping", Program: "ping", Idle: true}, TeleportProgram},
@@ -1466,5 +1472,96 @@ func TestPlaceHistory(t *testing.T) {
 	}
 	if got := tree(t, dst); !maps.Equal(got, map[string]string{"aa@v1": "changed", "zz@v1": "z"}) {
 		t.Errorf("refused, but changed to %v", got)
+	}
+}
+
+func TestPackageNameAgy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{"agy/" + convID + ".db", true},
+		{"agy/" + convID + ".db-wal", true},
+		{"agy/" + convID + ".db-shm", false},
+		{"agy/annotations/" + convID + ".pbtxt", true},
+		{"agy/brain/" + convID + "/.system_generated/logs/transcript.jsonl", true},
+		{"agy/brain/" + convID + "/../other/file", false},
+		{"agy/other.db", false},
+	} {
+		if got := packageName(tc.name, "agy", convID); got != tc.want {
+			t.Errorf("packageName(%q, agy) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPlaceAgyConversation(t *testing.T) {
+	config, from := t.TempDir(), t.TempDir()
+	m := &TeleportManifest{Program: "agy", Session: convID, Root: "/src/proj"}
+	t1 := "{\"step_index\":0,\"type\":\"USER_INPUT\",\"created_at\":\"2026-12-04T00:00:00Z\"}\n"
+	t2 := t1 + "{\"step_index\":1,\"type\":\"PLANNER_RESPONSE\",\"created_at\":\"2026-12-04T00:00:01Z\"}\n"
+	tDiv := t1 + "{\"step_index\":1,\"type\":\"PLANNER_RESPONSE\",\"created_at\":\"2026-12-04T00:00:99Z\"}\n"
+
+	writeFile(t, filepath.Join(from, convID+".db"), "db-v2")
+	writeFile(t, filepath.Join(from, convID+".db-wal"), "wal-v2")
+	writeFile(t, filepath.Join(from, "annotations", convID+".pbtxt"), "ann-v2")
+	writeFile(t, filepath.Join(from, "brain", convID, ".system_generated", "logs", "transcript.jsonl"), t2)
+
+	// Fresh placement succeeds and undo removes it.
+	undo, done, err := placeConversation(from, config, m, "", "", "")
+	if err != nil {
+		t.Fatalf("fresh place: %v", err)
+	}
+	if got := tree(t, config); got["conversations/"+convID+".db"] != "db-v2" || got["conversations/"+convID+".db-wal"] != "wal-v2" || got["annotations/"+convID+".pbtxt"] != "ann-v2" {
+		t.Fatalf("placed = %v", got)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	done()
+	if got := tree(t, config); len(got) != 0 {
+		t.Fatalf("after undo = %v", got)
+	}
+
+	// Round-trip: local is behind incoming -> replaces and restores on undo.
+	writeFile(t, filepath.Join(config, "conversations", convID+".db"), "db-v1")
+	writeFile(t, filepath.Join(config, "brain", convID, ".system_generated", "logs", "transcript.jsonl"), t1)
+	before := tree(t, config)
+	undo, done, err = placeConversation(from, config, m, "", "", "")
+	if err != nil {
+		t.Fatalf("ahead place: %v", err)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	if got := tree(t, config); !maps.Equal(got, before) {
+		t.Fatalf("undo did not restore local copy: got %v, want %v", got, before)
+	}
+	done()
+
+	// Round-trip: local diverged -> refused, nothing changed.
+	writeFile(t, filepath.Join(config, "brain", convID, ".system_generated", "logs", "transcript.jsonl"), tDiv)
+	beforeDiv := tree(t, config)
+	if _, _, err := placeConversation(from, config, m, "", "", ""); !errors.Is(err, errDiverged) {
+		t.Fatalf("diverged place err = %v, want errDiverged", err)
+	}
+	if got := tree(t, config); !maps.Equal(got, beforeDiv) {
+		t.Fatalf("diverged place modified config: got %v, want %v", got, beforeDiv)
+	}
+}
+
+func TestTeleportPackAllowsRemotePeer(t *testing.T) {
+	s := &Server{sessions: map[string]*session{}}
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	go s.handle(c2, "nodekey:remote-peer")
+	if _, err := c1.Write([]byte(`{"op":"teleport.pack","sid":"missing"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	line, err := readLine(bufio.NewReader(c1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(line), "teleport:") {
+		t.Fatalf("remote teleport.pack answer = %q, want teleport error (not rejected as unknown op)", line)
 	}
 }

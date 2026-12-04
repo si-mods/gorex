@@ -3,7 +3,7 @@ name: DSK-003
 description: "Teleport moves the work of a pane (code, agent conversation, screen) to another host. Use when you change teleport or what it packs and unpacks."
 metadata:
   created: "2026-11-05"
-  updated: "2026-11-20"
+  updated: "2026-12-04"
 ---
 
 # DSK-003: Teleport: moving a pane's work to another host
@@ -20,26 +20,26 @@ Phase 1 does not do these things:
 
 - Merging work that went on at both ends. A teleport back to a directory that changed since the work left makes a new work tree there. The user merges the branches.
 - Cleaning the `.gorex/teleport/` work trees. The user runs `git worktree remove` by hand, or a later "Clean up teleports" command does it.
-- Agents other than Claude Code and omp (Codex keeps its conversations elsewhere). GoRex refuses these agents while they run. A shell goes.
+- Agents other than Claude Code, omp and Antigravity (`agy`) (Codex keeps its conversations elsewhere). GoRex refuses these agents while they run, and shows the reason in the UI before teleporting. A shell goes.
 
 ## Design
 
 ### Scope
 
-Phase 1 teleports a pane from this machine to a host. The pane must meet these conditions:
+Teleport moves a pane between any two connected hosts: this machine to a remote host, a remote host to this machine, or one remote host to another. The pane must meet these conditions:
 
-- The foreground of the pane is a coding agent that GoRex knows (Claude Code or omp (oh-my-pi)), or a shell at its prompt.
+- The foreground of the pane is a coding agent that GoRex knows (Claude Code, omp (oh-my-pi) or Antigravity (`agy`)), or a shell at its prompt.
 - The pane is inside a Git work tree.
-- The two hosts are hosts that GoRex already connects to (paired over tailcat, or system Tailscale).
+- Both hosts are connected (this machine, or hosts paired over tailcat or system Tailscale).
 
-GoRex refuses anything else with a reason:
+GoRex refuses anything else with a reason, shown in the UI before the user starts a teleport:
 
-- A pane of another host. Only the server of this machine packs.
+- A source host whose server is too old to pack remotely (lacks the `teleport.pack` capability).
 - A directory that is not a Git work tree (nothing to rebuild the directory from). A repo with no commit, or with no remote URL (nothing to clone), is also refused.
 - An agent that is working. Its conversation file is still being written. Its status says working, or it printed in the last two seconds, as its spinner does. The user waits for the agent to be idle, or stops it first.
-- Another program in the foreground (a server, an editor). The state of the program is in its process.
-- A session that started with a program and not with a shell (`gorex new -- ping`). The program is its own process, and the target would make a shell of it. This includes an agent that started this way (`gorex new -- omp`), because GoRex finds the conversation of an agent only under a shell.
-- A target whose server is too old to have the `teleport` op.
+- Another program in the foreground (a server, an editor, or an unsupported agent). The state of the program is in its process.
+- A session that started with a non-agent program and not with a shell (`gorex new -- ping`). The program is its own process, and the target would make a shell of it. A known coding agent started directly (`gorex new -- agy`) can teleport once GoRex knows its conversation id.
+- A target whose server is too old to have the `teleport` op (or `teleport.agy` when teleporting Antigravity).
 
 Windows hosts are in. Either side can be macOS, Linux or Windows. The target handles what differs, with its own rules:
 
@@ -53,7 +53,7 @@ Line endings are the business of Git. The patch is binary and Git applies it. Gi
 
 A package is one tar stream. Its manifest travels before it, in the line that asks for it (see Protocol). The manifest holds these items:
 
-- The version, the name of the source host, and the program (`claude` / `shell`).
+- The version, the name of the source host, and the program (`claude` / `omp` / `agy` / `shell`).
 - The session id.
 - The remote URLs of the repo (the URL of origin first), the branch, and HEAD.
 - The root of the work tree on the source (for the `cwd` of the conversation).
@@ -71,6 +71,7 @@ A package is one tar stream. Its manifest travels before it, in the line that as
 | `claude/<uuid>.jsonl` | the conversation, and its `<uuid>/` directory (subagents, tool results) when there is one |
 | `claude/file-history/<uuid>/<hex>@v<n>` | the backups that `/rewind` restores files from (`<config>/file-history/<uuid>/`). Only regular files of that name travel, and of those only the files outside the work tree |
 | `omp/<time>_<id>.jsonl` | the conversation of omp, the directory of the same name beside it (its artifacts, as `109.bash.log`), and `omp/blobs/<sha256>[.ext]`. The blobs are the blobs of its data dir that the conversation quotes (`blob:sha256:<hex>`) |
+| `agy/<uuid>.db` | the SQLite conversation database of Antigravity (`<data>/conversations/<uuid>.db`), its non-empty `-wal` file when present (`agy/<uuid>.db-wal`), its annotation file (`agy/annotations/<uuid>.pbtxt`) when present, and its brain directory (`agy/brain/<uuid>/…`). Transient `-shm` files do not travel |
 | `scrollback.txt` | the text of the pane (`format` text), its last MiB. The new pane shows it above the program, dimmed and without control characters |
 
 Limits: GoRex refuses a package over 256 MiB, and an `untracked.tar` over 64 MiB. So a stray build output does not cross the network. Secrets in untracked files (`.env`) travel. The data plane is WireGuard end to end, and the target is a host that the user already trusts with commands.
@@ -103,6 +104,8 @@ Limits: GoRex refuses a package over 256 MiB, and an `untracked.tar` over 64 MiB
 
    The blobs merge into the `blobs/` of omp, as the file history of Claude Code does (below). The `id` of a line is a message when the line is part of the conversation. The round trip rule below uses it, as it uses `uuid` for Claude Code.
 
+   For Antigravity (`agy`), the data dir is `~/.gemini/antigravity-cli`. GoRex places `<uuid>.db` (and `<uuid>.db-wal` when present) under `conversations/`, `<uuid>.pbtxt` under `annotations/` when present, and `brain/<uuid>/…` under `brain/`. On a round trip where `conversations/<uuid>.db` already exists, GoRex compares the steps (`step_index`, `type`, `created_at`) in `brain/<uuid>/.system_generated/logs/transcript.jsonl` when both sides have it (falling back to `.db` byte equality when either lacks a transcript). If the target has steps the incoming copy lacks, GoRex refuses with `"the conversation went on here too"`. Otherwise it backs up the existing files, writes the incoming copy, and removes the backup once the session starts.
+
    A copy of the same uuid can already be here, in any project. This is what a round trip leaves. The conversation went A → B, the user went on at B, and now the conversation comes back to A. A still has the copy that it sent. The source keeps its file. After a teleport the file is an older version, and nothing on the source changes it. GoRex compares the copies by their messages:
    - For Claude Code, the messages are the `uuid` of the `user` and `assistant` lines.
    - For omp, the messages are the `id` of the `message`, `custom_message`, `branch_summary` and `compaction` entries. omp makes these entries the context of the model.
@@ -120,7 +123,7 @@ Limits: GoRex refuses a package over 256 MiB, and an `untracked.tar` over 64 MiB
    - GoRex writes anew only the lines that change.
    - The backups go to `<config>/file-history/<uuid>/`. GoRex adds those that are not there. A backup that is there already must be the same. If it is not, the history went on there too, and GoRex refuses the teleport.
    - A failure removes only what GoRex added.
-5. **Start the session.** GoRex runs `create` with the target directory and the size of the pane. The session id is the link of the hop. By then the window of the source knows the link. The window waits for the session and does not open it as a tab of its own. The server of the target gives the session a tab there, as it does for a remote client. Then GoRex types `claude --resume <uuid>`, or `omp --resume <id>`, into the shell (`ClaudeResume`, `ompResume`). So the shell stays when the agent exits, as on the source. GoRex cannot quote for some shells (nushell). It refuses these shells before it sends the package. A shell pane receives only its directory.
+5. **Start the session.** GoRex runs `create` with the target directory and the size of the pane. The session id is the link of the hop. By then the window of the source knows the link. The window waits for the session and does not open it as a tab of its own. The server of the target gives the session a tab there, as it does for a remote client. Then GoRex types `claude --resume <uuid>`, `omp --resume <id>`, or `agy --resume <uuid>` into the shell (`ClaudeResume`, `ompResume`, `AgyResume`). So the shell stays when the agent exits, as on the source. GoRex cannot quote for some shells (nushell). It refuses these shells before it sends the package. A shell pane receives only its directory.
 
    The target sends the answer once the session runs. A client can be gone by then, for example after a cancel. In that case nothing starts. The session ends and GoRex undoes what steps 0 to 4 made. The target closes the connection after it keeps what it made.
 
@@ -152,23 +155,24 @@ Example: `alice-laptop:~/repos/x` → `bob-desktop` (new work tree W) → `alice
 
 ### Protocol
 
-There is one new server op, `teleport`. The server allows it to remote peers that may `create` (it runs a command, as `create` does), and only to them. It runs on a connection of its own, as a file transfer does (`file.put`). The server routes it by its first line. The server drops the connection of a remote peer that sends or takes nothing for 30 seconds while the server waits on the peer. The request carries the manifest and the length of the package. The server answers `{"ok":true}`, or refuses at once a manifest that it does not take. The package then follows as raw bytes. A framed attach sends its snapshot the same way after a header line (`SnapshotHeader`). The reply is a `Response` whose data is the new `SessionInfo`, or an error that names the step that failed. A server that has the op says `teleport` in the capabilities of its hello. For a server that is too old, the menu names the problem.
+There are two server ops: `teleport` (target) and `teleport.pack` (source). The server allows both to remote peers that may `create` (it reads the source work tree and conversation or runs a command on the target), and only to them. Each runs on a connection of its own, as a file transfer does (`file.put`). The server drops the connection of a remote peer that sends or takes nothing for 30 seconds while the server waits on the peer. A server advertises `teleport` when it accepts teleports, `teleport.pack` when it allows remote peers to pack a session, and `teleport.agy` when it accepts Antigravity (`agy`) conversations. The UI checks these capabilities before starting and explains when a host is too old.
 
-Packing happens on the own server of the source (op `teleport.pack`, local socket only, on a connection of its own). That server has the directory of the session, the process of the agent, and its config dir (`AgentSession`, `AgentConfigDir`).
+Packing happens on the server that owns the source pane (op `teleport.pack`, local or remote). That server has the directory of the session, the process of the agent, and its config dir (`AgentSession`, `AgentConfigDir`).
 - For Claude Code, the conversation is the one that its `sessions/<pid>.json` names.
 - For omp, the conversation is the file that `terminal-sessions/<tty>` in its state dir records for the terminal of the pane. The tty name is the name past `/dev/`, as `ttys008`. The directory is the directory of the pane.
 - If there is no such record, as on Windows, GoRex uses the conversation of the directory of the pane that omp wrote last. On Windows omp keys a terminal by the environment of its emulator, which the panes of GoRex would share.
 - The dirs of omp follow the environment of the process and its `--profile` and `--session-dir`.
+- For Antigravity (`agy`), the conversation id comes from `--resume` / `--conversation` / `-r` in its arguments or from the open `<uuid>.db` file in `~/.gemini/antigravity-cli/conversations/`.
 
 The server answers `{"ok":true}`, or the error, then a line of the manifest, then the package. The source app (or CLI) opens both connections as it opens the connection of a file transfer (`openFile`). It cancels by closing them. It pipes the package from its server to the server of the target. It holds no files.
 
 ### The app
 
-- **Teleport to…** is in the menu of the pane and in the command palette. It lists the connected hosts. It is disabled, with the reason, when the pane cannot go.
+- **Teleport to…** is in the menu of the pane and in the command palette. For a local pane it lists connected remote hosts; for a remote pane it lists this machine and the other connected hosts. It is disabled, with the reason, when the pane, source host, or target host cannot teleport.
 - The user can drag a tab onto the tab of another host, or onto its header in the sidebar. The app outlines the target there and does not place the tab. When the user drops it, a dialog asks to teleport its pane there. The dialog has Cancel and Teleport. When the pane cannot go, the dialog shows the reason. The reason can be a tab of more than one pane, the pane, or the host.
 - While the teleport runs, the pane shows a frosted overlay (`paintFrost`) with the step and the host. Cancel closes the connections. The target looks at its connection before `create` and before it answers, and it removes what it made. The client also kills the session by its id, in case the answer crossed the cancel. A failure shows in the error banner, as other errors do. It stays until the user dismisses it, or until the next teleport of the pane.
 - On success the pane is the remote session, in a tab of the host. All panes of a tab are on one machine. So the session opens as a tab among the tabs of the host. It has the name of the tab of the pane, when the pane was its only pane. The pane closes and its session ends.
-- `gorex teleport <pane> <host>` does the same from the CLI.
+- `gorex [-S SRC_HOST] teleport <pane> <host>` does the same from the CLI. When `-S` is set, `<host>` may be `local` to teleport back to this machine.
   - The host is named as `-S` names a host. Use its name as Remote Hosts shows it, or its address. The name is the name of a saved host, else the name of a system Tailscale host. GoRex refuses a name that two hosts have.
   - The CLI pipes the package. It tells the server of this machine about the session before the host starts it (`pane.teleporting`). The layout notes this, so the window opens no tab of its own for the session.
   - The CLI then asks the server to show the pane as the session of the host, with or without a window. This is `pane.teleported`, for a local client only. The tab of the host goes after the tab of the pane, active. The pane goes and its session ends.
