@@ -289,6 +289,36 @@ func TestNotesScriptRenderRollingHistory(t *testing.T) {
 		t.Fatalf("build3 zh-Hans mismatch:\ngot:\n%s\nwant:\n%s", zh3, wantZH3)
 	}
 
+	// Exceeding CURRENT_MAX / RECENT_MAX must not fail with SIGPIPE under pipefail,
+	// and multiple current bullets with no recent history must join cleanly (bash 3.2 safe).
+	multiNoRecent, err := runTestNotes(t, bash, script, repo,
+		[]string{"TEST_NOTES_RECENT_DAYS=0", "TEST_NOTES_CURRENT_MAX=2"},
+		"render", "en-US", base, build3)
+	if err != nil {
+		t.Fatalf("render multi current without recent failed: %v\n%s", err, multiNoRecent)
+	}
+	wantMultiNoRecent := "- Improved Gamma reconnect speed.\n- Fixed Beta scrolling."
+	if strings.TrimSpace(multiNoRecent) != wantMultiNoRecent {
+		t.Fatalf("multiNoRecent mismatch:\ngot:\n%s\nwant:\n%s", multiNoRecent, wantMultiNoRecent)
+	}
+
+	recentMaxOne, err := runTestNotes(t, bash, script, repo,
+		[]string{"TEST_NOTES_RECENT_MAX=1"},
+		"render", "en-US", build2, build3)
+	if err != nil {
+		t.Fatalf("render recent max=1 failed: %v\n%s", err, recentMaxOne)
+	}
+	wantRecentMaxOne := strings.Join([]string{
+		"New in this build:",
+		"- Improved Gamma reconnect speed.",
+		"",
+		"Recent changes:",
+		"- Fixed Beta scrolling.",
+	}, "\n")
+	if strings.TrimSpace(recentMaxOne) != wantRecentMaxOne {
+		t.Fatalf("recentMaxOne mismatch:\ngot:\n%s\nwant:\n%s", recentMaxOne, wantRecentMaxOne)
+	}
+
 	// Character limit truncates older recent items while preserving current build notes.
 	capped, err := runTestNotes(t, bash, script, repo, []string{"TEST_NOTES_MAX_CHARS=100"}, "render", "en-US", build2, build3)
 	if err != nil {

@@ -100,9 +100,9 @@ recent_fragments() { # FROM TO
 		while IFS= read -r f; do
 			is_fragment_path "$f" || continue
 			git cat-file -e "$to:$f" 2>/dev/null || continue
-			if [ -n "$current_list" ] && printf '%s\n' "$current_list" | grep -Fxq "$f"; then
-				continue
-			fi
+			case $'\n'"$current_list"$'\n' in
+			*$'\n'"$f"$'\n'*) continue ;;
+			esac
 			printf '%s\n' "$f"
 		done
 }
@@ -111,12 +111,16 @@ collect_bullets() { # REV LOCALE MAX (reads file paths from stdin)
 	local rev=$1 locale=$2 max=$3 count=0 f b
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
+		# Drain remaining stdin instead of returning early so upstream producers
+		# never hit SIGPIPE under `set -o pipefail`.
+		if [ "$count" -ge "$max" ]; then
+			continue
+		fi
 		while IFS= read -r b; do
 			[ -n "$b" ] || continue
-			printf '%s\n' "$b"
-			count=$((count + 1))
-			if [ "$count" -ge "$max" ]; then
-				return 0
+			if [ "$count" -lt "$max" ]; then
+				printf '%s\n' "$b"
+				count=$((count + 1))
 			fi
 		done < <(read_fragment_locale "$rev" "$f" "$locale")
 	done
@@ -139,7 +143,11 @@ render_locale() { # LOCALE FROM TO
 	if [ -z "$recent_bullets" ]; then
 		while IFS= read -r line; do
 			[ -n "$line" ] || continue
-			candidate="${out:+${out}"$'\n'"}${line}"
+			if [ -n "$out" ]; then
+				candidate="${out}"$'\n'"${line}"
+			else
+				candidate="$line"
+			fi
 			if [ "${#candidate}" -gt "$MAX_CHARS" ]; then
 				break
 			fi
@@ -252,7 +260,7 @@ check() { # BASE [TO]: what the pull request in BASE..TO owes testers
 	from=$(git merge-base "$base" "$to")
 
 	# Guard against recreating the retired shared changelog file.
-	if git diff --diff-filter=AM --name-only "$from" "$to" -- ios/WhatToTest.md | grep -q .; then
+	if [ -n "$(git diff --diff-filter=AM --name-only "$from" "$to" -- ios/WhatToTest.md)" ]; then
 		echo "::error::ios/WhatToTest.md is retired; add a new fragment file under ${FRAG_DIR}/<name>.md instead"
 		bad=1
 	fi
