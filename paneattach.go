@@ -146,11 +146,21 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	// only asks the session for the size the pane fits.
 	opts.ResizeByConn = true
 	onHumanInput := func() {
-		update(func() {
-			if p.info.AgentActor.Active {
-				p.clearAgentLocal()
-			}
-		})
+		if a.win != nil {
+			a.win.Update(func() {
+				if p.info.AgentActor.Active {
+					p.clearAgentLocal()
+					a.invalidate()
+				}
+			})
+		} else {
+			a.post(func() {
+				if p.info.AgentActor.Active {
+					p.clearAgentLocal()
+					a.invalidate()
+				}
+			})
+		}
 	}
 	if p.host != nil {
 		p.remote = newHostStream(p.host, p.SID, cols, rows)
@@ -235,7 +245,21 @@ func (a *App) attach(p *Pane, cols, rows int) {
 		return false
 	}
 	opts.OnTitle = func(title string) {
-		update(func() { p.title = title })
+		if a.win != nil {
+			a.win.Update(func() {
+				if p.title != title {
+					p.title = title
+					a.invalidate()
+				}
+			})
+		} else {
+			a.post(func() {
+				if p.title != title {
+					p.title = title
+					a.invalidate()
+				}
+			})
+		}
 	}
 	opts.OnBell = func() {
 		update(func() { a.ring(p) })
