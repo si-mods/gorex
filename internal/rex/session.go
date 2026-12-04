@@ -1319,12 +1319,15 @@ func (s *session) foreground(in *SessionInfo) {
 		fg = in.PID
 	}
 	in.Foreground = fg
-	in.Idle = fg == in.PID
 	p := inspect(fg)
 	in.Program, in.Args, in.Dir = p.programName(), p.args, p.dir
 	if in.Program == "" {
 		in.Program = s.shell
 	}
+	// A session launched directly with a command (e.g. a coding agent) has
+	// fg == in.PID without a shell wrapper; it is only idle at a prompt when
+	// the process itself is a shell.
+	in.Idle = fg == in.PID && (!s.command || QuoterOf(in.Program) != nil)
 	if in.Dir == "" && !in.Idle {
 		in.Dir = inspect(in.PID).dir
 	}
@@ -1334,6 +1337,8 @@ func (s *session) foreground(in *SessionInfo) {
 		in.AgentSession, in.AgentConfigDir = claudeSession(fg, p.dir, s.home)
 	case strings.EqualFold(in.Program, "omp"):
 		in.AgentSession, in.AgentConfigDir, in.agentFile = ompSession(procEnvOf(fg), p.dir, p.args, s.p.tty(), s.home)
+	case strings.EqualFold(in.Program, "agy"):
+		in.AgentSession, in.AgentConfigDir = agySession(fg, p.args, s.home)
 	}
 }
 

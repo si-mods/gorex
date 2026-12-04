@@ -74,6 +74,12 @@ func BuildResumeCommand(shell string, n layout.Node) (cmd, agent, conversation s
 				return c, agent, n.AgentSession, true
 			}
 		}
+	case "agy":
+		if IsUUID(n.AgentSession) {
+			if c, aok := AgyResume(shell, n.AgentSession); aok {
+				return c, agent, n.AgentSession, true
+			}
+		}
 	}
 	return agentContinueCommands[agent], agent, "", true
 }

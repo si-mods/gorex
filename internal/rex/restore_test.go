@@ -44,6 +44,8 @@ func TestOmpResumeAndBuildResumeCommand(t *testing.T) {
 		{"bash", layout.Node{Prog: "omp", AgentSession: id}, "omp --resume " + id, "omp", id, true},
 		{"pwsh", layout.Node{Prog: "omp.exe", AgentSession: id}, "omp --resume " + id, "omp", id, true},
 		{"bash", layout.Node{Prog: "omp"}, "omp --continue", "omp", "", true},
+		{"bash", layout.Node{Prog: "agy", AgentSession: id}, "agy --resume " + id, "agy", id, true},
+		{"bash", layout.Node{Prog: "agy"}, "agy --continue", "agy", "", true},
 		{"pwsh", layout.Node{Prog: "omp", AgentSession: "x; Write-Output INJECTED"}, "omp --continue", "omp", "", true},
 		{"bash", layout.Node{Prog: "claude", AgentSession: id}, "claude --resume " + id, "claude", id, true},
 		{"pwsh", layout.Node{Prog: "claude", Args: []string{`C:\bin\claude.exe`}, AgentSession: id, AgentConfigDir: `C:\cfg`},
