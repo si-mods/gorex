@@ -397,4 +397,91 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ipad-sidebar-show"].waitForExistence(timeout: 8))
         attachAndSave("iphone-landscape-hidden")
     }
+
+    /// Regression test: opening the software keyboard on iPad / unfolded iPhone Duo
+    /// must not push the sidebar's bottom icons upward (neither above the keyboard
+    /// nor up into the top header due to double keyboard safe-area inset).
+    @MainActor
+    func testSidebarFooterStaysAnchoredWhenKeyboardOpens() throws {
+        let app = XCUIApplication()
+        if let scheme = ProcessInfo.processInfo.environment["GOREX_TEST_SCHEME"], !scheme.isEmpty {
+            app.launchArguments += ["-scheme", scheme]
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        addUIInterruptionMonitor(withDescription: "system alerts") { alert in
+            for b in ["Don't Allow", "Allow", "OK"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notifAlert = springboard.alerts.firstMatch
+        if notifAlert.waitForExistence(timeout: 3) {
+            for b in ["Don’t Allow", "Don't Allow", "Allow"] where notifAlert.buttons[b].exists {
+                notifAlert.buttons[b].tap()
+                break
+            }
+        }
+
+        let showButton = app.buttons["ipad-sidebar-show"]
+        if showButton.waitForExistence(timeout: 2) { showButton.tap() }
+        let expandButton = app.buttons["ipad-sidebar-expand"]
+        if expandButton.waitForExistence(timeout: 2) { expandButton.tap() }
+
+        let windowHeight = app.windows.firstMatch.frame.height
+        if windowHeight < 500 {
+            throw XCTSkip("Sidebar keyboard anchor test requires regular×regular screen (iPad / unfolded iPhone Duo)")
+        }
+        let collapseButton = app.buttons["ipad-sidebar-collapse"]
+        let hideButton = app.buttons["ipad-sidebar-hide"]
+        if !collapseButton.waitForExistence(timeout: 5) && !hideButton.exists {
+            throw XCTSkip("Vertical sidebar is only active on regular×regular screens (iPad and unfolded iPhone Duo)")
+        }
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
+        if demo.waitForExistence(timeout: 6) {
+            demo.tap()
+        }
+
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
+            gorexProject.tap()
+        }
+        if claudeRow.waitForExistence(timeout: 10) {
+            claudeRow.tap()
+        }
+
+        let searchButton = app.buttons["ipad-sidebar-search"]
+        let inboxButton = app.buttons["ipad-sidebar-inbox"]
+        let settingsButton = app.buttons["ipad-sidebar-settings"]
+        XCTAssertTrue(collapseButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(inboxButton.exists)
+        XCTAssertTrue(settingsButton.exists)
+
+        let baselineCollapseY = collapseButton.frame.midY
+        let baselineInboxY = inboxButton.frame.midY
+        let baselineSettingsY = settingsButton.frame.midY
+        XCTAssertGreaterThan(baselineSettingsY, windowHeight * 0.7, "Baseline footer should sit near the bottom edge")
+
+        // Open the software keyboard by focusing the sidebar search field (works regardless of Composer Mode).
+        searchButton.tap()
+        let searchField = app.textFields["Search tabs"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        if !app.keyboards.element.waitForExistence(timeout: 4) {
+            searchField.tap()
+        }
+        XCTAssertTrue(app.keyboards.element.waitForExistence(timeout: 6), "Expected software keyboard to open")
+        attachAndSave("ipad-sidebar-expanded-keyboard")
+
+        XCTAssertEqual(collapseButton.frame.midY, baselineCollapseY, accuracy: 4, "Collapse button must stay anchored at bottom when keyboard opens")
+        XCTAssertEqual(inboxButton.frame.midY, baselineInboxY, accuracy: 4, "Inbox button must stay anchored at bottom when keyboard opens")
+        XCTAssertEqual(settingsButton.frame.midY, baselineSettingsY, accuracy: 4, "Settings button must stay anchored at bottom when keyboard opens")
+    }
 }

@@ -288,8 +288,15 @@ struct HostListView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
-            shellSafeArea = insets
+        .background {
+            // Read only container safe-area insets (status bar, home indicator, side bar),
+            // never the software keyboard inset — otherwise opening the keyboard inflates
+            // `shellSafeArea.bottom` and pushes the sidebar footer icons upward.
+            Color.clear
+                .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
+                    shellSafeArea = insets
+                }
+                .ignoresSafeArea(.keyboard)
         }
         .onGeometryChange(for: CGSize.self) { $0.containerCornerInsets.topLeading } action: { corner in
             shellTopLeadingCorner = corner

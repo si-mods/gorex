@@ -54,7 +54,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(.container, edges: [.top, .bottom])
+            .ignoresSafeArea([.container, .keyboard], edges: [.top, .bottom])
             .background { sidebarBackground }
 
             // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
