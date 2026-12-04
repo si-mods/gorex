@@ -2,21 +2,21 @@ name: CI
 
 on:
   # Docs-only changes start no run; workflow_dispatch runs it by hand.
-  # ios/WhatToTest.md stays in: the what-to-test step checks it. No other .md file is
+  # ios/what-to-test/** stays in: the what-to-test step checks it. No other .md file is
   # an input to the code or the tests.
   pull_request:
     paths:
       - '**'
       - '!**.md'
       - '!docs/**'
-      - 'ios/WhatToTest.md'
+      - 'ios/what-to-test/**'
   push:
     branches: [main]
     paths:
       - '**'
       - '!**.md'
       - '!docs/**'
-      - 'ios/WhatToTest.md'
+      - 'ios/what-to-test/**'
   # For a commit that started no run: gh workflow run ci.yml --ref <branch>
   # On main, `-f deploy_web=true` also builds web/dist and deploys it to
   # Cloudflare Workers, which the deleted web.yml did when dispatched.
@@ -74,9 +74,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: go run ./tools/ciplan
 
-      # What to Test comes from ios/WhatToTest.md, a bullet per locale, through
-      # ios/scripts/test-notes: a pull request that changes what a tester sees
-      # adds one, and one that reads like a commit subject fails. It runs on
+      # What to Test comes from per-PR fragment files under ios/what-to-test/*.md,
+      # through ios/scripts/test-notes: a pull request that changes what a tester
+      # sees adds one, and one that reads like a commit subject fails. It runs on
       # every pull request, the iOS app's alone too.
       - name: what-to-test
         if: github.event_name == 'pull_request'

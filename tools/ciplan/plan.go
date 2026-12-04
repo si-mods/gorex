@@ -39,6 +39,8 @@ var readsElsewhere = []struct {
 	// the tags.
 	{"packaging/ts-omit-tags.txt", []string{"gorex/internal/tailnode"}, true},
 	{"ios/scripts/build-tailnet", []string{"gorex/internal/tailnode"}, false},
+	// tools/verify's TestNotesScript exercises ios/scripts/test-notes.
+	{"ios/scripts/test-notes", []string{"gorex/tools/verify"}, false},
 	// The root embeds assets/icons, assets/brands and assets/fonts;
 	// program_icon_test.go reads assets/brands-extra.
 	{"assets/", []string{"gorex"}, false},

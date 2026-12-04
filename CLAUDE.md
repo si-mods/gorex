@@ -51,7 +51,7 @@ Rules an agent cannot read from the code. Keep each line one that prevents a rea
 
 - Pushes to main that touch `ios/**`, `internal/tailnode/**`, `go.mod` or `go.sum` upload the app (`.github/workflows/testflight.yml`, on the Mac mini's self-hosted runner; with it off, the run waits). Do not upload by hand; read the build from the run's summary ("Uploaded Rex Go X.Y (n)").
 - A squash merge whose message contains `[skip ci]` starts no run. Start one with `gh workflow run testflight.yml -R si-mods/gorex`.
-- A PR that changes what a tester sees adds a bullet (≤ 200 characters) in their terms to each locale of `ios/WhatToTest.md`; CI checks it (`ios/scripts/test-notes check`).
+- A PR that changes what a tester sees adds a new fragment file under `ios/what-to-test/<name>.md` with `en-US:` and `zh-Hans:` lines (≤ 200 characters each) in their terms; CI checks it (`ios/scripts/test-notes check`). Never edit a shared changelog file.
 - The TestFlight and Apple Developer Portal procedures live in the private `ios-dev` plugin (`/plugin install ios-dev@proem`), not in this repo: `asc-testflight`, `testflight-crashes`, `asc-devportal-identifiers`.
 
 ## Maintenance
