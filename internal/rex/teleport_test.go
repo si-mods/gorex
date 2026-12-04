@@ -1547,6 +1547,46 @@ func TestPlaceAgyConversation(t *testing.T) {
 	if got := tree(t, config); !maps.Equal(got, beforeDiv) {
 		t.Fatalf("diverged place modified config: got %v, want %v", got, beforeDiv)
 	}
+
+	// Fallback without transcript: matching .db but different -wal -> refused.
+	os.Remove(filepath.Join(config, "brain", convID, ".system_generated", "logs", "transcript.jsonl"))
+	writeFile(t, filepath.Join(config, "conversations", convID+".db"), "db-v2")
+	writeFile(t, filepath.Join(config, "conversations", convID+".db-wal"), "local-wal")
+	if _, _, err := placeConversation(from, config, m, "", "", ""); !errors.Is(err, errDiverged) {
+		t.Fatalf("diverged wal err = %v, want errDiverged", err)
+	}
+}
+
+func TestPackAgy(t *testing.T) {
+	data := t.TempDir()
+	writeFile(t, filepath.Join(data, "conversations", convID+".db"), "db")
+	writeFile(t, filepath.Join(data, "conversations", convID+".db-wal"), "wal")
+	writeFile(t, filepath.Join(data, "conversations", convID+".db-shm"), "shm")
+	writeFile(t, filepath.Join(data, "annotations", convID+".pbtxt"), "ann")
+	writeFile(t, filepath.Join(data, "brain", convID, ".system_generated", "logs", "transcript.jsonl"), "log")
+
+	got := map[string]string{}
+	add := func(name, path string) error {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		got[name] = string(b)
+		return nil
+	}
+	var s Server
+	if err := s.packAgy(add, SessionInfo{Program: "agy", AgentSession: convID, AgentConfigDir: data}); err != nil {
+		t.Fatalf("packAgy: %v", err)
+	}
+	want := map[string]string{
+		"agy/" + convID + ".db":                                            "db",
+		"agy/" + convID + ".db-wal":                                        "wal",
+		"agy/annotations/" + convID + ".pbtxt":                             "ann",
+		"agy/brain/" + convID + "/.system_generated/logs/transcript.jsonl": "log",
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("packAgy packed %v, want %v", got, want)
+	}
 }
 
 func TestTeleportPackAllowsRemotePeer(t *testing.T) {

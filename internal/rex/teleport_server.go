@@ -1045,7 +1045,16 @@ func placeAgyConversation(from, config, id string) (undo []func(), done func(), 
 		} else {
 			a, err1 := os.ReadFile(dstDB)
 			b, err2 := os.ReadFile(srcDB)
-			if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
+			readOpt := func(p string) ([]byte, error) {
+				data, err := os.ReadFile(p)
+				if errors.Is(err, fs.ErrNotExist) {
+					return nil, nil
+				}
+				return data, err
+			}
+			wa, werr1 := readOpt(dstDB + "-wal")
+			wb, werr2 := readOpt(srcDB + "-wal")
+			if err1 != nil || err2 != nil || werr1 != nil || werr2 != nil || !bytes.Equal(a, b) || !bytes.Equal(wa, wb) {
 				return nil, done, errDiverged
 			}
 		}
@@ -1103,7 +1112,9 @@ func placeAgyConversation(from, config, id string) (undo []func(), done func(), 
 	}
 	srcBrain := filepath.Join(from, "brain", id)
 	if exists(srcBrain) {
-		undo = append(undo, func() { os.RemoveAll(dstBrain) })
+		if !exists(dstBrain) {
+			undo = append(undo, func() { os.RemoveAll(dstBrain) })
+		}
 		err = filepath.WalkDir(srcBrain, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

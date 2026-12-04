@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"gorex/internal/layout"
 	"gorex/internal/rex"
 )
 
@@ -48,6 +49,10 @@ func teleportCmd(args []string, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintln(errOut, "gorex teleport: the pane is already on this machine")
 		return ExitUsage, true
 	}
+	if srcHost != "" && strings.EqualFold(srcHost, host) {
+		fmt.Fprintf(errOut, "gorex teleport: the pane is already on %s\n", host)
+		return ExitUsage, true
+	}
 	if strings.EqualFold(host, "local") {
 		serverTarget = ""
 	} else {
@@ -86,6 +91,10 @@ func teleportCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	code = ExitOK
 	if srcHost != "" {
+		if strings.EqualFold(host, "local") {
+			ad := layout.Adoption{ID: "teleport-" + in.ID, Tabs: []layout.AdoptTab{{Split: &layout.Node{SID: in.ID}}}}
+			dst.Command(rex.LayoutCommand{Op: "project.adopt", Adopt: &ad})
+		}
 		src.Kill(sid)
 	} else {
 		// The server makes the pane the host's session, and ends this one.
