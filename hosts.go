@@ -955,16 +955,24 @@ func (a *App) removeHost(h *hostConn) {
 
 // reconcileTailnet takes the GoRex hosts the tailnet shows, for the sheet
 // that adds one: a machine found there is no host until the user adds it.
-func (a *App) reconcileTailnet(st *rex.TailnetStatus) {
+// It reports whether the discovered host list changed.
+func (a *App) reconcileTailnet(st *rex.TailnetStatus) bool {
 	hosts := []rex.TailnetHost(nil)
 	if st.Running {
 		hosts = slices.Clone(st.Hosts)
 	}
 	if a.st != nil {
+		if slices.Equal(a.st.tailnetHosts, hosts) {
+			return false
+		}
 		a.st.tailnetHosts = hosts
-	} else {
-		a.tailnetHosts = hosts
+		return true
 	}
+	if slices.Equal(a.tailnetHosts, hosts) {
+		return false
+	}
+	a.tailnetHosts = hosts
+	return true
 }
 
 // tailnetFound are the GoRex hosts the tailnet showed: the sheet that adds

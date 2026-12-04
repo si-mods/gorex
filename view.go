@@ -733,8 +733,6 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 			}
 			if tr != nil && rev == 0 {
 				st.Transition = tr
-				st.Enter = pop
-				st.Exit = pop
 			}
 			return st
 		})
@@ -749,8 +747,6 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 		}
 		if tr != nil {
 			st.Transition = tr
-			st.Enter = pop
-			st.Exit = pop
 		}
 		cell.Style(st)
 	}

@@ -1306,14 +1306,15 @@ func (st *store) poll(client *rex.Client, stop chan struct{}, update func(func()
 			if st.polling != stop {
 				return
 			}
+			tailnetChanged := false
 			if tailnet != nil {
-				st.apps[0].reconcileTailnet(tailnet)
+				tailnetChanged = st.apps[0].reconcileTailnet(tailnet)
 			}
 			if changed {
 				st.infos = byID
 			}
-			st.pollRound(changed || tailnet != nil)
-			if changed || tailnet != nil {
+			st.pollRound(changed || tailnetChanged)
+			if changed || tailnetChanged {
 				st.redraw()
 			}
 		})
