@@ -12,7 +12,7 @@ nonisolated final class WidgetTests: XCTestCase {
     }
 
     /// Demo Mode's host is written as any other: its inbox in Inbox.groups'
-    /// order, and no windows before the Terminal widget.
+    /// order, and its windows for the Share Extension and Terminal widget.
     @MainActor func testSnapshotOfDemoHost() {
         let h = Host(Demo.config())
         h.connect()
@@ -21,11 +21,12 @@ nonisolated final class WidgetTests: XCTestCase {
         XCTAssertEqual(e.id, Demo.hostID)
         XCTAssertEqual(e.name, "Demo Mac")
         XCTAssertTrue(e.online)
+        XCTAssertEqual(e.canUpload, false)
         XCTAssertEqual(e.items.map(\.state), Inbox.groups(h.inbox).flatMap(\.items).map(\.status.state))
         XCTAssertEqual(e.items.map(\.state), ["blocked", "done", "working"])
         XCTAssertEqual(e.items.first?.block, Demo.claude)
         XCTAssertEqual(e.items.first.map { Program.of($0.app).name }, "Claude Code")
-        XCTAssertNil(e.windows)
+        XCTAssertFalse((e.windows ?? []).isEmpty)
     }
 
     /// At most 20 items a host, text cut to 200 characters; a host gone
@@ -54,6 +55,7 @@ nonisolated final class WidgetTests: XCTestCase {
 
         var e = WidgetPublisher.entry(h)
         XCTAssertEqual(e.items.count, WidgetSnapshot.maxItems)
+        XCTAssertEqual(e.windows?.count, WidgetSnapshot.maxWindows)
         XCTAssertEqual(e.items.first?.block, "b24")
         XCTAssertEqual(e.items.first?.heading.count, 200)
         XCTAssertEqual(e.items.first?.detail.count, 200)
@@ -63,6 +65,8 @@ nonisolated final class WidgetTests: XCTestCase {
         await until("offline") { h.status != .online }
         e = WidgetPublisher.entry(h)
         XCTAssertFalse(e.online)
+        XCTAssertNil(e.canUpload)
+        XCTAssertNil(e.windows)
         XCTAssertEqual(e.items, [])
         XCTAssertEqual(WidgetSnapshot.cut("short"), "short")
     }

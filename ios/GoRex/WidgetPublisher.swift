@@ -110,18 +110,56 @@ final class WidgetPublisher {
     /// connects, as at launch and back in the foreground, what was written
     /// of it last, which it likely still shows; a host that failed, or
     /// connects with nothing written of it, has no items.
-    static func entry(_ h: Host, previous: [WidgetSnapshot.Host] = []) -> WidgetSnapshot.Host {
+    static func entry(_ h: Host, previous: [WidgetSnapshot.Host] = [], recents: [String: Date]? = nil) -> WidgetSnapshot.Host {
         if h.status == .connecting, let p = previous.first(where: { $0.id == h.id }) { return p }
-        let items = Inbox.groups(h.inbox).flatMap(\.items).prefix(WidgetSnapshot.maxItems).map { i in
+        let inboxItems = Inbox.groups(h.inbox).flatMap(\.items)
+        let items = inboxItems.prefix(WidgetSnapshot.maxItems).map { i in
             let title = h.title(i.window)
             return WidgetSnapshot.Item(session: i.session, block: i.block, window: title, app: program(i.status.app, block: h.blocks[i.block]?.program),
                                        state: i.status.state, kind: i.status.kind, progress: i.status.progress,
                                        heading: WidgetSnapshot.cut(i.heading(title: title)), detail: WidgetSnapshot.cut(i.detail(title: title)),
                                        updated: i.status.updated)
         }
-        // No windows until the Terminal widget reads them: their titles
-        // change often, and each change would be a write.
-        return WidgetSnapshot.Host(id: h.id, name: h.config.name, icon: h.config.icon, online: h.status == .online, items: Array(items))
+        let online = h.status == .online
+        let windows: [WidgetSnapshot.Window]?
+        if online {
+            let recentMap = recents ?? ShareRecents.load()
+            let inboxByBlock = Dictionary(inboxItems.map { ($0.block, $0) }, uniquingKeysWith: { first, _ in first })
+            var list: [WidgetSnapshot.Window] = []
+            for s in h.sessions {
+                for w in s.view?.windows ?? [] {
+                    guard list.count < WidgetSnapshot.maxWindows else { break }
+                    guard let block = w.block ?? w.blockIDs.first else { continue }
+                    let inboxItem = inboxByBlock[block]
+                    let title = h.title(w)
+                    let app = program(inboxItem?.status.app, block: h.blocks[block]?.program)
+                    let project = s.label.flatMap { $0.isEmpty ? nil : $0 }
+                    let lastActive = recentMap[ShareRecents.compositeKey(host: h.id, session: s.id, block: block)]
+                    list.append(WidgetSnapshot.Window(
+                        session: s.id,
+                        block: block,
+                        title: WidgetSnapshot.cut(title),
+                        app: app,
+                        project: project,
+                        state: inboxItem?.status.state,
+                        lastActive: lastActive
+                    ))
+                }
+                if list.count >= WidgetSnapshot.maxWindows { break }
+            }
+            windows = list
+        } else {
+            windows = nil
+        }
+        return WidgetSnapshot.Host(
+            id: h.id,
+            name: h.config.name,
+            icon: h.config.icon,
+            online: online,
+            canUpload: online ? h.canUpload : nil,
+            items: Array(items),
+            windows: windows
+        )
     }
 
     /// The program a row's tile shows: the one the record names when it is

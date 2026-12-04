@@ -8,7 +8,7 @@ metadata:
 
 # IOS-044: Rex Go: Share Extension
 
-Status: proposal.
+Status: built (phases 1 and 2).
 
 This doc adds an iOS Share Extension (`GoRexShare`) so users can share screenshots, photos, files (such as a handoff document received in WeChat), URLs, and text from any iOS app directly into a chosen terminal session without saving to Files first. It extends the App Group snapshot of [IOS-010](IOS-010-widgets.md) (`group.dev.gorex.ios`), the compose bar and batch upload of [IOS-025](IOS-025-composer.md), and `Upload.send` (Rex API rev 11 `upload_begin`).
 

@@ -1356,6 +1356,23 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    /// Delivers a share transfer from GoRexShare into ComposerBar (or pastes
+    /// plain text directly when Composer Mode is off and there are no files).
+    func deliverShare(files: [(url: URL, isImage: Bool)], text: String?, autoSend: Bool, onCopied: (() -> Void)? = nil) {
+        if let composer {
+            composer.importShare(files: files, text: text, autoSend: autoSend, onCopied: onCopied)
+            return
+        }
+        if files.isEmpty, let text, !text.isEmpty, !autoSend {
+            terminal.insert(text)
+            onCopied?()
+            _ = terminal.becomeFirstResponder()
+            return
+        }
+        setComposerMode(true)
+        composer?.importShare(files: files, text: text, autoSend: autoSend, onCopied: onCopied)
+    }
+
     /// Applies Composer Mode live to an already-open terminal, adding or
     /// removing the compose bar and updating the key bar, bottom inset,
     /// scroll-down button, bottom edge fade, and keyboard focus.

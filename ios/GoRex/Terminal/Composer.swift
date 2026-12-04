@@ -1688,6 +1688,66 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         return dir.appending(path: String(staged))
     }
 
+    /// Imports files and optional text handed off from GoRexShare, copying files
+    /// into ComposerBar's own staging folder so the App Group transfer can be
+    /// cleaned up immediately (docs/IOS-044-share-extension.md).
+    func importShare(files: [(url: URL, isImage: Bool)], text: String?, autoSend: Bool, onCopied: (() -> Void)? = nil) {
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            if (field.text ?? "").isEmpty {
+                field.text = trimmed
+            } else {
+                field.text = (field.text ?? "") + "\n" + trimmed
+            }
+            textViewDidChange(field)
+        }
+
+        if files.isEmpty {
+            update()
+            onCopied?()
+            if autoSend {
+                sendNow()
+            } else {
+                focus()
+            }
+            return
+        }
+
+        let stagingRoot = nextDir()
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let staged: [(url: URL, isImage: Bool)] = try await Task.detached {
+                    var out: [(URL, Bool)] = []
+                    for (i, entry) in files.enumerated() {
+                        let slot = stagingRoot.appending(path: String(i))
+                        try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: true)
+                        let dest = slot.appending(path: entry.url.lastPathComponent)
+                        if FileManager.default.fileExists(atPath: dest.path) {
+                            try FileManager.default.removeItem(at: dest)
+                        }
+                        try FileManager.default.copyItem(at: entry.url, to: dest)
+                        out.append((dest, entry.isImage))
+                    }
+                    return out
+                }.value
+                onCopied?()
+                for entry in staged {
+                    let thumb = entry.isImage ? UIImage(contentsOfFile: entry.url.path()) : nil
+                    stage(Attachment(url: entry.url, thumb: thumb))
+                }
+                if autoSend {
+                    sendNow()
+                } else {
+                    focus()
+                }
+            } catch {
+                onCopied?()
+                failed(error)
+            }
+        }
+    }
+
     /// An attachment joins the strip, which shows once it has one.
     private func stage(_ a: Attachment) {
         attachments.append(a)

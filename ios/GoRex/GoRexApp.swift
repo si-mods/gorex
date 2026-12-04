@@ -84,6 +84,7 @@ struct GoRexApp: App {
     /// NetworkPath the network.
     init() {
         OpenedFiles.clean()
+        ShareStore.shared.sweepExpired()
         Polish.syncKey()
         KeychainLANTokens.syncTokens()
         CloudSettings.shared.start()
@@ -193,6 +194,7 @@ struct GoRexApp: App {
                     BackgroundGrace.shared.cancel()
                     away = nil
                     HotspotShare.shared.handleForeground()
+                    ShareIntake.shared.checkUnconsumed(hostStore: store)
                     // What a Live Activity showed while the app was
                     // away may have been seen; a host still connecting
                     // hears it once its register's answer lands
