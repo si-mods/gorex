@@ -108,38 +108,35 @@ func (ic *Icon) View(o Options) ui.Element {
 		secondary = Secondary(primary, o.Dark)
 	}
 
-	// TODO(mygo 1.0): .Size(size) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	box := ui.Box().Style(ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true})
 	if o.Label != "" {
 		box = box.Label(o.Label)
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	hovered := !o.NoMotion && (o.Hovered || (!o.Still && box.Hovered()))
+	hovered := !o.NoMotion && o.Hovered
 	now := c.Now()
 	reduce := o.NoMotion || c.Preferences().ReduceMotion
-	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-	st := ui.Local(box, "duotone.hover", func() hoverState {
-		from := 0.0
-		if hovered {
-			from = 1
-		}
-		return hoverState{
-			hovered:  hovered,
-			entering: hovered,
-			from:     from,
-			start:    now,
-			enterDur: ic.enterDur,
-		}
-	})
-	st.enterDur = ic.enterDur
-	// TODO(mygo 1.0): .update is not in 1.0: see docs/ui/migration.md
-	st.update(hovered, now, reduce)
+	from := 0.0
+	if hovered {
+		from = 1
+	}
+	st := &hoverState{
+		hovered:  hovered,
+		entering: hovered,
+		from:     from,
+		start:    now,
+		enterDur: ic.enterDur,
+	}
+	if !o.NoMotion && !o.Still {
+		box.OnHover(func(in bool) {
+			st.update(o.Hovered || in, c.Now(), reduce)
+			box.Repaint()
+		})
+	}
 
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
-		// TODO(mygo 1.0): .progress is not in 1.0: see docs/ui/migration.md
 		q, entering, moving := st.progress(p.Now())
 		if moving {
-			p.AnimationFrame()
+			p.RepaintNext()
 		}
 		s := ic.SVG(primary, secondary, q, entering)
 		p.Image(s, r, ui.Contain)
