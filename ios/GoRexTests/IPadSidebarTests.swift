@@ -36,13 +36,9 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24), 30)
 
         // Windowed (non-fullscreen) iPad with iPadOS 26 top-leading traffic lights:
-        // move the sidebar toggle button to the detail header (left of session title),
-        // keeping SpacePicker beside the traffic lights without crowding and the rail
-        // icons below the traffic lights.
-        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(sidebarHidden: false, topCornerWidth: 0))
-        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(sidebarHidden: true, topCornerWidth: 0))
-        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(sidebarHidden: false, topCornerWidth: 66))
-        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(sidebarHidden: true, topCornerWidth: 66))
+        // expanded sidebar places SpacePicker beside the traffic lights and sidebar.left
+        // at the trailing edge; hidden sidebar places sidebar.left beside the traffic lights;
+        // only the 64 pt icon rail shifts its top button below the traffic lights.
         XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 0), 12)
         XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 76), 80)
         XCTAssertEqual(IPadSafeArea.railHeaderTopPadding(left: 0, right: 0, top: 24, topCornerHeight: 0), 30)
