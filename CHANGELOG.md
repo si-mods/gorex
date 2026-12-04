@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.79.0
+
+### Features
+
+* **desktop:** add Settings Integrations page for coding agents (DSK-021) ([#1499](https://github.com/si-mods/gorex/pull/1499))
+* **ios:** redesign iPad sidebar Needs You inbox (IOS-043) ([#1501](https://github.com/si-mods/gorex/pull/1501))
+
+### Bug Fixes
+
+* **desktop:** allow activation click to pass through ([#1502](https://github.com/si-mods/gorex/pull/1502))
+* **ios:** restore Liquid Glass capsule background and remove repo path suffix on iPad session title pill ([#1497](https://github.com/si-mods/gorex/pull/1497), [#1500](https://github.com/si-mods/gorex/pull/1500))
+
 ## 0.78.1
 
 ### Features
