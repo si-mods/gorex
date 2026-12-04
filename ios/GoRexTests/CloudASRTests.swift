@@ -212,7 +212,7 @@ nonisolated final class CloudASRTests: XCTestCase {
         XCTAssertEqual(result, "done-1600")
     }
 
-    func testCloudSettingsRegistersCloudASRKeys() {
+    @MainActor func testCloudSettingsRegistersCloudASRKeys() {
         let registered = Set(CloudSettings.keys.map(\.key))
         XCTAssertTrue(registered.contains(CloudASR.volcURLKey))
         XCTAssertTrue(registered.contains(CloudASR.volcAppIDKey))
