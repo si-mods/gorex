@@ -1439,9 +1439,9 @@ struct TerminalScreen: View {
         }
         .frame(height: 44)
         .clipped()
-        // Interactive glass swells and lights under the finger, as the
-        // host list's capsules do.
-        .background { Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule) }
+        // Apply glassEffect directly on the pill (not inside .background) so
+        // GlassEffectContainer keeps the glass behind the title text and icon.
+        .glassEffect(.regular.interactive(), in: .capsule)
         .contentShape(.capsule)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
