@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 nonisolated final class IPadSidebarTests: XCTestCase {
@@ -427,5 +428,20 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             IPadTabClose.outcome(closingSession: work.id, on: UUID(), current: activeSplit),
             .unchanged
         )
+    }
+
+    @MainActor func testTiledCanvasKeepsHorizontalSafeAreaOnSideStatusBar() {
+        // Regular×regular tiled canvas (iPad & unfolded iPhone Duo) must not ignore horizontal
+        // safe area edges, so pushing the detail column right via .offset(x:) never changes
+        // pageSize.width or triggers a spurious PTY resize on iPhone Duo landscape.
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 0, right: 59), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 59, right: 0), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: true, left: 0, right: 59), .top)
+
+        // Non-tiled layouts keep existing side status bar expansion behavior.
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 0, right: 59), [.top, .trailing])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 59, right: 0), [.top, .leading])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: false, left: 0, right: 59), .horizontal)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: false, row: false, tiled: false, left: 0, right: 59), .top)
     }
 }

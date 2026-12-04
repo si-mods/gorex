@@ -161,7 +161,6 @@ struct TerminalScreen: View {
                             for: normalized,
                             in: pageSize,
                             topInset: topInset,
-                            trailingInset: resolvedSideBar ? resolvedTrailingInset : 0,
                             bottomPadding: bottomPad
                         )
                         tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
@@ -198,7 +197,7 @@ struct TerminalScreen: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .onAppear { Toasts.shared.mount(toastSlot) }
             .onDisappear { Toasts.shared.unmount(toastSlot) }
-            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, insets: Self.windowInsets))
+            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, tiled: isIPadTiled, insets: Self.windowInsets))
             .ignoresSafeArea(.keyboard)
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
             .background {
@@ -780,15 +779,14 @@ struct TerminalScreen: View {
             .first { $0.activationState == .foregroundActive }?.keyWindow?.safeAreaInsets ?? .zero
     }
 
-    /// The edges the page reaches: the bar's column at the side, so the
-    /// grid fills the window. A phone gives both sides up, its page being the
-    /// window; a wide window gives up the column's own side only, or its page
-    /// would reach under the list.
-    private static func edges(side: Bool, row: Bool, insets: UIEdgeInsets) -> Edge.Set {
-        guard side else { return .top }
-        if row { return .horizontal }
-        let column: Edge.Set = insets.left > insets.right ? .leading : .trailing
-        return [.top, column]
+    private static func edges(side: Bool, row: Bool, tiled: Bool = false, insets: UIEdgeInsets) -> Edge.Set {
+        IPadSafeArea.terminalIgnoredEdges(
+            side: side,
+            row: row,
+            tiled: tiled,
+            left: insets.left,
+            right: insets.right
+        )
     }
 
     /// Resolved window safe-area insets, preferring `shellSafeArea` forwarded from `HostListView`
@@ -799,15 +797,6 @@ struct TerminalScreen: View {
         }
         let w = Self.windowInsets
         return (w.left, w.right, statusBar > 0 ? statusBar : w.top, w.bottom)
-    }
-
-    private var resolvedSideBar: Bool {
-        let s = resolvedSafeArea
-        return sideBar || IPadSafeArea.isSideStatusBar(left: s.left, right: s.right, top: s.top)
-    }
-
-    private var resolvedTrailingInset: CGFloat {
-        max(sideRightInset, resolvedSafeArea.right)
     }
 
     private var resolvedSafeAreaBottom: CGFloat {
