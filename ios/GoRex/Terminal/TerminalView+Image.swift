@@ -122,15 +122,13 @@ extension TerminalView: UIContextMenuInteractionDelegate {
     }
 
     private func shareKittyImage(_ image: UIImage, from rect: CGRect) {
-        guard let root = window?.rootViewController,
-              let top = TopAlertPresenter.topViewController(from: root) else { return }
         let items: [Any] = [image.pngData() ?? image]
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = vc.popoverPresentationController {
             pop.sourceView = self
             pop.sourceRect = rect.isEmpty ? CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1) : rect
         }
-        top.present(vc, animated: true)
+        PairingPresenter.presentViewController(vc)
     }
 }
 

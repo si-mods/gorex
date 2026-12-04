@@ -8,7 +8,7 @@ metadata:
 
 # IOS-046: Long-press Kitty image actions and QR pairing on iOS
 
-Status: built.
+Status: built (#1508).
 
 This doc defines long-press actions on Kitty inline images in Rex Go on iOS and matching actions in the pane gallery ([`IOS-007`](IOS-007-pane-gallery.md)). It extends the `si-mods/ghosttykit-rootshell` C API ([`IOS-032`](IOS-032-merge-ghostty-vt.md)) with coordinate hit-testing for rendered Kitty placements.
 
@@ -60,5 +60,5 @@ Programs and agents draw QR codes and screenshots directly inside a terminal pan
 
 ## Tests
 
-- Unit tests in `ios/GoRexTests/ImageActionsTests.swift` cover `ImageQR.classify` (tailcat pair, LAN pair, HTTP(S) URL, plain text, priority ordering), `ImageQR.detect` on generated CoreImage QR codes, and `RGBAImage.make` buffer conversion.
+- Unit tests in `ios/GoRexTests/ImageActionsTests.swift` cover `ImageQR.classify` (tailcat pair, LAN pair, HTTP(S) URL, plain text, priority ordering), `ImageQR.detect` on generated CoreImage QR codes, and `RGBAImage.makeCGImage` buffer conversion.
 - Build and run `GoRexTests` on the Mac mini simulator against the updated `GhosttyKitAppStore` release.

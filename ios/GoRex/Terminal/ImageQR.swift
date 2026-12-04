@@ -88,8 +88,9 @@ enum ImageQR {
 nonisolated enum RGBAImage {
     static func makeCGImage(rgba: Data, width: Int, height: Int) -> CGImage? {
         guard width > 0, height > 0 else { return nil }
-        let expected = width * height * 4
-        guard rgba.count >= expected else { return nil }
+        let (pixels, overflow1) = width.multipliedReportingOverflow(by: height)
+        let (expected, overflow2) = pixels.multipliedReportingOverflow(by: 4)
+        guard !overflow1, !overflow2, rgba.count >= expected else { return nil }
         guard let provider = CGDataProvider(data: rgba as CFData) else { return nil }
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)

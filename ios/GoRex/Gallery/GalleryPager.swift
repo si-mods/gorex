@@ -16,6 +16,8 @@ struct GalleryPager: View {
     @State private var files: [String: URL] = [:]
     /// Detected QR code per loaded page id.
     @State private var qrCodes: [String: DetectedQR] = [:]
+    /// In-flight QR scan tasks per page id, cancelled on unload.
+    @State private var qrTasks: [String: Task<Void, Never>] = [:]
     @State private var sharing: GalleryShare?
     @Environment(\.dismiss) private var dismiss
 
@@ -29,12 +31,17 @@ struct GalleryPager: View {
                                 close: { dismiss() },
                                 loaded: { url in
                                     files[e.id] = url
+                                    qrTasks[e.id]?.cancel()
                                     if let url {
-                                        Task.detached(priority: .utility) {
-                                            let payloads = (try? Data(contentsOf: url)).map { ImageQR.detect(in: $0) } ?? []
-                                            await MainActor.run { qrCodes[e.id] = ImageQR.classify(payloads) }
+                                        qrTasks[e.id] = Task {
+                                            let payloads = await Task.detached(priority: .utility) {
+                                                (try? Data(contentsOf: url)).map { ImageQR.detect(in: $0) } ?? []
+                                            }.value
+                                            guard !Task.isCancelled, files[e.id] == url else { return }
+                                            qrCodes[e.id] = ImageQR.classify(payloads)
                                         }
                                     } else {
+                                        qrTasks[e.id] = nil
                                         qrCodes[e.id] = nil
                                     }
                                 })
@@ -48,6 +55,7 @@ struct GalleryPager: View {
         .overlay(alignment: .top) { if chrome { header } }
         .overlay(alignment: .bottom) { if chrome { footer } }
         .statusBarHidden(!chrome)
+        .sheetToastHost()
         .environment(\.colorScheme, .dark)
         .sheet(item: $sharing) { s in ShareSheet(items: s.urls).ignoresSafeArea() }
         // The image went from the gallery meanwhile: the next one shows, else
@@ -98,8 +106,8 @@ struct GalleryPager: View {
             .disabled(files[current] == nil)
 
             Button("Save to Photos", systemImage: "square.and.arrow.down") {
-                if let url = files[current], let data = try? Data(contentsOf: url) {
-                    Task { await PhotoSaver.save(data: data) }
+                if let url = files[current] {
+                    Task { await PhotoSaver.save(url: url) }
                 }
             }
             .labelStyle(.iconOnly)

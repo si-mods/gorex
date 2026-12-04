@@ -20,13 +20,28 @@ enum PhotoSaver {
         }
     }
 
-    /// Saves an image as PNG to Photos and shows a status or error toast.
+    /// Saves an image as PNG to Photos (encoding off the main thread) and shows a toast.
     static func save(_ image: UIImage) async {
-        guard let data = image.pngData() else {
+        let data = await Task.detached(priority: .userInitiated) {
+            image.pngData()
+        }.value
+        guard let data else {
             Toasts.shared.fail("Can't Save Photo", SaveError.encodeFailed)
             return
         }
         await save(data: data)
+    }
+
+    /// Reads image bytes from `url` off the main thread and saves them to Photos.
+    static func save(url: URL) async {
+        do {
+            let data = try await Task.detached(priority: .userInitiated) {
+                try Data(contentsOf: url)
+            }.value
+            await save(data: data)
+        } catch {
+            Toasts.shared.fail("Can't Save Photo", error)
+        }
     }
 
     /// Saves encoded image bytes (PNG/JPEG/etc.) to Photos and shows a toast.
@@ -49,31 +64,48 @@ enum PhotoSaver {
     }
 }
 
+/// Outcome of applying a scanned Rex Go pairing code to `HostStore`.
+enum PairingResolution {
+    case pair(HostConfig)
+    case details(HostConfig)
+    case added(HostConfig)
+}
+
 /// Launches the Rex Go pairing flow from any screen (terminal or full-screen
-/// gallery), mirroring `RemoteHostsView.pair(_:)`.
+/// gallery), sharing `resolve(_:in:)` with `RemoteHostsView`.
 @MainActor
 enum PairingPresenter {
-    static func pair(code: String) {
-        guard let store = HostStore.current else { return }
+    /// Parses and applies a Rex Go pairing code to `store`. Returns `nil` when
+    /// `code` is not a valid tailcat or LAN/URL pairing code.
+    static func resolve(_ code: String, in store: HostStore) -> PairingResolution? {
         if let c = HostConfig(tailcat: code) {
             if let h = c.tailcat.flatMap({ store.host(tailcat: $0.address) }) {
-                presentSheet(HostForm(config: h.config).environment(store))
-            } else {
-                presentSheet(TailcatPairSheet(code: c).environment(store))
+                return .details(h.config)
             }
-            return
+            return .pair(c)
         }
-        guard var c = HostConfig(pairing: code) else { return }
+        guard var c = HostConfig(pairing: code) else { return nil }
         if let h = store.host(at: c.url) {
             if let t = c.lanToken, t != h.config.lanToken {
                 var u = h.config
                 u.lanToken = t
                 store.update(u)
             }
-            presentSheet(HostForm(config: h.config).environment(store))
-        } else {
-            c.transport = TailnetEngine.shared.transport(of: c.url)
-            store.add(c)
+            return .details(h.config)
+        }
+        c.transport = TailnetEngine.shared.transport(of: c.url)
+        store.add(c)
+        return .added(c)
+    }
+
+    static func pair(code: String) {
+        guard let store = HostStore.current, let resolution = resolve(code, in: store) else { return }
+        switch resolution {
+        case .pair(let c):
+            presentSheet(TailcatPairSheet(code: c).environment(store))
+        case .details(let c):
+            presentSheet(HostForm(config: c).environment(store))
+        case .added(let c):
             Toasts.shared.status(String(localized: "Added \(c.name)"))
         }
     }
@@ -117,15 +149,29 @@ enum PairingPresenter {
         }
     }
 
+    /// Presents a view controller on the topmost available controller, waiting
+    /// briefly if a context menu or transition is currently dismissing.
+    static func presentViewController(_ vc: UIViewController) {
+        Task { @MainActor in
+            for _ in 0..<12 {
+                if let root = TopAlertPresenter.activeWindow()?.rootViewController,
+                   let top = TopAlertPresenter.topViewController(from: root)
+                {
+                    top.present(vc, animated: true)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
     private static func presentSheet<V: View>(_ view: V) {
-        guard let root = TopAlertPresenter.activeWindow()?.rootViewController,
-              let top = TopAlertPresenter.topViewController(from: root) else { return }
         let host = UIHostingController(rootView: view)
         host.modalPresentationStyle = .pageSheet
         if let sheet = host.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
-        top.present(host, animated: true)
+        presentViewController(host)
     }
 }

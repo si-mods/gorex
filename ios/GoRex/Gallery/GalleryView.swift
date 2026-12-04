@@ -72,6 +72,8 @@ struct GalleryView: View {
     /// The share's downloads, cancelled as the gallery closes.
     @State private var preparation: Task<Void, Never>?
     @State private var failure: String?
+    /// Off-main-thread QR detection cache for local Kitty images, keyed by entry id.
+    @State private var qrCodes: [String: DetectedQR] = [:]
 
     var body: some View {
         NavigationStack {
@@ -104,6 +106,8 @@ struct GalleryView: View {
         }
         .onAppear { gallery.opened() }
         .onDisappear { preparation?.cancel() }
+        .task(id: gallery.entries) { await scanKittyQRs() }
+        .sheetToastHost()
         .fullScreenCover(item: $viewing) { e in
             GalleryPager(gallery: gallery, session: session,
                          current: Binding { shown ?? e.id } set: { shown = $0 })
@@ -166,7 +170,7 @@ struct GalleryView: View {
     }
 
     @ViewBuilder private func menu(_ e: GalleryEntry) -> some View {
-        if let qr = cachedQR(for: e) {
+        if let qr = qrCodes[e.id] {
             Button(PairingPresenter.actionTitle(for: qr), systemImage: PairingPresenter.actionSymbol(for: qr)) {
                 PairingPresenter.perform(qr)
             }
@@ -179,10 +183,28 @@ struct GalleryView: View {
         Button("Remove from Gallery", systemImage: "trash", role: .destructive) { gallery.remove([e.id]) }
     }
 
-    /// Reads QR codes from a locally stored Kitty PNG when opening its context menu.
-    private func cachedQR(for e: GalleryEntry) -> DetectedQR? {
-        guard e.source == .kitty, let data = try? Data(contentsOf: gallery.file(e)) else { return nil }
-        return ImageQR.scan(data)
+    /// Pre-scans local Kitty PNGs off the main thread so context menus never
+    /// block on disk I/O or `CIDetector`.
+    private func scanKittyQRs() async {
+        let targets = gallery.entries
+            .filter { $0.source == .kitty && qrCodes[$0.id] == nil }
+            .map { ($0.id, gallery.file($0)) }
+        guard !targets.isEmpty else { return }
+        let payloadsByID: [(String, [String])] = await Task.detached(priority: .utility) {
+            var results: [(String, [String])] = []
+            for (id, url) in targets {
+                if Task.isCancelled { break }
+                if let data = try? Data(contentsOf: url) {
+                    let payloads = ImageQR.detect(in: data)
+                    if !payloads.isEmpty { results.append((id, payloads)) }
+                }
+            }
+            return results
+        }.value
+        guard !Task.isCancelled else { return }
+        for (id, payloads) in payloadsByID {
+            if let qr = ImageQR.classify(payloads) { qrCodes[id] = qr }
+        }
     }
 
     private func saveToPhotos(_ e: GalleryEntry) {
@@ -194,12 +216,11 @@ struct GalleryView: View {
                 let o = try await GalleryImages.original(e, gallery: gallery, session: session)
                 defer { if o.temporary { GalleryImages.discard([o.url]) } }
                 try Task.checkCancellation()
-                let data = try Data(contentsOf: o.url)
-                await PhotoSaver.save(data: data)
+                await PhotoSaver.save(url: o.url)
             } catch {
                 guard !(error is CancellationError) else { return }
                 if GalleryImages.isMissing(error, e) { gallery.drop(missing: e.id) }
-                failure = GalleryImages.reason(error)
+                Toasts.shared.fail("Can't Save Photo", error)
             }
         }
     }
