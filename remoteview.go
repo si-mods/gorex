@@ -100,6 +100,9 @@ func (a *App) showSection(id string) {
 		a.startRemotePoll()
 		startServerInfoPoll()
 	}
+	if id == "integrations" {
+		refreshIntegrationsStatus()
+	}
 	if id == "file" {
 		// The file may have changed while the page was away.
 		syncSettingsJSONEditor()

@@ -807,5 +807,15 @@
 	"devLatency": "输入延迟 {last} 毫秒，中位数 {median} 毫秒",
 	"devNoLatency": "尚无输入",
 	"devAge": "{seconds} 秒前",
-	"devNone": "无"
+	"devNone": "无",
+	"settingsIntegrations": "集成",
+	"settingsCodingAgents": "编码代理",
+	"settingsIntegrateAgents": "集成已安装的代理",
+	"settingsIntegrateAgentsHint": "为支持的代理安装 GoRex 技能和会话钩子。",
+	"settingsIntegrateAgentsFoot": "教 Claude Code、Codex、Antigravity CLI、OpenCode、Pi 和 Devin 使用 GoRex。",
+	"settingsAutoNamePanes": "自动命名窗格",
+	"settingsAutoNamePanesHint": "让代理在首个请求时根据任务自动命名所在窗格。",
+	"settingsIntegrationsEnabled": "已安装代理集成",
+	"settingsIntegrationsDisabled": "已移除代理集成",
+	"settingsIntegrationsUpdated": "已更新代理集成"
 }

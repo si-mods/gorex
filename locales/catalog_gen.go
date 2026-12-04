@@ -10357,3 +10357,145 @@ func DevNone() string { return In(i18n.Locale()).DevNone() }
 func (msgs Messages) DevNone() string {
 	return Catalog.Format(msgs.locale, "devNone", nil)
 }
+
+// SettingsIntegrations says "Integrations"
+// in the language the app shows.
+//
+// Settings sidebar item and page title for coding agent integrations.
+func SettingsIntegrations() string { return In(i18n.Locale()).SettingsIntegrations() }
+
+// SettingsIntegrations says "Integrations"
+// in the language of msgs.
+//
+// Settings sidebar item and page title for coding agent integrations.
+func (msgs Messages) SettingsIntegrations() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrations", nil)
+}
+
+// SettingsCodingAgents says "Coding Agents"
+// in the language the app shows.
+//
+// Settings group heading on the Integrations page.
+func SettingsCodingAgents() string { return In(i18n.Locale()).SettingsCodingAgents() }
+
+// SettingsCodingAgents says "Coding Agents"
+// in the language of msgs.
+//
+// Settings group heading on the Integrations page.
+func (msgs Messages) SettingsCodingAgents() string {
+	return Catalog.Format(msgs.locale, "settingsCodingAgents", nil)
+}
+
+// SettingsIntegrateAgents says "Integrate with available agents"
+// in the language the app shows.
+//
+// Primary toggle label on the Integrations page.
+func SettingsIntegrateAgents() string { return In(i18n.Locale()).SettingsIntegrateAgents() }
+
+// SettingsIntegrateAgents says "Integrate with available agents"
+// in the language of msgs.
+//
+// Primary toggle label on the Integrations page.
+func (msgs Messages) SettingsIntegrateAgents() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrateAgents", nil)
+}
+
+// SettingsIntegrateAgentsHint says "Installs a GoRex skill and session hooks for supported agents."
+// in the language the app shows.
+//
+// Hint under the Integrate with available agents toggle.
+func SettingsIntegrateAgentsHint() string { return In(i18n.Locale()).SettingsIntegrateAgentsHint() }
+
+// SettingsIntegrateAgentsHint says "Installs a GoRex skill and session hooks for supported agents."
+// in the language of msgs.
+//
+// Hint under the Integrate with available agents toggle.
+func (msgs Messages) SettingsIntegrateAgentsHint() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrateAgentsHint", nil)
+}
+
+// SettingsIntegrateAgentsFoot says "Teach Claude Code, Codex, Antigravity CLI, OpenCode, Pi and Devin how to use GoRex."
+// in the language the app shows.
+//
+// Footnote under the Coding Agents card on the Integrations page.
+func SettingsIntegrateAgentsFoot() string { return In(i18n.Locale()).SettingsIntegrateAgentsFoot() }
+
+// SettingsIntegrateAgentsFoot says "Teach Claude Code, Codex, Antigravity CLI, OpenCode, Pi and Devin how to use GoRex."
+// in the language of msgs.
+//
+// Footnote under the Coding Agents card on the Integrations page.
+func (msgs Messages) SettingsIntegrateAgentsFoot() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrateAgentsFoot", nil)
+}
+
+// SettingsAutoNamePanes says "Auto-name panes"
+// in the language the app shows.
+//
+// Toggle label for enabling automatic pane naming in agent SessionStart
+// hooks.
+func SettingsAutoNamePanes() string { return In(i18n.Locale()).SettingsAutoNamePanes() }
+
+// SettingsAutoNamePanes says "Auto-name panes"
+// in the language of msgs.
+//
+// Toggle label for enabling automatic pane naming in agent SessionStart
+// hooks.
+func (msgs Messages) SettingsAutoNamePanes() string {
+	return Catalog.Format(msgs.locale, "settingsAutoNamePanes", nil)
+}
+
+// SettingsAutoNamePanesHint says "Ask agents to label their pane after the task on the first prompt."
+// in the language the app shows.
+//
+// Hint under the Auto-name panes toggle on the Integrations page.
+func SettingsAutoNamePanesHint() string { return In(i18n.Locale()).SettingsAutoNamePanesHint() }
+
+// SettingsAutoNamePanesHint says "Ask agents to label their pane after the task on the first prompt."
+// in the language of msgs.
+//
+// Hint under the Auto-name panes toggle on the Integrations page.
+func (msgs Messages) SettingsAutoNamePanesHint() string {
+	return Catalog.Format(msgs.locale, "settingsAutoNamePanesHint", nil)
+}
+
+// SettingsIntegrationsEnabled says "Agent integrations installed"
+// in the language the app shows.
+//
+// Toast shown after installing GoRex skills and session hooks.
+func SettingsIntegrationsEnabled() string { return In(i18n.Locale()).SettingsIntegrationsEnabled() }
+
+// SettingsIntegrationsEnabled says "Agent integrations installed"
+// in the language of msgs.
+//
+// Toast shown after installing GoRex skills and session hooks.
+func (msgs Messages) SettingsIntegrationsEnabled() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrationsEnabled", nil)
+}
+
+// SettingsIntegrationsDisabled says "Agent integrations removed"
+// in the language the app shows.
+//
+// Toast shown after removing GoRex skills and session hooks.
+func SettingsIntegrationsDisabled() string { return In(i18n.Locale()).SettingsIntegrationsDisabled() }
+
+// SettingsIntegrationsDisabled says "Agent integrations removed"
+// in the language of msgs.
+//
+// Toast shown after removing GoRex skills and session hooks.
+func (msgs Messages) SettingsIntegrationsDisabled() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrationsDisabled", nil)
+}
+
+// SettingsIntegrationsUpdated says "Agent integrations updated"
+// in the language the app shows.
+//
+// Toast shown after updating GoRex agent hook options.
+func SettingsIntegrationsUpdated() string { return In(i18n.Locale()).SettingsIntegrationsUpdated() }
+
+// SettingsIntegrationsUpdated says "Agent integrations updated"
+// in the language of msgs.
+//
+// Toast shown after updating GoRex agent hook options.
+func (msgs Messages) SettingsIntegrationsUpdated() string {
+	return Catalog.Format(msgs.locale, "settingsIntegrationsUpdated", nil)
+}

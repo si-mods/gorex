@@ -3499,5 +3499,45 @@
 	"devNone": "None",
 	"@devNone": {
 		"description": "Developer Mode: a group that has no rows."
+	},
+	"settingsIntegrations": "Integrations",
+	"@settingsIntegrations": {
+		"description": "Settings sidebar item and page title for coding agent integrations."
+	},
+	"settingsCodingAgents": "Coding Agents",
+	"@settingsCodingAgents": {
+		"description": "Settings group heading on the Integrations page."
+	},
+	"settingsIntegrateAgents": "Integrate with available agents",
+	"@settingsIntegrateAgents": {
+		"description": "Primary toggle label on the Integrations page."
+	},
+	"settingsIntegrateAgentsHint": "Installs a GoRex skill and session hooks for supported agents.",
+	"@settingsIntegrateAgentsHint": {
+		"description": "Hint under the Integrate with available agents toggle."
+	},
+	"settingsIntegrateAgentsFoot": "Teach Claude Code, Codex, Antigravity CLI, OpenCode, Pi and Devin how to use GoRex.",
+	"@settingsIntegrateAgentsFoot": {
+		"description": "Footnote under the Coding Agents card on the Integrations page."
+	},
+	"settingsAutoNamePanes": "Auto-name panes",
+	"@settingsAutoNamePanes": {
+		"description": "Toggle label for enabling automatic pane naming in agent SessionStart hooks."
+	},
+	"settingsAutoNamePanesHint": "Ask agents to label their pane after the task on the first prompt.",
+	"@settingsAutoNamePanesHint": {
+		"description": "Hint under the Auto-name panes toggle on the Integrations page."
+	},
+	"settingsIntegrationsEnabled": "Agent integrations installed",
+	"@settingsIntegrationsEnabled": {
+		"description": "Toast shown after installing GoRex skills and session hooks."
+	},
+	"settingsIntegrationsDisabled": "Agent integrations removed",
+	"@settingsIntegrationsDisabled": {
+		"description": "Toast shown after removing GoRex skills and session hooks."
+	},
+	"settingsIntegrationsUpdated": "Agent integrations updated",
+	"@settingsIntegrationsUpdated": {
+		"description": "Toast shown after updating GoRex agent hook options."
 	}
 }

@@ -109,6 +109,7 @@ func (a *App) openSettings() {
 	}
 	settingsUI.section, settingsUI.themeQuery = "appearance", ""
 	resetIconPacksUI()
+	resetIntegrationsUI()
 	settingsUI.themes = map[string]*terminal.Theme{}
 	settingsUI.json = nil
 	settingsUI.fonts, settingsUI.fontOptions, settingsUI.langTags = nil, nil, nil
@@ -146,14 +147,15 @@ var sections = []struct {
 	light, dark ui.Color
 	label       func(locales.Messages) string
 }{
-	{"appearance", "sun", ui.Hex("#007AFF"), ui.Hex("#3B9EFF"), locales.Messages.SettingsAppearance},  // blue
-	{"terminal", "terminal", ui.Hex("#3A3A3C"), ui.Hex("#AEAEB2"), locales.Messages.SettingsTerminal}, // graphite
-	{"theme", "sparkles", ui.Hex("#AF52DE"), ui.Hex("#BF6AF0"), locales.Messages.SettingsTheme},       // purple
-	{"icons", "layers", ui.Hex("#FF9500"), ui.Hex("#FFA426"), locales.Messages.SettingsIconPacks},     // orange
-	{"keyboard", "keyboard", ui.Hex("#636366"), ui.Hex("#98989D"), locales.Messages.SettingsKeyboard}, // gray
-	{"hosts", "monitor", ui.Hex("#28A745"), ui.Hex("#3DD664"), locales.Messages.SettingsHosts},        // green
-	{"file", "file-code", ui.Hex("#1FA0B8"), ui.Hex("#40C4DC"), locales.Messages.SettingsJSON},        // teal
-	{"about", "info", ui.Hex("#636366"), ui.Hex("#98989D"), locales.Messages.SettingsAbout},           // gray
+	{"appearance", "sun", ui.Hex("#007AFF"), ui.Hex("#3B9EFF"), locales.Messages.SettingsAppearance},          // blue
+	{"terminal", "terminal", ui.Hex("#3A3A3C"), ui.Hex("#AEAEB2"), locales.Messages.SettingsTerminal},         // graphite
+	{"theme", "sparkles", ui.Hex("#AF52DE"), ui.Hex("#BF6AF0"), locales.Messages.SettingsTheme},               // purple
+	{"icons", "layers", ui.Hex("#FF9500"), ui.Hex("#FFA426"), locales.Messages.SettingsIconPacks},             // orange
+	{"keyboard", "keyboard", ui.Hex("#636366"), ui.Hex("#98989D"), locales.Messages.SettingsKeyboard},         // gray
+	{"hosts", "monitor", ui.Hex("#28A745"), ui.Hex("#3DD664"), locales.Messages.SettingsHosts},                // green
+	{"integrations", "sparkles", ui.Hex("#5856D6"), ui.Hex("#7D7AFF"), locales.Messages.SettingsIntegrations}, // indigo
+	{"file", "file-code", ui.Hex("#1FA0B8"), ui.Hex("#40C4DC"), locales.Messages.SettingsJSON},                // teal
+	{"about", "info", ui.Hex("#636366"), ui.Hex("#98989D"), locales.Messages.SettingsAbout},                   // gray
 }
 
 // The settings window's layout: the sidebar's width, the height of the
@@ -245,6 +247,8 @@ func (a *App) settingsView(c *ui.Context) {
 						a.keyboardSettings(c, k)
 					case "hosts":
 						a.hostsSettings(c, k)
+					case "integrations":
+						a.integrationsSettings(c, k)
 					case "about":
 						a.aboutSettings(c, k)
 					default:
