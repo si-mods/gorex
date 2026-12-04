@@ -65,6 +65,7 @@ final class TerminalView: UIView, TerminalOutput {
     var loupe: UITextLoupeSession?
     lazy var editMenu = UIEditMenuInteraction(delegate: self)
     lazy var imageMenu = UIContextMenuInteraction(delegate: self)
+    var pendingImagePreview: KittyImageHit?
     var showsSelection = false
     lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(hold))
     /// How far down the status bar and the clear bar reach over the
