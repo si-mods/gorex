@@ -21,7 +21,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
 
         var keys: [ComposerQuickKey] {
             switch self {
-            case .primary: [.esc, .tab, .shiftTab, .ctrlC, .altM, .more]
+            case .primary: [.esc, .tab, .shiftTab, .ctrlC, .altM, .ctrlEnter, .more]
             case .editing: [.delete, .paste, .forwardDelete, .enter, .space, .home, .end, .pageUp, .pageDown]
             case .navigation: [.stick, .up, .down, .left, .right]
             }
@@ -38,6 +38,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
     case shiftTab = "shift_tab"
     case ctrlC = "ctrl_c"
     case altM = "alt_m"
+    case ctrlEnter = "ctrl_enter"
     case paste
     case forwardDelete = "forward_delete"
     case home
@@ -80,6 +81,31 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         }
     }.withRenderingMode(.alwaysTemplate)
 
+    /// Optically balanced `⌃↵` glyph on a `24 pt` canvas matching `17 pt`
+    /// regular SF Symbols on the Notes-style Liquid Glass toolbar.
+    static let ctrlEnterGlyph = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+        let caret = UIBezierPath()
+        caret.move(to: CGPoint(x: 3.5, y: 9.0))
+        caret.addLine(to: CGPoint(x: 7.0, y: 5.0))
+        caret.addLine(to: CGPoint(x: 10.5, y: 9.0))
+        caret.lineWidth = 1.6
+        caret.lineCapStyle = .round
+        caret.lineJoinStyle = .round
+        caret.stroke()
+
+        let ret = UIBezierPath()
+        ret.move(to: CGPoint(x: 20.5, y: 7.5))
+        ret.addLine(to: CGPoint(x: 20.5, y: 15.5))
+        ret.addLine(to: CGPoint(x: 8.5, y: 15.5))
+        ret.move(to: CGPoint(x: 12.0, y: 12.0))
+        ret.addLine(to: CGPoint(x: 8.5, y: 15.5))
+        ret.addLine(to: CGPoint(x: 12.0, y: 19.0))
+        ret.lineWidth = 1.6
+        ret.lineCapStyle = .round
+        ret.lineJoinStyle = .round
+        ret.stroke()
+    }.withRenderingMode(.alwaysTemplate)
+
     var id: String { rawValue }
 
     /// Accessibility label on the compact Composer toolbar button.
@@ -95,6 +121,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         case .shiftTab: "Shift+Tab"
         case .ctrlC: "Ctrl+C"
         case .altM: "Alt+M"
+        case .ctrlEnter: "Ctrl+Enter"
         case .paste: "Paste"
         case .forwardDelete: "Forward Delete"
         case .home: "Home"
@@ -130,6 +157,7 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         case .shiftTab: "arrow.left.to.line"
         case .ctrlC: "xmark.circle"
         case .altM: "m.circle"
+        case .ctrlEnter: nil
         case .paste: "doc.on.clipboard"
         case .forwardDelete: "delete.right"
         case .home: "arrow.up.to.line"
@@ -154,7 +182,11 @@ enum ComposerQuickKey: String, CaseIterable, Identifiable {
         if let symbolName {
             return UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight))
         }
-        return Self.stickGlyph
+        switch self {
+        case .stick: return Self.stickGlyph
+        case .ctrlEnter: return Self.ctrlEnterGlyph
+        default: return nil
+        }
     }
 
     static func decode(_ raw: String?) -> [ComposerQuickKey] {

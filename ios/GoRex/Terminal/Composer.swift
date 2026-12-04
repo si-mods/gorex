@@ -1029,6 +1029,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 self?.tick.impactOccurred()
                 self?.terminal?.sendAltM()
             }, for: .touchUpInside)
+        case .ctrlEnter:
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.terminal?.sendCtrlEnter()
+            }, for: .touchUpInside)
         case .paste:
             b.addAction(UIAction { [weak self] _ in
                 self?.tick.impactOccurred()
@@ -1054,6 +1059,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 },
                 UIAction(title: String(localized: "Alt+M"), image: UIImage(systemName: "m.circle")) { [weak self] _ in
                     self?.terminal?.sendAltM()
+                },
+                UIAction(title: String(localized: "Ctrl+Enter"), image: ComposerQuickKey.ctrlEnter.icon()) { [weak self] _ in
+                    self?.terminal?.sendCtrlEnter()
                 },
                 UIDeferredMenuElement.uncached { [weak self] done in
                     var tail: [UIMenuElement] = []

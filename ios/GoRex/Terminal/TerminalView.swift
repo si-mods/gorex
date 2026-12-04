@@ -766,6 +766,13 @@ final class TerminalView: UIView, TerminalOutput {
         press(KeyEvent.typing("m", alt: true))
     }
 
+    /// Sends Ctrl+Enter directly to the terminal, for the composer's
+    /// quick-keys bar and More Keys menu.
+    func sendCtrlEnter() {
+        forget()
+        press([.named("enter", shift: false, ctrl: true, alt: false)])
+    }
+
     /// Types a key of the bar that types text, as the keyboard would.
     func type(_ text: String) {
         changing { insertText(text) }

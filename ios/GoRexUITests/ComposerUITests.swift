@@ -456,7 +456,7 @@ final class ComposerUITests: XCTestCase {
         // 1. Custom order via defaults places keys in the configured sequence
         // while keeping `✕` (`composer.keys.collapse`) pinned on the far right.
         app.terminate()
-        app.launchArguments = ["-scheme", "light", "-theme", "Apple System Colors Light", "-composerMode", "YES", "-composerQuickKeys", "enter,esc,shift_tab,ctrl_c,alt_m"]
+        app.launchArguments = ["-scheme", "light", "-theme", "Apple System Colors Light", "-composerMode", "YES", "-composerQuickKeys", "enter,esc,shift_tab,ctrl_c,alt_m,ctrl_enter"]
         app.launch()
         try terminal()
         let bar = app.otherElements["composer"]
@@ -467,18 +467,21 @@ final class ComposerUITests: XCTestCase {
         let shiftTabBtn = app.buttons["Shift+Tab"]
         let ctrlCBtn = app.buttons["Ctrl+C"]
         let altMBtn = app.buttons["Alt+M"]
+        let ctrlEnterBtn = app.buttons["Ctrl+Enter"]
         let collapseBtn = app.buttons["composer.keys.collapse"]
         XCTAssertTrue(enterBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(escBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(shiftTabBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(ctrlCBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(altMBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(ctrlEnterBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(collapseBtn.waitForExistence(timeout: 5))
         XCTAssertLessThan(enterBtn.frame.midX, escBtn.frame.midX)
         XCTAssertLessThan(escBtn.frame.midX, shiftTabBtn.frame.midX)
         XCTAssertLessThan(shiftTabBtn.frame.midX, ctrlCBtn.frame.midX)
         XCTAssertLessThan(ctrlCBtn.frame.midX, altMBtn.frame.midX)
-        XCTAssertLessThan(altMBtn.frame.midX, collapseBtn.frame.midX)
+        XCTAssertLessThan(altMBtn.frame.midX, ctrlEnterBtn.frame.midX)
+        XCTAssertLessThan(ctrlEnterBtn.frame.midX, collapseBtn.frame.midX)
         shot("composer-custom-four-keys-light")
 
         // 2. Open Rex-style Settings > Terminal > Layout in dark appearance,
@@ -510,7 +513,7 @@ final class ComposerUITests: XCTestCase {
         shot("settings-layout-dragged-dark")
         resetQuickKeysIfNeeded()
 
-        for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.alt_m", "composer.quickKeys.row.paste", "composer.quickKeys.row.space"] {
+        for id in ["composer.quickKeys.row.shift_tab", "composer.quickKeys.row.ctrl_c", "composer.quickKeys.row.alt_m", "composer.quickKeys.row.ctrl_enter", "composer.quickKeys.row.paste", "composer.quickKeys.row.space"] {
             let row = app.buttons[id]
             for _ in 0..<3 where !row.isHittable { app.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: 5))
