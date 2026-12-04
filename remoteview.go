@@ -140,7 +140,12 @@ func (a *App) remoteAsk(work func(srv *rex.Client) (apply func())) bool {
 	}
 	update := a.post // no window in tests: the app's posts
 	if win != nil {
-		update = func(fn func()) { win.Update(fn) }
+		update = func(fn func()) {
+			win.Update(func() {
+				fn()
+				settingsInvalidate()
+			})
+		}
 	}
 	go func() {
 		apply := work(srv)
@@ -168,7 +173,10 @@ func (a *App) startRemotePoll() {
 	refresh := a.fetchRemote
 	go func() {
 		pub := rex.ClientPublicKey()
-		win.Update(func() { remoteUI.myKey = pub })
+		win.Update(func() {
+			remoteUI.myKey = pub
+			settingsInvalidate()
+		})
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
 		for {
@@ -616,15 +624,21 @@ func copyWith(what, s string, opts mygo.ClipboardOptions) {
 	if err := mygo.Clipboard.Write(transfer.TextData(s), opts); err != nil {
 		msg := err.Error()
 		remoteUI.err = func() string { return locales.RemoteCopyFailed(msg) }
+		settingsInvalidate()
 		return
 	}
 	remoteUI.copied = what
+	settingsInvalidate()
 	win := settingsUI.win
+	if win == nil {
+		return
+	}
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
 		win.Update(func() {
 			if remoteUI.copied == what {
 				remoteUI.copied = ""
+				settingsInvalidate()
 			}
 		})
 	}()
@@ -1304,6 +1318,7 @@ func (a *App) remoteAddress(k *colors, direct bool) {
 			})
 			ui.Button(locales.RemoteCancel()).OnClick(func() {
 				page.confirm = false
+				settingsInvalidate()
 			})
 		})
 	})

@@ -130,6 +130,7 @@ func (a *App) openAddHost() {
 	page.refocus = false
 	page.formErr, page.fingerprint = nil, ""
 	a.refreshTailnetFound()
+	settingsInvalidate()
 }
 
 // refreshTailnetFound reads the hosts the tailnet shows now, as the sheet
@@ -167,6 +168,7 @@ func closeAddHost() {
 	page.adding, page.mode, page.address, page.name, page.formErr = false, addModeAddress, "", "", nil
 	page.sshHost, page.sshPort, page.sshUser, page.sshSocket, page.sshSubmitted, page.refocus = "", "", "", "", false, false
 	page.sshAliases = nil
+	settingsInvalidate()
 }
 
 // addHostDefaultName returns the suggested host name derived from the entered

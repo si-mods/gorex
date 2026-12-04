@@ -566,7 +566,7 @@ func (a *App) devPill(k *colors, m devModel) {
 func (a *App) devCard(k *colors, m devModel) {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	h := c.Size().Get().Height
+	h := c.Size().Peek().Height
 	radius := k.radius(radiusL)
 	// TODO(mygo 1.0): .MaxHeight(max(160, min(520, h-110))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Radius(radius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -577,7 +577,7 @@ func (a *App) devCard(k *colors, m devModel) {
 	if a.dev.focusCard {
 		a.dev.focusCard = false
 		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-		card.Focus()
+		card.AutoFocus()
 	}
 	// TODO(mygo 1.0): an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 	card.OnKey(func(ev ui.KeyEvent) bool {

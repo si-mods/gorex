@@ -548,6 +548,7 @@ func chipButton(k *colors, label string, radius float32, face style.Color) ui.El
 func (a *App) tabContent(k *colors, t *Tab) {
 	a.contentFocus, a.pageHover = false, nil
 	room := ui.Box().Key(roomKey(t.ID)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	a.roomEl = room
 	if anim := motion(); anim != nil && a.tabSlideDir != 0 {
 		tr := exitIn(ui.Transition{Animation: *anim, Opacity: true, Pose: true}, durExitMove)
 		room.Style(ui.Style{

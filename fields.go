@@ -54,6 +54,8 @@ func multilineField(k *colors, value *string, height float32) *ui.TextAreaElemen
 	return in
 }
 
+var activeSearchValue *string
+
 // searchField returns a macOS-styled capsule search field.
 func searchField(k *colors, value *string, size fieldSize, onClear func()) (box ui.Element, in *ui.TextInputElement) {
 	var h, padX, gap, searchIconSize, clearBtnSize, clearIconSize float32
@@ -66,11 +68,40 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 	box = ui.Row().Style(ui.Style{Height: s.Px(h), Padding: s.Pad(0, padX), Gap: gap, Align: s.Center, Radius: k.capsule(h)})
 	box.Children(func() {
 		glyphIcon("search", searchIconSize, k.iconMuted).Style(ui.Style{NoShrink: true})
-		in = borderlessField(k, value)
-		in.Style(ui.Style{FontSize: fontBody, PlaceholderColor: k.textMuted.Alpha(0.72), Padding: s.Pad(0), Grow: 1, MinWidth: s.Px(0)})
+		var sig *ui.Signal[string]
+		if onClear != nil {
+			sig = stringSig(value, func() {
+				activeSearchValue = value
+				onClear()
+			})
+		} else {
+			sig = stringSig(value)
+		}
+		in = ui.TextInputBase(sig)
+		in.Style(ui.Style{
+			FontSize:         fontBody,
+			TextColor:        k.text,
+			PlaceholderColor: k.textMuted.Alpha(0.72),
+			Background:       s.Transparent,
+			BorderColor:      s.Transparent,
+			Padding:          s.Pad(0),
+			Grow:             1,
+			MinWidth:         s.Px(0),
+		})
+		if activeSearchValue == value {
+			in.AutoFocus()
+		}
+		in.OnFocus(func(on bool) {
+			if on {
+				activeSearchValue = value
+			} else if activeSearchValue == value {
+				activeSearchValue = nil
+			}
+		})
 		if *value != "" {
 			iconButton(k, "x", locales.SearchClear(), clearBtnSize, clearIconSize).Tooltip(locales.SearchClear()).OnClick(func() {
 				*value = ""
+				activeSearchValue = value
 				in.Focus()
 				if onClear != nil {
 					onClear()

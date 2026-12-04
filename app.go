@@ -209,17 +209,21 @@ type App struct {
 	rev         *ui.Signal[uint64]
 	invQueued   atomic.Bool
 	invDeferred bool
+	// pointerDrag is true while a float or canvas pointer drag holds capture.
+	pointerDrag bool
+	// roomEl is the current tab's room container, for live LayoutBounds() during drags.
+	roomEl ui.Element
 }
 
 // invalidate bumps the window's revision signal so ui.Dynamic rebuilds.
-// While a pointer drag (sidebar edge or pane divider) is active, full
-// tree rebuilds are deferred until release so MyGo keeps pointer capture
-// on the dragged element.
+// While a pointer drag (sidebar edge, pane divider, float or canvas) is
+// active, full tree rebuilds are deferred until release so MyGo keeps
+// pointer capture on the dragged element.
 func (a *App) invalidate() {
 	if a.rev == nil {
 		return
 	}
-	if a.edgeDrag || a.dividerNow {
+	if a.edgeDrag || a.dividerNow || a.pointerDrag {
 		a.invDeferred = true
 		return
 	}
@@ -229,7 +233,7 @@ func (a *App) invalidate() {
 		}
 		a.ctx.Post(func() {
 			a.invQueued.Store(false)
-			if a.edgeDrag || a.dividerNow {
+			if a.edgeDrag || a.dividerNow || a.pointerDrag {
 				a.invDeferred = true
 				return
 			}

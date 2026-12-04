@@ -88,16 +88,31 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	if f.Zoom {
 		s = whole
 	}
-	cellStyle := ui.Style{
-		Width:  style.Percent(s.w * 100),
-		Height: style.Percent(s.h * 100),
-		Radius: a.cardR(k),
-	}
+	dragSig := ui.NewSignal(0)
+	f.dragSig = dragSig
 	if !gliding {
-		cellStyle.Left = style.Percent(s.x * 100)
-		cellStyle.Top = style.Percent(s.y * 100)
+		cell.Style(func() ui.Style {
+			rev := dragSig.Get()
+			cs := s
+			if rev > 0 && !f.Zoom {
+				cs = share{f.X, f.Y, f.W, f.H}
+				f.shown = [2]float32{cs.x, cs.y}
+			}
+			return ui.Style{
+				Left:   style.Percent(cs.x * 100),
+				Top:    style.Percent(cs.y * 100),
+				Width:  style.Percent(cs.w * 100),
+				Height: style.Percent(cs.h * 100),
+				Radius: a.cardR(k),
+			}
+		})
+	} else {
+		cell.Style(ui.Style{
+			Width:  style.Percent(s.w * 100),
+			Height: style.Percent(s.h * 100),
+			Radius: a.cardR(k),
+		})
 	}
-	cell.Style(cellStyle)
 	// Under the glass setting a float is a pane of the system's Liquid
 	// Glass, as the tiled panes are; where the system draws none, the
 	// tiled panes blurred through its face on a GPU, and opaque elsewhere,
@@ -237,21 +252,30 @@ func (a *App) floatEdge(k *colors, f *Float, p *Pane, e int, bounds ui.Rect) {
 				dragging = true
 				last = ev.Window
 				f.dragging = true
+				a.pointerDrag = true
 			}
 		case ui.PointerMove:
 			if dragging {
 				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
 				last = ev.Window
-				if (dx != 0 || dy != 0) && bounds.W > 0 && bounds.H > 0 {
-					f.resizeEdges(e, dx/bounds.W, dy/bounds.H)
-					a.changed()
-					a.invalidate()
+				rb := a.roomEl.LayoutBounds()
+				if rb.W <= 0 || rb.H <= 0 {
+					rb = bounds
+				}
+				if (dx != 0 || dy != 0) && rb.W > 0 && rb.H > 0 {
+					f.resizeEdges(e, dx/rb.W, dy/rb.H)
+					if f.dragSig != nil {
+						f.dragSig.Set(f.dragSig.Peek() + 1)
+					}
 				}
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if dragging {
 				dragging = false
 				f.dragging = false
+				a.pointerDrag = false
+				a.invDeferred = false
+				a.changed()
 				a.invalidate()
 			}
 		}
@@ -337,7 +361,10 @@ func (a *App) dragFloatWithPress(f *Float, h ui.Element, onPress func()) {
 	var lastTime time.Time
 	var vx, vy float32
 	h.OnPointer(func(ev ui.PointerEvent) {
-		room := a.floatRoom
+		room := a.roomEl.LayoutBounds()
+		if room.W <= 0 || room.H <= 0 {
+			room = a.floatRoom
+		}
 		if f.free() {
 			// The header's drags come in the canvas's DIPs.
 			room = ui.Rect{W: f.Pane.Tab.canvas.W, H: f.Pane.Tab.canvas.H}
@@ -369,19 +396,24 @@ func (a *App) dragFloatWithPress(f *Float, h ui.Element, onPress func()) {
 					dx, dy = 0, 0
 					if t := f.travel; t[0]*t[0]+t[1]*t[1] >= floatDragStart*floatDragStart {
 						f.dragging, f.travel = true, [2]float32{}
+						a.pointerDrag = true
 						dx, dy = t[0], t[1]
 					}
 				}
 				if f.dragging && (dx != 0 || dy != 0) {
 					a.moveFloatPx(f, dx, dy, room)
-					a.invalidate()
+					if f.dragSig != nil {
+						f.dragSig.Set(f.dragSig.Peek() + 1)
+					}
 				}
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if pressed {
 				pressed = false
 				f.travel = [2]float32{}
 				if f.dragging {
+					a.pointerDrag = false
+					a.invDeferred = false
 					a.throwFloat(f, vx, vy, room, motion() == nil)
 					a.invalidate()
 				}

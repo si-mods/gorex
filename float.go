@@ -36,6 +36,9 @@ type Float struct {
 	// travel is how far the pointer pressing its handle went, in DIPs,
 	// before it went far enough to drag it.
 	travel [2]float32
+	// dragSig bumps on pointer move/resize so floatCell updates in place
+	// without rebuilding ui.Dynamic and losing pointer capture.
+	dragSig *ui.Signal[int]
 }
 
 // floatFling is how a float let go of goes to rest: from where it showed,

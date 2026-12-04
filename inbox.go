@@ -283,7 +283,7 @@ func (a *App) inboxPopover(k *colors, anchor ui.Element, items []inboxItem, sum 
 	c := ui.Current()
 	popoverBase(anchor, &a.inboxOpen, func(panel ui.Element, _ bool) {
 		k := k.window()
-		winH := c.Size().Get().Height
+		winH := c.Size().Peek().Height
 		room := winH - 24
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)

@@ -117,6 +117,7 @@ func startServerInfoPoll() {
 				}
 				settingsUI.apiInfo, settingsUI.apiLoaded = info, true
 				settingsUI.apiErr = ""
+				settingsInvalidate()
 				if err != nil {
 					settingsUI.apiErr = err.Error()
 				}

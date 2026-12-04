@@ -114,7 +114,12 @@ func (a *App) tailnetSignIn(c *ui.Context) {
 	settingsInvalidate()
 	update := a.post // no window in tests: the app's posts
 	if win := settingsUI.win; win != nil {
-		update = func(fn func()) { win.Update(fn) }
+		update = func(fn func()) {
+			win.Update(func() {
+				fn()
+				settingsInvalidate()
+			})
+		}
 	}
 	go func() {
 		link, err := signInLink(signInWait, signInEvery)

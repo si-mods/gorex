@@ -289,6 +289,7 @@ func (a *App) promptRows(k *colors, spec *rex.PromptSpec) {
 			row = ui.RadioBase(choiceSig, item.ID).Key("prompt-"+item.ID).PositionInSet(i+1, len(spec.Items))
 		}
 		rowStyle := ui.Style{
+			Direction: s.Horizontal,
 			MinHeight: s.Px(38),
 			Padding:   s.Pad(4, 10),
 			Gap:       10,

@@ -815,7 +815,7 @@ func (a *App) spaceDialog(k *colors) {
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
 		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
-		winH := c.Size().Get().Height
+		winH := c.Size().Peek().Height
 		dialogPanel(panel, k, 400).Style(ui.Style{MaxHeight: style.Px(winH - 24)}).Role(ui.RoleDialog).Label(title)
 		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Margin: style.Pad(0, 0, 10, 0)})
 		if s.dialog == "new" {
@@ -946,7 +946,7 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 					CaretWidth:       1.5,
 					Height:           style.Px(22),
 					FontSize:         fontBody,
-					Padding:          style.Pad(0, 6),
+					Padding:          style.Pad(2, 6),
 					Radius:           k.radius(radiusS),
 					PlaceholderColor: k.textMuted.Alpha(0.72),
 					Background:       k.field,

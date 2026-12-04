@@ -191,7 +191,7 @@ func (a *App) hostPopover(k *colors, anchor ui.Element, name, glyph string) {
 	c := ui.Current()
 	popoverBase(anchor, &a.hostOpen, func(panel ui.Element, _ bool) {
 		k := k.window() // the panel is the window's, not the sidebar's face
-		winH := c.Size().Get().Height
+		winH := c.Size().Peek().Height
 		// No higher than the room on the side it opens on, the larger:
 		// above the button at the sidebar's foot, it would otherwise cover
 		// the button or go past the window's top.

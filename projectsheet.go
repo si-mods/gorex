@@ -664,7 +664,7 @@ func (a *App) projectSheetView(k *colors) {
 	})
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
-		sz := c.Size().Get()
+		sz := c.Size().Peek()
 		panel.Key("project-sheet").Style(ui.Style{Width: style.Px(min(560, sz.Width-24)), MaxHeight: style.Px(min(440, sz.Height-24)), Radius: k.radius(paletteR)})
 		frostPanel(panel, k, k.radius(paletteR))
 		dialogShadow(panel, k).Style(ui.Style{Overflow: style.Clip}).Role(ui.RoleDialog).Label(title)
@@ -723,7 +723,7 @@ func (a *App) projectSheetView(k *colors) {
 				}
 				s.pathFocused, s.caretEnd = focused, false
 				if s.focusPath && !focused {
-					in.Focus()
+					in.AutoFocus()
 				}
 				s.focusPath = false
 				if focused || s.path == "" {
@@ -862,7 +862,7 @@ func (a *App) sheetList(k *colors, anim *ui.Animation, fresh bool) {
 			listH += 22
 		}
 	}
-	winH := c.Size().Get().Height
+	winH := c.Size().Peek().Height
 	// TODO(mygo 1.0): .Height(min(float32(listH+12), min(384, max(120, winH-160)))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	ui.ScrollView().Key("folder-list").Style(ui.Style{Height: style.Px(min(float32(listH+12), min(384, max(120, winH-160)))), Padding: style.Pad(palettePad)}).
 		Label(locales.ProjectSheetDirectories()).Children(func() {

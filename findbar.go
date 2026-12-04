@@ -25,7 +25,7 @@ func (a *App) findBar(k *colors, p *Pane) ui.Element {
 		box.Style(ui.Style{Grow: 1, MinWidth: s.Px(0)})
 		in.Placeholder(locales.FindPlaceholder())
 		if a.findFocus {
-			in.Focus()
+			in.AutoFocus()
 			a.findFocus = false
 		}
 		in.OnKey(func(ev ui.KeyEvent) bool {

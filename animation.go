@@ -117,7 +117,7 @@ func popoverIdle(anchor ui.Element) {}
 func popoverOrigin(anchor, panel ui.Element) (x, y float32) {
 	c := ui.Current()
 	ab, pb := anchor.Bounds(), panel.Bounds()
-	winH := c.Size().Get().Height
+	winH := c.Size().Peek().Height
 	switch {
 	case pb.W > 0 && pb.H > 0:
 		x = min(max((ab.X+ab.W/2-pb.X)/pb.W, 0), 1)

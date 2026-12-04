@@ -229,6 +229,7 @@ func (a *App) canvasRoom(t *Tab, room ui.Element) {
 // room. The window's background shows through the plane.
 func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 	cv := t.canvas
+	panSig := ui.NewSignal(0)
 	back := ui.Box().Key(canvasBackKey(t.ID)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Percent(100), Height: style.Percent(100)})
 	// A press of any button on the plane says where its menu puts a new
 	// box, in back's own axes, which the layer's are placed in. Its
@@ -243,6 +244,7 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 			if ev.Button == 0 {
 				dragging = true
 				last = ev.Window
+				a.pointerDrag = true
 			}
 		case ui.PointerMove:
 			if dragging {
@@ -251,13 +253,16 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 				if dx != 0 || dy != 0 {
 					cv.X -= dx / cv.Scale
 					cv.Y -= dy / cv.Scale
-					a.changed()
-					a.invalidate()
+					panSig.Set(panSig.Peek() + 1)
 				}
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if dragging {
 				dragging = false
+				a.pointerDrag = false
+				a.invDeferred = false
+				a.changed()
+				a.invalidate()
 			}
 		}
 	}).OnScroll(func(ev ui.ScrollEvent) bool {
@@ -271,19 +276,22 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 			a.canvasHover = nil
 		}
 	}).ContextMenu(func(m *ui.Menu) { a.canvasMenu(m, t) })
-	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(ui.Style{
-		Position: style.Absolute,
-		Left:     style.Px(0),
-		Top:      style.Px(0),
-		Width:    style.Px(cv.W),
-		Height:   style.Px(cv.H),
-		Pose: style.Pose{
-			X:       -cv.X * cv.Scale,
-			Y:       -cv.Y * cv.Scale,
-			Scale:   cv.Scale,
-			OriginX: style.Frac(0),
-			OriginY: style.Frac(0),
-		},
+	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(func() ui.Style {
+		_ = panSig.Get()
+		return ui.Style{
+			Position: style.Absolute,
+			Left:     style.Px(0),
+			Top:      style.Px(0),
+			Width:    style.Px(cv.W),
+			Height:   style.Px(cv.H),
+			Pose: style.Pose{
+				X:       -cv.X * cv.Scale,
+				Y:       -cv.Y * cv.Scale,
+				Scale:   cv.Scale,
+				OriginX: style.Frac(0),
+				OriginY: style.Frac(0),
+			},
+		}
 	}).PassThrough()
 	var zoomed *Float
 	layer.Children(func() {
@@ -314,7 +322,7 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 		a.minimizedRail(k, minimized)
 	}
 	if a.canvasPan == t && a.tab() == t {
-		a.canvasPanner(t)
+		a.canvasPanner(t, panSig)
 	}
 }
 
@@ -344,7 +352,7 @@ func (a *App) canvasSpace() {
 // canvasPanner lays out, over t's canvas, what Space held makes of it: a
 // hand a drag anywhere pans the canvas with, which has the keys until Space
 // is let go of.
-func (a *App) canvasPanner(t *Tab) {
+func (a *App) canvasPanner(t *Tab, panSig *ui.Signal[int]) {
 	cv := t.canvas
 	pan := ui.Box().Key(canvasPanKey(t.ID)).Style(ui.Style{
 		Position: style.Absolute,
@@ -363,6 +371,7 @@ func (a *App) canvasPanner(t *Tab) {
 			if ev.Button == 0 {
 				dragging = true
 				last = ev.Window
+				a.pointerDrag = true
 			}
 		case ui.PointerMove:
 			if dragging {
@@ -371,13 +380,16 @@ func (a *App) canvasPanner(t *Tab) {
 				if dx != 0 || dy != 0 {
 					cv.X -= dx / cv.Scale
 					cv.Y -= dy / cv.Scale
-					a.changed()
-					a.invalidate()
+					panSig.Set(panSig.Peek() + 1)
 				}
 			}
-		case ui.PointerRelease:
+		case ui.PointerRelease, ui.PointerCancel:
 			if dragging {
 				dragging = false
+				a.pointerDrag = false
+				a.invDeferred = false
+				a.changed()
+				a.invalidate()
 			}
 		}
 	}).OnKey(func(ev ui.KeyEvent) bool {

@@ -74,7 +74,7 @@ func localRexPairs() (tailnet, lan string) {
 	win := settingsUI.win
 	tailnet = rexapi.CachedPairURL(func() {
 		if win != nil {
-			win.Update(func() {})
+			win.Update(func() { settingsInvalidate() })
 		}
 	})
 	return tailnet, remoteUI.lan.PairURL(remoteUI.lanStatus)
@@ -99,6 +99,7 @@ func (a *App) openLocalPairQR() {
 			page.webTrusted = trustsWebOrigin(rexapi.TailnetDir(), rexapi.WebOrigin)
 		}
 		remoteUI.pairQR = page
+		settingsInvalidate()
 	}
 }
 
@@ -144,6 +145,7 @@ func openHostPairQR(h *hostConn) {
 		win.Update(func() {
 			if remoteUI.pairQR == page {
 				page.address, page.image, page.loading = address, image, false
+				settingsInvalidate()
 			}
 		})
 	}()

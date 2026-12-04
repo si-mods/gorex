@@ -120,7 +120,10 @@ func (a *App) fetchIconPackRegistry() {
 			settingsInvalidate()
 		}
 		if win != nil {
-			win.Update(apply)
+			win.Update(func() {
+				apply()
+				settingsInvalidate()
+			})
 		} else {
 			apply()
 		}
@@ -189,7 +192,10 @@ func (a *App) installIconPack(rp iconpack.RegistryPack, update bool) {
 			settingsInvalidate()
 		}
 		if win != nil {
-			win.Update(apply)
+			win.Update(func() {
+				apply()
+				settingsInvalidate()
+			})
 		} else {
 			apply()
 		}

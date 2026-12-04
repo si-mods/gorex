@@ -92,7 +92,7 @@ func (a *App) projectPicker(k *colors) {
 	})
 	popoverBase(chip, &a.pickerOpen, func(panel ui.Element, entering bool) {
 		k := k.window() // the menu lies on the window's panel, not on the chip's face
-		winH := c.Size().Get().Height
+		winH := c.Size().Peek().Height
 		m := menuStyleOf(k, c.Theme().Dark)
 		panel.Style(*m).Style(ui.Style{
 			Margin:    style.Pad(6, 0, 0, 0),
