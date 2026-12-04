@@ -6,6 +6,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     var headerTopInset: CGFloat = 0
     var headerLeadingInset: CGFloat = 12
     var railHeaderTopInset: CGFloat? = nil
+    var showRailSidebarToggle: Bool = true
     var footerBottomInset: CGFloat = 10
     let hosts: [Host]
     let currentSpace: String
@@ -599,10 +600,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             : IPadRailBuilder.items(hosts: hosts, space: currentSpace, book: book, expanded: expanded, collapsed: collapsed, current: current)
 
         return VStack(spacing: 0) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
-                .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, railHeaderTopInset ?? headerTopInset)
-                .padding(.bottom, 10)
+            if showRailSidebarToggle {
+                glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
+                    .accessibilityIdentifier("ipad-sidebar-hide")
+                    .padding(.top, railHeaderTopInset ?? headerTopInset)
+                    .padding(.bottom, 10)
+            } else {
+                Spacer()
+                    .frame(height: railHeaderTopInset ?? headerTopInset)
+            }
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: 6) {

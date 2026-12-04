@@ -37,8 +37,19 @@ nonisolated final class IPadSidebarTests: XCTestCase {
 
         // Windowed (non-fullscreen) iPad with iPadOS 26 top-leading traffic lights:
         // expanded sidebar places SpacePicker beside the traffic lights and sidebar.left
-        // at the trailing edge; hidden sidebar places sidebar.left beside the traffic lights;
-        // only the 64 pt icon rail shifts its top button below the traffic lights.
+        // at the trailing edge; both windowed rail and hidden sidebar place sidebar.left
+        // in the top bar right beside the traffic lights at the exact same x-coordinate.
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .expanded, topCornerWidth: 0))
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .rail, topCornerWidth: 0))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .hidden, topCornerWidth: 0))
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .expanded, topCornerWidth: 66))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .rail, topCornerWidth: 66))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .hidden, topCornerWidth: 66))
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 0), 70)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 58), 12)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 64), IPadPaneTile.outerPadding)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 0, sidebarWidth: 0), 12)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: false, topCornerWidth: 66, sidebarWidth: 216), IPadPaneTile.outerPadding)
         XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 0), 12)
         XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 76), 80)
         XCTAssertEqual(IPadSafeArea.railHeaderTopPadding(left: 0, right: 0, top: 24, topCornerHeight: 0), 30)
