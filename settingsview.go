@@ -648,6 +648,7 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 	t := c.Theme()
 	parts := ui.SegmentedBase(intSig(selected, onChange))
 	track := parts.Group.Style(ui.Style{
+		Direction:   mygostyle.Horizontal,
 		Align:       mygostyle.Stretch,
 		Padding:     mygostyle.Pad(2),
 		Gap:         2,
@@ -655,6 +656,7 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 		Background:  mygostyle.Palette.Surface,
 		BorderWidth: k.borderW(),
 		BorderColor: mygostyle.Palette.Border,
+		NoShrink:    true,
 	}).Label(label)
 	segRadius := max(t.Radius-2, 0)
 	var customFG mygostyle.Color
@@ -666,10 +668,12 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 		for i, opt := range opts {
 			chosen := i == *selected
 			segStyle := ui.Style{
-				Padding: mygostyle.Pad(4, 10),
-				Gap:     4,
-				Radius:  segRadius,
-				Align:   mygostyle.Center,
+				Direction: mygostyle.Horizontal,
+				Padding:   mygostyle.Pad(4, 10),
+				Gap:       4,
+				Radius:    segRadius,
+				Align:     mygostyle.Center,
+				Cursor:    mygostyle.CursorPointer,
 			}
 			if chosen {
 				segStyle.Background = mygostyle.Palette.SurfacePressed
@@ -686,9 +690,13 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 			} else if chosen {
 				fg = k.text
 			}
+			weight := 0
+			if chosen {
+				weight = 600
+			}
 			s.Children(func() {
 				glyphIconWith(opt.icon, 15, fg, true).Style(ui.Style{NoShrink: true})
-				ui.Text(opt.label).Style(ui.Style{MaxLines: 1})
+				ui.Text(opt.label).Style(ui.Style{MaxLines: 1, TextColor: fg, FontWeight: weight})
 			})
 		}
 	})
