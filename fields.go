@@ -28,9 +28,9 @@ func textField(k *colors, value *string, size fieldSize) *ui.TextInputElement {
 	applyFieldChrome(in.Element, k, in.Focused())
 	switch size {
 	case fieldCompact:
-		in.Style(ui.Style{Height: s.Px(22), FontSize: fontBody, Padding: s.Pad(0, 6)})
+		in.Style(ui.Style{Height: s.Px(22), FontSize: fontBody, Padding: s.Pad(3, 6)})
 	default:
-		in.Style(ui.Style{Height: s.Px(28), FontSize: fontBody, Padding: s.Pad(0, 8)})
+		in.Style(ui.Style{Height: s.Px(28), FontSize: fontBody, Padding: s.Pad(6, 8)})
 	}
 	return in
 }
@@ -67,7 +67,7 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 	box.Children(func() {
 		glyphIcon("search", searchIconSize, k.iconMuted).Style(ui.Style{NoShrink: true})
 		in = borderlessField(k, value)
-		in.Style(ui.Style{FontSize: fontBody, PlaceholderColor: k.textMuted.Alpha(0.72), Height: s.Percent(100), Padding: s.Pad(0), Grow: 1, MinWidth: s.Px(0)})
+		in.Style(ui.Style{FontSize: fontBody, PlaceholderColor: k.textMuted.Alpha(0.72), Padding: s.Pad(0), Grow: 1, MinWidth: s.Px(0)})
 		if *value != "" {
 			iconButton(k, "x", locales.SearchClear(), clearBtnSize, clearIconSize).Tooltip(locales.SearchClear()).OnClick(func() {
 				*value = ""

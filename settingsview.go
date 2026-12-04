@@ -81,9 +81,9 @@ func settingsTextField(k *colors, value *string, size fieldSize, onChange func()
 	applyFieldChrome(in.Element, k, in.Focused())
 	switch size {
 	case fieldCompact:
-		in.Style(ui.Style{Height: mygostyle.Px(22), FontSize: fontBody, Padding: mygostyle.Pad(0, 6)})
+		in.Style(ui.Style{Height: mygostyle.Px(22), FontSize: fontBody, Padding: mygostyle.Pad(3, 6)})
 	default:
-		in.Style(ui.Style{Height: mygostyle.Px(28), FontSize: fontBody, Padding: mygostyle.Pad(0, 8)})
+		in.Style(ui.Style{Height: mygostyle.Px(28), FontSize: fontBody, Padding: mygostyle.Pad(6, 8)})
 	}
 	return in
 }
