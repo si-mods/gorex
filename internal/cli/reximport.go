@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"gorex/internal/rexapi"
 	"gorex/internal/reximp"
 	"gorex/internal/rexpeer"
 )
@@ -42,6 +44,10 @@ func rexImportCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if sock == "" {
 		fmt.Fprintln(errOut, "gorex rex-import: no Rex server: set --rex or REX_SERVER")
 		return ExitUsage, true
+	}
+	if isSelfGatewaySocket(sock, rexapi.SocketPath()) {
+		fmt.Fprintln(errOut, "gorex rex-import: no upstream Rex server (the socket points to GoRex's own gateway)")
+		return ExitFailed, true
 	}
 	ctx := context.Background()
 	peer, err := rexpeer.Dial(ctx, sock)
@@ -93,4 +99,19 @@ func mirrorExe() string {
 		return "gorex"
 	}
 	return exe
+}
+
+// isSelfGatewaySocket reports whether sock resolves (through symlinks) to the
+// same path as GoRex's own rexapi gateway socket, preventing rex-import from
+// importing GoRex into itself through the compatibility symlink.
+func isSelfGatewaySocket(sock, selfSock string) bool {
+	if sock == "" || selfSock == "" {
+		return false
+	}
+	a, err1 := filepath.EvalSymlinks(sock)
+	b, err2 := filepath.EvalSymlinks(selfSock)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
 }

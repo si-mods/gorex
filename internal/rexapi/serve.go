@@ -164,6 +164,9 @@ func run(c *rex.Client, o runOptions) error {
 	}
 	defer os.Remove(o.socket)
 	defer unixLn.Close()
+	if cleanupCompat := syncRexCompatLink(o.socket); cleanupCompat != nil {
+		defer cleanupCompat()
+	}
 	g.addListener(Listener{
 		Endpoint: unixEndpoint(o.socket), Addresses: []string{o.socket},
 		Transport: transportUnix, Admission: unixAdmission, Primary: true,
