@@ -38,11 +38,13 @@ final class ShareViewController: UIViewController {
     }
 
     /// Walks the responder chain to reach UIApplication and open `rexgo://share?id=...`.
-    private func openHostApp(url: URL, completion: @escaping (Bool) -> Void) {
+    private func openHostApp(url: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         var responder: UIResponder? = self
         while let current = responder {
             if let app = current as? UIApplication {
-                app.open(url, options: [:], completionHandler: completion)
+                app.open(url, options: [:], completionHandler: { ok in
+                    Task { @MainActor in completion(ok) }
+                })
                 return
             }
             responder = current.next

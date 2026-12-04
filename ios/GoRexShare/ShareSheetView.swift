@@ -5,7 +5,7 @@ import UIKit
 /// (docs/IOS-044-share-extension.md).
 struct ShareSheetView: View {
     let extensionItems: [NSExtensionItem]
-    let onOpenHostApp: (URL, @escaping (Bool) -> Void) -> Void
+    let onOpenHostApp: (URL, @escaping @MainActor @Sendable (Bool) -> Void) -> Void
     let onCancel: () -> Void
     let onComplete: () -> Void
 

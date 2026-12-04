@@ -41,7 +41,7 @@ struct SharePickerSheet: View {
                     let inboxItem = inboxByBlock[block]
                     let title = host.title(w)
                     let app = WidgetPublisher.program(inboxItem?.status.app, block: host.blocks[block]?.program)
-                    let project = s.label.flatMap { $0.isEmpty ? nil : $0 }
+                    let project = s.label.isEmpty ? nil : s.label
                     let key = ShareRecents.compositeKey(host: host.id, session: s.id, block: block)
                     rows.append(LiveRow(
                         host: host,

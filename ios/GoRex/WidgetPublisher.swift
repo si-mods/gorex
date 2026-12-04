@@ -133,7 +133,7 @@ final class WidgetPublisher {
                     let inboxItem = inboxByBlock[block]
                     let title = h.title(w)
                     let app = program(inboxItem?.status.app, block: h.blocks[block]?.program)
-                    let project = s.label.flatMap { $0.isEmpty ? nil : $0 }
+                    let project = s.label.isEmpty ? nil : s.label
                     let lastActive = recentMap[ShareRecents.compositeKey(host: h.id, session: s.id, block: block)]
                     list.append(WidgetSnapshot.Window(
                         session: s.id,
