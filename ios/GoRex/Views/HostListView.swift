@@ -149,6 +149,10 @@ struct HostListView: View {
         // inbox; a host gone opens the list. A Rex Go code opened from the
         // camera pairs, once Settings, open over the list, has closed.
         .onOpenURL { url in
+            if let share = ShareDeepLink(url: url) {
+                ShareIntake.shared.handle(id: share.id, hostStore: store)
+                return
+            }
             if let link = WidgetLink(url: url) {
                 switch link {
                 case let .open(host, session, block) where store.host(host) != nil:
@@ -174,6 +178,14 @@ struct HostListView: View {
         // As in RemoteHostsView: a sheet on a Mac loses the injected
         // objects, so the store goes back in.
         .sheet(item: $pairing) { TailcatPairSheet(code: $0).environment(store) }
+        .sheet(item: Binding { ShareIntake.shared.picking } set: { if $0 == nil, let p = ShareIntake.shared.picking { ShareIntake.shared.cancel(p) } }) { pending in
+            SharePickerSheet(
+                pending: pending,
+                store: store,
+                onSelect: { target in ShareIntake.shared.select(target: target, for: pending) },
+                onCancel: { ShareIntake.shared.cancel(pending) }
+            )
+        }
         // A host gone, as Demo Mode's, closes the terminals open on it, and
         // this device forgets its projects.
         .onChange(of: store.hosts.map(\.id)) { old, ids in

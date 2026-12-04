@@ -55,6 +55,7 @@ sign_entitlements() { # APP
     if [[ -e $f ]]; then sign "$f"; fi
   done
   sign "$1/PlugIns/GoRexWidgets.appex" GoRexWidgets/GoRexWidgets.entitlements
+  sign "$1/PlugIns/GoRexShare.appex" GoRexShare/GoRexShare.entitlements
   sign "$1" GoRex/GoRex.entitlements
 }
 # The packages, GhosttyKit's binaries from GitHub among them, before the

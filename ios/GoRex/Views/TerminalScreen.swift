@@ -77,6 +77,8 @@ struct TerminalScreen: View {
     /// Whether the ports sheet shows.
     @State private var portsOpen = false
     @State private var currentTarget: TerminalTarget
+    /// Share transfer ready to hand into the active TerminalHost / ComposerBar.
+    @State private var readyShare: ShareIntake.Pending?
     @State private var pillDrag: CGFloat = 0
     /// The way the last switch went, 1 from the right, -1 from the left,
     /// for the title's push.
@@ -188,6 +190,11 @@ struct TerminalScreen: View {
                                               composerTrailingReserve: composerTrailingReserve,
                                               paneRailVisible: paneRailVisible,
                                               onPage: !pane.kept, current: current,
+                                              pendingShare: current ? readyShare : nil,
+                                              onDeliverShare: { id in
+                                                  if readyShare?.id == id { readyShare = nil }
+                                                  ShareIntake.shared.finish(id: id)
+                                              },
                                               onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
                                               onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
                                               onHoldVoiceFinish: { if current { finishDictation() } },
@@ -459,10 +466,17 @@ struct TerminalScreen: View {
                 s.start()
                 if let keptPanes { keep(keptPanes) }
                 Notifier.shared.onScreen = currentTarget
+                ShareRecents.record(host: currentTarget.host, session: currentTarget.session, block: currentTarget.block)
                 host.see(session: currentTarget.session, block: currentTarget.block)
                 showActivity()
             }
-            .onChange(of: currentTarget) { showActivity() }
+            .onChange(of: currentTarget) {
+                ShareRecents.record(host: currentTarget.host, session: currentTarget.session, block: currentTarget.block)
+                showActivity()
+            }
+            .task(id: shareDeliveryKey) {
+                await preparePendingShare()
+            }
             .onDisappear {
                 gone = true
                 ScreenStyle.shared.clear(by: liveOwner)
@@ -669,6 +683,11 @@ struct TerminalScreen: View {
                     inTiledCard: true,
                     onPage: true,
                     current: current,
+                    pendingShare: current ? readyShare : nil,
+                    onDeliverShare: { id in
+                        if readyShare?.id == id { readyShare = nil }
+                        ShareIntake.shared.finish(id: id)
+                    },
                     onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
                     onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
                     onHoldVoiceFinish: { if current { finishDictation() } },
@@ -959,6 +978,63 @@ struct TerminalScreen: View {
         VoiceCapsule(said: said, busy: $busy, cancel: { terminal?.stopDictating() }, finish: {
             finishDictation()
         }, composer: composerMode)
+    }
+
+    private var shareDeliveryKey: String {
+        guard let p = ShareIntake.shared.delivering,
+              let t = p.target,
+              t.host == currentTarget.host,
+              t.session == currentTarget.session,
+              t.block == currentTarget.block
+        else { return "" }
+        return "\(p.id.uuidString)|\(currentTarget.host.uuidString)|\(currentTarget.session)|\(currentTarget.block)"
+    }
+
+    private func preparePendingShare() async {
+        guard let pending = ShareIntake.shared.delivering,
+              let t = pending.target,
+              t.host == currentTarget.host,
+              t.session == currentTarget.session,
+              t.block == currentTarget.block
+        else { return }
+
+        var toast: UUID?
+        if host.status == .connecting {
+            toast = Toasts.shared.progress(String(localized: "Connecting to \(host.config.name)…"))
+            let deadline = Date().addingTimeInterval(15)
+            while host.status == .connecting && Date() < deadline && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        guard !Task.isCancelled else { return }
+
+        if host.status != .online {
+            let msg = String(localized: "Can't connect to \(host.config.name)")
+            Toasts.shared.settle(toast, with: Toast(kind: .error, text: msg, seconds: Toast.lifetime(msg)))
+            ShareIntake.shared.fallbackToPicker(pending, banner: String(localized: "\(host.config.name) is offline — choose another session"))
+            return
+        }
+        if toast != nil { Toasts.shared.dismiss() }
+
+        if !host.isDemo {
+            let exists = host.sessions.contains { s in
+                s.id == currentTarget.session && (s.view?.windows?.contains { $0.holds(currentTarget.block) } == true)
+            }
+            if !exists {
+                ShareIntake.shared.fallbackToPicker(pending, banner: String(localized: "Session closed — choose another"))
+                return
+            }
+        }
+
+        if pending.manifest.hasFiles && !host.canUpload {
+            ShareIntake.shared.fallbackToPicker(pending, banner: String(localized: "\(host.config.name) does not support file uploads"))
+            return
+        }
+
+        if pending.manifest.hasFiles || pending.manifest.mode == .send {
+            composerMode = true
+        }
+        readyShare = pending
     }
 
     /// Starts voice dictation for ComposerBar's press-and-hold gesture,
@@ -2226,6 +2302,10 @@ private struct TerminalRepresentable: UIViewRepresentable {
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
     let current: Bool
+    /// Share transfer staged by GoRexShare ready to deliver into this terminal.
+    var pendingShare: ShareIntake.Pending? = nil
+    /// Called once files have been copied out of the App Group transfer directory.
+    var onDeliverShare: ((UUID) -> Void)? = nil
     /// Reports the compose bar's live height + gap so PaneBar sits above it.
     let onComposerHeight: (CGFloat) -> Void
     /// Press-and-hold on the compose bar starts dictation and converts to text on release.
@@ -2248,6 +2328,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         /// closures and bindings reach the screen's state, which they read
         /// as they run, so the ones first given stay right.
         var shown: ChangeGate<DictationShown>
+        var lastDeliveredShareID: UUID?
 
         init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationShown) {
             self.mic = mic
@@ -2328,6 +2409,16 @@ private struct TerminalRepresentable: UIViewRepresentable {
             context.coordinator.voice.rootView = voice
         }
         v.setVoice(active: dictating)
+        if current, let pending = pendingShare, context.coordinator.lastDeliveredShareID != pending.id {
+            context.coordinator.lastDeliveredShareID = pending.id
+            let files = ShareIntake.shared.resolvedFiles(for: pending)
+            let autoSend = pending.manifest.mode == .send
+            let id = pending.id
+            let finish = onDeliverShare
+            v.deliverShare(files: files, text: pending.manifest.text, autoSend: autoSend) {
+                finish?(id)
+            }
+        }
     }
 
     static func dismantleUIView(_ v: TerminalHost, coordinator: Coordinator) { v.terminal.close() }

@@ -10,9 +10,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     static let format = 1
     /// The App Group the app and the extension share.
     static let group = "group.dev.gorex.ios"
-    /// The most items written for one host, and the most characters of a
-    /// heading or a detail.
+    /// The most items written for one host, the most windows for one host,
+    /// and the most characters of a heading or a detail.
     static let maxItems = 20
+    static let maxWindows = 100
     static let maxText = 200
 
     var v = Self.format
@@ -28,10 +29,11 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// Whether it was online when written; a host that was not has no
         /// items, as its inbox is empty then.
         var online: Bool
+        /// Whether the host supports rev 11+ file uploads (docs/IOS-044-share-extension.md).
+        var canUpload: Bool? = nil
         /// Its inbox, as Inbox.groups orders it.
         var items: [Item]
-        /// Every window, for the Terminal widget's picker (phase 2); none
-        /// written before it.
+        /// Every window, for the Share Extension and Terminal widget pickers.
         var windows: [Window]? = nil
     }
 
@@ -58,6 +60,12 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         var block: String
         var title: String
         var app: String?
+        /// The project or session label, when present.
+        var project: String? = nil
+        /// The inbox state for this window, if any (blocked, error, done, working).
+        var state: String? = nil
+        /// When this device last opened or shared into this window.
+        var lastActive: Date? = nil
     }
 
     /// The text cut to what a snapshot keeps.

@@ -50,6 +50,8 @@ targets:
     dependencies:
       # The widgets (docs/IOS-010-widgets.md), embedded in PlugIns.
       - target: GoRexWidgets
+      # The Share Extension (docs/IOS-044-share-extension.md), embedded in PlugIns.
+      - target: GoRexShare
       # Built-in Tailscale (ios/tailnet), a static library.
       - framework: Frameworks/Tailnet.xcframework
         embed: false
@@ -147,6 +149,36 @@ targets:
         CFBundleLocalizations: [en, zh-Hans]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  # The iOS Share Extension (docs/IOS-044-share-extension.md). Links SwiftUI
+  # and Shared only — never GhosttyKit or Tailnet — and hands staged payloads
+  # to the main app via the App Group container.
+  GoRexShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - GoRexShare
+      - Shared
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: UniformTypeIdentifiers.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.gorex.ios.share
+        CODE_SIGN_ENTITLEMENTS: GoRexShare/GoRexShare.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    info:
+      path: GoRexShare/Info.plist
+      properties:
+        CFBundleDisplayName: Rex Go
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, zh-Hans]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $att, ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url" || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text").@count > 0).@count > 0'
   # Hostless, so that it also runs without xcodebuild:
   # xcrun simctl spawn booted .../xctest GoRexTests.xctest
   GoRexTests:
