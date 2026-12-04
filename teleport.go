@@ -21,14 +21,17 @@ type teleportRun struct {
 }
 
 // teleportBlocked says why pane p cannot teleport now, "" when it can:
-// only a pane of this machine, a shell at its prompt, or Claude Code or
-// omp waiting for the user (docs/DSK-003-teleport.md).
+// a shell at its prompt, or Claude Code, omp or Antigravity waiting for
+// the user (docs/DSK-003-teleport.md). A remote pane's host must be
+// connected and support remote packing (CapabilityTeleportPack).
 func teleportBlocked(p *Pane) string {
 	switch {
 	case p.teleport != nil:
 		return locales.TeleportBusy()
-	case p.host != nil:
-		return locales.TeleportFromHost()
+	case p.host != nil && p.host.current() == nil:
+		return locales.HostsNotConnectedTo(p.host.label())
+	case p.host != nil && !p.host.hello.Can(rex.CapabilityTeleportPack):
+		return locales.TeleportFromTooOld(p.host.label())
 	}
 	switch rex.TeleportRefusal(p.info) {
 	case rex.TeleportEnded:
@@ -43,16 +46,24 @@ func teleportBlocked(p *Pane) string {
 	return ""
 }
 
-// teleportHosts are the hosts a pane may teleport to: those connected.
-// why says, for each, why it cannot take one, "" when it can.
-func (a *App) teleportHosts() (hosts []*hostConn, why []string) {
+// teleportTargets are the hosts pane p may teleport to: this machine
+// (nil) when p is on a remote host, plus every other connected host.
+// why says, for each, why it cannot take p, "" when it can.
+func (a *App) teleportTargets(p *Pane) (hosts []*hostConn, why []string) {
+	isAgy := !p.info.Idle && strings.EqualFold(p.info.Program, "agy")
+	if p.host != nil && a.client != nil {
+		hosts, why = append(hosts, nil), append(why, "")
+	}
 	for _, h := range a.hosts {
-		if h.current() == nil {
+		if h == p.host || h.current() == nil {
 			continue
 		}
 		reason := ""
-		if !h.hello.Can(rex.CapabilityTeleport) {
+		switch {
+		case !h.hello.Can(rex.CapabilityTeleport):
 			reason = locales.TeleportTooOld(h.label())
+		case isAgy && !h.hello.Can(rex.CapabilityTeleportAgy):
+			reason = locales.TeleportAgyTooOld(h.label())
 		}
 		hosts, why = append(hosts, h), append(why, reason)
 	}
@@ -62,7 +73,7 @@ func (a *App) teleportHosts() (hosts []*hostConn, why []string) {
 // teleportMenu fills the pane menu's Teleport to submenu: the hosts, or
 // why the pane or a host cannot.
 func (a *App) teleportMenu(m *ui.Menu, p *Pane) {
-	hosts, why := a.teleportHosts()
+	hosts, why := a.teleportTargets(p)
 	reason := teleportBlocked(p)
 	if reason == "" && len(hosts) == 0 {
 		reason = locales.TeleportNoHosts()
@@ -72,7 +83,7 @@ func (a *App) teleportMenu(m *ui.Menu, p *Pane) {
 		return
 	}
 	for i, h := range hosts {
-		label := h.label()
+		label := a.hostName(h)
 		if why[i] != "" {
 			label = why[i]
 		}
@@ -90,12 +101,13 @@ func (a *App) teleportItems(match func(string) bool) []paletteItem {
 		return nil
 	}
 	p := t.Focus
-	hosts, why := a.teleportHosts()
+	hosts, why := a.teleportTargets(p)
 	reason := teleportBlocked(p)
 	var items []paletteItem
 	for i, h := range hosts {
-		title := locales.CmdTeleportTo(h.label())
-		if !match(title) && !match(locales.In("en").CmdTeleportTo(h.label())) {
+		name := a.hostName(h)
+		title := locales.CmdTeleportTo(name)
+		if !match(title) && !match(locales.In("en").CmdTeleportTo(name)) {
 			continue
 		}
 		detail := reason
@@ -108,17 +120,34 @@ func (a *App) teleportItems(match func(string) bool) []paletteItem {
 	return items
 }
 
-// teleport moves pane p's work to host h: its server packs it, h's
-// unpacks it and starts it again there, and the pane becomes that
-// session, its own ending. Until h answers, the pane is as it was, under
-// an overlay that tells the step and cancels it.
+// teleport moves pane p's work to host h (nil for this machine): its
+// server packs it, h's unpacks it and starts it again there, and the
+// pane becomes that session, its own ending. Until h answers, the pane
+// is as it was, under an overlay that tells the step and cancels it.
 func (a *App) teleport(p *Pane, h *hostConn) {
-	if teleportBlocked(p) != "" || p.SID == "" {
+	if teleportBlocked(p) != "" || p.SID == "" || p.host == h {
 		return
 	}
-	dst := h.current()
-	if dst == nil {
-		a.offline(h)
+	var src, dst *rex.Client
+	if p.host == nil {
+		src = a.client
+	} else {
+		src = p.host.current()
+		if src == nil {
+			a.offline(p.host)
+			return
+		}
+	}
+	if h == nil {
+		dst = a.client
+	} else {
+		dst = h.current()
+		if dst == nil {
+			a.offline(h)
+			return
+		}
+	}
+	if src == nil || dst == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -126,7 +155,7 @@ func (a *App) teleport(p *Pane, h *hostConn) {
 	p.teleport = run
 	a.changed()
 	update := a.hostUpdate()
-	src, sid := a.client, p.SID
+	sid := p.SID
 	go func() {
 		var expected string
 		in, err := rex.Teleport(ctx, src, sid, dst, func(step, newSID string) {
@@ -134,7 +163,9 @@ func (a *App) teleport(p *Pane, h *hostConn) {
 			// not a tab of its own.
 			if newSID != "" && expected == "" {
 				expected = newSID
-				h.expecting(newSID, true)
+				if h != nil {
+					h.expecting(newSID, true)
+				}
 			}
 			update(func() {
 				run.step = step
@@ -153,10 +184,10 @@ func (a *App) teleport(p *Pane, h *hostConn) {
 			case !cancelled:
 				// A banner as the others, until dismissed or the pane's
 				// next teleport goes.
-				p.teleportErr = locales.TeleportFailed(h.label(), strings.TrimPrefix(strings.TrimPrefix(err.Error(), "rex: "), "teleport: "))
+				p.teleportErr = locales.TeleportFailed(a.hostName(h), strings.TrimPrefix(strings.TrimPrefix(err.Error(), "rex: "), "teleport: "))
 				a.err, a.errMsg = p.teleportErr, nil
 			}
-			if expected != "" {
+			if expected != "" && h != nil {
 				h.expecting(expected, false)
 			}
 			a.changed()
@@ -164,14 +195,18 @@ func (a *App) teleport(p *Pane, h *hostConn) {
 	}()
 }
 
-// teleported makes pane p, whose work went to host h, the session in
-// there: a tab of the host's (docs/MOD-002-projects.md: a tab lives on one host),
-// with no project there, named as p's was, which the window shows; p's
-// own session ends.
+// teleported makes pane p, whose work went to host h (nil for this
+// machine), the session in there: a tab of the host's
+// (docs/MOD-002-projects.md: a tab lives on one host), with no project
+// there, named as p's was, which the window shows; p's own session ends.
 func (a *App) teleported(p *Pane, h *hostConn, in rex.SessionInfo) {
 	if p.closed || p.Tab == nil {
 		// Closed meanwhile, its session ended: the new one goes too.
-		h.kill(in.ID)
+		if h != nil {
+			h.kill(in.ID)
+		} else if a.client != nil {
+			a.client.Kill(in.ID)
+		}
 		return
 	}
 	if p.teleportErr != "" && a.err == p.teleportErr {
@@ -214,14 +249,15 @@ func (a *App) teleportOverlay(c *ui.Context, k *colors, p *Pane) {
 	if run == nil {
 		return
 	}
+	name := a.hostName(run.host)
 	step := locales.TeleportPackingStep()
 	switch run.step {
 	case rex.TeleportSending:
-		step = locales.TeleportSendingStep(run.host.label())
+		step = locales.TeleportSendingStep(name)
 	case rex.TeleportStarting:
-		step = locales.TeleportStartingStep(run.host.label())
+		step = locales.TeleportStartingStep(name)
 	}
-	title := locales.TeleportTitle(run.host.label())
+	title := locales.TeleportTitle(name)
 	ui.Column(c.Key("teleport")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).Gap(8).
 		Draw(func(pt *ui.Painter, r ui.Rect) { paintFrost(pt, r, 16, 0, k.panelGlass, k.panel) }).Label(title).Children(func() {
 		ui.Text(c, title).FontSize(fontTitle).FontWeight(600).TextColor(k.text)
@@ -263,7 +299,7 @@ func (a *App) tabTeleportBlocked(t *Tab, h *hostConn) string {
 	if why := teleportBlocked(ps[0]); why != "" {
 		return why
 	}
-	hosts, why := a.teleportHosts()
+	hosts, why := a.teleportTargets(ps[0])
 	if i := slices.Index(hosts, h); i >= 0 {
 		return why[i]
 	}

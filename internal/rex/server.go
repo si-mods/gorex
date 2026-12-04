@@ -664,8 +664,7 @@ func (s *Server) handle(conn net.Conn, peer string) {
 		return
 	}
 	// A teleport's package follows its request, as a put's file does.
-	// Only this machine packs one.
-	if a.Op == "teleport" || a.Op == "teleport.pack" && peer == "" {
+	if a.Op == "teleport" || a.Op == "teleport.pack" {
 		s.teleport(conn, r, first, a.Op, peer)
 		return
 	}

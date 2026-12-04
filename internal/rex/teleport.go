@@ -24,8 +24,14 @@ import (
 // tells the whole of it.
 
 // CapabilityTeleport is what a server that takes a teleport says it does:
-// the "teleport" op.
-const CapabilityTeleport = "teleport"
+// the "teleport" op. CapabilityTeleportPack says it also packs for remote
+// peers ("teleport.pack"), and CapabilityTeleportAgy says it takes
+// Antigravity ("agy") conversations.
+const (
+	CapabilityTeleport     = "teleport"
+	CapabilityTeleportPack = "teleport.pack"
+	CapabilityTeleportAgy  = "teleport.agy"
+)
 
 // The limits of a package: the whole, and its untracked files, so that a
 // stray build output does not cross the network.
@@ -42,8 +48,8 @@ type TeleportManifest struct {
 	Version int `json:"version"`
 	// Host is the source machine's name.
 	Host string `json:"host,omitempty"`
-	// Program is "claude" or "shell"; Session is Claude Code's
-	// conversation.
+	// Program is "claude", "omp", "agy" or "shell"; Session is the agent's
+	// conversation id.
 	Program string `json:"program"`
 	Session string `json:"session,omitempty"`
 	// Remotes are the repo's remote URLs, origin's first; Branch the branch
@@ -82,17 +88,21 @@ const (
 )
 
 // TeleportRefusal tells why session in cannot teleport, "" when it can: a
-// shell at its prompt can, and Claude Code whose conversation is known
-// while it waits for the user. It cannot tell whether the directory is a
-// Git work tree; the packing does.
+// shell at its prompt can, and a known coding agent whose conversation is
+// known while it waits for the user. It cannot tell whether the directory
+// is a Git work tree; the packing does.
 func TeleportRefusal(in SessionInfo) string {
+	prog := in.Program
+	if prog == "" {
+		prog = in.Shell
+	}
 	switch {
 	case in.Exited:
 		return TeleportEnded
-	case in.Command && QuoterOf(in.Shell) == nil:
-		// The session's own program, not a shell at its prompt: the
-		// target would make a shell of it. An agent started so, as
-		// gorex new -- omp, is no shell either.
+	case in.Command && QuoterOf(prog) == nil && (in.Idle || !slices.Contains(agentPrograms, strings.ToLower(prog))):
+		// A non-agent program started directly without a shell, or an
+		// older server that reports a direct-command agent as idle with
+		// no conversation id: the target would make a shell of it.
 		return TeleportProgram
 	case in.Idle:
 		return ""
@@ -111,7 +121,7 @@ func TeleportRefusal(in SessionInfo) string {
 
 // agentPrograms are the coding agents whose conversation a teleport takes
 // (teleportAgents).
-var agentPrograms = []string{"claude", "omp"}
+var agentPrograms = []string{"claude", "omp", "agy"}
 
 // teleportReason says a refusal of TeleportRefusal, for an error.
 func teleportReason(code, program string) string {
@@ -119,7 +129,7 @@ func teleportReason(code, program string) string {
 	case TeleportEnded:
 		return "the session has ended"
 	case TeleportProgram:
-		return program + " is running: only a shell at its prompt, Claude Code or omp can teleport"
+		return program + " is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
 	case TeleportUnknown:
 		return program + "'s conversation is not known"
 	case TeleportWorking:

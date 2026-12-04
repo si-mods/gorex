@@ -36,22 +36,22 @@ func (s *Server) teleport(conn net.Conn, r *bufio.Reader, first []byte, op, peer
 	}
 	touch()
 	if op == "teleport.pack" {
-		s.teleportPack(conn, req.SID)
+		s.teleportPack(conn, req.SID, touch)
 		return
 	}
 	kept := s.lookupKept(req.Conn, peer)
 	s.teleportIn(conn, r, req.Teleport, peer, kept, touch)
 }
 
-// teleportPack packs session sid for a teleport, on a connection of this
-// machine: {"ok":true}, a line of the manifest, then the package, Size
-// bytes; or the error.
-func (s *Server) teleportPack(conn net.Conn, sid string) {
+// teleportPack packs session sid for a teleport: {"ok":true}, a line of
+// the manifest, then the package, Size bytes; or the error.
+func (s *Server) teleportPack(conn net.Conn, sid string, touch func()) {
 	m, pkg, err := s.pack(sid)
 	if pkg != nil {
 		defer os.Remove(pkg.Name())
 		defer pkg.Close()
 	}
+	touch()
 	if err != nil {
 		writeAnswer(conn, Response{Error: "teleport: " + err.Error()})
 		return
@@ -61,7 +61,7 @@ func (s *Server) teleportPack(conn net.Conn, sid string) {
 		return
 	}
 	if _, err := pkg.Seek(0, io.SeekStart); err == nil {
-		io.Copy(conn, pkg)
+		io.Copy(conn, touching{pkg, touch})
 	}
 }
 
@@ -217,6 +217,9 @@ func (s *Server) pack(sid string) (TeleportManifest, *os.File, error) {
 func (s *Server) packConversation(add func(name, path string) error, in SessionInfo, root string) error {
 	if strings.EqualFold(in.Program, "omp") {
 		return s.packOmp(add, in)
+	}
+	if strings.EqualFold(in.Program, "agy") {
+		return s.packAgy(add, in)
 	}
 	config := in.AgentConfigDir
 	if config == "" {
@@ -672,6 +675,77 @@ var teleportAgents = map[string]*teleportAgent{
 		shared: func(string) [2]string { return [2]string{"blobs", "blobs"} },
 		resume: ompResume,
 	},
+	"agy": {
+		dataDir: (*Server).agyDataDir,
+		resume:  AgyResume,
+	},
+}
+
+// agyDataDir is Antigravity's data dir on this machine.
+func (s *Server) agyDataDir() (string, error) {
+	home, err := s.homeDir()
+	if err != nil {
+		return "", errors.New("home directory is not known")
+	}
+	return filepath.Join(home, ".gemini", "antigravity-cli"), nil
+}
+
+// packAgy adds Antigravity's conversation of in under agy/: its SQLite
+// database, non-empty WAL when present, optional annotation file, and
+// its brain directory.
+func (s *Server) packAgy(add func(name, path string) error, in SessionInfo) error {
+	config := in.AgentConfigDir
+	if config == "" {
+		var err error
+		if config, err = s.agyDataDir(); err != nil {
+			return err
+		}
+	}
+	id := in.AgentSession
+	db := filepath.Join(config, "conversations", id+".db")
+	if st, err := os.Stat(db); err != nil || !st.Mode().IsRegular() {
+		return errors.New("Antigravity's conversation file is not found")
+	}
+	if err := add("agy/"+id+".db", db); err != nil {
+		return err
+	}
+	if wal := db + "-wal"; func() bool {
+		st, err := os.Stat(wal)
+		return err == nil && st.Mode().IsRegular() && st.Size() > 0
+	}() {
+		if err := add("agy/"+id+".db-wal", wal); err != nil {
+			return err
+		}
+	}
+	if ann := filepath.Join(config, "annotations", id+".pbtxt"); func() bool {
+		st, err := os.Lstat(ann)
+		return err == nil && st.Mode().IsRegular()
+	}() {
+		if err := add("agy/annotations/"+id+".pbtxt", ann); err != nil {
+			return err
+		}
+	}
+	brain := filepath.Join(config, "brain", id)
+	return filepath.WalkDir(brain, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == brain && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(brain, path)
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(rel)
+		if !localName(slash) {
+			return nil
+		}
+		return add("agy/brain/"+id+"/"+slash, path)
+	})
 }
 
 // errDiverged refuses a conversation that has messages here the incoming
@@ -787,6 +861,13 @@ func packageName(name, program, id string) bool {
 		}
 		return ok && ompID(stem+".jsonl") == id && localName(sub)
 	}
+	if program == "agy" {
+		if name == "agy/"+id+".db" || name == "agy/"+id+".db-wal" || name == "agy/annotations/"+id+".pbtxt" {
+			return true
+		}
+		rest, ok := strings.CutPrefix(name, "agy/brain/"+id+"/")
+		return ok && localName(rest)
+	}
 	if program != "claude" {
 		return false
 	}
@@ -813,6 +894,9 @@ func placeConversation(from, config string, m *TeleportManifest, tree, dir, home
 	agent := teleportAgents[m.Program]
 	if agent == nil {
 		return nil, done, errors.New("an unknown program")
+	}
+	if m.Program == "agy" {
+		return placeAgyConversation(from, config, m.Session)
 	}
 	// The conversation's file, as the agent names it.
 	found, _ := filepath.Glob(filepath.Join(from, "*.jsonl"))
@@ -925,6 +1009,148 @@ func placeConversation(from, config string, m *TeleportManifest, tree, dir, home
 		return write(path, filepath.Join(project, rel))
 	})
 	return undo, done, err
+}
+
+// placeAgyConversation writes Antigravity's conversation id unpacked under
+// from into config (~/.gemini/antigravity-cli). When conversations/<id>.db
+// already exists here, a round trip is allowed only if every step in the
+// local transcript is present in the incoming one (or the .db files match
+// when transcripts are absent); otherwise it returns errDiverged.
+func placeAgyConversation(from, config, id string) (undo []func(), done func(), err error) {
+	done = func() {}
+	srcDB := filepath.Join(from, id+".db")
+	if !exists(srcDB) {
+		return nil, done, errors.New("no conversation in the package")
+	}
+	dstDB := filepath.Join(config, "conversations", id+".db")
+	dstBrain := filepath.Join(config, "brain", id)
+	dstAnn := filepath.Join(config, "annotations", id+".pbtxt")
+	if exists(dstDB) {
+		hereT := filepath.Join(dstBrain, ".system_generated", "logs", "transcript.jsonl")
+		inT := filepath.Join(from, "brain", id, ".system_generated", "logs", "transcript.jsonl")
+		if exists(hereT) && exists(inT) {
+			incoming, err := agyStepKeys(inT)
+			if err != nil {
+				return nil, done, err
+			}
+			here, err := agyStepKeys(hereT)
+			if err != nil {
+				return nil, done, err
+			}
+			for k := range here {
+				if !incoming[k] {
+					return nil, done, errDiverged
+				}
+			}
+		} else {
+			a, err1 := os.ReadFile(dstDB)
+			b, err2 := os.ReadFile(srcDB)
+			readOpt := func(p string) ([]byte, error) {
+				data, err := os.ReadFile(p)
+				if errors.Is(err, fs.ErrNotExist) {
+					return nil, nil
+				}
+				return data, err
+			}
+			wa, werr1 := readOpt(dstDB + "-wal")
+			wb, werr2 := readOpt(srcDB + "-wal")
+			if err1 != nil || err2 != nil || werr1 != nil || werr2 != nil || !bytes.Equal(a, b) || !bytes.Equal(wa, wb) {
+				return nil, done, errDiverged
+			}
+		}
+		backup, err := os.MkdirTemp(config, ".teleport-backup-")
+		if err != nil {
+			return nil, done, err
+		}
+		undo = append(undo, func() { os.RemoveAll(backup) })
+		done = func() { os.RemoveAll(backup) }
+		for i, src := range []string{dstDB, dstDB + "-wal", dstDB + "-shm", dstAnn, dstBrain} {
+			if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			dst := filepath.Join(backup, fmt.Sprint(i), filepath.Base(src))
+			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+				return undo, done, err
+			}
+			if err := os.Rename(src, dst); err != nil {
+				return undo, done, err
+			}
+			undo = append(undo, func() { os.Rename(dst, src) })
+		}
+	}
+	copyFile := func(src, dst string) error {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return err
+		}
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		undo = append(undo, func() { os.Remove(dst) })
+		_, err = f.Write(b)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return err
+	}
+	if err := copyFile(srcDB, dstDB); err != nil {
+		return undo, done, err
+	}
+	if srcWAL := srcDB + "-wal"; exists(srcWAL) {
+		if err := copyFile(srcWAL, dstDB+"-wal"); err != nil {
+			return undo, done, err
+		}
+	}
+	if srcAnn := filepath.Join(from, "annotations", id+".pbtxt"); exists(srcAnn) {
+		if err := copyFile(srcAnn, dstAnn); err != nil {
+			return undo, done, err
+		}
+	}
+	srcBrain := filepath.Join(from, "brain", id)
+	if exists(srcBrain) {
+		if !exists(dstBrain) {
+			undo = append(undo, func() { os.RemoveAll(dstBrain) })
+		}
+		err = filepath.WalkDir(srcBrain, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			rel, err := filepath.Rel(srcBrain, path)
+			if err != nil {
+				return err
+			}
+			return copyFile(path, filepath.Join(dstBrain, rel))
+		})
+	}
+	return undo, done, err
+}
+
+// agyStepKeys returns the set of step identifiers in an Antigravity
+// transcript.jsonl file for round-trip divergence checks.
+func agyStepKeys(path string) (map[string]bool, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]bool{}
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var row struct {
+			StepIndex *int   `json:"step_index"`
+			Type      string `json:"type"`
+			CreatedAt string `json:"created_at"`
+		}
+		if json.Unmarshal(line, &row) == nil && row.StepIndex != nil && row.Type != "" {
+			keys[fmt.Sprintf("%d:%s:%s", *row.StepIndex, row.Type, row.CreatedAt)] = true
+		}
+	}
+	return keys, nil
 }
 
 // placeHistory copies the file-history backups at src into dst, Claude
