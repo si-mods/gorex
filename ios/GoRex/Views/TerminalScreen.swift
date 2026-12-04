@@ -1009,7 +1009,8 @@ struct TerminalScreen: View {
         guard !Task.isCancelled else { return }
 
         if host.status != .online {
-            Toasts.shared.settle(toast, with: Toast(kind: .error, text: String(localized: "Can't connect to \(host.config.name)")))
+            let msg = String(localized: "Can't connect to \(host.config.name)")
+            Toasts.shared.settle(toast, with: Toast(kind: .error, text: msg, seconds: Toast.lifetime(msg)))
             ShareIntake.shared.fallbackToPicker(pending, banner: String(localized: "\(host.config.name) is offline — choose another session"))
             return
         }

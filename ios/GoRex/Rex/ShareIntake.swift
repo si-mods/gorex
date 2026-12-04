@@ -27,7 +27,8 @@ import Observation
     /// Handles an incoming `rexgo://share?id=<UUID>` deep link.
     func handle(id: UUID, hostStore: HostStore) {
         guard let manifest = store.read(id: id) else {
-            Toasts.shared.show(Toast(kind: .error, text: String(localized: "Shared items are no longer available")))
+            let msg = String(localized: "Shared items are no longer available")
+            Toasts.shared.show(Toast(kind: .error, text: msg, seconds: Toast.lifetime(msg)))
             return
         }
 
