@@ -80,12 +80,37 @@ enum IPadSafeArea {
         headerTopOffset(left: left, right: right, top: top)
     }
 
+    /// Whether the `sidebar.left` toggle button should live in the detail content header
+    /// (left of the session title) instead of inside the sidebar column:
+    /// - Always when the sidebar is hidden (to restore it).
+    /// - In non-fullscreen iPad windows (`topCornerWidth > 0`) when in `.rail` mode,
+    ///   so the toggle sits on the top row right beside the traffic lights just like `.hidden`
+    ///   instead of being pushed down inside the 64 pt rail.
+    static func showsSidebarToggleInDetail(mode: IPadSidebarMode, topCornerWidth: CGFloat) -> Bool {
+        mode == .hidden || (mode == .rail && topCornerWidth > 0)
+    }
+
     /// Leading inset for the top-leading `SpacePicker` (windowed expanded sidebar header)
     /// and hidden-sidebar `TerminalScreen` `sidebar.left` button so they sit cleanly
     /// beside the iPadOS 26+ non-fullscreen window controls (`containerCornerInsets.topLeading.width`).
     static func headerLeadingInset(topCornerWidth: CGFloat, baseLeading: CGFloat = 12) -> CGFloat {
         guard topCornerWidth > 0 else { return baseLeading }
         return max(baseLeading, topCornerWidth + 4)
+    }
+
+    /// Leading padding for `TerminalScreen`'s floating top chrome bar when it hosts the
+    /// `sidebar.left` button: keeps the button at the exact same window x-coordinate beside
+    /// the traffic lights in both `.hidden` (`sidebarWidth == 0`) and windowed `.rail` modes.
+    static func detailHeaderLeadingInset(
+        showsSidebarToggle: Bool,
+        topCornerWidth: CGFloat,
+        sidebarWidth: CGFloat
+    ) -> CGFloat {
+        guard showsSidebarToggle else { return IPadPaneTile.outerPadding }
+        if topCornerWidth > 0 {
+            return max(IPadPaneTile.outerPadding, headerLeadingInset(topCornerWidth: topCornerWidth) - sidebarWidth)
+        }
+        return 12
     }
 
     /// Top padding for the 64 pt compact icon rail's `sidebar.left` button. Because the rail

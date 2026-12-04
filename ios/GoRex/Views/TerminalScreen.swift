@@ -10,8 +10,10 @@ struct TerminalScreen: View {
     /// Opens another terminal in place of this one, or goes back to the
     /// list, for ⌘T and ⌘W.
     let go: (TerminalTarget?) -> Void
-    /// Restores the iPad vertical sidebar when hidden (docs/IOS-040-ipad-vertical-sidebar.md).
+    /// Toggles the iPad vertical sidebar from the detail header (when hidden, or in windowed rail mode).
     let showSidebar: (() -> Void)?
+    let sidebarHidden: Bool
+    let sidebarWidth: CGFloat
     /// Window-level safe area insets forwarded from `HostListView`'s `iPadShell` so the sidebar
     /// and terminal header share the exact same top/bottom safe-area baseline.
     let shellSafeArea: EdgeInsets?
@@ -116,11 +118,13 @@ struct TerminalScreen: View {
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
+        self.sidebarHidden = sidebarHidden
+        self.sidebarWidth = sidebarWidth
         self.shellSafeArea = shellSafeArea
         self.shellTopCornerWidth = shellTopCornerWidth
         self.pushedTrailingOverflow = pushedTrailingOverflow
@@ -286,8 +290,8 @@ struct TerminalScreen: View {
                                     .glassEffect(.regular.interactive(), in: .circle)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Show Sidebar")
-                            .accessibilityIdentifier("ipad-sidebar-show")
+                            .accessibilityLabel(sidebarHidden ? "Show Sidebar" : "Hide Sidebar")
+                            .accessibilityIdentifier(sidebarHidden ? "ipad-sidebar-show" : "ipad-sidebar-hide")
                         }
 
                         OwnBody { principalTitlePill }
@@ -308,9 +312,11 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, showSidebar != nil
-                        ? IPadSafeArea.headerLeadingInset(topCornerWidth: shellTopCornerWidth)
-                        : IPadPaneTile.outerPadding)
+                    .padding(.leading, IPadSafeArea.detailHeaderLeadingInset(
+                        showsSidebarToggle: showSidebar != nil,
+                        topCornerWidth: shellTopCornerWidth,
+                        sidebarWidth: sidebarWidth
+                    ))
                     .padding(.top, iPadHeaderTop)
                     .ignoresSafeArea(.container, edges: .top)
                 }
@@ -1365,7 +1371,7 @@ struct TerminalScreen: View {
                 showSidebarButton: showSidebar != nil,
                 hasPortsButton: hasPorts,
                 developerMode: developerMode,
-                topCornerWidth: showSidebar != nil ? shellTopCornerWidth : 0
+                topCornerWidth: (showSidebar != nil && sidebarHidden) ? shellTopCornerWidth : 0
             )
             : nil
         return HStack(spacing: 10) {
