@@ -914,11 +914,6 @@ func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 				return
 			}
 			tv := terminal.View(p.term)
-			tv.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress {
-					a.catchFloat(p.float)
-				}
-			})
 			if held && p.termSize.W > 0 && p.termSize.H > 0 {
 				tv.Style(ui.Style{Width: style.Px(p.termSize.W), Height: style.Px(p.termSize.H), NoShrink: true})
 			} else {
@@ -929,24 +924,12 @@ func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 					}
 				}
 			}
-			if a.focusReq == p && a.tab() == t {
-				tv.Focus()
-				a.focusReq = nil
-			}
-			tv.OnFocus(func(in bool) {
-				if in {
-					a.contentFocus = true
-					p.attention = false
-					if t.Focus != p {
-						t.setFocus(p)
-						a.changed()
-						a.invalidate()
-					}
-					if a.focusedWin {
-						p.see()
-					}
+			if a.tab() == t && (a.focusReq == p || (focused && !a.paletteOpen && !a.sheet.open && !a.wsRenaming && a.paneRenaming == nil && a.findPane == nil && !a.wsConfirm && !a.quitAsk && !a.closeAsk.open && !a.teleportAsk.open)) {
+				tv.AutoFocus()
+				if a.focusReq == p {
+					a.focusReq = nil
 				}
-			})
+			}
 			if tv.Focused() {
 				a.contentFocus = true
 				p.attention = false
