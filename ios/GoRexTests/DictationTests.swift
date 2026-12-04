@@ -9,16 +9,18 @@ nonisolated final class DictationTests: XCTestCase {
     /// Both SenseVoice Small and Fun-ASR-Nano are precompiled Core ML tarballs
     /// on GitHub Releases, their size the sum of their files. A phrase is cut
     /// under each model's limit: 29 s for SenseVoice, 20 s for Fun-ASR-Nano.
-    func testModels() {
-        XCTAssertEqual(Dictation.Model.allCases, [.senseVoice, .funASRNano])
+    func testModels() throws {
+        XCTAssertEqual(Dictation.Model.allCases, [.senseVoice, .funASRNano, .volcengine, .openAI])
         XCTAssertEqual(Dictation.Model.senseVoice.longest, 29 * 16_000)
         XCTAssertEqual(Dictation.Model.funASRNano.longest, 20 * 16_000)
         XCTAssertEqual(Dictation.Model.senseVoice.size, 237_597_360)
         XCTAssertEqual(Dictation.Model.funASRNano.size, 731_851_719)
-        XCTAssertEqual(Dictation.Model.senseVoice.release.asset, "sensevoice-small-coreml-v1.tar.bz2")
-        XCTAssertEqual(Dictation.Model.funASRNano.release.asset, "funasr-nano-coreml-v1.tar.bz2")
+        let senseRelease = try XCTUnwrap(Dictation.Model.senseVoice.release)
+        let funRelease = try XCTUnwrap(Dictation.Model.funASRNano.release)
+        XCTAssertEqual(senseRelease.asset, "sensevoice-small-coreml-v1.tar.bz2")
+        XCTAssertEqual(funRelease.asset, "funasr-nano-coreml-v1.tar.bz2")
         XCTAssertEqual(Dictation.vadRelease.asset, "silero-vad-coreml-v1.tar.bz2")
-        for release in [Dictation.vadRelease, Dictation.Model.senseVoice.release, Dictation.Model.funASRNano.release] {
+        for release in [Dictation.vadRelease, senseRelease, funRelease] {
             XCTAssertEqual(Set(release.files.map(\.path)).count, release.files.count, release.asset)
         }
     }
