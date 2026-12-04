@@ -111,8 +111,9 @@ struct SpacePicker: View {
                 .foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, place == .sidebar ? 2 : (compact ? 12 : 16))
+        .padding(.horizontal, place == .sidebar ? 0 : (compact ? 12 : 16))
         .frame(minHeight: 44)
+        .contentShape(.rect)
     }
 }
 
