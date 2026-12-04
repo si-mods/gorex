@@ -631,14 +631,6 @@ struct TerminalScreen: View {
         .equatable()
     }
 
-    /// Short project directory path for the active session, used by the iPad and Duo header capsule.
-    private var activeProjectShortDir: String? {
-        guard let s = host.sessions.first(where: { $0.id == currentTarget.session }),
-              let proj = s.project
-        else { return nil }
-        return IPadPathFormat.short(proj.dir)
-    }
-
     /// Renders one rounded terminal card inside the iPad tiled canvas,
     /// with a top-right `⋯` action menu and seamless terminal-colored inner padding.
     @ViewBuilder
@@ -1393,7 +1385,6 @@ struct TerminalScreen: View {
         let k = ProgramTiles.scale
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
-        let shortDir = isIPadRegular ? activeProjectShortDir : nil
         let hasPorts = ports.map { !$0.ports.isEmpty } ?? false
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
             ? IPadSafeArea.titlePillMaxWidth(
@@ -1418,21 +1409,12 @@ struct TerminalScreen: View {
                     }
                     .scaleEffect(small)
                     .frame(width: 21 * k * small, height: 16 * k * small)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title.asText)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if let shortDir {
-                        Text(verbatim: shortDir)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .id(currentTarget.block)
-                .transition(.push(from: edge))
+                Text(title.asText)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .id(currentTarget.block)
+                    .transition(.push(from: edge))
             }
             .padding(.leading, 12)
             .padding(.trailing, 16)

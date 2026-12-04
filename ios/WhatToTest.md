@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Removed the repository path suffix from the iPad terminal header title capsule so the title stays clean and focused on the tab name.
 - Restored the interactive Liquid Glass capsule background behind the iPad terminal header title so it matches the surrounding top-bar controls.
 - Added a Ctrl+Enter quick key in Settings > Terminal > Layout and the ⋯ More Keys menu so you can pick it for Composer's quick-keys bar or tap it directly.
 - The terminal header title capsule now adapts its width to the title length instead of leaving trailing blank space on short titles, while still expanding cleanly for longer names.
@@ -290,6 +291,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 移除 iPad 终端顶栏标题胶囊中的仓库路径后缀，只保留简洁的标签标题。
 - 还原 iPad 终端顶栏会话标题的交互式 Liquid Glass 玻璃胶囊背景，与周边顶栏控制按钮保持视觉一致。
 - 在「设置 › 终端 › 布局」的快捷按键与「⋯」更多按键菜单中新增了「Ctrl+Enter」，可在 Composer 快捷栏中勾选并一键发送。
 - 顶部终端标题胶囊现已按标题文字长度自适应宽度，短标题不再右侧留大片空白，中等与长标题也能完整展开或按顶栏可用宽度自然省略。

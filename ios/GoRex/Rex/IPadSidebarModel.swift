@@ -503,21 +503,6 @@ enum IPadPaneTile {
     }
 }
 
-/// Formats remote project directories as concise `~/...` suffixes for iPad header capsules.
-enum IPadPathFormat {
-    static func short(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let parts = trimmed.split(separator: "/", omittingEmptySubsequences: true)
-        if parts.count >= 2, (parts[0] == "Users" || parts[0] == "home") {
-            let tail = parts.dropFirst(2)
-            return tail.isEmpty ? "~" : "~/" + tail.joined(separator: "/")
-        }
-        return trimmed
-    }
-}
-
 /// Trailing fade-out geometry and quadratic opacity curve for overflowing iPad sidebar tab titles,
 /// matching desktop `fadeText` (`tabs.go`, 30 pt fade width, `(1 - t)^2` falloff).
 enum IPadTabFade {

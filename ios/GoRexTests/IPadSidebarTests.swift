@@ -224,15 +224,6 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(sideInsetRect.maxX, canvas.width - 64 - 8, accuracy: 0.01)
     }
 
-    @MainActor func testPathShortening() {
-        XCTAssertEqual(IPadPathFormat.short("/Users/alice/code/gorex"), "~/code/gorex")
-        XCTAssertEqual(IPadPathFormat.short("/home/bob/api"), "~/api")
-        XCTAssertEqual(IPadPathFormat.short("/Users/alice"), "~")
-        XCTAssertEqual(IPadPathFormat.short("/var/log/app"), "/var/log/app")
-        XCTAssertNil(IPadPathFormat.short(""))
-        XCTAssertNil(IPadPathFormat.short(nil))
-    }
-
     @MainActor func testTabFadeCurveAndWidthClamping() {
         XCTAssertEqual(IPadTabFade.width, 30)
         XCTAssertEqual(IPadTabFade.effectiveWidth(for: 180), 30)
