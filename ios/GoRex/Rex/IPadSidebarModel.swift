@@ -93,11 +93,11 @@ enum IPadSafeArea {
     /// Shared top offset from the screen's top edge for the 44 pt top chrome row
     /// (`IPadVerticalSidebar` header and `TerminalScreen` floating header bar) so both
     /// sit on the exact same vertical centerline across iPad (fullscreen and windowed),
-    /// Duo landscape, and Duo portrait without wasting vertical height in windowed mode.
+    /// Duo landscape, Duo portrait, and large iPhone landscape (`top == 0`).
     static func headerTopOffset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
         let base = effectiveTopInset(left: left, right: right, top: top)
         let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 0 : 6
-        return base + extra
+        return max(8, base + extra)
     }
 
     /// Total top padding from the top edge of the screen for `IPadVerticalSidebar`'s expanded header.
@@ -250,6 +250,22 @@ struct IPadSidebarState: Equatable, Sendable {
     init(mode: IPadSidebarMode = .expanded, lastVisible: IPadSidebarMode = .expanded) {
         self.mode = mode
         self.lastVisible = lastVisible == .hidden ? .expanded : lastVisible
+    }
+
+    /// Default sidebar state for regular-width layouts: expanded on regular×regular (iPad / Duo),
+    /// compact icon rail on regular×compact (large iPhone landscape) to preserve terminal width.
+    static func defaultState(compactHeight: Bool) -> IPadSidebarState {
+        compactHeight
+            ? IPadSidebarState(mode: .rail, lastVisible: .rail)
+            : IPadSidebarState(mode: .expanded, lastVisible: .expanded)
+    }
+
+    static func modeKey(compactHeight: Bool) -> String {
+        compactHeight ? "iphoneLandscapeSidebarMode" : "ipadSidebarMode"
+    }
+
+    static func lastVisibleKey(compactHeight: Bool) -> String {
+        compactHeight ? "iphoneLandscapeSidebarLastVisible" : "ipadSidebarLastVisible"
     }
 
     /// Toggles between hidden and the last visible width (`⌘\`).
@@ -408,6 +424,42 @@ enum IPadPaneTile {
     static let gutter: CGFloat = 8
     static let innerPaddingHorizontal: CGFloat = 12
     static let innerPaddingVertical: CGFloat = 10
+    static let minCompactTileHeight: CGFloat = 220
+    static let minCompactTileWidth: CGFloat = 220
+
+    /// Whether multi-pane windows can render all panes simultaneously on this canvas.
+    /// - On `regular × regular` screens (iPad and unfolded iPhone Duo), always returns `true`.
+    /// - On `regular × compact` screens (large iPhone landscape), enables simultaneous tiling
+    ///   only when every pane meets readable height and width thresholds (pure horizontal splits),
+    ///   falling back to single-pane focus + `PaneSwitcher` whenever a vertical split or narrow
+    ///   column would squeeze panes below those thresholds.
+    static func canTileSimultaneously(
+        rects: [CGRect],
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = outerPadding,
+        bottomPadding: CGFloat? = nil,
+        gap: CGFloat = gutter,
+        compactHeight: Bool
+    ) -> Bool {
+        guard compactHeight, rects.count > 1 else { return true }
+        guard canvasSize.width > 0, canvasSize.height > 0 else {
+            return rects.allSatisfy { $0.height >= 0.99 && $0.width >= 0.30 }
+        }
+        return rects.allSatisfy { rect in
+            let pixel = frame(
+                for: rect,
+                in: canvasSize,
+                topInset: topInset,
+                trailingInset: trailingInset,
+                padding: padding,
+                bottomPadding: bottomPadding,
+                gap: gap
+            )
+            return pixel.height >= minCompactTileHeight && pixel.width >= minCompactTileWidth
+        }
+    }
 
     /// Maps a normalized `[0, 1] x [0, 1]` pane rectangle into pixel coordinates inside `canvasSize`,
     /// keeping `outerPadding` on canvas edges, reserving `trailingInset` for a side status bar

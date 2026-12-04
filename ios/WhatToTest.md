@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Large iPhones in landscape now use the three-state sidebar (starting in compact icon rail) and tile side-by-side panes simultaneously, falling back to single-pane switching for vertical splits.
 - Removed the horizontal divider lines between rows inside project cards in the host list for a cleaner, less cluttered look.
 - Removed the glass backdrop from the iPad sidebar and content-area session title so the sidebar stays flush with the window and the session title reads clearly over dark terminals.
 - Aligned the iPad and Duo sidebar layout: Space picker, headers, icons, trailing controls, footer buttons, and bottom scroll clearance now share one grid, with no duplicate Needs You heading.
@@ -286,6 +287,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 大屏 iPhone 横屏现已启用三态竖向侧边栏（默认紧凑图标轨）与左右分屏同时平铺，上下分屏自动回退为单窗格切换以保证终端可读高度。
 - 移除主机列表项目分组卡片内各行之间的横向分割线，界面更简洁清爽。
 - 移除 iPad 侧边栏的玻璃底板与内容区会话标题的玻璃胶囊背景，侧边栏恢复贴边统一底色，会话标题在深色终端上方更清晰易读。
 - 统一对齐 iPad 与展开态 iPhone Duo 侧边栏：空间选择器、分组图标与标题、右侧新建和折叠按钮、底部栏按钮样式及底部滚动留白全部对齐，并移除收件箱重复标题。

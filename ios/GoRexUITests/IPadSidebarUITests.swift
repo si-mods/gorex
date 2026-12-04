@@ -46,7 +46,10 @@ final class IPadSidebarUITests: XCTestCase {
             expandButton.tap()
         }
 
-        // Skip on compact phones (regular iPhone or folded iPhone Duo).
+        // Skip on compact phones (regular iPhone, folded iPhone Duo) and compact-height landscape iPhones.
+        if app.windows.firstMatch.frame.height < 500 {
+            throw XCTSkip("Full 3-pane vertical-split tiling test is for regular×regular screens (iPad and unfolded iPhone Duo)")
+        }
         let collapseButton = app.buttons["ipad-sidebar-collapse"]
         let hideButton = app.buttons["ipad-sidebar-hide"]
         if !collapseButton.waitForExistence(timeout: 5) && !hideButton.exists {
@@ -217,5 +220,117 @@ final class IPadSidebarUITests: XCTestCase {
             bottomRGB.0 > 4 || bottomRGB.1 > 4 || bottomRGB.2 > 4,
             "Bottom safe area should not be clipped to pure black, got RGB\(bottomRGB)"
         )
+    }
+
+    /// Verifies large iPhone landscape (`regular × compact`) behavior:
+    /// compact-rail-first sidebar, single-pane fallback for vertical splits (`Claude Code`),
+    /// and simultaneous side-by-side tiling for pure horizontal splits (`Split Right`).
+    @MainActor
+    func testLargeIPhoneLandscapeMultiplexer() throws {
+        let app = XCUIApplication()
+        if let scheme = ProcessInfo.processInfo.environment["GOREX_TEST_SCHEME"], !scheme.isEmpty {
+            app.launchArguments += ["-scheme", scheme]
+        }
+        // Reset persisted landscape sidebar mode to verify compact-rail default.
+        app.launchArguments += ["-iphoneLandscapeSidebarMode", "rail", "-iphoneLandscapeSidebarLastVisible", "rail"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        addUIInterruptionMonitor(withDescription: "system alerts") { alert in
+            for b in ["Don't Allow", "Allow", "OK"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notifAlert = springboard.alerts.firstMatch
+        if notifAlert.waitForExistence(timeout: 3) {
+            for b in ["Don’t Allow", "Don't Allow", "Allow"] where notifAlert.buttons[b].exists {
+                notifAlert.buttons[b].tap()
+                break
+            }
+        }
+
+        let winFrame = app.windows.firstMatch.frame
+        if winFrame.height >= 500 || winFrame.width < 700 {
+            throw XCTSkip("Large iPhone landscape test only runs on regular×compact windows (got \(Int(winFrame.width))x\(Int(winFrame.height)))")
+        }
+
+        // Starts in compact icon rail on landscape iPhone.
+        let expandButton = app.buttons["ipad-sidebar-expand"]
+        XCTAssertTrue(expandButton.waitForExistence(timeout: 8), "Expected compact icon rail by default on landscape iPhone")
+
+        // Expand sidebar to enter Demo Mode and select tabs.
+        expandButton.tap()
+        let collapseButton = app.buttons["ipad-sidebar-collapse"]
+        XCTAssertTrue(collapseButton.waitForExistence(timeout: 5))
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
+        if demo.waitForExistence(timeout: 6) {
+            demo.tap()
+        }
+
+        let spaceButton = app.buttons["Space"]
+        if spaceButton.waitForExistence(timeout: 4),
+           let val = spaceButton.value as? String, val != "Default" {
+            spaceButton.tap()
+            let defaultSpace = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Default'")).firstMatch
+            if defaultSpace.waitForExistence(timeout: 5) {
+                defaultSpace.tap()
+            }
+        }
+
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
+            gorexProject.tap()
+        }
+        XCTAssertTrue(claudeRow.waitForExistence(timeout: 15), "Expected Claude Code tab in expanded sidebar")
+        claudeRow.tap()
+
+        // 1) Expanded sidebar over landscape iPhone.
+        let expandedShot = attachAndSave("iphone-landscape-expanded")
+        assertSafeAreaNotClipped(in: expandedShot)
+
+        // 2) Collapse to compact rail on Claude Code (has vertical split on right):
+        //    must fall back to single-pane focus (b-claude visible, b-logs NOT simultaneously tiled).
+        collapseButton.tap()
+        XCTAssertTrue(expandButton.waitForExistence(timeout: 8))
+        let claudePane = app.descendants(matching: .any)["ipad-tiled-pane-b-claude"]
+        let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
+        XCTAssertTrue(claudePane.waitForExistence(timeout: 8), "Expected focused Claude pane in single-pane fallback")
+        XCTAssertFalse(logsPane.exists, "Vertical split must not tile simultaneously on compact-height landscape iPhone")
+        attachAndSave("iphone-landscape-vertical-fallback")
+
+        // 3) Open single-pane Dashboard tab and Split Right -> 2 side-by-side panes must tile simultaneously!
+        expandButton.tap()
+        let dashboardRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dashboard'")).firstMatch
+        XCTAssertTrue(dashboardRow.waitForExistence(timeout: 8))
+        dashboardRow.tap()
+        collapseButton.tap()
+        XCTAssertTrue(expandButton.waitForExistence(timeout: 8))
+
+        let dashMenu = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ipad-pane-menu-'")).firstMatch
+        XCTAssertTrue(dashMenu.waitForExistence(timeout: 8), "Expected pane menu button on Dashboard card")
+        dashMenu.tap()
+        let splitRight = app.buttons["Split Right"]
+        XCTAssertTrue(splitRight.waitForExistence(timeout: 5))
+        splitRight.tap()
+
+        // Wait for 2 tiled panes to appear simultaneously.
+        let tiledPanes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ipad-tiled-pane-'"))
+        let exp = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: tiledPanes)
+        XCTAssertEqual(XCTWaiter.wait(for: [exp], timeout: 10), .completed, "Expected 2 side-by-side tiled panes after Split Right")
+        attachAndSave("iphone-landscape-horizontal-tiled")
+
+        // 4) Hide sidebar to verify full-width 2-pane horizontal tiling.
+        let hideButton = app.buttons["ipad-sidebar-hide"]
+        XCTAssertTrue(hideButton.waitForExistence(timeout: 5))
+        hideButton.tap()
+        XCTAssertTrue(app.buttons["ipad-sidebar-show"].waitForExistence(timeout: 8))
+        attachAndSave("iphone-landscape-hidden")
     }
 }

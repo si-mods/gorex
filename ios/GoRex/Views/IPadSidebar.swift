@@ -208,8 +208,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @ViewBuilder private var expandedBody: some View {
         let bottomClearance = IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: footerBottomInset)
         if store.hosts.isEmpty {
-            NoHostsView(zoom: zoom, tryDemo: { store.enterDemo() }, addHost: onAddHost)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                NoHostsView(zoom: zoom, tryDemo: { store.enterDemo() }, addHost: onAddHost)
+                    .padding(.top, 12)
+                    .padding(.bottom, bottomClearance)
+                    .containerRelativeFrame(.vertical, alignment: .center)
+            }
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if inbox {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {

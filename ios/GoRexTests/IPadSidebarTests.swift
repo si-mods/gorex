@@ -480,4 +480,57 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             + IPadSidebarMetrics.panelFooterBottomInset(footerBottomInset: flatFooterBottom)
         XCTAssertGreaterThan(IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: flatFooterBottom), flatFooterHeight)
     }
+
+    @MainActor func testLargeIPhoneLandscapeSidebarAndConditionalTiling() {
+        // Large iPhone landscape (e.g. iPhone 17 Pro Max 956x440, symmetric side safe areas, top=0):
+        // not a side-status-bar layout, and headerTopOffset aligns at 8 pt with IPadVerticalSidebar.
+        XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 62, right: 62, top: 0))
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 62, right: 62, top: 0), 8)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 62, right: 62, top: 0), 8)
+
+        // Separate defaults & persistence keys for compact-height landscape iPhone vs regular×regular.
+        XCTAssertEqual(IPadSidebarState.defaultState(compactHeight: false), IPadSidebarState(mode: .expanded, lastVisible: .expanded))
+        XCTAssertEqual(IPadSidebarState.defaultState(compactHeight: true), IPadSidebarState(mode: .rail, lastVisible: .rail))
+        XCTAssertNotEqual(IPadSidebarState.modeKey(compactHeight: false), IPadSidebarState.modeKey(compactHeight: true))
+        XCTAssertNotEqual(IPadSidebarState.lastVisibleKey(compactHeight: false), IPadSidebarState.lastVisibleKey(compactHeight: true))
+
+        // iPhone 17 Pro Max landscape detail canvas with 58 pt compact rail: 774 x 419 pt, topInset 56, bottomPadding 0.
+        let phoneCanvas = CGSize(width: 774, height: 419)
+        let twoHorizontal = [
+            CGRect(x: 0, y: 0, width: 0.5, height: 1),
+            CGRect(x: 0.5, y: 0, width: 0.5, height: 1),
+        ]
+        let threeHorizontal = [
+            CGRect(x: 0, y: 0, width: 1.0 / 3.0, height: 1),
+            CGRect(x: 1.0 / 3.0, y: 0, width: 1.0 / 3.0, height: 1),
+            CGRect(x: 2.0 / 3.0, y: 0, width: 1.0 / 3.0, height: 1),
+        ]
+        let fourHorizontal = (0..<4).map { CGRect(x: CGFloat($0) * 0.25, y: 0, width: 0.25, height: 1) }
+        let twoVertical = [
+            CGRect(x: 0, y: 0, width: 1, height: 0.5),
+            CGRect(x: 0, y: 0.5, width: 1, height: 0.5),
+        ]
+        let demoThreePane = [
+            CGRect(x: 0, y: 0, width: 0.55, height: 1),
+            CGRect(x: 0.55, y: 0, width: 0.45, height: 0.5),
+            CGRect(x: 0.55, y: 0.5, width: 0.45, height: 0.5),
+        ]
+
+        // Regular×regular (iPad / unfolded Duo) always tiles simultaneously.
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: twoVertical, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: false))
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: demoThreePane, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: false))
+
+        // Regular×compact (large iPhone landscape): pure 2- and 3-column horizontal splits tile;
+        // vertical splits, mixed vertical splits (Demo Claude Code), and 4+ narrow columns fall back to single-pane.
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: [CGRect(x: 0, y: 0, width: 1, height: 1)], in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: twoHorizontal, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: threeHorizontal, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertFalse(IPadPaneTile.canTileSimultaneously(rects: fourHorizontal, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertFalse(IPadPaneTile.canTileSimultaneously(rects: twoVertical, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertFalse(IPadPaneTile.canTileSimultaneously(rects: demoThreePane, in: phoneCanvas, topInset: 56, bottomPadding: 0, compactHeight: true))
+
+        // Before initial geometry measurement, normalized fallback allows pure horizontal splits and rejects vertical splits.
+        XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: twoHorizontal, in: .zero, topInset: 56, bottomPadding: 0, compactHeight: true))
+        XCTAssertFalse(IPadPaneTile.canTileSimultaneously(rects: twoVertical, in: .zero, topInset: 56, bottomPadding: 0, compactHeight: true))
+    }
 }
