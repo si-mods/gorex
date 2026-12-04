@@ -6,4 +6,5 @@
 int ghostty_surface_response_read_fd(void *surface);
 
 #include <bzlib.h>
+#include <zlib.h>
 #import "Terminal/ObjCException.h"

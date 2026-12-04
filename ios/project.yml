@@ -59,7 +59,7 @@ targets:
         product: GhosttyKitAppStore
     settings:
       base:
-        OTHER_LDFLAGS: -lc++ -lbz2
+        OTHER_LDFLAGS: -lc++ -lbz2 -lz
         SWIFT_OBJC_BRIDGING_HEADER: GoRex/GoRex-Bridging-Header.h
         PRODUCT_BUNDLE_IDENTIFIER: dev.gorex.ios
         # iCloud key-value store: the settings that sync (CloudSettings).
@@ -102,7 +102,7 @@ targets:
         NSLocalNetworkUsageDescription: Rex Go connects to your computers on the local network.
         NSCameraUsageDescription: Rex Go scans the pairing QR code that GoRex or Rex shows, and takes the photos you send to a terminal.
         # The mic dictates into the terminal (Dictation).
-        NSMicrophoneUsageDescription: Rex Go hears what you say while the mic is on, and types it into the terminal. Speech is recognised on this device.
+        NSMicrophoneUsageDescription: Rex Go hears what you say while the mic is on, and types it into the terminal. Speech is recognised on this device, or by a cloud service you configure.
         # A gallery's image saved to Photos from the share sheet.
         NSPhotoLibraryAddUsageDescription: Rex Go saves the images you choose from a terminal's gallery to your photos.
         # A window row's or a host's drag in the list (HostListView's
@@ -227,6 +227,7 @@ targets:
       - GoRex/Terminal/ObjCException.m
       - GoRex/Terminal/CoreMLFunASR.swift
       - GoRex/Terminal/Dictation.swift
+      - GoRex/Terminal/CloudASR.swift
       - GoRex/Terminal/Polish.swift
       - GoRex/Tailnet/TailnetSettings.swift
       - GoRex/Views/ProgramTile.swift
@@ -247,7 +248,7 @@ targets:
         # An identifier, for its asset catalog (the brand marks) to load.
         PRODUCT_BUNDLE_IDENTIFIER: dev.gorex.ios.tests
         # GhosttyKit needs C++; Archive.swift reads bzip2, as the app does.
-        OTHER_LDFLAGS: -lc++ -lbz2
+        OTHER_LDFLAGS: -lc++ -lbz2 -lz
         SWIFT_OBJC_BRIDGING_HEADER: GoRex/GoRex-Bridging-Header.h
   GoRexUITests:
     type: bundle.ui-testing

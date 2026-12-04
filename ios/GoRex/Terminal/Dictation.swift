@@ -42,17 +42,27 @@ import os
 
     /// A speech model, and where it comes from.
     nonisolated enum Model: String, CaseIterable, Sendable {
-        case senseVoice, funASRNano
+        case senseVoice, funASRNano, volcengine, openAI
+
+        var isCloud: Bool {
+            switch self {
+            case .senseVoice, .funASRNano: false
+            case .volcengine, .openAI: true
+            }
+        }
 
         var name: String {
             switch self {
             case .senseVoice: "SenseVoice Small"
             case .funASRNano: "Fun-ASR-Nano"
+            case .volcengine: "Volcengine Doubao"
+            case .openAI: "OpenAI-Compatible"
             }
         }
 
-        /// The model as a single precompiled Core ML tarball on GitHub Releases.
-        var release: ReleaseBundle {
+        /// The model as a single precompiled Core ML tarball on GitHub Releases;
+        /// nil for cloud models, which download nothing to the device.
+        var release: ReleaseBundle? {
             switch self {
             case .senseVoice:
                 ReleaseBundle(
@@ -89,11 +99,13 @@ import os
                         ("prompt_ids.json", 341),
                     ]
                 )
+            case .volcengine, .openAI:
+                nil
             }
         }
 
-        /// What it weighs on disk (compiled Core ML files).
-        var size: Int64 { release.totalBytes }
+        /// What it weighs on disk (compiled Core ML files); 0 for cloud models.
+        var size: Int64 { release?.totalBytes ?? 0 }
 
         /// The longest phrase it takes, in samples. SenseVoice's encoder
         /// takes 0.2 to 30 s: a phrase is cut as it passes 29 s, its last
@@ -206,6 +218,7 @@ import os
     }
 
     func download(_ m: Model) {
+        guard !m.isCloud else { return }
         error = nil
         progress = 0
         downloading = m
@@ -225,10 +238,11 @@ import os
     /// Removes a model, or what a download of it left; with the last, the
     /// VAD too.
     func delete(_ m: Model) {
+        guard let dir = Self.dir(m), let stage = Self.stage(m) else { return }
         if downloading == m { task?.cancel() }
         if m == model { models = nil }
-        try? FileManager.default.removeItem(at: Self.dir(m))
-        try? FileManager.default.removeItem(at: Self.stage(m))
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.removeItem(at: stage)
         installed.remove(m)
         guard scanning != nil else { return dropVAD(after: m) }
         // A scan begun before the files went may find them: one begun
@@ -245,11 +259,36 @@ import os
         if installed.isEmpty, downloading == m || progress == nil { try? FileManager.default.removeItem(at: Self.root) }
     }
 
-    /// A listening, as the mic goes on. The model loads as it starts, what
-    /// it hears waiting for it, and stays loaded a minute after it ends.
+    /// A listening, as the mic goes on. Cloud models connect directly without
+    /// loading local Core ML weights; on-device models load as it starts and
+    /// stay loaded a minute after it ends.
     func listen() -> Listening {
         idle?.cancel()
         let model = self.model
+        if model.isCloud {
+            let listening = Listening { audio, show in
+                switch model {
+                case .volcengine:
+                    guard let client = CloudASR.savedVolcengine else {
+                        throw CloudASRError.notConfigured(model.name)
+                    }
+                    return try await client.run(audio: audio, show: show)
+                case .openAI:
+                    guard let client = CloudASR.savedOpenAI else {
+                        throw CloudASRError.notConfigured(model.name)
+                    }
+                    return try await client.run(audio: audio, show: show)
+                case .senseVoice, .funASRNano:
+                    return ""
+                }
+            }
+            listenings += 1
+            Task {
+                _ = await listening.heard.result
+                listenings -= 1
+            }
+            return listening
+        }
         let models = self.models ?? Task { try await Self.load(model) }
         self.models = models
         let listening = Listening(models, longest: model.longest)
@@ -332,14 +371,14 @@ import os
         }
     }
 
-    nonisolated private static func dir(_ m: Model) -> URL {
-        root.appending(path: m.release.dirName)
+    nonisolated private static func dir(_ m: Model) -> URL? {
+        m.release.map { root.appending(path: $0.dirName) }
     }
 
     /// Where a release's archive and what it unpacks into live while it
     /// downloads: beside the model, never in it.
-    nonisolated private static func stage(_ m: Model) -> URL {
-        root.appending(path: m.release.dirName + ".release")
+    nonisolated private static func stage(_ m: Model) -> URL? {
+        m.release.map { root.appending(path: $0.dirName + ".release") }
     }
 
     /// Reclaims legacy sherpa-onnx ONNX and FluidAudio Hugging Face caches left
@@ -364,7 +403,8 @@ import os
 
     /// Whether a model is whole: Silero VAD plus the model's compiled Core ML files.
     nonisolated static func present(_ m: Model) -> Bool {
-        vadPresent && whole(m.release.files, in: dir(m))
+        guard let release = m.release, let dir = dir(m) else { return false }
+        return vadPresent && whole(release.files, in: dir)
     }
 
     /// Whether each file is in dir at its size; one downloading is not
@@ -374,9 +414,11 @@ import os
     }
 
     @concurrent nonisolated private static func load(_ m: Model) async throws -> (any Recogniser, CoreMLSileroVAD) {
+        guard let dir = dir(m) else { throw CloudASRError.notConfigured(m.name) }
         let speech: any Recogniser = switch m {
-        case .senseVoice: try CoreMLSenseVoice(in: dir(m))
-        case .funASRNano: try CoreMLFunASR(in: dir(m))
+        case .senseVoice: try CoreMLSenseVoice(in: dir)
+        case .funASRNano: try CoreMLFunASR(in: dir)
+        case .volcengine, .openAI: throw CloudASRError.notConfigured(m.name)
         }
         return (speech, try CoreMLSileroVAD(modelURL: vadModel))
     }
@@ -384,6 +426,7 @@ import os
     /// Downloads Silero VAD (if missing) and the chosen speech model from
     /// GitHub Releases using resumable 4-connection range requests.
     @concurrent nonisolated private static func fetch(_ m: Model, _ progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let release = m.release, let modelDir = Self.dir(m), let modelStage = Self.stage(m) else { return }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var v = URLResourceValues()
         v.isExcludedFromBackup = true
@@ -395,7 +438,7 @@ import os
             }
         }
         let base = vadPresent ? 0.05 : 0.0
-        try await tarball(m.release, into: Self.dir(m), stage: Self.stage(m)) { p in
+        try await tarball(release, into: modelDir, stage: modelStage) { p in
             progress(base + (1.0 - base) * p)
         }
     }
@@ -507,6 +550,19 @@ nonisolated final class Listening: Sendable {
         self.said = said
         self.audio = audio
         heard = Task { try await Self.run(audio, models, longest, show) }
+    }
+
+    /// Creates a listening backed by an arbitrary async audio consumer, such as
+    /// a cloud ASR streaming or batch client.
+    init(runner: @escaping @Sendable (SampleRing, AsyncStream<Dictation.Said>.Continuation) async throws -> String) {
+        let (said, show) = AsyncStream.makeStream(of: Dictation.Said.self, bufferingPolicy: .bufferingNewest(1))
+        let audio = SampleRing(capacity: Self.backlog)
+        self.said = said
+        self.audio = audio
+        heard = Task {
+            defer { show.finish() }
+            return try await runner(audio, show)
+        }
     }
 
     /// The most samples that wait for the model, a minute of audio: past

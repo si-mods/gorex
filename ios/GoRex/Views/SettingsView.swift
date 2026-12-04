@@ -428,6 +428,12 @@ private struct TerminalSettings: View {
     /// Polish's service; empty is the default.
     @AppStorage(Polish.baseKey) private var base = ""
     @AppStorage(Polish.modelKey) private var model = ""
+    /// Cloud ASR non-secret settings; empty uses provider defaults.
+    @AppStorage(CloudASR.volcURLKey) private var volcURL = ""
+    @AppStorage(CloudASR.volcAppIDKey) private var volcAppID = ""
+    @AppStorage(CloudASR.volcResourceIDKey) private var volcResourceID = ""
+    @AppStorage(CloudASR.openAIBaseKey) private var openAIBase = ""
+    @AppStorage(CloudASR.openAIModelKey) private var openAIModel = ""
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
     @AppStorage(ComposerQuickKey.storageKey) private var quickKeysRaw = ComposerQuickKey.defaultRaw
     /// Polish's key, as the Keychain keeps it; empty, polish is off.
@@ -437,6 +443,13 @@ private struct TerminalSettings: View {
     /// Read from the Keychain on appear, once, not when the view is made.
     @State private var loaded = ""
     @State private var edited = false
+    /// Cloud ASR keys, loaded from Keychain on appear and written only when edited.
+    @State private var volcKey = ""
+    @State private var volcKeyLoaded = ""
+    @State private var volcKeyEdited = false
+    @State private var openAIKey = ""
+    @State private var openAIKeyLoaded = ""
+    @State private var openAIKeyEdited = false
     @Environment(\.scenePhase) private var phase
 
     /// The minimum contrasts offered, 0 the default, off; a stored one not
@@ -487,9 +500,55 @@ private struct TerminalSettings: View {
             }
             Section {
                 ForEach(Dictation.Model.allCases, id: \.self, content: speech)
+                if dictation.model == .volcengine {
+                    Group {
+                        LabeledContent("Access Token / Key") {
+                            SecureField("Required", text: $volcKey)
+                                .onChange(of: volcKey) { if volcKey != volcKeyLoaded { volcKeyEdited = true } }
+                                .onSubmit(saveKeys)
+                        }
+                        LabeledContent("App ID") {
+                            TextField("Optional (X-Api-Key)", text: $volcAppID)
+                        }
+                        LabeledContent("Resource ID") {
+                            TextField(CloudASR.defaultVolcResourceID, text: $volcResourceID)
+                        }
+                        LabeledContent("Endpoint") {
+                            TextField(CloudASR.defaultVolcURL, text: $volcURL).keyboardType(.URL)
+                        }
+                    }
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .listRowBackground(Color.card)
+                } else if dictation.model == .openAI {
+                    Group {
+                        LabeledContent("API Key") {
+                            SecureField("Required", text: $openAIKey)
+                                .onChange(of: openAIKey) { if openAIKey != openAIKeyLoaded { openAIKeyEdited = true } }
+                                .onSubmit(saveKeys)
+                        }
+                        LabeledContent("Base URL") {
+                            TextField(CloudASR.defaultOpenAIBase, text: $openAIBase).keyboardType(.URL)
+                        }
+                        LabeledContent("Model") {
+                            TextField(CloudASR.defaultOpenAIModel, text: $openAIModel)
+                        }
+                    }
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .listRowBackground(Color.card)
+                }
+            } header: {
+                Text("Dictation")
+            } footer: {
+                Text("The mic types what you say into the terminal, without pressing Return. On-device models run locally and swipe to delete. Cloud models stream or upload audio directly to the provider you configure, with no local model download; keys and settings sync through iCloud.")
+            }
+            Section {
                 Group {
                     LabeledContent("API Key") {
-                        SecureField("Off", text: $key).onChange(of: key) { if key != loaded { edited = true } }.onSubmit(saveKey)
+                        SecureField("Off", text: $key).onChange(of: key) { if key != loaded { edited = true } }.onSubmit(saveKeys)
                     }
                     LabeledContent("Base URL") {
                         TextField(Polish.defaultBase, text: $base).keyboardType(.URL)
@@ -503,9 +562,9 @@ private struct TerminalSettings: View {
                 .autocorrectionDisabled()
                 .listRowBackground(Color.card)
             } header: {
-                Text("Dictation")
+                Text("Polish")
             } footer: {
-                Text("The mic types what you say into the terminal, without pressing Return; the model you choose recognises it on this device. Fun-ASR-Nano and Qwen3-ASR are larger and slower: on a Mac they take 2 to 2.6 GB of memory, and phones with less may not run them. Swipe a model to delete it. With an API key, the text you dictate and words from the terminal screen go to the service you set here, which corrects misheard terms and punctuation. Without a key, nothing you dictate leaves the device. The key and these settings sync through iCloud to your other devices.")
+                Text("With an API key, the text you dictate and words from the terminal screen go to the service you set here, which corrects misheard terms and punctuation. Without a key, nothing is sent for polishing. The key and these settings sync through iCloud to your other devices.")
             }
             Section {
                 Toggle("Composer Mode", isOn: $composerMode)
@@ -549,22 +608,42 @@ private struct TerminalSettings: View {
         .background(Color.page)
         .stopsDownload($stopping)
         // Saved when done, not per keystroke: it syncs to other devices.
-        .onDisappear(perform: saveKey)
+        .onDisappear(perform: saveKeys)
         .onAppear {
-            guard !edited else { return }
-            loaded = Polish.savedKey ?? ""
-            key = loaded
+            if !edited {
+                loaded = Polish.savedKey ?? ""
+                key = loaded
+            }
+            if !volcKeyEdited {
+                volcKeyLoaded = CloudASR.volcKey ?? ""
+                volcKey = volcKeyLoaded
+            }
+            if !openAIKeyEdited {
+                openAIKeyLoaded = CloudASR.openAIKey ?? ""
+                openAIKey = openAIKeyLoaded
+            }
         }
-        .onChange(of: phase) { if phase != .active { saveKey() } }
+        .onChange(of: phase) { if phase != .active { saveKeys() } }
         .navigationTitle("Terminal")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func saveKey() {
-        guard edited else { return }
-        edited = false
-        loaded = key
-        Polish.savedKey = key
+    private func saveKeys() {
+        if edited {
+            edited = false
+            loaded = key
+            Polish.savedKey = key
+        }
+        if volcKeyEdited {
+            volcKeyEdited = false
+            volcKeyLoaded = volcKey
+            CloudASR.volcKey = volcKey
+        }
+        if openAIKeyEdited {
+            openAIKeyEdited = false
+            openAIKeyLoaded = openAIKey
+            CloudASR.openAIKey = openAIKey
+        }
     }
 
     private func row(_ f: String, _ name: String) -> some View {
@@ -600,14 +679,14 @@ private struct TerminalSettings: View {
         .listRowBackground(Color.card)
     }
 
-    /// A speech model: a tap chooses it, and downloads it unless it is or
-    /// another downloads; its size, or its download's progress and a stop,
-    /// which asks; swiped, deleted.
+    /// A speech model: a tap chooses it, and downloads on-device models unless
+    /// already present; cloud models need no download.
     private func speech(_ m: Dictation.Model) -> some View {
         let downloading = dictation.downloading == m
         return Button {
             if downloading, dictation.progress != nil { stopping = true; return }
             dictation.model = m
+            guard !m.isCloud else { return }
             // The scan for the models on disk, quick, ends first: a model
             // already there is not downloaded again.
             Task {
@@ -619,7 +698,9 @@ private struct TerminalSettings: View {
                 HStack {
                     Text(verbatim: m.name).foregroundStyle(.primary)
                     Spacer()
-                    if downloading, let p = dictation.progress {
+                    if m.isCloud {
+                        Image(systemName: "cloud").foregroundStyle(.secondary)
+                    } else if downloading, let p = dictation.progress {
                         ProgressView(value: p).frame(width: 64)
                         Image(systemName: "stop.circle").accessibilityLabel("Cancel")
                     } else {
@@ -633,7 +714,11 @@ private struct TerminalSettings: View {
                 if downloading, let e = dictation.error { Text(e).font(.footnote).foregroundStyle(.red) }
             }
         }
-        .swipeActions { Button("Delete", role: .destructive) { dictation.delete(m) } }
+        .swipeActions {
+            if !m.isCloud {
+                Button("Delete", role: .destructive) { dictation.delete(m) }
+            }
+        }
         .listRowBackground(Color.card)
     }
 }

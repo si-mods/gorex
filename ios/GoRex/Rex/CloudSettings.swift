@@ -52,6 +52,11 @@ final class CloudSettings {
         (ComposerQuickKey.storageKey, false, .composerQuickKeys),
         (Polish.baseKey, false, nil),
         (Polish.modelKey, false, nil),
+        (CloudASR.volcURLKey, false, nil),
+        (CloudASR.volcAppIDKey, false, nil),
+        (CloudASR.volcResourceIDKey, false, nil),
+        (CloudASR.openAIBaseKey, false, nil),
+        (CloudASR.openAIModelKey, false, nil),
     ]
 
     /// The instance the app runs, started at launch.

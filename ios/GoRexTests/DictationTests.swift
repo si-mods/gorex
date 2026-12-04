@@ -132,9 +132,10 @@ nonisolated final class DictationTests: XCTestCase {
     /// xcodebuild): ~840 MB, so not with every test run.
     func testTarballUnpacksARelease() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let archive = env["DICTATION_ARCHIVE"], let model = env["DICTATION_MODEL"].flatMap(Dictation.Model.init(rawValue:))
+        guard let archive = env["DICTATION_ARCHIVE"],
+              let model = env["DICTATION_MODEL"].flatMap(Dictation.Model.init(rawValue:)),
+              let release = model.release
         else { throw XCTSkip("DICTATION_ARCHIVE or DICTATION_MODEL not set") }
-        let release = model.release
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let start = ContinuousClock.now
@@ -428,7 +429,7 @@ nonisolated final class DictationTests: XCTestCase {
         }
         let samples = try Self.samples(wav)
         let dir = URL(filePath: modelDir)
-        XCTAssertTrue(Dictation.whole(Dictation.Model.funASRNano.release.files, in: dir))
+        XCTAssertTrue(Dictation.whole(try XCTUnwrap(Dictation.Model.funASRNano.release).files, in: dir))
         let start = ContinuousClock.now
         let asr = try CoreMLFunASR(in: dir)
         let loaded = ContinuousClock.now

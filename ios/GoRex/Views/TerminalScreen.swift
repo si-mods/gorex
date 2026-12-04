@@ -59,6 +59,7 @@ struct TerminalScreen: View {
     @State private var busy = false
     /// Whether the mic asks to download the speech model, or to stop it.
     @State private var asking = false
+    @State private var cloudUnconfigured = false
     @State private var stopping = false
     /// Whether the terminal has the key bar, which holds the mic.
     @State private var hasBar = TerminalView.hasBar
@@ -506,6 +507,11 @@ struct TerminalScreen: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Speech is recognised on this device, by \(Dictation.shared.model.name). Its model, \(Dictation.shared.model.size.formatted(.byteCount(style: .file))), downloads once from Hugging Face, or from hf-mirror.com, a mirror run by others, where Hugging Face can't be reached. Delete it in Settings › Terminal.")
+            }
+            .alert("Cloud ASR Not Configured", isPresented: $cloudUnconfigured) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Enter your API key for \(Dictation.shared.model.name) in Settings › Terminal.")
             }
             .stopsDownload($stopping)
             .alert("Can't Download the Speech Model", isPresented: Binding { Dictation.shared.error != nil } set: { if !$0 { Dictation.shared.error = nil } }) {
@@ -972,7 +978,7 @@ struct TerminalScreen: View {
         moreMenu()
     }
 
-    private var mic: Mic { Mic(terminal: { terminal }, said: $said, busy: $busy, asking: $asking, stopping: $stopping) }
+    private var mic: Mic { Mic(terminal: { terminal }, said: $said, busy: $busy, asking: $asking, cloudUnconfigured: $cloudUnconfigured, stopping: $stopping) }
 
     private var voiceCapsule: VoiceCapsule {
         VoiceCapsule(said: said, busy: $busy, cancel: { terminal?.stopDictating() }, finish: {
@@ -1048,13 +1054,21 @@ struct TerminalScreen: View {
         }
         let begin = {
             guard stillHolding(), !busy, said == nil, dictation.progress == nil else { return }
+            if dictation.model.isCloud {
+                if CloudASR.isConfigured(dictation.model) {
+                    _ = terminal?.dictate { said = $0 }
+                } else {
+                    cloudUnconfigured = true
+                }
+                return
+            }
             if !dictation.installed.contains(dictation.model) {
                 asking = true
             } else {
                 _ = terminal?.dictate { said = $0 }
             }
         }
-        if dictation.scanned {
+        if dictation.model.isCloud || dictation.scanned {
             begin()
         } else {
             Task {
@@ -1808,6 +1822,7 @@ private struct Mic: View {
     @Binding var said: Dictation.Said?
     @Binding var busy: Bool
     @Binding var asking: Bool
+    @Binding var cloudUnconfigured: Bool
     @Binding var stopping: Bool
     private let dictation = Dictation.shared
     private var on: Bool { said != nil && !busy }
@@ -1843,7 +1858,7 @@ private struct Mic: View {
                     await terminal()?.typeDictation()
                     busy = false
                 }
-            } else if dictation.scanned {
+            } else if dictation.model.isCloud || dictation.scanned {
                 turnOn()
             } else {
                 // The scan for the models on disk, quick, ends first: the
@@ -1857,9 +1872,17 @@ private struct Mic: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Turns the mic on, or asks to download its model first.
+    /// Turns the mic on, or asks to download / configure its model first.
     private func turnOn() {
         guard !busy, said == nil, dictation.progress == nil else { return }
+        if dictation.model.isCloud {
+            if CloudASR.isConfigured(dictation.model) {
+                _ = terminal()?.dictate { said = $0 }
+            } else {
+                cloudUnconfigured = true
+            }
+            return
+        }
         if !dictation.installed.contains(dictation.model) {
             asking = true
         } else {
