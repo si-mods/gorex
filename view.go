@@ -564,7 +564,9 @@ func (a *App) tabContent(k *colors, t *Tab) {
 		ref = a.floatRoom
 	}
 	a.syncCanvas(t, ref)
-	a.floatRoom = bounds
+	if bounds.W > 0 && bounds.H > 0 {
+		a.floatRoom = bounds
+	}
 	a.passes++
 	tr := a.paneTransition(t)
 	if t.canvas != nil {
@@ -590,7 +592,7 @@ func (a *App) tabContent(k *colors, t *Tab) {
 				splits = append(splits, split{n, s})
 			})
 			for _, sp := range splits {
-				a.divider(k, t.Root, sp.n, sp.s, bounds, tr, splitSig)
+				a.divider(k, room, t.Root, sp.n, sp.s, tr, splitSig)
 			}
 		}
 		var minimized []*Float
@@ -815,8 +817,8 @@ func glassTint(k *colors, focused bool) style.Color {
 
 // TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // divider is the edge between the two sides of split n, in its share s of
-// the tab's room, which is bounds: dragging it moves the split's ratio.
-func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.Transition, splitSig *ui.Signal[int]) {
+// the tab's room: dragging it moves the split's ratio.
+func (a *App) divider(k *colors, room ui.Element, root, n *Node, s share, tr *ui.Transition, splitSig *ui.Signal[int]) {
 	div := ui.Box().Key(dividerKey(n.ID)).Role(ui.RoleSplitter).Label(locales.PaneDivider())
 	var dtr *ui.Transition
 	if tr != nil {
@@ -839,6 +841,7 @@ func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.
 				Height:   style.Px(gap),
 				Pose:     style.Pose{Y: -gap / 2},
 				Cursor:   style.CursorResizeRow,
+				ZIndex:   1,
 			}
 		} else {
 			st = ui.Style{
@@ -849,6 +852,7 @@ func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.
 				Width:    style.Px(gap),
 				Pose:     style.Pose{X: -gap / 2},
 				Cursor:   style.CursorResizeColumn,
+				ZIndex:   1,
 			}
 		}
 		if dtr != nil && rev == 0 {
@@ -877,10 +881,11 @@ func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.
 			if !dragging {
 				return
 			}
+			b := room.LayoutBounds()
 			cs := nodeShare(root, n, s)
-			total := bounds.W * cs.w
+			total := b.W * cs.w
 			if n.Vertical {
-				total = bounds.H * cs.h
+				total = b.H * cs.h
 			}
 			if total <= 0 {
 				return
