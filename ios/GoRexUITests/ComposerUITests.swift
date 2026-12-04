@@ -524,6 +524,7 @@ final class ComposerUITests: XCTestCase {
         shot("settings-layout-customized-dark")
 
         let editBtn = app.buttons["composer.quickKeys.edit"]
+        for _ in 0..<3 where !editBtn.isHittable { app.swipeDown() }
         XCTAssertTrue(editBtn.waitForExistence(timeout: 5))
         editBtn.tap()
         XCTAssertTrue(app.staticTexts["Order"].waitForExistence(timeout: 5))
