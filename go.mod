@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.3
-	github.com/egoist/mygo v0.7.2
+	github.com/egoist/mygo v0.11.2-0.20261204142331-4b816c635fbc
 	github.com/quic-go/quic-go v0.62.0
 	github.com/quic-go/webtransport-go v0.13.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
@@ -87,4 +87,4 @@ tool (
 	golang.org/x/mobile/cmd/gomobile
 )
 
-replace github.com/egoist/mygo => github.com/si-mods/mygo v0.10.2-0.20261202102435-e782634ce8b4
+replace github.com/egoist/mygo => github.com/si-mods/mygo v0.7.4-0.20261204144157-fda2868dca51
