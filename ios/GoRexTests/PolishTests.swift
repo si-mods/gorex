@@ -112,6 +112,8 @@ nonisolated final class PolishTests: XCTestCase {
     func testReviseRequestAndOutcomes() async throws {
         let p = Polish(base: Polish.defaultBase, model: Polish.defaultModel, key: "test-key",
                        session: polish().session, limit: .milliseconds(500), reviseLimit: .milliseconds(500))
+        XCTAssertFalse(Polish.prompt.isEmpty)
+        XCTAssertFalse(Polish.revisePrompt.isEmpty)
         let req = try XCTUnwrap(p.reviseRequest(draft: "把超时改成五秒。", utterance: "不对，改成十秒", vocabulary: ["timeout"]))
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(req.httpBody)) as? [String: Any])
         let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
