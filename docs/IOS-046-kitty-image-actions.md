@@ -36,7 +36,7 @@ Programs and agents draw QR codes and screenshots directly inside a terminal pan
 
 `si-mods/ghostty-rootshell` adds `kittyPlacementAt(pos_px_x, pos_px_y)` on the generic renderer and exports two C functions in `include/ghostty.h` and `src/apprt/embedded.zig`:
 
-- `ghostty_surface_read_image_at(surface, x, y, out)`: converts view points `(x, y)` to framebuffer pixels, locks `renderer_state.mutex` then `renderer.draw_mutex` (matching `updateFrame` lock order), scans `kitty_placements` in reverse Z-order, and copies the topmost hit placement's rendered source rectangle into an RGBA8888 buffer along with the placement rect in view points.
+- `ghostty_surface_read_image_at(surface, x, y, out)`: converts view points `(x, y)` to framebuffer pixels, locks `renderer_state.mutex` then `renderer.draw_mutex` (matching `updateFrame` lock order), scans `kitty_placements` in reverse Z-order, unions the rendered rects of all placements sharing the hit `image_id` (handling row-sliced and Unicode placeholder virtual placements), and copies the full RGBA8888 image along with the union rect in view points.
 - `ghostty_surface_free_image(surface, img)`: frees the RGBA buffer allocated by `ghostty_surface_read_image_at`.
 
 ### Terminal interaction
