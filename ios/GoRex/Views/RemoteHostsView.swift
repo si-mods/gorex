@@ -213,7 +213,7 @@ private struct ConnectSheet: View {
 
 /// A host's address, icon, name and startup command, as Rex's Edit Host
 /// sheet has them: a new host's, or one's to change or delete.
-private struct HostForm: View {
+struct HostForm: View {
     @Environment(HostStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let config: HostConfig?

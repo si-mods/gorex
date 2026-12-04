@@ -14,6 +14,8 @@ struct GalleryPager: View {
     @State private var chrome = true
     /// The files of the pages loaded, to share.
     @State private var files: [String: URL] = [:]
+    /// Detected QR code per loaded page id.
+    @State private var qrCodes: [String: DetectedQR] = [:]
     @State private var sharing: GalleryShare?
     @Environment(\.dismiss) private var dismiss
 
@@ -25,7 +27,17 @@ struct GalleryPager: View {
                     GalleryPage(entry: e, gallery: gallery, session: session,
                                 tap: { withAnimation(.easeOut(duration: 0.2)) { chrome.toggle() } },
                                 close: { dismiss() },
-                                loaded: { files[e.id] = $0 })
+                                loaded: { url in
+                                    files[e.id] = url
+                                    if let url {
+                                        Task.detached(priority: .utility) {
+                                            let payloads = (try? Data(contentsOf: url)).map { ImageQR.detect(in: $0) } ?? []
+                                            await MainActor.run { qrCodes[e.id] = ImageQR.classify(payloads) }
+                                        }
+                                    } else {
+                                        qrCodes[e.id] = nil
+                                    }
+                                })
                         .tag(e.id)
                 }
             }
@@ -75,7 +87,7 @@ struct GalleryPager: View {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 12) {
             Button("Share", systemImage: "square.and.arrow.up") {
                 if let url = files[current] { sharing = GalleryShare(urls: [url]) }
             }
@@ -84,7 +96,30 @@ struct GalleryPager: View {
             .buttonBorderShape(.circle)
             .controlSize(.large)
             .disabled(files[current] == nil)
+
+            Button("Save to Photos", systemImage: "square.and.arrow.down") {
+                if let url = files[current], let data = try? Data(contentsOf: url) {
+                    Task { await PhotoSaver.save(data: data) }
+                }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .disabled(files[current] == nil)
+
             Spacer()
+
+            if let qr = qrCodes[current] {
+                Button {
+                    PairingPresenter.perform(qr)
+                } label: {
+                    Label(PairingPresenter.actionTitle(for: qr), systemImage: PairingPresenter.actionSymbol(for: qr))
+                        .lineLimit(1)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)

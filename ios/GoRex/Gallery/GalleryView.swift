@@ -166,11 +166,42 @@ struct GalleryView: View {
     }
 
     @ViewBuilder private func menu(_ e: GalleryEntry) -> some View {
+        if let qr = cachedQR(for: e) {
+            Button(PairingPresenter.actionTitle(for: qr), systemImage: PairingPresenter.actionSymbol(for: qr)) {
+                PairingPresenter.perform(qr)
+            }
+        }
+        Button("Save to Photos", systemImage: "square.and.arrow.down") { saveToPhotos(e) }
         if let p = e.path {
             Button("Copy Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = p }
         }
         Button("Share", systemImage: "square.and.arrow.up") { share([e]) }
         Button("Remove from Gallery", systemImage: "trash", role: .destructive) { gallery.remove([e.id]) }
+    }
+
+    /// Reads QR codes from a locally stored Kitty PNG when opening its context menu.
+    private func cachedQR(for e: GalleryEntry) -> DetectedQR? {
+        guard e.source == .kitty, let data = try? Data(contentsOf: gallery.file(e)) else { return nil }
+        return ImageQR.scan(data)
+    }
+
+    private func saveToPhotos(_ e: GalleryEntry) {
+        guard !preparing else { return }
+        preparing = true
+        preparation = Task {
+            defer { preparing = false }
+            do {
+                let o = try await GalleryImages.original(e, gallery: gallery, session: session)
+                defer { if o.temporary { GalleryImages.discard([o.url]) } }
+                try Task.checkCancellation()
+                let data = try Data(contentsOf: o.url)
+                await PhotoSaver.save(data: data)
+            } catch {
+                guard !(error is CancellationError) else { return }
+                if GalleryImages.isMissing(error, e) { gallery.drop(missing: e.id) }
+                failure = GalleryImages.reason(error)
+            }
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
