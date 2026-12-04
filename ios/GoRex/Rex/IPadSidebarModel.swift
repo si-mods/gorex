@@ -457,3 +457,62 @@ struct IPadWindowMenuModel: Equatable {
     let galleryCount: Int?
     let galleryUnseen: Bool
 }
+
+/// Result of closing a tab or session relative to the currently displayed detail target.
+enum ClosedTabOutcome: Equatable {
+    /// The closed tab or session was not active; keep the detail selection unchanged.
+    case unchanged
+    /// The closed tab was active and an adjacent tab in the same session can take its place.
+    case switchTo(TerminalTarget)
+    /// The closed tab or session was active and no replacement tab remains; clear the detail view.
+    case clear
+}
+
+/// Pure selection transitions when a tab or session is closed from the sidebar.
+enum IPadTabClose {
+    /// Computes how the active detail target should update when closing `window` in `session`
+    /// on `host`. Prefers the next tab in the same session, then the previous tab, else clears
+    /// to empty so the detail canvas never stays mounted on a closed tab.
+    static func outcome(
+        closingWindow window: SessionView.Window,
+        in session: Host.Session,
+        on host: Host,
+        current: TerminalTarget?
+    ) -> ClosedTabOutcome {
+        guard let current,
+              current.host == host.id,
+              current.session == session.id,
+              window.holds(current.block)
+        else { return .unchanged }
+
+        let windows = session.view?.windows ?? []
+        guard let idx = windows.firstIndex(where: { $0.window_id == window.window_id }) else {
+            return .clear
+        }
+
+        let candidates = Array(windows[(idx + 1)...]) + Array(windows[..<idx].reversed())
+        if let replacement = candidates.first(where: { $0.block != nil }),
+           let block = replacement.block {
+            return .switchTo(TerminalTarget(
+                host: host.id,
+                session: session.id,
+                block: block,
+                title: host.title(replacement)
+            ))
+        }
+        return .clear
+    }
+
+    /// Computes how the active detail target should update when closing an entire `session`
+    /// on `hostID`.
+    static func outcome(
+        closingSession sessionID: String,
+        on hostID: UUID,
+        current: TerminalTarget?
+    ) -> ClosedTabOutcome {
+        guard let current, current.host == hostID, current.session == sessionID else {
+            return .unchanged
+        }
+        return .clear
+    }
+}

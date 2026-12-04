@@ -20,6 +20,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let zoom: Namespace.ID
     let places: Namespace.ID
     let onSelect: (TerminalTarget) -> Void
+    let onClose: (ClosedTabOutcome, TerminalTarget?) -> Void
     let onHide: () -> Void
     let onToggleCompact: () -> Void
     let onOpenSettings: () -> Void
@@ -766,8 +767,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
         }
         Button("Close Tab", systemImage: "xmark", role: .destructive) {
+            let closing = current
+            let outcome = IPadTabClose.outcome(closingWindow: window, in: session, on: host, current: closing)
             Task {
-                do { try await host.closeWindow(id, in: session.id) } catch {
+                do {
+                    try await host.closeWindow(id, in: session.id)
+                    onClose(outcome, closing)
+                } catch {
                     Toasts.shared.fail("Can't Close the Tab", error)
                 }
             }

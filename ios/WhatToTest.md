@@ -20,6 +20,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed closing the active tab from the iPad sidebar context menu leaving the right-hand terminal pane open on a "not found" error; it now switches to an adjacent tab or clears cleanly.
 - Moved the iPad sidebar toggle button to the top-right corner of the sidebar header, matching Apple's iPadOS 26 apps and keeping it clear of the top-left window controls.
 - You can now pick which hosts appear in each Space from Edit Spaces or when creating a New Space; selections sync across Desktop, Web, and Rex Go without deleting hidden projects.
 - Moved the sidebar toggle button to the left of the session title in the content area when running in a non-fullscreen iPad window, giving the Space picker room beside the traffic lights.
@@ -277,6 +278,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复在 iPad 侧边栏长按关闭当前正在查看的标签页时，右侧内容区仍停留在已关闭会话并报「未找到」的问题，现在会自动切到相邻标签页或清空为空状态。
 - 参照 iPadOS 26 系统官方应用布局，将侧边栏切换按钮移至侧边栏顶栏右上角，自然避开左上角红绿灯窗口控制按钮。
 - 现在可以在「编辑空间」或「新建空间」中为每个空间勾选要显示的主机，同一台主机可出现在多个空间，设置会自动同步到桌面端、Web 与 Rex Go，且隐藏主机不会删除其项目。
 - 在 iPad 非全屏窗口模式下将侧边栏切换按钮移至右侧内容区会话标题左侧，避免与左上角红绿灯和空间选择器拥挤。
