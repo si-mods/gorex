@@ -91,7 +91,7 @@ func (a *App) savedTab(t *Tab) savedTab {
 }
 
 // changed notes that the layout changed, to save it soon.
-func (a *App) changed() { a.saveDue = true }
+func (a *App) changed() { a.saveDue = true; a.invalidate() }
 
 // save sends the layout of every workspace to the server, which keeps it
 // on disk.

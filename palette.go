@@ -17,11 +17,10 @@ import (
 )
 
 func (a *App) openPalette() {
-	// Opened again while open, as it switches to the spaces, it stays
-	// where it is.
 	a.paletteFresh = a.paletteFresh || !a.paletteOpen
 	a.paletteOpen, a.paletteQuery, a.paletteSel, a.paletteSelID, a.paletteList = true, "", 0, nil, listCommands
 	a.focusReq = nil // the palette takes the focus
+	a.invalidate()
 }
 
 // openSessionPalette opens the palette on the workspaces, to show one.

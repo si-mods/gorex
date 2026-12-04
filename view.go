@@ -197,7 +197,7 @@ var windowCorner = func() int {
 // the tabs, and the buttons of the command palette and a new tab.
 func (a *App) titleBar(k *colors) {
 	c := ui.Current()
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	left := bar.Left
 	if left == 0 {
 		left = 12 // in full screen, or beside no controls
@@ -252,7 +252,7 @@ func (a *App) titleButtons(k *colors, withSettings bool, more func()) {
 // the middle, and the horizontal tab bar at the bottom.
 func (a *App) belowLayout(k *colors) {
 	c := ui.Current()
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if bar.Left > 0 || ownControls || bar.Right > 0 {
 		// TODO(mygo 1.0): .Padding(max(bar.Right, 10)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -711,7 +711,7 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 	if tr != nil {
 		cell.Style(ui.Style{Transition: tr, Enter: pop, Exit: pop})
 	}
-	held := a.dividerHeld || tr != nil && (starts || cell.Transitioning().Get() || a.sidebarMoving)
+	held := a.dividerHeld || tr != nil && (starts || cell.Transitioning().Peek() || a.sidebarMoving)
 	// The size a drag's hold leaves to take follows it by a frame, which
 	// the count tells (syncSize): a hold that ends at the size it began
 	// takes none.
@@ -1169,6 +1169,7 @@ func (a *App) paneRename(k *colors) {
 func (a *App) startPaneRename(p *Pane) {
 	a.paneRenaming, a.paneNameText, a.paneNameFocus = p, p.Name, false
 	a.focusReq = nil
+	a.invalidate()
 }
 
 // labelName is the pane's current name, or its program's.

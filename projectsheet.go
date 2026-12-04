@@ -81,6 +81,7 @@ func (a *App) openSheet(h *hostConn, dir string) {
 	a.sheet.want = a.sheet.dir()
 	a.closeMenus()
 	a.focusReq = nil
+	a.invalidate()
 	if h != nil && h.current() == nil {
 		a.connectHostNow(h)
 	}

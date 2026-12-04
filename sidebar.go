@@ -291,7 +291,7 @@ func (a *App) sidebarLayout(k *colors, right bool) {
 		open = 1
 	}
 	open = max(animated(row, "sidebar", open), 0)
-	bar := !shown || right || ownControls || c.TitleBar().Get().Right > 0
+	bar := !shown || right || ownControls || c.TitleBar().Peek().Right > 0
 	barH := float32(gap)
 	if bar {
 		barH = titleH
@@ -336,7 +336,7 @@ func (a *App) sidebarDrawer(k *colors, right bool, open float32) {
 	if open <= 0.001 {
 		return
 	}
-	winW := c.Size().Get().Width
+	winW := c.Size().Peek().Width
 	full := sidebarWidthIn(winW) + gap
 	drawerStyle := ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true}
 	if open < 1 {
@@ -373,7 +373,7 @@ func (a *App) sidebarParts(k *colors, right bool) {
 func (a *App) paneBar(k *colors, right, shown bool) {
 	c := ui.Current()
 	unified := shown && !right && ownControls
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	left := float32(gap)
 	if right || !shown {
 		left = bar.Left
@@ -441,10 +441,10 @@ func (a *App) sidebarButton(k *colors, right bool) {
 func (a *App) sidebar(k *colors, right bool) {
 	c := ui.Current()
 	k = sidebarPalette(k, c.Theme().Dark)
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	picker := a.st != nil
 	unified := !right && ownControls
-	winW := c.Size().Get().Width
+	winW := c.Size().Peek().Width
 	// A theme's sideBar.background is the column's face under its rows,
 	// and titleBar.background the face of its head, each with the text
 	// of its lightness (docs/DSK-012-theme-shaders.md, New roles).
@@ -566,7 +566,7 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 	// edge keeps its whole width for the pointer.
 	1}).Role(ui.RoleSplitter).Label(locales.SidebarEdge())
 
-	if prefs.SidebarHidden || right || ownControls || c.TitleBar().Get().Right > 0 {
+	if prefs.SidebarHidden || right || ownControls || c.TitleBar().Peek().Right > 0 {
 		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
 			e.Children(func() {
 				top := ui.Box().Style(ui.Style{Height: style.Px(titleH), NoShrink: true})
@@ -591,7 +591,7 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 				return
 			}
 			a.edgeDrag = true
-			a.edgeFrom = sidebarWidthIn(c.Size().Get().Width)
+			a.edgeFrom = sidebarWidthIn(c.Size().Peek().Width)
 			a.edgeMoved = ev.Window.X
 		case ui.PointerMove:
 			if !a.edgeDrag {
@@ -602,7 +602,7 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 				dx = -dx
 			}
 			if dx != 0 {
-				w := c.Size().Get().Width
+				w := c.Size().Peek().Width
 				prefs.SidebarWidth = min(max(a.edgeFrom+dx, sidebarMinW), sidebarMax(w))
 				a.invalidate()
 			}

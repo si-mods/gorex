@@ -29,11 +29,10 @@ func (a *App) workspaceRenameField(k *colors, name string) {
 
 // startWorkspaceRename opens the field that renames the workspace.
 func (a *App) startWorkspaceRename() {
-	// The tabs with no project have no name to change: layout.RepairHostPanes
-	// finds them by it.
 	if a.ws != nil && a.ws.Dir != "" {
 		a.wsRenaming, a.wsRenameText, a.wsRenameFocus = true, a.ws.Name, false
-		a.focusReq = nil // the field takes the focus
+		a.focusReq = nil
+		a.invalidate()
 	}
 }
 
@@ -42,6 +41,7 @@ func (a *App) askCloseWorkspace() {
 	if a.ws != nil {
 		a.wsConfirm = true
 		a.focusReq = nil
+		a.invalidate()
 	}
 }
 

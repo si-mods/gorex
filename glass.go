@@ -80,7 +80,7 @@ func glassTransparent() bool { return glassOn() && runtime.GOOS == "darwin" }
 // one, or in a test. Elsewhere the page paints as it always did.
 func windowGlass() bool {
 	c := ui.Current()
-	return glassOn() && c.Vibrancy().Get()
+	return glassOn() && c.Vibrancy().Peek()
 }
 
 // backgroundAlpha is how opaque the window's background paints in c's

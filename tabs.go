@@ -628,7 +628,7 @@ func (a *App) tiles(k *colors, t *Tab) {
 	// does: it tells of an unfocused window too, so it keeps at it where
 	// the working dots stand still.
 	m := tileStill
-	if motion() != nil && !c.WindowHidden().Get() {
+	if motion() != nil && !c.WindowHidden().Peek() {
 		m = t.tileMotion()
 	}
 	done := false

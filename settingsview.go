@@ -376,7 +376,7 @@ func sectionTitle(id string) string {
 // window's controls where the app draws them. It moves the window.
 func (a *App) settingsTitleBar(k *colors) {
 	c := ui.Current()
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	ui.Row().Style(ui.Style{Height: mygostyle.Px(settingsHeaderH), NoShrink: true, Padding: mygostyle.Pad(0, max(bar.Right, 10), 0, settingsPad), Gap: 14, Align: mygostyle.Center}).DragWindow().Children(func() {
 		ui.Text(sectionTitle(settingsUI.section)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Grow: 1, MaxLines: 1, Ellipsis: "…"})
 		windowControls(k, settingsUI.win)
