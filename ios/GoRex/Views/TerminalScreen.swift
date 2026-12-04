@@ -1384,15 +1384,19 @@ struct TerminalScreen: View {
             .id(currentTarget.block)
             .transition(.push(from: edge))
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 18)
+        .padding(.leading, isIPadRegular ? 4 : 12)
+        .padding(.trailing, isIPadRegular ? 8 : 18)
         .frame(minWidth: isIPadRegular ? 140 : 180, maxWidth: iPadPillMaxWidth, alignment: .leading)
         .fixedSize(horizontal: isIPadRegular, vertical: false)
         .frame(height: 44)
         .clipped()
-        // Interactive glass swells and lights under the finger, as the
-        // host list's capsules do.
-        .background { Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule) }
+        // Interactive glass swells and lights under the finger on phone; on iPad the
+        // content header title sits directly on the canvas without a glass capsule backdrop.
+        .background {
+            if !isIPadRegular {
+                Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
         .contentShape(.capsule)
         .accessibilityAddTraits(.isButton)
         .offset(x: pillDrag)

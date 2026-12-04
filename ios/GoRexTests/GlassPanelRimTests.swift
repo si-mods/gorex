@@ -18,7 +18,7 @@ nonisolated final class GlassPanelRimTests: XCTestCase {
     }
 
     @MainActor func testLightModeUsesPlusDarkerOuterRimAndTopBiasedInnerGradient() {
-        for role in [GlassPanelRole.tiledPane(focused: true), .sidebarPanel, .card(active: false)] {
+        for role in [GlassPanelRole.tiledPane(focused: true), .card(active: false)] {
             let spec = GlassPanelRimSpec.resolve(role: role, isDark: false)
             XCTAssertTrue(spec.outerUsesPlusDarker)
             XCTAssertFalse(spec.innerUsesPlusLighter)
@@ -34,11 +34,6 @@ nonisolated final class GlassPanelRimTests: XCTestCase {
             isDark: true,
             reduceTransparency: true
         )
-        let sidebar = GlassPanelRimSpec.resolve(
-            role: .sidebarPanel,
-            isDark: false,
-            reduceTransparency: true
-        )
         let card = GlassPanelRimSpec.resolve(
             role: .card(active: true),
             isDark: true,
@@ -47,7 +42,6 @@ nonisolated final class GlassPanelRimTests: XCTestCase {
 
         XCTAssertEqual(darkPane.bevelGlowOpacity, 0)
         XCTAssertFalse(darkPane.innerUsesPlusLighter)
-        XCTAssertEqual(sidebar.bevelGlowOpacity, 0)
         XCTAssertEqual(card.bevelGlowOpacity, 0)
     }
 

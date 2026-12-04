@@ -34,7 +34,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @Environment(SpaceBook.self) private var book
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @FocusState private var searchFocused: Bool
     @State private var opening: Set<String> = []
@@ -44,28 +43,26 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     private static var headerButtonSize: CGFloat { 44 }
     private static var buttonSize: CGFloat { IPadSidebarMetrics.footerButtonSize }
     private static var panelInset: CGFloat { IPadSidebarMetrics.panelInset }
-    private static var panelTrailingInset: CGFloat { 2 }
-    private var panelLeadingInset: CGFloat { mode == .rail ? 5 : Self.panelInset }
-    private var panelCornerRadius: CGFloat { mode == .rail ? 24 : 20 }
 
     var body: some View {
-        let radius = panelCornerRadius
-        Group {
-            if mode == .rail {
-                railContent
-            } else {
-                expandedContent
+        ZStack(alignment: .trailing) {
+            Group {
+                if mode == .rail {
+                    railContent
+                } else {
+                    expandedContent
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
+            .background { sidebarBackground }
+
+            // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
+            Rectangle()
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.06))
+                .frame(width: 0.5)
+                .ignoresSafeArea()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .background { sidebarSurface(radius: radius) }
-        .glassPanelRim(cornerRadius: radius, role: .sidebarPanel, scheme: colorScheme)
-        .padding(.leading, panelLeadingInset)
-        .padding(.trailing, Self.panelTrailingInset)
-        .padding(.top, Self.panelInset)
-        .padding(.bottom, Self.panelInset)
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
         .alert("Rename Tab", isPresented: Binding { renamingTab != nil } set: { if !$0 { renamingTab = nil } }, presenting: renamingTab) { r in
             TextField(r.title, text: $renameText)
             Button("Cancel", role: .cancel) {}
@@ -83,20 +80,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    @ViewBuilder
-    private func sidebarSurface(radius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if reduceTransparency {
-            ZStack {
-                shape.fill(ScreenStyle.shared.background ?? Color.page)
-                if ScreenStyle.shared.background != nil {
-                    shape.fill(colorScheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
-                }
+    private var sidebarBackground: some View {
+        ZStack {
+            (ScreenStyle.shared.background ?? Color.page)
+            if ScreenStyle.shared.background != nil {
+                (colorScheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
             }
-        } else {
-            Color.clear
-                .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
         }
+        .ignoresSafeArea()
     }
 
     // MARK: - Expanded Sidebar (252 pt)
@@ -582,14 +573,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             .background {
                 if selected {
                     Capsule()
-                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.085))
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(
-                                    Color.white.opacity(colorScheme == .dark ? 0.14 : 0.55),
-                                    lineWidth: 0.5
-                                )
-                        }
+                        .fill(Color.clear)
+                        .glassEffect(.regular, in: .capsule)
                 }
             }
         }
@@ -753,14 +738,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             ZStack {
                 if selected {
                     Circle()
-                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.09))
-                        .overlay {
-                            Circle()
-                                .strokeBorder(
-                                    Color.white.opacity(colorScheme == .dark ? 0.16 : 0.60),
-                                    lineWidth: 0.5
-                                )
-                        }
+                        .fill(Color.clear)
+                        .glassEffect(.regular, in: .circle)
                 }
                 ProgramTile(program: .of(item.program), scale: 1.22, plate: false)
                     .frame(width: 26, height: 20)
