@@ -917,7 +917,7 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 					if expanded {
 						chev = "chevron-up"
 					}
-					glyphIcon(c, chev, 11, k.textFaint).Shrink(0)
+					glyphIcon(c, chev, 11, k.textMuted).Shrink(0)
 				})
 			}
 			up := iconButton(c, k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
@@ -986,7 +986,7 @@ func (a *App) spaceHostCheckRow(c *ui.Context, k *colors, key, label string, che
 			box.Background(k.accent)
 			box.Children(func() { glyphIcon(c, "check", 11, k.accentText) })
 		} else {
-			box.Border(1.2, k.textFaint)
+			box.Border(1.2, k.textMuted)
 		}
 		ui.Text(c, label).FontSize(fontBody).TextColor(k.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 		if !checked && projects > 0 {
