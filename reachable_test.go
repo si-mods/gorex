@@ -120,10 +120,36 @@ func waitAsked(t *testing.T, tt *ui.Tester, rs *recordingServer, op string) []re
 	return rs.asked(op)
 }
 
-// TestReachableRow: the Reachable at row sets an address, checked first,
-// clears it, and says why the relay does not run.
+// clickSwitch clicks a switch of a row by its title, and waits for done
+// to tell that it changed: the switch sits at the right of the title's
+// line, and a test has no handle on the control itself.
+func clickSwitch(t *testing.T, tt *ui.Tester, title string, done func() bool) {
+	t.Helper()
+	at, ok := tt.Find(title)
+	if !ok {
+		t.Fatalf("no %q in %q", title, tt.Texts())
+	}
+	for y := at.Y + at.H/2; y < at.Y+at.H+24; y += 6 {
+		for _, x := range []float32{760, 748, 736, 724, 712, 700, 688} {
+			tt.ClickAt(x, y)
+			tt.Frame()
+			for i := 0; i < 30; i++ {
+				if done() {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+				tt.Frame()
+			}
+		}
+	}
+	t.Fatalf("the switch of %q did not change; texts %q", title, tt.Texts())
+}
+
+// TestReachableRow: the LAN reachable switch picks this machine's
+// address on the server, the address it picked can be set to another,
+// checked first, and the switch off clears it; the relay's error shows.
 func TestReachableRow(t *testing.T) {
-	a, tt, rs := serverPage(t, rex.RemoteStatus{Enabled: true, Running: true})
+	_, tt, rs := serverPage(t, rex.RemoteStatus{Enabled: true, Running: true})
 	if err := tt.Click(locales.RemoteShowDetails()); err != nil {
 		t.Fatal(err)
 	}
@@ -133,46 +159,56 @@ func TestReachableRow(t *testing.T) {
 			t.Fatalf("no %q in %q", s, tt.Texts())
 		}
 	}
-	if tt.HasText(locales.RemoteReachableOff()) {
-		t.Error("Turn Off shows while it is off")
+	if tt.HasText(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()) {
+		t.Errorf("an address shows while it is off; texts %q", tt.Texts())
+	}
+	// On: the server picks this machine's address.
+	clickSwitch(t, tt, locales.RemoteReachableTitle(), func() bool { return len(rs.asked("remote.reachableSet")) > 0 })
+	reqs := waitAsked(t, tt, rs, "remote.reachableSet")
+	if reqs[0].ReachableAt != "auto" {
+		t.Errorf("the switch asked %q, want auto", reqs[0].ReachableAt)
+	}
+	waitFor(t, tt, "the page to apply it", func() bool { return !remoteUI.busy })
+
+	// It picked one: the address shows, and can be set to another.
+	rs.show(tt, func(st *rex.RemoteStatus) { st.ReachableAt = "192.0.2.10" })
+	if !tt.HasText(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()) {
+		t.Fatalf("no address field while it is on; texts %q", tt.Texts())
 	}
 	// A bad address is refused here.
 	remoteUI.reach, remoteUI.reachEdited = "not an ip", true
 	tt.Frame()
-	if err := tt.Click(locales.RemoteReachableTitle() + ": " + locales.RemoteLanSave()); err != nil {
+	if err := tt.Click(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText(locales.RemoteReachableInvalid()) || len(rs.asked("remote.reachableSet")) != 0 {
+	if !tt.HasText(locales.RemoteReachableInvalid()) || len(rs.asked("remote.reachableSet")) != 1 {
 		t.Fatalf("a bad address went through; texts %q", tt.Texts())
 	}
 	// A good one is saved, as it is normalized.
 	remoteUI.reach = " 192.0.2.10 "
 	tt.Frame()
-	if err := tt.Click(locales.RemoteReachableTitle() + ": " + locales.RemoteLanSave()); err != nil {
+	if err := tt.Click(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()); err != nil {
 		t.Fatal(err)
 	}
-	reqs := waitAsked(t, tt, rs, "remote.reachableSet")
-	if reqs[0].ReachableAt != "192.0.2.10" {
-		t.Errorf("asked %q", reqs[0].ReachableAt)
+	reqs = waitAsked(t, tt, rs, "remote.reachableSet")
+	if len(reqs) != 2 || reqs[1].ReachableAt != "192.0.2.10" {
+		t.Errorf("asked %+v", reqs)
 	}
 	waitFor(t, tt, "the page to apply it", func() bool { return !remoteUI.busy })
 
-	// On, with an error: Turn Off clears it, and the error shows.
+	// On, with an error: the error shows, and off clears the address.
 	rs.show(tt, func(st *rex.RemoteStatus) {
 		st.ReachableAt, st.ReachableError = "192.0.2.10", "listen tcp 192.0.2.10:7464: bind: cannot assign"
 	})
 	if !tt.HasText(remoteUI.st.ReachableError) {
 		t.Fatalf("no error in %q", tt.Texts())
 	}
-	if err := tt.Click(locales.RemoteReachableOff()); err != nil {
-		t.Fatal(err)
+	clickSwitch(t, tt, locales.RemoteReachableTitle(), func() bool { return len(rs.asked("remote.reachableSet")) > 2 })
+	reqs = rs.asked("remote.reachableSet")
+	if got := reqs[len(reqs)-1].ReachableAt; got != "" {
+		t.Errorf("the switch off asked %q", got)
 	}
-	waitFor(t, tt, "Turn Off", func() bool { return len(rs.asked("remote.reachableSet")) == 2 })
-	if got := rs.asked("remote.reachableSet")[1].ReachableAt; got != "" {
-		t.Errorf("Turn Off asked %q", got)
-	}
-	_ = a
 }
 
 // TestReachableFirewall: while Windows Firewall blocks the relay's port,

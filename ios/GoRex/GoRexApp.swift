@@ -201,7 +201,18 @@ struct GoRexApp: App {
                     _ = SSHKeyStore.shared.ensureSynced()
                     CloudHosts.shared.refreshSecrets()
                     Task { await store.introduceUnapprovedTailcatHosts() }
-                    Task { await store.foreground(suspended: suspended) { await TailnetEngine.shared.resume() } }
+                    if suspended { TailnetEngine.shared.beginForeground() }
+                    let activeHost = Notifier.shared.onScreen?.host
+                    Task {
+                        await store.foreground(
+                            suspended: suspended,
+                            priorityHostID: activeHost,
+                            stagger: .milliseconds(250),
+                            sshResume: { await TailnetEngine.shared.resumeSSH() },
+                            tailcatResume: { await TailnetEngine.shared.resumeTailcat() },
+                            resume: { await TailnetEngine.shared.resume() }
+                        )
+                    }
                 }
                 .onChange(of: store.hosts.map(\.config)) { _, configs in
                     HotspotShare.shared.updateHosts(configs)

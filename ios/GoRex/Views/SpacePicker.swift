@@ -24,6 +24,7 @@ struct SpacePicker: View {
     enum Place {
         case list
         case bar
+        case sidebar
     }
 
     let spaces: [String]
@@ -73,6 +74,11 @@ struct SpacePicker: View {
                 // own glass is behind it, and two glass effects nest.
                 label
                     .glassEffect(.regular.interactive(), in: .capsule)
+            } else if place == .sidebar {
+                // Inside IPadVerticalSidebar's HStack, allow the label to shrink
+                // and truncate cleanly rather than forcing the sidebar wider than
+                // its column width (especially in compact non-fullscreen windows).
+                label
             } else {
                 // A name longer than the room ends in an ellipsis, leaving
                 // the search and the toggle their places. Fixed horizontal
@@ -89,21 +95,23 @@ struct SpacePicker: View {
     }
 
     private var label: some View {
-        let bar = place == .bar
-        return HStack(spacing: 10) {
+        let compact = place != .list
+        return HStack(spacing: place == .sidebar ? 6 : 10) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(color(current) ?? Color.secondary.opacity(0.5))
                 .frame(width: 14, height: 14)
             Text(verbatim: SpaceName.shown(current))
-                .font(bar ? .title3.bold() : .title2.bold())
+                .font(compact ? .title3.bold() : .title2.bold())
                 .lineLimit(1)
+                .minimumScaleFactor(place == .sidebar ? 0.8 : 1)
+                .truncationMode(.tail)
                 .contentTransition(.opacity)
             Image(systemName: "chevron.down")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, bar ? 12 : 16)
+        .padding(.horizontal, place == .sidebar ? 2 : (compact ? 12 : 16))
         .frame(minHeight: 44)
     }
 }
@@ -340,15 +348,27 @@ struct SpacePanel: View {
     }
 }
 
-/// Edit Spaces…: each space's color and name, and their order. A rename
+/// Edit Spaces…: each space's color, hosts and name, and their order. A rename
 /// or a deletion reaches every host with projects, now or as it connects;
 /// a deletion moves the space's projects to Default and closes no tab.
 /// Default keeps its name and stays.
 struct EditSpaces: View {
+    struct HostItem: Identifiable {
+        let id: String
+        let name: String
+    }
+
     let spaces: [String]
     let carried: Set<String>
+    let hosts: [HostItem]
     /// The projects of a space on the hosts connected now.
     let projects: (String) -> Int
+    /// Whether host (by UUID string) is hidden in space.
+    let isHostHidden: (String, String) -> Bool
+    /// Number of projects host holds in space.
+    let hostProjects: (String, String) -> Int
+    /// Toggles visibility of host in space.
+    let setHostHidden: (String, String, Bool) -> Void
     /// Renames a space, from one name to another.
     let rename: (String, String) -> Void
     /// Deletes a space, after the user confirms.
@@ -360,6 +380,8 @@ struct EditSpaces: View {
     @State private var name = ""
     /// The space to delete, once the user confirms.
     @State private var deleting: String?
+    /// The space whose hosts checklist sheet is open.
+    @State private var pickingHosts: String?
 
     var body: some View {
         NavigationStack {
@@ -407,6 +429,17 @@ struct EditSpaces: View {
                 }
             } message: { s in
                 Text("Its \(projects(s)) projects move to Default. No tab closes.")
+            }
+            .sheet(isPresented: Binding { pickingHosts != nil } set: { if !$0 { pickingHosts = nil } }) {
+                if let s = pickingHosts {
+                    SpaceHostsSheet(
+                        space: s,
+                        hosts: hosts,
+                        isHostHidden: { isHostHidden($0, s) },
+                        hostProjects: { hostProjects($0, s) },
+                        setHostHidden: { setHostHidden($0, s, $1) }
+                    )
+                }
             }
         }
         .onAppear { list = spaces }
@@ -456,6 +489,17 @@ struct EditSpaces: View {
             .accessibilityValue(book.colors[s].map { HostSection.colorName($0) } ?? String(localized: "No Color"))
             Text(verbatim: SpaceName.shown(s))
             Spacer()
+            if hosts.count > 1 {
+                let shownCount = hosts.filter { !isHostHidden($0.id, s) }.count
+                Button {
+                    pickingHosts = s
+                } label: {
+                    Text(shownCount == hosts.count ? String(localized: "All hosts") : String(localized: "\(shownCount)/\(hosts.count) hosts"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+            }
             if !s.isEmpty {
                 Button("Rename") {
                     name = s
@@ -465,5 +509,123 @@ struct EditSpaces: View {
             }
         }
         .deleteDisabled(s.isEmpty)
+    }
+}
+
+/// Sheet for picking which hosts appear in an existing space.
+struct SpaceHostsSheet: View {
+    let space: String
+    let hosts: [EditSpaces.HostItem]
+    let isHostHidden: (String) -> Bool
+    let hostProjects: (String) -> Int
+    let setHostHidden: (String, Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(hosts) { host in
+                        let checked = !isHostHidden(host.id)
+                        let projs = hostProjects(host.id)
+                        Button {
+                            setHostHidden(host.id, checked)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: host.name)
+                                        .foregroundStyle(.primary)
+                                    if !checked, projs > 0 {
+                                        Text("\(projs) projects hidden")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.card)
+                    }
+                } footer: {
+                    Text("Unchecked hosts stay hidden in this space. Their projects and tabs are not deleted.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.page.ignoresSafeArea())
+            .navigationTitle(SpaceName.shown(space))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Sheet for creating a new space with an optional host checklist.
+struct NewSpaceSheet: View {
+    let hosts: [EditSpaces.HostItem]
+    let create: (String, Set<String>) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var hidden: Set<String> = []
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                        .textInputAutocapitalization(.words)
+                } footer: {
+                    Text("The space stays here, empty, until a project moves into it.")
+                }
+                if hosts.count > 1 {
+                    Section("Hosts") {
+                        ForEach(hosts) { host in
+                            let checked = !hidden.contains(host.id)
+                            Button {
+                                if checked { hidden.insert(host.id) } else { hidden.remove(host.id) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                                        .font(.title3)
+                                    Text(verbatim: host.name)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.page.ignoresSafeArea())
+            .navigationTitle("New Space")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        guard !trimmed.isEmpty else { return }
+                        create(trimmed, hidden)
+                        dismiss()
+                    }
+                    .disabled(trimmed.isEmpty)
+                }
+            }
+        }
     }
 }

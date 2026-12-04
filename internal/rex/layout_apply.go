@@ -30,7 +30,7 @@ var applied = map[string]bool{
 	"tab.set": true, "windows.set": true, "layout.apply": true, "kills.taken": true, "show.taken": true,
 	"tab.to_space": true, "space.home": true,
 	"project.create": true, "project.adopt": true, "project.move": true, "project.update": true,
-	"spaces.rename": true, "spaces.delete": true, "adopt.taken": true,
+	"spaces.rename": true, "spaces.delete": true, "spaces.visibility": true, "adopt.taken": true,
 	"hold.undo": true, "hold.release": true,
 }
 
@@ -776,6 +776,8 @@ func (s *Server) applyTo(st *layout.Store, c LayoutCommand, a *applying) LayoutC
 		return renameSpace(st, c)
 	case "spaces.delete":
 		return deleteSpace(st, c)
+	case "spaces.visibility":
+		return setSpaceVisibility(st, c)
 	case "adopt.taken":
 		st.Adopt = slices.DeleteFunc(st.Adopt, func(x layout.Adoption) bool { return x.ID == c.Target })
 		return res

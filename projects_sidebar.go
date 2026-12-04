@@ -56,9 +56,13 @@ func setRowOpen(key string, open bool) {
 }
 
 // hostShown tells whether host h, nil for this machine, shows in the
-// sidebar for space: this machine always, another host while it is
-// connected or keeps a project of the space, or waits for an adoption.
+// sidebar for space: hidden hosts never show; otherwise this machine
+// always shows, and another host shows while it is connected or keeps a
+// project of the space, or waits for an adoption.
 func (a *App) hostShown(h *hostConn, space string) bool {
+	if a.st != nil && a.st.hostHiddenInSpace(h, space) {
+		return false
+	}
 	if h == nil || h.current() != nil || a.st == nil {
 		return true
 	}
@@ -104,10 +108,12 @@ func (a *App) projectsList(c *ui.Context, k *colors) {
 	}
 	space := shownSpace()
 	reserve := tilesReserve(a.tabs)
+	shown := 0
 	for _, h := range a.allHosts() {
 		if !a.hostShown(h, space) {
 			continue
 		}
+		shown++
 		items := func() {
 			recent, older := a.projectsOf(h, space)
 			np := a.st.noProjectOf(h)
@@ -145,6 +151,17 @@ func (a *App) projectsList(c *ui.Context, k *colors) {
 		ui.Column(c.Key("host-body-"+hostKey(h))).Gap(rowGap).Padding(0, 0, 10, 0).Children(func() {
 			a.hostHeader(c, k, h)
 			items()
+		})
+	}
+	if shown == 0 {
+		ui.Column(c.Key("space-no-hosts")).Gap(8).Padding(20, 12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.SpaceNoHosts()).FontSize(fontFootnote).TextColor(k.textMuted)
+			if linkButton(c.Key("space-no-hosts-edit"), k, locales.SpaceEdit()).Clicked() {
+				a.later(c, func() {
+					a.spaces.dialog, a.spaces.names = "edit", map[string]string{}
+					a.spaces.editHosts, a.spaces.editHostsOpen = space, true
+				})
+			}
 		})
 	}
 }

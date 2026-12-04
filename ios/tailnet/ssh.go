@@ -52,6 +52,11 @@ var (
 	// sshClients is the ssh client of each host: one per host, as
 	// upstream's ControlMaster carries every channel.
 	sshClients = map[string]*pooledSSH{}
+	// sshEndpoints caches each host's discovered Rex endpoint across
+	// reconnects so a suspension or network change does not re-run remote
+	// shell discovery on every dial. Cleared when the host record changes
+	// or a channel open to the cached endpoint fails.
+	sshEndpoints = map[string]sshEndpoint{}
 	// sshScopes ends the dials to each host: SetSSHHosts cancels the
 	// scope of a host no longer listed or whose record changed,
 	// SetSSHKey all.
@@ -497,6 +502,11 @@ func SetSSHHosts(hostsJSON string) error {
 			delete(sshTrusted, id)
 		}
 	}
+	for id := range sshEndpoints {
+		if gone(id) {
+			delete(sshEndpoints, id)
+		}
+	}
 	for id := range sshTokens {
 		if gone(id) {
 			delete(sshTokens, id)
@@ -693,13 +703,34 @@ func sshClientFor(ctx context.Context, id string, h sshHost) (*pooledSSH, error)
 	return p, nil
 }
 
+// ResetSSH drops all pooled SSH clients after a suspension or network
+// change so the next dial opens a fresh TCP connection immediately
+// instead of hanging on a socket iOS reclaimed. Cached host trust,
+// discovered endpoints and LAN tokens are kept.
+func ResetSSH() {
+	sshMu.Lock()
+	var dead []*ssh.Client
+	for id, p := range sshClients {
+		delete(sshClients, id)
+		if p.c != nil {
+			dead = append(dead, p.c)
+		}
+	}
+	sshMu.Unlock()
+	for _, c := range dead {
+		go c.Close()
+	}
+}
+
 // dropSSHClient takes p out of the pool and closes its client, as a
-// dead client makes its channels fail.
+// dead client makes its channels fail. Also clears any cached endpoint
+// so a subsequent connect re-discovers if the remote listener moved.
 func dropSSHClient(id string, p *pooledSSH) {
 	sshMu.Lock()
 	held := sshClients[id] == p
 	if held {
 		delete(sshClients, id)
+		delete(sshEndpoints, id)
 	}
 	c := p.c
 	sshMu.Unlock()
@@ -1038,45 +1069,72 @@ func installCheck(pub string) string {
 }
 
 // openEndpoint opens the data channel to the host's Rex endpoint: the
-// one the record names, else the one discovery found for this client —
+// one the record names, else the one discovery found for this host —
 // direct-tcpip to a host:port, direct-streamlocal to a socket. A tcp
 // endpoint also learns the gateway's pairing token, once per record.
 func openEndpoint(ctx context.Context, id string, p *pooledSSH, h sshHost) (ssh.Channel, error) {
 	e := sshEndpoint{socket: h.Socket, tcp: h.TCP}
+	cached := false
 	if e == (sshEndpoint{}) {
-		found, err := p.rexEndpoint(ctx, h.Host)
+		found, fromCache, err := p.rexEndpoint(ctx, id, h)
 		if err != nil {
 			return nil, err
 		}
-		e = found
+		e, cached = found, fromCache
 	}
+	var ch ssh.Channel
+	var err error
 	if e.tcp != "" {
 		lanToken(ctx, id, p.c)
-		return openTCPIP(ctx, p.c, e.tcp)
+		ch, err = openTCPIP(ctx, p.c, e.tcp)
+	} else {
+		ch, err = openStreamLocal(ctx, p.c, e.socket)
 	}
-	return openStreamLocal(ctx, p.c, e.socket)
+	if err != nil && cached {
+		// The remote server may have moved to a new socket or port; drop
+		// the cached endpoint so the next dial re-discovers it.
+		sshMu.Lock()
+		if sshEndpoints[id] == e {
+			delete(sshEndpoints, id)
+		}
+		if p.endpoint == e {
+			p.endpoint = sshEndpoint{}
+		}
+		sshMu.Unlock()
+	}
+	return ch, err
 }
 
-// rexEndpoint is the endpoint discovery found for this client, run once
-// and kept in p; host names the machine in discovery's error.
-func (p *pooledSSH) rexEndpoint(ctx context.Context, host string) (sshEndpoint, error) {
+// rexEndpoint is the endpoint discovery found for this host, cached
+// across reconnects under sshEndpoints while the host record stays the
+// same.
+func (p *pooledSSH) rexEndpoint(ctx context.Context, id string, h sshHost) (sshEndpoint, bool, error) {
 	sshMu.Lock()
 	e := p.endpoint
+	if e == (sshEndpoint{}) {
+		e = sshEndpoints[id]
+		if e != (sshEndpoint{}) {
+			p.endpoint = e
+		}
+	}
 	sshMu.Unlock()
 	if e != (sshEndpoint{}) {
-		return e, nil
+		return e, true, nil
 	}
-	e, err := discoverEndpoint(ctx, p.c, host)
+	e, err := discoverEndpoint(ctx, p.c, h.Host)
 	if err != nil {
-		return sshEndpoint{}, err
+		return sshEndpoint{}, false, err
 	}
 	sshMu.Lock()
 	if p.endpoint == (sshEndpoint{}) {
 		p.endpoint = e
 	}
+	if sshHosts[id] == h {
+		sshEndpoints[id] = p.endpoint
+	}
 	e = p.endpoint
 	sshMu.Unlock()
-	return e, nil
+	return e, false, nil
 }
 
 // rexCLIs are the names discovery and the token read run the host's

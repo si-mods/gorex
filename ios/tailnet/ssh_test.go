@@ -1814,3 +1814,165 @@ func TestSSHDialBeforeKeysReady(t *testing.T) {
 		t.Fatalf("explicit empty key set did not prompt for password")
 	}
 }
+
+// ResetSSH drops pooled SSH clients so a dial after suspension opens a fresh
+// TCP connection right away, while reusing the cached Rex endpoint instead of
+// running remote discovery again.
+func TestResetSSHReusesCachedEndpoint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets")
+	}
+	Stop()
+	k := NewSSHKey()
+	signer, err := ssh.ParsePrivateKey([]byte(k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSSHKey(k); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = SetSSHHosts("[]")
+		_ = SetSSHKeys("[]")
+	})
+
+	srv := newFakeSSHD(t, signer.PublicKey())
+	statusJSON, _ := json.Marshal(map[string]any{
+		"listeners": []map[string]any{{
+			"endpoint":  "unix://" + (&url.URL{Path: srv.socket}).EscapedPath(),
+			"transport": "unix",
+			"primary":   true,
+		}},
+	})
+	srv.mu.Lock()
+	srv.execs["gorex "+rexStatus] = string(statusJSON)
+	srv.mu.Unlock()
+
+	setSSHHosts(t, sshHost{ID: "alice-laptop", User: "alice", Host: "127.0.0.1", Port: srv.port(), HostKey: srv.hostFP})
+
+	c1, err := dialSSH(context.Background(), "alice-laptop")
+	if err != nil {
+		t.Fatalf("first dial: %v", err)
+	}
+	roundTrip(t, c1, "first")
+	c1.Close()
+
+	srv.mu.Lock()
+	firstConns := len(srv.conns)
+	firstExecs := len(srv.execRan)
+	srv.mu.Unlock()
+	if firstExecs != 1 {
+		t.Fatalf("first dial ran %d execs, want 1", firstExecs)
+	}
+
+	// Simulate foreground resume: drop pooled SSH clients.
+	ResetSSH()
+
+	c2, err := dialSSH(context.Background(), "alice-laptop")
+	if err != nil {
+		t.Fatalf("dial after ResetSSH: %v", err)
+	}
+	roundTrip(t, c2, "second")
+	c2.Close()
+
+	srv.mu.Lock()
+	secondConns := len(srv.conns)
+	secondExecs := len(srv.execRan)
+	srv.mu.Unlock()
+	if secondConns <= firstConns {
+		t.Fatalf("ResetSSH did not open a fresh SSH connection: conns=%d -> %d", firstConns, secondConns)
+	}
+	if secondExecs != firstExecs {
+		t.Fatalf("reconnect re-ran discovery execs: %d -> %d", firstExecs, secondExecs)
+	}
+}
+
+// If a cached SSH endpoint stops accepting channels (for example, the remote
+// server moved to a new port), openEndpoint evicts the cache and retries with
+// fresh discovery.
+func TestSSHRediscoversWhenCachedEndpointMoves(t *testing.T) {
+	Stop()
+	k := NewSSHKey()
+	signer, err := ssh.ParsePrivateKey([]byte(k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSSHKey(k); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = SetSSHHosts("[]")
+		_ = SetSSHKeys("[]")
+	})
+
+	startEchoTCP := func() (net.Listener, string) {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(c net.Conn) {
+					defer c.Close()
+					_, _ = io.Copy(c, c)
+				}(c)
+			}
+		}()
+		return ln, ln.Addr().String()
+	}
+
+	srv := newFakeSSHD(t, signer.PublicKey())
+	setStatus := func(addr string) {
+		statusJSON, _ := json.Marshal(map[string]any{
+			"listeners": []map[string]any{{
+				"endpoint":  "http://" + addr,
+				"addresses": []string{addr},
+				"transport": "tcp",
+				"primary":   true,
+			}},
+		})
+		srv.mu.Lock()
+		srv.execs["gorex "+rexStatus] = string(statusJSON)
+		srv.mu.Unlock()
+	}
+	ln1, addr1 := startEchoTCP()
+	setStatus(addr1)
+	setSSHHosts(t, sshHost{ID: "bob-box", User: "bob", Host: "127.0.0.1", Port: srv.port(), HostKey: srv.hostFP})
+
+	c1, err := dialSSH(context.Background(), "bob-box")
+	if err != nil {
+		t.Fatalf("first dial: %v", err)
+	}
+	roundTrip(t, c1, "v1")
+	c1.Close()
+
+	// Move the remote server to a new TCP port; opening the old port fails.
+	ln1.Close()
+	_, addr2 := startEchoTCP()
+	setStatus(addr2)
+	ResetSSH()
+
+	c2, err := dialSSH(context.Background(), "bob-box")
+	if err != nil {
+		t.Fatalf("dial after endpoint move: %v", err)
+	}
+	roundTrip(t, c2, "v2")
+	c2.Close()
+
+	srv.mu.Lock()
+	var statusExecs int
+	for _, cmd := range srv.execRan {
+		if cmd == "gorex "+rexStatus {
+			statusExecs++
+		}
+	}
+	srv.mu.Unlock()
+	if statusExecs != 2 {
+		t.Fatalf("expected 2 status discovery execs (initial + after move), got %d (%v)", statusExecs, srv.execRan)
+	}
+}

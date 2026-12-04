@@ -14,17 +14,12 @@ protocol TerminalOutput: AnyObject {
     /// it can, for the gallery (docs/IOS-007-pane-gallery.md §3.4); done gets
     /// it and the screen's columns off the main thread.
     func readScreen(_ done: @escaping @Sendable (_ text: String, _ columns: Int) -> Void)
-    /// Reads the screen's rows, one string each, and the cursor's row
-    /// among them, nil where it cannot tell, for the Live Activity's line;
-    /// done gets them off the main thread.
-    func readRows(_ done: @escaping @Sendable (_ rows: [String], _ cursor: Int?) -> Void)
     /// Updates the VoiceOver accessibility label on the terminal view.
     func setAccessibilityLabel(_ label: String?)
 }
 
 extension TerminalOutput {
     func readScreen(_ done: @escaping @Sendable (_ text: String, _ columns: Int) -> Void) {}
-    func readRows(_ done: @escaping @Sendable (_ rows: [String], _ cursor: Int?) -> Void) {}
     func setAccessibilityLabel(_ label: String?) {}
 }
 
@@ -82,9 +77,6 @@ final class TerminalSession {
         }
     }
     @ObservationIgnored private var pending = Data()
-    /// Called as the program prints, for the terminal's Live Activity
-    /// (TerminalLive), which reads the screen's last line.
-    @ObservationIgnored var onOutput: (() -> Void)?
     /// The default colors: the theme chosen in Settings, else the
     /// snapshot's; a theme message from the server replaces them. Until
     /// the stream gives them, the chosen theme, else the background, so
@@ -128,8 +120,7 @@ final class TerminalSession {
         let theme = host.isDemo
             ? (TerminalTheme.chosen ?? TerminalTheme.all.first { $0.name == TerminalTheme.standard })
             : TerminalTheme.chosen
-        background = (UserDefaults.standard.dictionary(forKey: "backgrounds")?[backgroundKey] as? Int).map(VTerminal.RGB.init)
-            ?? theme.map { VTerminal.RGB($0.colors[16]) }
+        background = Self.initialBackground(for: host)
         self.theme = theme?.message ?? background.map { ["background": String(format: "%06x", $0.packed)] }
         if host.isDemo {
             let d = DemoTerminal(Demo.scene(block))
@@ -145,7 +136,22 @@ final class TerminalSession {
         if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
     }
 
-    private var backgroundKey: String { "\(host.id) \(TerminalTheme.name)" }
+    private var backgroundKey: String { Self.backgroundKey(for: host) }
+
+    /// UserDefaults key for the last background seen on `host` under the active theme.
+    static func backgroundKey(for host: Host) -> String { "\(host.id) \(TerminalTheme.name)" }
+
+    /// The background a session for `host` opens with before the stream reports one:
+    /// the last one seen on this host with this theme, else the chosen theme's
+    /// (or the standard theme for Demo Mode).
+    static func initialBackground(for host: Host) -> VTerminal.RGB? {
+        let theme = host.isDemo
+            ? (TerminalTheme.chosen ?? TerminalTheme.all.first { $0.name == TerminalTheme.standard })
+            : TerminalTheme.chosen
+        return (UserDefaults.standard.dictionary(forKey: "backgrounds")?[backgroundKey(for: host)] as? Int)
+            .map(VTerminal.RGB.init)
+            ?? theme.map { VTerminal.RGB($0.colors[16]) }
+    }
 
     /// Notes the background the view shows, for the page and the next opening.
     func drew(background b: VTerminal.RGB) {
@@ -236,13 +242,18 @@ final class TerminalSession {
         rejoin()
     }
 
-    private func rejoin() {
+    private func rejoin(retried: Bool = false) {
         setReconnecting(true)
         host.reconnectIfNeeded()
         generation += 1
         let g = generation
         Task {
             do {
+                let transport = host.config.reach(tailnetOn: TailnetSettings.isOn)
+                if transport != .system {
+                    await Host.awaitResume(transport)
+                    guard g == generation, !closed else { return }
+                }
                 // The session of the moment: a session of the built-in
                 // Tailscale's proxy of a past run is invalid, and a task on
                 // it aborts the app.
@@ -257,6 +268,19 @@ final class TerminalSession {
                 if owns { await claim() } else { await giveBack() }
             } catch {
                 guard g == generation else { return }
+                // A transient transport error (e.g. proxy or socket still
+                // settling) retries RESUME once quickly before falling back
+                // to a full open + snapshot. A protocol refusal
+                // (DataConnection.Failure) means the server dropped the
+                // stream, so start over at once.
+                if !retried && !(error is DataConnection.Failure) {
+                    log.info("resume transient failure, retrying once: \(error.localizedDescription, privacy: .public)")
+                    ConnectionLog.note("terminal \(block): resume transient failure (\(error.diagnosis)), retrying RESUME")
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard g == generation, !closed else { return }
+                    rejoin(retried: true)
+                    return
+                }
                 log.info("resume failed, starting over: \(error.localizedDescription, privacy: .public)")
                 ConnectionLog.note("terminal \(block): resume failed: \(error.diagnosis), starting over")
                 retry(fresh: true)
@@ -432,7 +456,6 @@ final class TerminalSession {
 
     private func write(_ bytes: Data) {
         if let output { output.write(bytes) } else { pending += bytes }
-        onOutput?()
     }
 
     private func apply(theme t: [String: Any]) {

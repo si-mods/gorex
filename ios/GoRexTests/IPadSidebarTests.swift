@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 nonisolated final class IPadSidebarTests: XCTestCase {
@@ -11,13 +12,80 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSidebarMode.hidden.width(for: 669), 0)
         XCTAssertEqual(IPadSidebarMode.expanded.width(for: 951), 252)
         XCTAssertEqual(IPadSidebarMode.rail.width(for: 951), 64)
-        XCTAssertTrue(IPadSidebarMode.expanded.pushesDetail(for: 669))
-        XCTAssertFalse(IPadSidebarMode.rail.pushesDetail(for: 669))
-        XCTAssertFalse(IPadSidebarMode.hidden.pushesDetail(for: 669))
-        XCTAssertFalse(IPadSidebarMode.expanded.pushesDetail(for: 951))
+        XCTAssertTrue(IPadSidebarMode.expanded.pushesDetail)
+        XCTAssertFalse(IPadSidebarMode.rail.pushesDetail)
+        XCTAssertFalse(IPadSidebarMode.hidden.pushesDetail)
         XCTAssertTrue(IPadSidebarMode.expanded.isVisible)
         XCTAssertTrue(IPadSidebarMode.rail.isVisible)
         XCTAssertFalse(IPadSidebarMode.hidden.isVisible)
+    }
+
+    @MainActor func testSideStatusBarTopInsetClearsDuoCorner() {
+        // Unfolded iPhone Duo landscape: status bar on right (or left) side, top safe area is 0.
+        XCTAssertTrue(IPadSafeArea.isSideStatusBar(left: 0, right: 59, top: 0))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 59, top: 0), 24)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 59, top: 0), 24)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 59, top: 0), 30)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 59, top: 0), 30)
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 59, right: 0, top: 0), 24)
+
+        // iPad (status bar on top, no side status bar): no extra top padding in fullscreen.
+        XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 24))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 24), 0)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 24), 24)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 24), 30)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 24), 30)
+
+        // Windowed (non-fullscreen) iPad with iPadOS 26 top-leading traffic lights:
+        // expanded sidebar places SpacePicker beside the traffic lights and sidebar.left
+        // at the trailing edge; both windowed rail and hidden sidebar place sidebar.left
+        // in the top bar right beside the traffic lights at the exact same x-coordinate.
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .expanded, topCornerWidth: 0))
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .rail, topCornerWidth: 0))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .hidden, topCornerWidth: 0))
+        XCTAssertFalse(IPadSafeArea.showsSidebarToggleInDetail(mode: .expanded, topCornerWidth: 66))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .rail, topCornerWidth: 66))
+        XCTAssertTrue(IPadSafeArea.showsSidebarToggleInDetail(mode: .hidden, topCornerWidth: 66))
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 0), 70)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 58), 12)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 66, sidebarWidth: 64), IPadPaneTile.outerPadding)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: true, topCornerWidth: 0, sidebarWidth: 0), 12)
+        XCTAssertEqual(IPadSafeArea.detailHeaderLeadingInset(showsSidebarToggle: false, topCornerWidth: 66, sidebarWidth: 216), IPadPaneTile.outerPadding)
+        XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 0), 12)
+        XCTAssertEqual(IPadSafeArea.headerLeadingInset(topCornerWidth: 76), 80)
+        XCTAssertEqual(IPadSafeArea.railHeaderTopPadding(left: 0, right: 0, top: 24, topCornerHeight: 0), 30)
+        XCTAssertEqual(IPadSafeArea.railHeaderTopPadding(left: 0, right: 0, top: 24, topCornerHeight: 32), 60)
+        XCTAssertEqual(IPadSafeArea.railHeaderTopPadding(left: 0, right: 0, top: 0, topCornerHeight: 36), 40)
+
+        // Unfolded iPhone Duo portrait: must stay >= safeAreaInsets.top (59 pt) so status bar never swallows taps.
+        XCTAssertFalse(IPadSafeArea.isSideStatusBar(left: 0, right: 0, top: 59))
+        XCTAssertTrue(IPadSafeArea.isDuoPortraitTop(left: 0, right: 0, top: 59))
+        XCTAssertEqual(IPadSafeArea.extraTopPadding(left: 0, right: 0, top: 59), 0)
+        XCTAssertEqual(IPadSafeArea.effectiveTopInset(left: 0, right: 0, top: 59), 59)
+        XCTAssertEqual(IPadSafeArea.headerTopOffset(left: 0, right: 0, top: 59), 59)
+        XCTAssertEqual(IPadSafeArea.sidebarHeaderTopPadding(left: 0, right: 0, top: 59), 59)
+
+        // Bottom inset takes max(safeArea.bottom, minimum) without double-padding.
+        XCTAssertEqual(IPadSafeArea.effectiveBottomInset(bottom: 21), 21)
+        XCTAssertEqual(IPadSafeArea.effectiveBottomInset(bottom: 0), 10)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 21), 0)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 0), IPadPaneTile.outerPadding)
+        XCTAssertEqual(IPadSafeArea.extraBottomPadding(bottomSafeArea: 4), 4)
+
+        // Sidebar footer (48 pt) aligns edge-to-edge with 48 pt KeyBar / ComposerBar (cardBottom + 6)
+        // on both iPad and iPhone Duo.
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 21, hasKeyBar: true), 27)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: true), 14)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 20, hasKeyBar: false), 26)
+        XCTAssertEqual(IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: false), 14)
+
+        // When expanded sidebar pushes detail right, compute exact off-screen trailing overflow
+        // so Composer's Send button and centered KeyBar stay inside the visible screen.
+        let singlePane = CGRect(x: 8, y: 78, width: 935, height: 570)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: singlePane, canvasWidth: 951, pushedOffsetX: 252), 244)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: singlePane, canvasWidth: 951, pushedOffsetX: 0), 0)
+        let leftSplitPane = CGRect(x: 8, y: 78, width: 460, height: 570)
+        XCTAssertEqual(IPadPaneTile.offscreenTrailing(paneRect: leftSplitPane, canvasWidth: 951, pushedOffsetX: 252), 0)
     }
 
     @MainActor func testToggleVisibilityRemembersLastVisibleMode() {
@@ -165,6 +233,23 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertNil(IPadPathFormat.short(nil))
     }
 
+    @MainActor func testTabFadeCurveAndWidthClamping() {
+        XCTAssertEqual(IPadTabFade.width, 30)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 180), 30)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 18), 18)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: 0), 0)
+        XCTAssertEqual(IPadTabFade.effectiveWidth(for: -10), 0)
+
+        XCTAssertEqual(IPadTabFade.alpha(at: 0), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 0.5), 0.25, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 1), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: -0.5), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(IPadTabFade.alpha(at: 1.5), 0.0, accuracy: 0.0001)
+
+        XCTAssertEqual(IPadTabFade.stopSpecs.first, IPadTabFade.StopSpec(location: 0, opacity: 1))
+        XCTAssertEqual(IPadTabFade.stopSpecs.last, IPadTabFade.StopSpec(location: 1, opacity: 0))
+    }
+
     @MainActor func testMenuCommandsAndWindowMenuModelStayStableAcrossTicks() {
         let sidebarActions = IPadSidebarActions()
         XCTAssertEqual(IPadSidebarCommands(actions: sidebarActions), IPadSidebarCommands(actions: sidebarActions))
@@ -212,5 +297,151 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         )
         XCTAssertEqual(m1, m2)
         XCTAssertNotEqual(m1, m3)
+    }
+
+    @MainActor func testTitlePillMaxWidthReservesDeveloperModeAndPorts() {
+        // Wide iPad landscape keeps full 380 pt title capsule even with Developer Mode on.
+        XCTAssertEqual(
+            IPadSafeArea.titlePillMaxWidth(pageWidth: 1194, showSidebarButton: true, developerMode: true),
+            380
+        )
+
+        // Narrower iPad portrait with expanded sidebar reserves space for the trailing Developer Mode pill.
+        let withoutDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: false)
+        let withDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: true)
+        XCTAssertEqual(withoutDev, 380)
+        XCTAssertEqual(withDev, 304)
+        XCTAssertLessThan(withDev, withoutDev)
+
+        // Ports button reserves another 54 pt when visible alongside Developer Mode.
+        let withPortsAndDev = IPadSafeArea.titlePillMaxWidth(
+            pageWidth: 582,
+            showSidebarButton: false,
+            hasPortsButton: true,
+            developerMode: true
+        )
+        XCTAssertEqual(withPortsAndDev, 250)
+
+        // Never shrinks below the 140 pt minimum width.
+        XCTAssertEqual(
+            IPadSafeArea.titlePillMaxWidth(pageWidth: 200, showSidebarButton: true, hasPortsButton: true, developerMode: true),
+            140
+        )
+    }
+
+    @MainActor func testInitialBackgroundResolvesSavedHostAndThemeBeforeSessionStarts() {
+        let host = Host(Demo.config())
+        let defaults = UserDefaults.standard
+        let oldTheme = defaults.object(forKey: "theme")
+        let oldBackgrounds = defaults.dictionary(forKey: "backgrounds")
+        defer {
+            if let oldTheme { defaults.set(oldTheme, forKey: "theme") } else { defaults.removeObject(forKey: "theme") }
+            if let oldBackgrounds { defaults.set(oldBackgrounds, forKey: "backgrounds") } else { defaults.removeObject(forKey: "backgrounds") }
+        }
+
+        // Without a cached entry, initialBackground matches what TerminalSession.init resolves
+        // (theme background when ghostty-themes.json is bundled, or nil in hostless test bundles).
+        defaults.removeObject(forKey: "theme")
+        defaults.removeObject(forKey: "backgrounds")
+        let uncachedSession = TerminalSession(host: host, session: "s-work", block: Demo.claude)
+        XCTAssertEqual(TerminalSession.initialBackground(for: host), uncachedSession.background)
+
+        // Cached host background resolves immediately before TerminalSession is created
+        // and matches TerminalSession.init's background so frame 0 never flashes black.
+        let cached = VTerminal.RGB(0x282828)
+        let key = TerminalSession.backgroundKey(for: host)
+        defaults.set([key: cached.packed], forKey: "backgrounds")
+        let cachedSession = TerminalSession(host: host, session: "s-work", block: Demo.claude)
+        XCTAssertEqual(TerminalSession.initialBackground(for: host), cached)
+        XCTAssertEqual(cachedSession.background, cached)
+
+        // Changing the active theme changes the cache key so stale backgrounds do not bleed across themes.
+        defaults.set("Nord", forKey: "theme")
+        XCTAssertNotEqual(TerminalSession.backgroundKey(for: host), key)
+        XCTAssertNotEqual(TerminalSession.initialBackground(for: host), cached)
+    }
+
+    @MainActor func testTabCloseOutcomeSwitchesOrClearsActiveTarget() {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let windows = work.view?.windows, windows.count == 3,
+              let loose = host.sessions.first(where: { $0.project == nil }),
+              let looseWin = loose.view?.windows?.first,
+              let looseBlock = looseWin.block
+        else {
+            XCTFail("Demo host missing expected sessions/windows")
+            return
+        }
+
+        let w0 = windows[0] // w-claude (multi-pane: b-claude, b-logs, b-gpu)
+        let w1 = windows[1] // w-dashboard
+        let w2 = windows[2] // w-tests
+
+        // Closing the first active tab (even when focused on a secondary split pane) switches to the next tab.
+        let activeSplit = TerminalTarget(host: host.id, session: work.id, block: Demo.logs, title: "Logs")
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w0, in: work, on: host, current: activeSplit),
+            .switchTo(TerminalTarget(host: host.id, session: work.id, block: w1.block!, title: host.title(w1)))
+        )
+
+        // Closing the last active tab in a session falls back to the previous tab.
+        let activeLast = TerminalTarget(host: host.id, session: work.id, block: w2.block!, title: host.title(w2))
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w2, in: work, on: host, current: activeLast),
+            .switchTo(TerminalTarget(host: host.id, session: work.id, block: w1.block!, title: host.title(w1)))
+        )
+
+        // Closing the only tab in a session clears the detail view instead of leaving a dead terminal open.
+        let activeLoose = TerminalTarget(host: host.id, session: loose.id, block: looseBlock, title: host.title(looseWin))
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: looseWin, in: loose, on: host, current: activeLoose),
+            .clear
+        )
+
+        // Closing a background tab in the same session, another session, or another host leaves current untouched.
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w1, in: work, on: host, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: looseWin, in: loose, on: host, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w0, in: work, on: host, current: nil),
+            .unchanged
+        )
+
+        // Closing an entire session clears the detail view only when it holds the active tab.
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: work.id, on: host.id, current: activeSplit),
+            .clear
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: loose.id, on: host.id, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: work.id, on: UUID(), current: activeSplit),
+            .unchanged
+        )
+    }
+
+    @MainActor func testTiledCanvasKeepsHorizontalSafeAreaOnSideStatusBar() {
+        // Regular×regular tiled canvas (iPad & unfolded iPhone Duo) must not ignore horizontal
+        // safe area edges, so pushing the detail column right via .offset(x:) never changes
+        // pageSize.width or triggers a spurious PTY resize on iPhone Duo landscape.
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 0, right: 59), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 59, right: 0), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: true, left: 0, right: 59), .top)
+
+        // Non-tiled layouts keep existing side status bar expansion behavior.
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 0, right: 59), [.top, .trailing])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 59, right: 0), [.top, .leading])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: false, left: 0, right: 59), .horizontal)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: false, row: false, tiled: false, left: 0, right: 59), .top)
     }
 }

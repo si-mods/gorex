@@ -297,7 +297,7 @@ type savedWorkspace = layout.Workspace
 
 // saved is the layout of every workspace, and of the windows.
 func (st *store) saved() savedStore {
-	s := savedStore{Version: layout.Version, Sessions: []savedWorkspace{}, Windows: st.windowIDs()}
+	s := savedStore{Version: layout.Version, Sessions: []savedWorkspace{}, Windows: st.windowIDs(), Spaces: st.base.Spaces, HiddenSpaces: st.base.HiddenSpaces}
 	for _, w := range st.workspaces {
 		if w.host != nil {
 			continue

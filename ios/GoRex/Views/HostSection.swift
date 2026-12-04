@@ -29,6 +29,8 @@ struct HostSection: View {
     /// The terminal the window shows beside the list; nil on a narrow
     /// window, where the list is the whole page and no project is current.
     var current: TerminalTarget?
+    /// Updates the open detail target when a tab or session closed here was active.
+    var onClose: (ClosedTabOutcome, TerminalTarget?) -> Void = { _, _ in }
     /// Lifts the section into a drag that reorders the hosts
     /// (docs/IOS-022-host-drag.md); nil where the host cannot move, so
     /// its header has no drag source.
@@ -137,7 +139,12 @@ struct HostSection: View {
         // Closing a project ends the programs of its tabs: it asks first.
         .confirmationDialog("Close Project", isPresented: Binding { closingProject != nil } set: { if !$0 { closingProject = nil } }, presenting: closingProject) { s in
             Button("Close Project", role: .destructive) {
-                change("Can't Close the Project") { try await host.closeSession(s.id) }
+                let closing = current
+                let outcome = IPadTabClose.outcome(closingSession: s.id, on: host.id, current: closing)
+                change("Can't Close the Project") {
+                    try await host.closeSession(s.id)
+                    onClose(outcome, closing)
+                }
             }
         } message: { s in
             Text("Close \(s.label) and every tab in it? The programs in its tabs end.")
@@ -642,7 +649,7 @@ struct HostSection: View {
             .padding(.trailing, 6)
             .frame(minHeight: 50)
             .contentShape(.rect)
-            .modifier(SessionMenu(host: host, session: s))
+            .modifier(SessionMenu(host: host, session: s, current: current, onClose: onClose))
             if !isCollapsed && !windows.isEmpty { card { rows(windows) } }
         }
     }
@@ -768,7 +775,12 @@ struct HostSection: View {
             if host.hasProjects, s.project != nil { newProjectTab(s) } else { newWindow(s) }
         }
         Button("Close Tab", systemImage: "xmark", role: .destructive) {
-            change("Can't Close the Tab") { try await host.closeWindow(id, in: s.id) }
+            let closing = current
+            let outcome = IPadTabClose.outcome(closingWindow: w, in: s, on: host, current: closing)
+            change("Can't Close the Tab") {
+                try await host.closeWindow(id, in: s.id)
+                onClose(outcome, closing)
+            }
         }
     }
 
@@ -1101,6 +1113,8 @@ private struct HostLift: ViewModifier {
 private struct SessionMenu: ViewModifier {
     let host: Host
     let session: Host.Session
+    let current: TerminalTarget?
+    let onClose: (ClosedTabOutcome, TerminalTarget?) -> Void
     @State private var renaming = false
     @State private var closing = false
     @State private var name = ""
@@ -1116,7 +1130,12 @@ private struct SessionMenu: ViewModifier {
             }
             .confirmationDialog("Close Session", isPresented: $closing) {
                 Button("Close Session", role: .destructive) {
-                    change("Can't Close the Session") { [host, session] in try await host.closeSession(session.id) }
+                    let closingTarget = current
+                    let outcome = IPadTabClose.outcome(closingSession: session.id, on: host.id, current: closingTarget)
+                    change("Can't Close the Session") { [host, session] in
+                        try await host.closeSession(session.id)
+                        onClose(outcome, closingTarget)
+                    }
                 }
             } message: {
                 Text("Close \(session.label) and every tab in it?")

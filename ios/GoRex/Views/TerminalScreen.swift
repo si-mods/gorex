@@ -10,8 +10,17 @@ struct TerminalScreen: View {
     /// Opens another terminal in place of this one, or goes back to the
     /// list, for ⌘T and ⌘W.
     let go: (TerminalTarget?) -> Void
-    /// Restores the iPad vertical sidebar when hidden (docs/IOS-040-ipad-vertical-sidebar.md).
+    /// Toggles the iPad vertical sidebar from the detail header (when hidden, or in windowed rail mode).
     let showSidebar: (() -> Void)?
+    let sidebarHidden: Bool
+    let sidebarWidth: CGFloat
+    /// Window-level safe area insets forwarded from `HostListView`'s `iPadShell` so the sidebar
+    /// and terminal header share the exact same top/bottom safe-area baseline.
+    let shellSafeArea: EdgeInsets?
+    let shellTopCornerWidth: CGFloat
+    /// Horizontal offset applied when the expanded sidebar pushes the detail canvas right,
+    /// so Composer's Send button and centered KeyBar stay inside the visible screen.
+    let pushedTrailingOverflow: CGFloat
     /// Opens Settings from the iPad top-bar window menu (docs/IOS-041-ipad-multiplexer.md).
     let openSettings: (() -> Void)?
     /// Made once, as the screen appears: SwiftUI makes the screen again
@@ -55,6 +64,8 @@ struct TerminalScreen: View {
     /// Live Settings > Terminal Composer Mode switch so already-open terminals
     /// show or hide the compose bar immediately when toggled.
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
+    /// Reserves trailing top-bar room on iPad when Developer Mode's pill sits there.
+    @AppStorage("developerMode") private var developerMode = false
     /// Live height + gap of the compose bar when Composer Mode is on, so
     /// PaneBar and Reconnecting sit cleanly above it.
     @State private var composerInset: CGFloat = TerminalView.composerMode
@@ -107,11 +118,16 @@ struct TerminalScreen: View {
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
 
-    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) {
+    init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
         self.host = host
         self.go = go
         self.showSidebar = showSidebar
+        self.sidebarHidden = sidebarHidden
+        self.sidebarWidth = sidebarWidth
+        self.shellSafeArea = shellSafeArea
+        self.shellTopCornerWidth = shellTopCornerWidth
+        self.pushedTrailingOverflow = pushedTrailingOverflow
         self.openSettings = openSettings
         _currentTarget = State(initialValue: Self.remembered(target, host: host))
         // From the first frame, so the bar does not show and then go.
@@ -121,7 +137,9 @@ struct TerminalScreen: View {
     var body: some View {
         // The terminal's background fills the page edge to edge, under the
         // bar and the key bar too; the bar and the text on it take its scheme.
-        let bg = session?.background ?? .black
+        // Resolve the host/theme initial background before onAppear creates
+        // `session` so switching sessions never flashes pure black on frame 0.
+        let bg = session?.background ?? TerminalSession.initialBackground(for: host) ?? .black
         let scheme: ColorScheme = bg.light ? .light : .dark
         // The terminal goes up under the clear bar and the status bar: its
         // grid starts below them, and its scrollback fills the band.
@@ -131,7 +149,8 @@ struct TerminalScreen: View {
             if pages.isEmpty { Color.clear }
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
-                let topInset = statusBar + 54
+                let topInset = iPadHeaderTop + 48
+                let bottomPad = IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom)
                 let activeZoom = zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil }
                 ForEach(pages) { pane in
                     let cellRect = cellsByBlock[pane.block]?.rect ?? (pane.session === session ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
@@ -142,41 +161,43 @@ struct TerminalScreen: View {
                             for: normalized,
                             in: pageSize,
                             topInset: topInset,
-                            trailingInset: sideBar ? sideRightInset : 0
+                            bottomPadding: bottomPad
                         )
                         tiledPaneView(pane: pane, current: current, zoomed: activeZoom == pane.block, rect: rect, background: Color(cgColor: bg.cgColor), scheme: scheme)
                     }
                 }
             } else {
-                ForEach(pages) { pane in
-                    let current = pane.session === session
-                    // Under the fingers too, layout snaps.
-                    TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
-                                          paneInset: 0,
-                                          keyBarShift: keyBarShift,
-                                          composerTrailingReserve: composerTrailingReserve,
-                                          paneRailVisible: paneRailVisible,
-                                          onPage: !pane.kept, current: current,
-                                          onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
-                                          onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
-                                          onHoldVoiceFinish: { if current { finishDictation() } },
-                                          onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
-                                          onPaneDrag: { dragPane($0, $1, $2) },
-                                          canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
-                        .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
-                        // A pane kept off the page is hidden, and so is off the
-                        // page before the page's size is known.
-                        .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
-                        .allowsHitTesting(current)
-                        .accessibilityHidden(!current)
+                ZStack {
+                    ForEach(pages) { pane in
+                        let current = pane.session === session
+                        // Under the fingers too, layout snaps.
+                        TerminalRepresentable(session: pane.session, newTab: newTab, closeTab: closeTab, newSplit: newSplit, mic: mic, voice: voiceCapsule, dictating: said != nil && current, composerMode: composerMode, snaps: switching > 0 || paneDrag != nil,
+                                              paneInset: 0,
+                                              keyBarShift: keyBarShift,
+                                              composerTrailingReserve: composerTrailingReserve,
+                                              paneRailVisible: paneRailVisible,
+                                              onPage: !pane.kept, current: current,
+                                              onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                                              onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
+                                              onHoldVoiceFinish: { if current { finishDictation() } },
+                                              onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
+                                              onPaneDrag: { dragPane($0, $1, $2) },
+                                              canSwipe: { switching == 0 && incoming == paneDrag?.pane && (terminal?.paneSwipeAllowed ?? false) })
+                            .offset(x: pane.x * pageSize.width, y: pane.y * pageSize.height)
+                            // A pane kept off the page is hidden, and so is off the
+                            // page before the page's size is known.
+                            .opacity(pane.kept || (pageSize.width == 0 && (pane.x != 0 || pane.y != 0)) ? 0 : 1)
+                            .allowsHitTesting(current)
+                            .accessibilityHidden(!current)
+                    }
                 }
+                .clipped()
             }
         }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .onAppear { Toasts.shared.mount(toastSlot) }
             .onDisappear { Toasts.shared.unmount(toastSlot) }
-            .clipped()
-            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, insets: Self.windowInsets))
+            .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, tiled: isIPadTiled, insets: Self.windowInsets))
             .ignoresSafeArea(.keyboard)
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
             .background {
@@ -196,12 +217,14 @@ struct TerminalScreen: View {
                     }
             }
             // What goes up under the status bar blurs and fades into the
-            // background, for the clock over it.
+            // background, for the clock over it (non-tiled phone layouts only).
             .overlay(alignment: .top) {
-                TopEdge(color: UIColor(cgColor: bg.cgColor))
-                    .frame(height: statusBar + 10)
-                    .ignoresSafeArea(.container, edges: .top)
-                    .allowsHitTesting(false)
+                if !isIPadTiled {
+                    TopEdge(color: UIColor(cgColor: bg.cgColor))
+                        .frame(height: statusBar + 10)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .allowsHitTesting(false)
+                }
             }
             .modifier(TerminalAgentAccessibility(host: host, target: currentTarget, session: session, paneBlocks: window?.panes ?? []))
             // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
@@ -266,8 +289,8 @@ struct TerminalScreen: View {
                                     .glassEffect(.regular.interactive(), in: .circle)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Show Sidebar")
-                            .accessibilityIdentifier("ipad-sidebar-show")
+                            .accessibilityLabel(sidebarHidden ? "Show Sidebar" : "Hide Sidebar")
+                            .accessibilityIdentifier(sidebarHidden ? "ipad-sidebar-show" : "ipad-sidebar-hide")
                         }
 
                         OwnBody { principalTitlePill }
@@ -288,8 +311,12 @@ struct TerminalScreen: View {
                             .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
-                    .padding(.leading, 10)
-                    .padding(.top, statusBar + 6)
+                    .padding(.leading, IPadSafeArea.detailHeaderLeadingInset(
+                        showsSidebarToggle: showSidebar != nil,
+                        topCornerWidth: shellTopCornerWidth,
+                        sidebarWidth: sidebarWidth
+                    ))
+                    .padding(.top, iPadHeaderTop)
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -432,7 +459,6 @@ struct TerminalScreen: View {
                 // Every stream closes; the panes kept off the page open
                 // again with the screen.
                 for p in pages {
-                    p.session.onOutput = nil
                     p.session.close()
                 }
                 TerminalLive.shared.close(owner: liveOwner)
@@ -573,12 +599,12 @@ struct TerminalScreen: View {
         .equatable()
     }
 
-    /// Project metadata for the active session, used by the iPad header capsule.
-    private var activeProject: (name: String, shortDir: String?)? {
+    /// Short project directory path for the active session, used by the iPad and Duo header capsule.
+    private var activeProjectShortDir: String? {
         guard let s = host.sessions.first(where: { $0.id == currentTarget.session }),
               let proj = s.project
         else { return nil }
-        return (s.label, IPadPathFormat.short(proj.dir))
+        return IPadPathFormat.short(proj.dir)
     }
 
     /// Renders one rounded terminal card inside the iPad tiled canvas,
@@ -586,6 +612,11 @@ struct TerminalScreen: View {
     @ViewBuilder
     private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
+        let paneOverflowRight = IPadPaneTile.offscreenTrailing(
+            paneRect: rect,
+            canvasWidth: pageSize.width,
+            pushedOffsetX: pushedTrailingOverflow
+        )
         ZStack(alignment: .topTrailing) {
             ZStack {
                 TerminalRepresentable(
@@ -599,10 +630,11 @@ struct TerminalScreen: View {
                     composerMode: composerMode && current,
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
-                    keyBarShift: 0,
-                    composerTrailingReserve: 0,
+                    keyBarShift: paneOverflowRight > 0 ? -paneOverflowRight / 2 : 0,
+                    composerTrailingReserve: paneOverflowRight,
                     paneRailVisible: false,
                     hideKeyBar: !current,
+                    inTiledCard: true,
                     onPage: true,
                     current: current,
                     onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
@@ -614,7 +646,8 @@ struct TerminalScreen: View {
                 )
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
-                .padding(.vertical, IPadPaneTile.innerPaddingVertical)
+                .padding(.top, IPadPaneTile.innerPaddingVertical)
+                .padding(.bottom, (hasBar || composerMode) ? 4 : IPadPaneTile.innerPaddingVertical)
 
                 if !current {
                     Color.clear
@@ -746,23 +779,41 @@ struct TerminalScreen: View {
             .first { $0.activationState == .foregroundActive }?.keyWindow?.safeAreaInsets ?? .zero
     }
 
-    /// The edges the page reaches: the bar's column at the side, so the
-    /// grid fills the window. A phone gives both sides up, its page being the
-    /// window; a wide window gives up the column's own side only, or its page
-    /// would reach under the list.
-    private static func edges(side: Bool, row: Bool, insets: UIEdgeInsets) -> Edge.Set {
-        guard side else { return .top }
-        if row { return .horizontal }
-        let column: Edge.Set = insets.left > insets.right ? .leading : .trailing
-        return [.top, column]
+    private static func edges(side: Bool, row: Bool, tiled: Bool = false, insets: UIEdgeInsets) -> Edge.Set {
+        IPadSafeArea.terminalIgnoredEdges(
+            side: side,
+            row: row,
+            tiled: tiled,
+            left: insets.left,
+            right: insets.right
+        )
+    }
+
+    /// Resolved window safe-area insets, preferring `shellSafeArea` forwarded from `HostListView`
+    /// so `IPadVerticalSidebar` and `TerminalScreen` never disagree on top/bottom baselines.
+    private var resolvedSafeArea: (left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat) {
+        if let s = shellSafeArea, s.leading > 0 || s.trailing > 0 || s.top > 0 || s.bottom > 0 || shellTopCornerWidth > 0 {
+            return (s.leading, s.trailing, s.top, s.bottom)
+        }
+        let w = Self.windowInsets
+        return (w.left, w.right, statusBar > 0 ? statusBar : w.top, w.bottom)
+    }
+
+    private var resolvedSafeAreaBottom: CGFloat {
+        resolvedSafeArea.bottom
+    }
+
+    /// Shared top offset for the 44 pt floating iPad/Duo header bar, identical to `IPadVerticalSidebar`.
+    private var iPadHeaderTop: CGFloat {
+        let s = resolvedSafeArea
+        return IPadSafeArea.headerTopOffset(left: s.left, right: s.right, top: s.top)
     }
 
     /// Whether the insets put the status bar in a column at one side: a wide
     /// inset on one side only, wider than the top. A phone turned sideways has
     /// both sides alike, and an iPad has none.
     private static func sideStatusBar(_ i: UIEdgeInsets) -> Bool {
-        let side = max(i.left, i.right)
-        return side >= 40 && min(i.left, i.right) < 10 && i.top < side
+        IPadSafeArea.isSideStatusBar(left: i.left, right: i.right, top: i.top)
     }
 
     private var panePlacement: PaneBarPlacement {
@@ -944,22 +995,15 @@ struct TerminalScreen: View {
     private var title: String { Self.windowTitle(host: host, target: currentTarget) }
 
     /// Shows the terminal on the page as the Live Activity (TerminalLive),
-    /// in place of any other; its output updates the line.
+    /// in place of any other.
     private func showActivity() {
         guard let s = session else { return }
-        for p in pages { p.session.onOutput = nil }
-        s.onOutput = { TerminalLive.shared.outputChanged() }
         let (host, target) = (host, currentTarget)
         let attributes = TerminalActivity(host: host.id, hostName: TerminalActivity.cut(host.config.name), session: target.session, block: target.block)
         TerminalLive.shared.show(.init(attributes: attributes, state: { [weak s] in
             let b = host.blocks[target.block]
             return TerminalLive.state(title: Self.windowTitle(host: host, target: target), program: b?.program, records: b?.statuses ?? [],
                                       seen: b?.seen, connected: s.map { $0.state == .live && !$0.reconnecting } ?? false)
-        }, readLine: { [weak s] done in
-            s?.output?.readRows { rows, cursor in
-                let line = TerminalActivity.screenLine(rows, cursor: cursor)
-                Task { @MainActor in done(line) }
-            }
         }), owner: liveOwner)
         // The pushes the host sends are for this terminal (gorex.push).
         host.setPushTarget(session: target.session, block: target.block)
@@ -1308,9 +1352,16 @@ struct TerminalScreen: View {
         let k = ProgramTiles.scale
         let small: CGFloat = 0.85
         let edge: Edge = slideDir > 0 ? .trailing : .leading
-        let projectInfo = isIPadRegular ? activeProject : nil
+        let shortDir = isIPadRegular ? activeProjectShortDir : nil
+        let hasPorts = ports.map { !$0.ports.isEmpty } ?? false
         let iPadPillMaxWidth: CGFloat? = isIPadRegular
-            ? min(380, max(160, pageSize.width - (showSidebar != nil ? 136 : 82)))
+            ? IPadSafeArea.titlePillMaxWidth(
+                pageWidth: pageSize.width,
+                showSidebarButton: showSidebar != nil,
+                hasPortsButton: hasPorts,
+                developerMode: developerMode,
+                topCornerWidth: (showSidebar != nil && sidebarHidden) ? shellTopCornerWidth : 0
+            )
             : nil
         return HStack(spacing: 10) {
             ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
@@ -1321,36 +1372,21 @@ struct TerminalScreen: View {
                 }
                 .scaleEffect(small)
                 .frame(width: 21 * k * small, height: 16 * k * small)
-            if let projectInfo {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(title.asText)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let shortDir = projectInfo.shortDir {
-                            Text(verbatim: shortDir)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-                    Text(verbatim: projectInfo.name)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .id(currentTarget.block)
-                .transition(.push(from: edge))
-            } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title.asText)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .id(currentTarget.block)
-                    .transition(.push(from: edge))
+                if let shortDir {
+                    Text(verbatim: shortDir)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
+            .id(currentTarget.block)
+            .transition(.push(from: edge))
         }
         .padding(.leading, 12)
         .padding(.trailing, 18)
@@ -2132,6 +2168,8 @@ private struct TerminalRepresentable: UIViewRepresentable {
     let paneRailVisible: Bool
     /// Hides the bottom KeyBar on unfocused tiled panes (unfolded iPhone Duo).
     var hideKeyBar = false
+    /// Whether this terminal sits inside a rounded iPad/Duo tiled pane card.
+    var inTiledCard = false
     /// Whether the terminal shows: one kept off the page draws nothing.
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
@@ -2193,6 +2231,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
 
     func updateUIView(_ v: TerminalHost, context: Context) {
         v.snaps = snaps
+        v.inTiledCard = inTiledCard
         v.setComposerMode(composerMode)
         for (sub, container) in [(context.coordinator.mic.view!, v.micTarget),
                                  (context.coordinator.voice.view!, v.voiceTarget)] where sub.superview !== container {

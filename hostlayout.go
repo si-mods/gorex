@@ -152,6 +152,7 @@ func (st *store) takeHost(h *hostConn, c *rex.Client, ls rex.LayoutState) bool {
 	l.base, l.got, l.live = s, true, true
 	if first {
 		st.sendSpaceRenames(h)
+		st.sendSpaceVisibility(h)
 	}
 	if !same {
 		st.reconcileOn(h, shown)
@@ -199,7 +200,7 @@ func (st *store) savedOn(h *hostConn) savedStore {
 		return st.saved()
 	}
 	base := hostSyncOf(h).base
-	s := savedStore{Version: layout.Version, Sessions: []savedWorkspace{}, Windows: base.Windows, Spaces: base.Spaces}
+	s := savedStore{Version: layout.Version, Sessions: []savedWorkspace{}, Windows: base.Windows, Spaces: base.Spaces, HiddenSpaces: base.HiddenSpaces}
 	for _, w := range st.workspaces {
 		if w.host == h {
 			s.Sessions = append(s.Sessions, savedWorkspace{ID: w.ID, Name: w.Name, Color: w.Color, Icon: w.Icon, Dir: w.Dir, Space: w.Space, Used: w.Used, Launchers: cloneStringSlicePtr(w.Launchers), Prompts: slices.Clone(w.Prompts), Layout: w.savedLayout()})

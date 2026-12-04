@@ -32,8 +32,12 @@ type Store struct {
 	// host's tabs, for each host to adopt (Adoption).
 	Adopt []Adoption `json:"adopt,omitempty"`
 	// Spaces are space names the clients offer though no project carries
-	// them: the names of the spaces of a layout of before projects.
+	// them: the names of the spaces of a layout of before projects, or empty
+	// spaces created for this host.
 	Spaces []string `json:"spaces,omitempty"`
+	// HiddenSpaces are space names where this host is hidden in client
+	// sidebars (docs/MOD-023-space-hosts.md); "" is Default.
+	HiddenSpaces []string `json:"hidden_spaces,omitempty"`
 	// The first window's tabs, for a GoRex from before workspaces.
 	Layout
 	// Named tells that Parse gave a browser pane an ID: the layout read is

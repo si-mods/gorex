@@ -829,6 +829,22 @@
         }
       }
     },
+    "Alt+M": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt+M"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt+M"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "zh-Hans": {
@@ -3302,6 +3318,26 @@
         }
       }
     },
+    "Live Activities": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时活动"
+          }
+        }
+      }
+    },
+    "Live Activities are off in iOS Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 iOS 设置中关闭实时活动"
+          }
+        }
+      }
+    },
     "Log": {
       "localizations": {
         "zh-Hans": {
@@ -5400,6 +5436,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "在「%@」中显示"
+          }
+        }
+      }
+    },
+    "Show the active terminal in the Dynamic Island and on the Lock Screen.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在灵动岛和锁屏上显示当前终端状态。"
           }
         }
       }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.78.0
+
+### Features
+
+* **spaces:** pick hosts per space across server, desktop, web, and iOS ([#1480](https://github.com/si-mods/gorex/pull/1480))
+
+## 0.77.0
+
+### Features
+
+* **remote:** turn Reachable at into a LAN reachable switch ([#1457](https://github.com/si-mods/gorex/pull/1457))
+* **ssh:** reach a Windows host over TCP through SSH ([#1459](https://github.com/si-mods/gorex/pull/1459))
+
 ## 0.76.1
 
 ### Features

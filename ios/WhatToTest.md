@@ -3,7 +3,17 @@
 A build's What to Test, per locale, is what its locale section here gained
 since the last build that uploaded: `ios/scripts/test-notes` sets `en-US`
 from `## en-US
+- In non-fullscreen iPad windows, Compact Rail now places the sidebar toggle button on the top bar beside the traffic lights just like hidden mode, keeping the icon rail clean.
+- Moved the iPad sidebar toggle button to the top-right corner of the sidebar header, matching Apple's iPadOS 26 apps and keeping it clear of the top-left window controls.
+- Moved the sidebar toggle button to the left of the session title in the content area when running in a non-fullscreen iPad window, giving the Space picker room beside the traffic lights.
+- Placed the sidebar button beside the iPadOS traffic lights on the same top row in non-fullscreen iPad windows instead of shifting the header down an extra row.
+- Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.` and `zh-Hans` from `## zh-Hans
+- 在 iPad 非全屏窗口模式下，紧凑图标栏（Compact Rail）的侧边栏切换按钮改为放在顶栏红绿灯右侧，与隐藏态位置一致。
+- 参照 iPadOS 26 系统官方应用布局，将侧边栏切换按钮移至侧边栏顶栏右上角，自然避开左上角红绿灯窗口控制按钮。
+- 在 iPad 非全屏窗口模式下将侧边栏切换按钮移至右侧内容区会话标题左侧，避免与左上角红绿灯和空间选择器拥挤。
+- 优化 iPad 非全屏窗口模式下左上角侧边栏按钮布局，改为在同行右移避开系统红绿灯按钮，不再额外空出一整行顶部高度。
+- 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
 - 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。`.
 
 A pull request that changes what a tester sees adds one bullet to each
@@ -12,6 +22,30 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Fixed opening or closing the sidebar on unfolded iPhone Duo in landscape resizing the terminal; the pane now slides smoothly without reflowing text.
+- In non-fullscreen iPad windows, Compact Rail now places the sidebar toggle button on the top bar beside the traffic lights just like hidden mode, keeping the icon rail clean.
+- Fixed closing the active tab from the iPad sidebar context menu leaving the right-hand terminal pane open on a "not found" error; it now switches to an adjacent tab or clears cleanly.
+- Moved the iPad sidebar toggle button to the top-right corner of the sidebar header, matching Apple's iPadOS 26 apps and keeping it clear of the top-left window controls.
+- You can now pick which hosts appear in each Space from Edit Spaces or when creating a New Space; selections sync across Desktop, Web, and Rex Go without deleting hidden projects.
+- Moved the sidebar toggle button to the left of the session title in the content area when running in a non-fullscreen iPad window, giving the Space picker room beside the traffic lights.
+- Unified the iPad and unfolded iPhone Duo sidebar footer buttons, KeyBar capsules, and Composer input bar to a shared 48 pt height with identical top and bottom edges.
+- Placed the sidebar button beside the iPadOS traffic lights on the same top row in non-fullscreen iPad windows instead of shifting the header down an extra row.
+- Lowered the 48 pt Composer input bar by 2 pt inside iPad and unfolded iPhone Duo pane cards so its vertical centerline matches the 44 pt sidebar footer buttons and KeyBar exactly.
+- Fixed the top-left sidebar button overlapping the iPadOS window controls (traffic lights) when running Rex Go in a non-fullscreen iPad window.
+- Faster reconnection when returning from the background: SSH hosts reconnect right away without re-running remote discovery, and terminals resume cleanly without restarting.
+- Removed project folder suffixes from iPad sidebar tab rows and replaced ellipsis truncation with a smooth trailing fade-out matching desktop GoRex.
+- Fixed the right-hand terminal area briefly flashing black before settling to the dark gray canvas background when switching sessions from the iPad sidebar.
+- Aligned the Composer input bar's bottom edge with the left sidebar footer buttons on both iPad and unfolded iPhone Duo by using the same 4 pt card bottom inset as KeyBar.
+- Added an Alt+M quick key in Settings > Terminal > Layout and the ⋯ More Keys menu so you can send Alt+M directly to Antigravity or other terminal apps.
+- Moved the Developer Mode status pill on iPad and unfolded iPhone Duo to the top-right of the header bar so it no longer covers terminal text, expanding down from the corner when tapped.
+- Live Activities now show the session title as the main headline with structured status messages underneath, and can be toggled on or off in Settings.
+- Kept Composer's Send button and centered KeyBar visible when the expanded sidebar pushes panes right, and aligned the sidebar footer buttons with the KeyBar's baseline on iPhone Duo.
+- Kept all iPad and unfolded iPhone Duo sidebar buttons at full 44 pt size, synced header top alignment across sidebar and terminal, and removed double bottom padding above the home-indicator safe area.
+- Refined iPad and unfolded iPhone Duo optical alignment: unified the 44 pt sidebar toggle and top baseline, aligned the title pill flush with pane cards, and baseline-aligned short paths.
+- Fixed the top-left sidebar toggle button becoming untappable on unfolded iPhone Duo in portrait by keeping it below the system status-bar safe area.
+- Reclaimed wasted top header space on unfolded iPhone Duo in portrait by aligning the header bar beside the top-right status ring, and fixed bottom pane card shadows clipping at the safe-area edge.
+- Inset the top-left sidebar toggle and top header bar on unfolded iPhone Duo in landscape so the rounded screen corner no longer clips the button.
+- Fixed black safe-area bars on iPad and unfolded iPhone Duo, made expanding the sidebar push the canvas right on iPad too, and dropped the extra project name line in the header.
 - Extended the three-state vertical sidebar, rounded multi-pane tiling canvas, and aligned top bar to unfolded iPhone Duo, with responsive sidebar widths and single-pane KeyBar/Composer.
 - Fixed iPad header ⋯ menu, pane ⋯ menus, and the iPadOS menu bar flickering or dismissing while an active terminal streams output.
 - Placed the iPad header bar cleanly above the rounded pane cards so it never overlaps any pane, and restricted Composer Mode's message box to the focused pane only.
@@ -248,6 +282,30 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 修复展开态 iPhone Duo 横屏切换侧边栏时触发终端重新调整尺寸与文字重排的问题，现在终端画布仅平滑平移不再 resize。
+- 在 iPad 非全屏窗口模式下，紧凑图标栏（Compact Rail）的侧边栏切换按钮改为放在顶栏红绿灯右侧，与隐藏态位置一致。
+- 修复在 iPad 侧边栏长按关闭当前正在查看的标签页时，右侧内容区仍停留在已关闭会话并报「未找到」的问题，现在会自动切到相邻标签页或清空为空状态。
+- 参照 iPadOS 26 系统官方应用布局，将侧边栏切换按钮移至侧边栏顶栏右上角，自然避开左上角红绿灯窗口控制按钮。
+- 现在可以在「编辑空间」或「新建空间」中为每个空间勾选要显示的主机，同一台主机可出现在多个空间，设置会自动同步到桌面端、Web 与 Rex Go，且隐藏主机不会删除其项目。
+- 在 iPad 非全屏窗口模式下将侧边栏切换按钮移至右侧内容区会话标题左侧，避免与左上角红绿灯和空间选择器拥挤。
+- 将 iPad 与展开态 iPhone Duo 侧边栏底部按钮组、KeyBar 胶囊与 Composer 输入框统一为 48 pt 高度，顶边、底边与中心线完全齐平。
+- 优化 iPad 非全屏窗口模式下左上角侧边栏按钮布局，改为在同行右移避开系统红绿灯按钮，不再额外空出一整行顶部高度。
+- 将 iPad 与展开态 iPhone Duo 窗格卡片内 48 pt 高的 Composer 输入框微调下移 2 pt，使其垂直中心线与 44 pt 侧边栏底部按钮及 KeyBar 精确对齐。
+- 修复 iPad 非全屏窗口模式下，左上角侧边栏切换按钮与系统红绿灯窗口控制按钮重叠的问题。
+- 优化切回前台时的重连速度：SSH 主机无需等待 Tailscale 重置或重复探测远端路径即可立即重连，自建 DERP/Tailnet 终端回前台时不再抢跑失败后重试。
+- 移除 iPad 侧边栏单条会话标签页的项目路径后缀，并将溢出文字的省略号改为与桌面端一致的尾部渐隐效果。
+- 修复在 iPad 侧边栏点选切换会话时，右侧内容区域背景色先短暂闪黑再过渡到黑灰色的问题，切换过程保持与侧边栏一致的背景色。
+- 对齐 iPad 与展开态 iPhone Duo 上 Composer 输入框底边与左侧边栏底部按钮的水平基线（统一使用与 KeyBar 一致的 4 pt 卡片底内边距与底隙）。
+- 在「设置 › 终端 › 布局」的快捷按键与「⋯」更多按键菜单中新增了「Alt+M」预置快捷键，开启后可一键向 Antigravity 等终端程序发送 Alt+M。
+- 将 iPad 与展开态 iPhone Duo 上的开发者模式状态胶囊移至顶栏右上角空白区，与顶栏按钮同一基线对齐，不再遮挡终端内容，点击后从右上角向下展开。
+- 锁屏实时活动现在以会话标题为主标题、下方仅显示程序上报的状态消息（不再抓取终端折行残片），并可在「设置」中随时开启或关闭实时活动。
+- 修复展开侧边栏向右推开窗格时 Composer 发送按钮被推出屏外的问题，并将 iPhone Duo 左侧底部按钮组与右侧终端按键栏对齐到同一水平视觉基线。
+- 统一 iPad 与展开态 iPhone Duo 左侧边栏按钮为 44 pt 标准尺寸，顶栏与侧边栏共用同一安全区基线，底部边距改用安全区与间距取最大值以消除重复留白。
+- 优化 iPad 与展开态 iPhone Duo 主要工具栏和按钮的视觉对齐：统一侧边栏切换按钮为 44 pt 同基线不跳动、标题胶囊与窗格卡片左缘齐平，并按文字基线对齐短路径后缀。
+- 修复展开态 iPhone Duo 竖屏下左上角侧边栏切换按钮因落入状态栏安全区而无法点击的问题。
+- 优化展开态 iPhone Duo 竖屏顶栏间距，将顶栏与右上角状态环齐平以减少顶部留白，并修复底部窗格卡片阴影在安全区边缘被截断的问题。
+- 调整展开态 iPhone Duo 横屏下左上角侧边栏按钮与顶栏的顶部间距，避免被屏幕大圆角裁切。
+- 修复 iPad 和展开态 iPhone Duo 上下安全区黑边，展开侧边栏时统一向右推开终端画布，并移除顶栏胶囊中多余的项目名称副行。
 - 三态垂直侧边栏、多窗格圆角平铺画布与左对齐顶栏现已适配展开态 iPhone Duo（竖屏自适应 216 pt / 58 pt 侧栏宽度，仅焦点窗格显示底部按键栏与消息框）。
 - 修复 iPad 终端持续输出或刷新标题时，顶栏「⋯」菜单、窗格「⋯」菜单和顶部系统菜单栏反复重绘闪烁导致无法点击的问题。
 - iPad 端顶栏现已置于圆角窗格卡片上方不再压住窗格，且 Composer 模式的消息输入框仅在当前焦点窗格显示，不再每个窗格都重复出现。

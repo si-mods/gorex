@@ -91,11 +91,14 @@ struct ProjectListing: Codable, Equatable {
     /// The spaces the host offers that no project of it carries
     /// (gorex.space.list), as the old spaces of a layout it migrated.
     var offered: [String]? = nil
+    /// The spaces where this host is hidden (gorex.space.list); "" is Default.
+    var hiddenSpaces: [String]? = nil
 
-    init(projects: [Project] = [], loose: [Tab] = [], offered: [String]? = nil) {
+    init(projects: [Project] = [], loose: [Tab] = [], offered: [String]? = nil, hiddenSpaces: [String]? = nil) {
         self.projects = projects
         self.loose = loose
         self.offered = offered
+        self.hiddenSpaces = hiddenSpaces
     }
 
     /// What a host with projects shows now: its sessions with a folder,
@@ -117,6 +120,7 @@ struct ProjectListing: Codable, Equatable {
             }
         }
         offered = host.offeredSpaces.isEmpty ? nil : host.offeredSpaces
+        hiddenSpaces = host.hiddenSpaces.isEmpty ? nil : host.hiddenSpaces
     }
 
     /// The spaces its projects carry.

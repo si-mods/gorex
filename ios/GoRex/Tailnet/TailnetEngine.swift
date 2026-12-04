@@ -153,6 +153,7 @@ final class TailnetEngine {
         Host.sshHostToken = { TailnetEngine.shared.learnSSHHostToken($0) }
         Host.sshForgetHostToken = { TailnetSSHForgetHostToken(HostConfig.tailcatID($0)) }
         Host.proxyFailed = { Task { await TailnetEngine.shared.reproxy() } }
+        Host.awaitResume = { await TailnetEngine.shared.awaitResume(for: $0) }
         TailnetSetSSHDelegate(sshDelegate)
         _ = try? useTailcatKey(create: false)
         _ = SSHKeyStore.shared.ensureSynced()
@@ -181,14 +182,108 @@ final class TailnetEngine {
         }
     }
 
+    /// In-flight foreground resume tasks started synchronously on `.active`,
+    /// so TerminalSession.rejoin() waits only for its own transport's reset
+    /// instead of racing it or waiting on an unrelated transport.
+    private var foregroundGen = 0
+    private var sshResuming: Task<Void, Never>?
+    private var tailcatResuming: Task<Void, Never>?
+    private var tailnetResuming: Task<Bool, Never>?
+
+    /// Starts the foreground transport resets synchronously on the main actor
+    /// so both HostStore.foreground and TerminalSession.rejoin share them.
+    /// SSH, tailcat, and built-in Tailscale each reset independently:
+    /// SSH hosts reconnect without waiting for UDP socket resets, and
+    /// tailcat hosts reconnect without waiting for the built-in Tailscale
+    /// device.
+    func beginForeground() {
+        foregroundGen += 1
+        let gen = foregroundGen
+        let ssh = Task {
+            await self.resumeSSHNow()
+            if self.foregroundGen == gen { self.sshResuming = nil }
+        }
+        sshResuming = ssh
+        tailcatResuming = Task {
+            // Ensure the shared loopback proxy listener is refreshed before
+            // tailcat dials start, then reset tailcat UDP sockets independently.
+            await ssh.value
+            await self.resumeTailcatNow()
+            if self.foregroundGen == gen { self.tailcatResuming = nil }
+        }
+        tailnetResuming = Task {
+            let kept = await self.resumeNow(refreshProxy: false)
+            if self.foregroundGen == gen { self.tailnetResuming = nil }
+            return kept
+        }
+    }
+
+    /// Waits for any in-flight foreground reset of the given transport.
+    func awaitResume(for transport: HostConfig.Transport) async {
+        switch transport {
+        case .system:
+            return
+        case .ssh:
+            if let t = sshResuming { await t.value }
+        case .tailcat:
+            if let t = tailcatResuming { await t.value }
+        case .tailnet:
+            if let t = tailnetResuming { _ = await t.value }
+        }
+    }
+
+    /// Drops stale pooled SSH clients and refreshes the shared loopback proxy
+    /// listener in one background hop so ssh:// hosts reconnect immediately
+    /// after a suspension without waiting for Tailscale/tailcat UDP resets.
+    func resumeSSH() async {
+        if let t = sshResuming {
+            await t.value
+            return
+        }
+        await resumeSSHNow()
+    }
+
+    private func resumeSSHNow() async {
+        let hadTailcat = self.tailcatProxy != nil
+        self.tailcatProxy = nil
+        let p = await Task.detached { () -> LoopbackProxy? in
+            TailnetResetSSH()
+            return hadTailcat ? (try? Self.readProxy(run: 0)) : nil
+        }.value
+        if hadTailcat, self.tailcatProxy == nil { self.tailcatProxy = p }
+    }
+
+    /// Resets tailcat UDP sockets and starts relay/disco warming without
+    /// waiting for the built-in Tailscale device.
+    func resumeTailcat() async {
+        if let t = tailcatResuming {
+            await t.value
+            return
+        }
+        await resumeTailcatNow()
+    }
+
+    private func resumeTailcatNow() async {
+        await Task.detached {
+            TailnetResetTailcat()
+        }.value
+        self.log.notice("tailcat sockets reset")
+    }
+
     /// Back from a suspension, which reclaims the engine's sockets: opens
-    /// them anew, the tailcat clients' and, while it runs, the device's;
-    /// when the device's fail, starts it anew, with a new proxy
-    /// (docs/IOS-001-tailnet.md, Lifecycle). One that is on but failed to
-    /// start starts again. Tells whether the device runs as before. The
-    /// proxy may be new, when iOS reclaimed the old one's listener: the
-    /// hosts' next session() then makes a new URLSession.
+    /// the built-in Tailscale device's sockets anew; when they fail, starts
+    /// it anew with a new proxy (docs/IOS-001-tailnet.md, Lifecycle). One
+    /// that is on but failed to start starts again. Tells whether the device
+    /// runs as before. The proxy may be new, when iOS reclaimed the old one's
+    /// listener: the hosts' next session() then makes a new URLSession.
     func resume() async -> Bool {
+        if let t = tailnetResuming {
+            return await t.value
+        }
+        return await resumeNow(refreshProxy: true)
+    }
+
+    private func resumeNow(refreshProxy: Bool) async -> Bool {
         var kept = false
         await serial {
             // One start at most: a device whose reset failed starts anew
@@ -196,20 +291,22 @@ final class TailnetEngine {
             var started = false
             // In the chain, no proxy is a start that failed.
             let device = TailnetSettings.isOn && self.proxy != nil && self.status.isRunning
-            // The tailcat proxy anew, before the reset's wait: iOS may
-            // have taken its listener, and a dial while the reset runs
-            // then reaches a live one. Read off the main actor, as
-            // tailcatProxyNow() does on a session()'s own read.
-            let hadTailcat = self.tailcatProxy != nil
-            self.tailcatProxy = nil
-            if hadTailcat {
+            // Ensure the shared loopback proxy listener is fresh when
+            // resume() is called standalone (beginForeground refreshes it in
+            // resumeSSHNow).
+            if refreshProxy, self.tailcatProxy != nil {
+                self.tailcatProxy = nil
                 let p = await Task.detached { try? Self.readProxy(run: 0) }.value
                 if self.tailcatProxy == nil { self.tailcatProxy = p }
             }
             do {
                 try await Task.detached {
                     var error: NSError?
-                    guard TailnetResetSockets(&error) else { throw error ?? RexError(code: "tailnet", message: "reset") }
+                    if refreshProxy {
+                        guard TailnetResetSockets(&error) else { throw error ?? RexError(code: "tailnet", message: "reset") }
+                    } else {
+                        guard TailnetResetTailnet(&error) else { throw error ?? RexError(code: "tailnet", message: "reset") }
+                    }
                 }.value
                 self.log.notice("sockets reset")
                 if device {

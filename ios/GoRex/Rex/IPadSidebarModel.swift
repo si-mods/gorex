@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 /// Display mode of the iPad vertical sidebar (docs/IOS-040-ipad-vertical-sidebar.md).
 enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
@@ -22,14 +23,170 @@ enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// On narrow regular×regular windows (e.g. unfolded iPhone Duo portrait, `< 860 pt`),
-    /// expanding the 216 pt sidebar pushes the full-width detail canvas off to the right
-    /// instead of squeezing the tiled terminal panes.
-    func pushesDetail(for containerWidth: CGFloat) -> Bool {
-        self == .expanded && containerWidth > 0 && containerWidth < 860
+    /// Expanding the sidebar pushes the full-width detail canvas to the right
+    /// instead of squeezing the tiled terminal panes (iPad and unfolded iPhone Duo).
+    var pushesDetail: Bool {
+        self == .expanded
     }
 
     var isVisible: Bool { self != .hidden }
+}
+
+/// Top safe-area baseline for regular×regular screens (iPad and unfolded iPhone Duo):
+/// - On unfolded iPhone Duo landscape (`isSideStatusBar`), `safeAreaInsets.top` is 0, so enforce
+///   a 24 pt baseline to keep top-left controls clear of the physical rounded corner.
+/// - On unfolded iPhone Duo portrait (`top > 40`, not side status bar), never place interactive
+///   controls above `safeAreaInsets.top` (the system status-bar band swallows touches); instead
+///   keep the full `top` inset and trim extra padding below it.
+/// - On iPad (`top ≈ 24`), keep the system top safe area unchanged.
+enum IPadSafeArea {
+    static let sideStatusBarMinTopInset: CGFloat = 24
+
+    static func isSideStatusBar(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
+        let side = max(left, right)
+        return side >= 40 && min(left, right) < 10 && top < side
+    }
+
+    static func isDuoPortraitTop(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
+        !isSideStatusBar(left: left, right: right, top: top) && top > 40
+    }
+
+    /// Container safe-area edges that `TerminalScreen`'s content `ZStack` ignores.
+    ///
+    /// On the regular×regular tiled canvas (iPad and unfolded iPhone Duo),
+    /// `HostListView.iPadShell` already keeps the detail column inside the
+    /// horizontal safe area and translates it via `.offset(x:)` when the
+    /// sidebar expands. Ignoring `.trailing`/`.leading` here would expand
+    /// `pageSize.width` into the side status bar only while unpushed and
+    /// collapse it back when pushed off-screen, triggering a spurious PTY
+    /// resize on every sidebar toggle. Keeping horizontal safe-area respect
+    /// keeps `pageSize.width` constant while `.background` still fills behind
+    /// the side status bar.
+    static func terminalIgnoredEdges(
+        side: Bool,
+        row: Bool,
+        tiled: Bool,
+        left: CGFloat,
+        right: CGFloat
+    ) -> Edge.Set {
+        guard !tiled, side else { return .top }
+        if row { return .horizontal }
+        let column: Edge.Set = left > right ? .leading : .trailing
+        return [.top, column]
+    }
+
+    /// Extra top padding for views that already respect the top safe area (legacy helper).
+    static func extraTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        guard isSideStatusBar(left: left, right: right, top: top) else { return 0 }
+        return max(0, sideStatusBarMinTopInset - top)
+    }
+
+    /// Effective top baseline from the screen's top edge (never smaller than `top`, so interactive
+    /// controls never sit inside the system status-bar hit-test region).
+    static func effectiveTopInset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        if isSideStatusBar(left: left, right: right, top: top) {
+            return max(top, sideStatusBarMinTopInset)
+        }
+        return top
+    }
+
+    /// Shared top offset from the screen's top edge for the 44 pt top chrome row
+    /// (`IPadVerticalSidebar` header and `TerminalScreen` floating header bar) so both
+    /// sit on the exact same vertical centerline across iPad (fullscreen and windowed),
+    /// Duo landscape, and Duo portrait without wasting vertical height in windowed mode.
+    static func headerTopOffset(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        let base = effectiveTopInset(left: left, right: right, top: top)
+        let extra: CGFloat = isDuoPortraitTop(left: left, right: right, top: top) ? 0 : 6
+        return base + extra
+    }
+
+    /// Total top padding from the top edge of the screen for `IPadVerticalSidebar`'s expanded header.
+    static func sidebarHeaderTopPadding(left: CGFloat, right: CGFloat, top: CGFloat) -> CGFloat {
+        headerTopOffset(left: left, right: right, top: top)
+    }
+
+    /// Whether the `sidebar.left` toggle button should live in the detail content header
+    /// (left of the session title) instead of inside the sidebar column:
+    /// - Always when the sidebar is hidden (to restore it).
+    /// - In non-fullscreen iPad windows (`topCornerWidth > 0`) when in `.rail` mode,
+    ///   so the toggle sits on the top row right beside the traffic lights just like `.hidden`
+    ///   instead of being pushed down inside the 64 pt rail.
+    static func showsSidebarToggleInDetail(mode: IPadSidebarMode, topCornerWidth: CGFloat) -> Bool {
+        mode == .hidden || (mode == .rail && topCornerWidth > 0)
+    }
+
+    /// Leading inset for the top-leading `SpacePicker` (windowed expanded sidebar header)
+    /// and hidden-sidebar `TerminalScreen` `sidebar.left` button so they sit cleanly
+    /// beside the iPadOS 26+ non-fullscreen window controls (`containerCornerInsets.topLeading.width`).
+    static func headerLeadingInset(topCornerWidth: CGFloat, baseLeading: CGFloat = 12) -> CGFloat {
+        guard topCornerWidth > 0 else { return baseLeading }
+        return max(baseLeading, topCornerWidth + 4)
+    }
+
+    /// Leading padding for `TerminalScreen`'s floating top chrome bar when it hosts the
+    /// `sidebar.left` button: keeps the button at the exact same window x-coordinate beside
+    /// the traffic lights in both `.hidden` (`sidebarWidth == 0`) and windowed `.rail` modes.
+    static func detailHeaderLeadingInset(
+        showsSidebarToggle: Bool,
+        topCornerWidth: CGFloat,
+        sidebarWidth: CGFloat
+    ) -> CGFloat {
+        guard showsSidebarToggle else { return IPadPaneTile.outerPadding }
+        if topCornerWidth > 0 {
+            return max(IPadPaneTile.outerPadding, headerLeadingInset(topCornerWidth: topCornerWidth) - sidebarWidth)
+        }
+        return 12
+    }
+
+    /// Top padding for the 64 pt compact icon rail's `sidebar.left` button. Because the rail
+    /// column is too narrow to place the button beside the traffic lights horizontally, only
+    /// the rail shifts its top button below `topCornerHeight` in non-fullscreen windows while
+    /// keeping the terminal header on the normal top row.
+    static func railHeaderTopPadding(
+        left: CGFloat,
+        right: CGFloat,
+        top: CGFloat,
+        topCornerHeight: CGFloat = 0
+    ) -> CGFloat {
+        guard topCornerHeight > 0 else { return headerTopOffset(left: left, right: right, top: top) }
+        return effectiveTopInset(left: left, right: right, top: top) + topCornerHeight + 4
+    }
+
+    /// Bottom inset from the screen's bottom edge (`max(bottomSafeArea, minimum)`), avoiding
+    /// double-padding when a home-indicator safe area is already present.
+    static func effectiveBottomInset(bottom: CGFloat, minimum: CGFloat = 10) -> CGFloat {
+        max(bottom, minimum)
+    }
+
+    /// Extra bottom padding inside a view that already respects the bottom safe area,
+    /// yielding a total distance of `max(bottomSafeArea, minimum)` from the screen edge.
+    static func extraBottomPadding(bottomSafeArea: CGFloat, minimum: CGFloat = IPadPaneTile.outerPadding) -> CGFloat {
+        max(0, minimum - bottomSafeArea)
+    }
+
+    /// Bottom inset for `IPadVerticalSidebar`'s 48 pt footer buttons so their height, bottom edge,
+    /// top edge, and centerline match the 48 pt KeyBar and ComposerBar inside tiled pane cards
+    /// (`cardBottom + 4 inner + 2 bar inset = cardBottom + 6`) on both iPad and Duo.
+    static func sidebarFooterBottomInset(bottom: CGFloat, hasKeyBar: Bool = true) -> CGFloat {
+        max(bottom, IPadPaneTile.outerPadding) + 6
+    }
+
+    /// Maximum width for the iPad top-bar title capsule so it never collides with
+    /// adjacent chrome buttons or the top-trailing Developer Mode pill.
+    static func titlePillMaxWidth(
+        pageWidth: CGFloat,
+        showSidebarButton: Bool,
+        hasPortsButton: Bool = false,
+        developerMode: Bool = false,
+        topCornerWidth: CGFloat = 0
+    ) -> CGFloat {
+        let extraLeading: CGFloat = showSidebarButton ? max(0, topCornerWidth - 12) : 0
+        let chromeReserve: CGFloat = (showSidebarButton ? 136 : 82)
+            + extraLeading
+            + (hasPortsButton ? 54 : 0)
+            + (developerMode ? 196 : 0)
+        return min(380, max(140, pageWidth - chromeReserve))
+    }
 }
 
 /// Pure state transitions for the three-state iPad vertical sidebar.
@@ -208,10 +365,12 @@ enum IPadPaneTile {
         topInset: CGFloat,
         trailingInset: CGFloat = 0,
         padding: CGFloat = outerPadding,
+        bottomPadding: CGFloat? = nil,
         gap: CGFloat = gutter
     ) -> CGRect {
+        let bottomPad = bottomPadding ?? padding
         let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
-        let usableH = max(0, canvasSize.height - topInset - 2 * padding)
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
         guard usableW > 0, usableH > 0 else { return .zero }
 
         let halfGap = gap / 2
@@ -226,9 +385,20 @@ enum IPadPaneTile {
         let h = max(1, normalized.height * usableH - topGap - bottomGap)
         return CGRect(x: x, y: y, width: w, height: h)
     }
+
+    /// How many points of a tiled pane extend past the visible trailing edge of the window
+    /// when the expanded sidebar pushes the detail canvas right by `pushedOffsetX`.
+    static func offscreenTrailing(
+        paneRect: CGRect,
+        canvasWidth: CGFloat,
+        pushedOffsetX: CGFloat
+    ) -> CGFloat {
+        guard pushedOffsetX > 0, canvasWidth > 0 else { return 0 }
+        return max(0, (paneRect.maxX + pushedOffsetX) - canvasWidth)
+    }
 }
 
-/// Formats remote project directories as concise `~/...` suffixes for iPad sidebar rows and headers.
+/// Formats remote project directories as concise `~/...` suffixes for iPad header capsules.
 enum IPadPathFormat {
     static func short(_ raw: String?) -> String? {
         guard let raw else { return nil }
@@ -240,6 +410,31 @@ enum IPadPathFormat {
             return tail.isEmpty ? "~" : "~/" + tail.joined(separator: "/")
         }
         return trimmed
+    }
+}
+
+/// Trailing fade-out geometry and quadratic opacity curve for overflowing iPad sidebar tab titles,
+/// matching desktop `fadeText` (`tabs.go`, 30 pt fade width, `(1 - t)^2` falloff).
+enum IPadTabFade {
+    struct StopSpec: Equatable, Sendable {
+        let location: CGFloat
+        let opacity: Double
+    }
+
+    static let width: CGFloat = 30
+
+    static func effectiveWidth(for containerWidth: CGFloat) -> CGFloat {
+        max(0, min(width, containerWidth))
+    }
+
+    static func alpha(at progress: Double) -> Double {
+        let clamped = min(max(progress, 0), 1)
+        let remaining = 1 - clamped
+        return remaining * remaining
+    }
+
+    static let stopSpecs: [StopSpec] = [0.0, 0.25, 0.5, 0.75, 1.0].map { t in
+        StopSpec(location: CGFloat(t), opacity: alpha(at: t))
     }
 }
 
@@ -311,4 +506,63 @@ struct IPadWindowMenuModel: Equatable {
     let hasSessionActions: Bool
     let galleryCount: Int?
     let galleryUnseen: Bool
+}
+
+/// Result of closing a tab or session relative to the currently displayed detail target.
+enum ClosedTabOutcome: Equatable {
+    /// The closed tab or session was not active; keep the detail selection unchanged.
+    case unchanged
+    /// The closed tab was active and an adjacent tab in the same session can take its place.
+    case switchTo(TerminalTarget)
+    /// The closed tab or session was active and no replacement tab remains; clear the detail view.
+    case clear
+}
+
+/// Pure selection transitions when a tab or session is closed from the sidebar.
+enum IPadTabClose {
+    /// Computes how the active detail target should update when closing `window` in `session`
+    /// on `host`. Prefers the next tab in the same session, then the previous tab, else clears
+    /// to empty so the detail canvas never stays mounted on a closed tab.
+    static func outcome(
+        closingWindow window: SessionView.Window,
+        in session: Host.Session,
+        on host: Host,
+        current: TerminalTarget?
+    ) -> ClosedTabOutcome {
+        guard let current,
+              current.host == host.id,
+              current.session == session.id,
+              window.holds(current.block)
+        else { return .unchanged }
+
+        let windows = session.view?.windows ?? []
+        guard let idx = windows.firstIndex(where: { $0.window_id == window.window_id }) else {
+            return .clear
+        }
+
+        let candidates = Array(windows[(idx + 1)...]) + Array(windows[..<idx].reversed())
+        if let replacement = candidates.first(where: { $0.block != nil }),
+           let block = replacement.block {
+            return .switchTo(TerminalTarget(
+                host: host.id,
+                session: session.id,
+                block: block,
+                title: host.title(replacement)
+            ))
+        }
+        return .clear
+    }
+
+    /// Computes how the active detail target should update when closing an entire `session`
+    /// on `hostID`.
+    static func outcome(
+        closingSession sessionID: String,
+        on hostID: UUID,
+        current: TerminalTarget?
+    ) -> ClosedTabOutcome {
+        guard let current, current.host == hostID, current.session == sessionID else {
+            return .unchanged
+        }
+        return .clear
+    }
 }

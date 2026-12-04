@@ -3,6 +3,11 @@ import SwiftUI
 /// Safari-style iPad vertical sidebar supporting expanded (252 pt) and compact icon rail (64 pt) states.
 struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let mode: IPadSidebarMode
+    var headerTopInset: CGFloat = 0
+    var headerLeadingInset: CGFloat = 12
+    var railHeaderTopInset: CGFloat? = nil
+    var showRailSidebarToggle: Bool = true
+    var footerBottomInset: CGFloat = 10
     let hosts: [Host]
     let currentSpace: String
     let spaces: [String]
@@ -16,6 +21,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     let zoom: Namespace.ID
     let places: Namespace.ID
     let onSelect: (TerminalTarget) -> Void
+    let onClose: (ClosedTabOutcome, TerminalTarget?) -> Void
     let onHide: () -> Void
     let onToggleCompact: () -> Void
     let onOpenSettings: () -> Void
@@ -34,7 +40,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
     @State private var renameText = ""
 
-    private static var buttonSize: CGFloat { 38 }
+    private static var headerButtonSize: CGFloat { 44 }
+    private static var buttonSize: CGFloat { 48 }
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -46,6 +53,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
             .background { sidebarBackground }
 
             // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
@@ -108,10 +116,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     }
 
     private var expandedHeader: some View {
-        HStack(spacing: 8) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
-                .accessibilityIdentifier("ipad-sidebar-hide")
-
+        HStack(spacing: headerLeadingInset > 12 ? 6 : 8) {
             if inbox {
                 Text("Needs You")
                     .font(.headline)
@@ -122,9 +127,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
 
             Spacer(minLength: 4)
+
+            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
+                .accessibilityIdentifier("ipad-sidebar-hide")
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
+        .frame(minHeight: Self.headerButtonSize)
+        .padding(.leading, headerLeadingInset)
+        .padding(.trailing, 12)
+        .padding(.top, headerTopInset)
         .padding(.bottom, 8)
     }
 
@@ -390,7 +400,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             guard let b = w.block, matches(window: w, on: host) else { return nil }
             return (w, b)
         }
-        let shortDir = IPadPathFormat.short(s.project?.dir)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Button {
@@ -451,7 +460,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
             if isOpen {
                 ForEach(windows, id: \.0.window_id) { w, b in
-                    verticalTabRow(host: host, session: s, window: w, block: b, pathSuffix: shortDir)
+                    verticalTabRow(host: host, session: s, window: w, block: b)
                 }
             }
         }
@@ -469,13 +478,17 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    /// A Safari/Rex-style vertical tab row: leading icon, single-line title + muted path suffix,
+    /// A Safari/Rex-style vertical tab row: leading icon, single-line fading title,
     /// trailing status mark, highlighted in a full-width Liquid Glass capsule when selected.
-    private func verticalTabRow(host: Host, session: Host.Session, window: SessionView.Window, block: String, pathSuffix: String? = nil) -> some View {
+    private func verticalTabRow(host: Host, session: Host.Session, window: SessionView.Window, block: String) -> some View {
         let selected = isSelected(host: host, session: session, window: window)
         let title = host.title(window)
         let status = host.status([block] + window.panes)
         let agentActive = host.windowAgentState(window) != nil
+        let hasStatusMark = agentActive
+            || status?.state == "blocked"
+            || status?.state == "error"
+            || status?.state == "working"
 
         return Button {
             onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
@@ -492,25 +505,11 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         }
                     }
 
-                HStack(spacing: 5) {
-                    Text(title.isEmpty ? " " : title.asText)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.86))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(1)
-                    if let pathSuffix, !title.localizedCaseInsensitiveContains(pathSuffix) {
-                        Text(verbatim: pathSuffix)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
+                FadingTabLabel(text: title, selected: selected)
+
+                if hasStatusMark {
+                    ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
                 }
-
-                Spacer(minLength: 4)
-
-                ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
             }
             .padding(.horizontal, 11)
             .frame(minHeight: 38)
@@ -557,9 +556,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         }
                     } label: {
                         Image(systemName: searching || !query.isEmpty ? "xmark" : "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
-                            .frame(width: 36, height: Self.buttonSize)
+                            .frame(width: 40, height: Self.buttonSize)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -570,14 +569,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 InboxToolbarButton(inbox: inbox) {
                     withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
                 }
-                .frame(width: 36, height: Self.buttonSize)
+                .frame(width: 40, height: Self.buttonSize)
                 .accessibilityIdentifier("ipad-sidebar-inbox")
 
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 36, height: Self.buttonSize)
+                        .frame(width: 40, height: Self.buttonSize)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -590,7 +589,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.bottom, footerBottomInset)
     }
 
     // MARK: - Compact Icon Rail (64 pt)
@@ -601,10 +600,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             : IPadRailBuilder.items(hosts: hosts, space: currentSpace, book: book, expanded: expanded, collapsed: collapsed, current: current)
 
         return VStack(spacing: 0) {
-            glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), action: onHide)
-                .accessibilityIdentifier("ipad-sidebar-hide")
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+            if showRailSidebarToggle {
+                glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
+                    .accessibilityIdentifier("ipad-sidebar-hide")
+                    .padding(.top, railHeaderTopInset ?? headerTopInset)
+                    .padding(.bottom, 10)
+            } else {
+                Spacer()
+                    .frame(height: railHeaderTopInset ?? headerTopInset)
+            }
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: 6) {
@@ -652,7 +656,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .accessibilityIdentifier("ipad-sidebar-expand")
             }
             .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.bottom, footerBottomInset)
         }
     }
 
@@ -769,8 +773,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
         }
         Button("Close Tab", systemImage: "xmark", role: .destructive) {
+            let closing = current
+            let outcome = IPadTabClose.outcome(closingWindow: window, in: session, on: host, current: closing)
             Task {
-                do { try await host.closeWindow(id, in: session.id) } catch {
+                do {
+                    try await host.closeWindow(id, in: session.id)
+                    onClose(outcome, closing)
+                } catch {
                     Toasts.shared.fail("Can't Close the Tab", error)
                 }
             }
@@ -804,5 +813,51 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 Toasts.shared.fail("Can't Open a New Tab", error)
             }
         }
+    }
+}
+
+/// Single-line tab title that renders crisp when it fits and fades smoothly
+/// at its trailing edge when overflowing, matching desktop `fadeText` (`tabs.go`)
+/// without inserting an ellipsis.
+private struct FadingTabLabel: View {
+    let text: String
+    let selected: Bool
+
+    var body: some View {
+        let styled = Text(text.isEmpty ? " " : text.asText)
+            .font(.subheadline.weight(selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.86))
+            .lineLimit(1)
+
+        ViewThatFits(in: .horizontal) {
+            styled
+                .fixedSize(horizontal: true, vertical: false)
+
+            styled
+                .hidden()
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    styled
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .clipped()
+                .mask {
+                    GeometryReader { geo in
+                        let fade = IPadTabFade.effectiveWidth(for: geo.size.width)
+                        HStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(
+                                stops: IPadTabFade.stopSpecs.map {
+                                    .init(color: .black.opacity($0.opacity), location: $0.location)
+                                },
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: fade)
+                        }
+                    }
+                }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

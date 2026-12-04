@@ -529,30 +529,6 @@ final class TerminalView: UIView, TerminalOutput {
         }
     }
 
-    /// Reads the active screen's rows off the main thread, after the writes queued
-    /// before it, a read a row: Ghostty joins soft-wrapped rows in one read,
-    /// which would not tell which row is the cursor's. The cursor's row is
-    /// read now, as drawnBottom reads it; output that moves it before the
-    /// rows are read marks the line changed again.
-    func readRows(_ done: @escaping @Sendable (_ rows: [String], _ cursor: Int?) -> Void) {
-        guard let s = surface else { return }
-        let z = ghostty_surface_size(s), rows = Int(z.rows), columns = Int(z.columns), h = cell.height
-        guard rows > 0, columns > 0 else { return }
-        let at = h > 0 ? Int(((cursor(width: nil).minY - inset) / h).rounded()) : -1
-        let row = (0..<rows).contains(at) ? at : nil
-        nonisolated(unsafe) let surface = s
-        writes.async {
-            let point = { (x: Int, y: Int) in ghostty_point_s(tag: GHOSTTY_POINT_ACTIVE, coord: GHOSTTY_POINT_COORD_EXACT, x: UInt32(x), y: UInt32(y)) }
-            let lines = (0..<rows).map { y -> String in
-                var t = ghostty_text_s()
-                guard ghostty_surface_read_text(surface, ghostty_selection_s(top_left: point(0, y), bottom_right: point(columns - 1, y), rectangle: false), &t) else { return "" }
-                defer { ghostty_surface_free_text(surface, &t) }
-                return t.text.map { String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(t.text_len)), as: UTF8.self) } ?? ""
-            }
-            done(lines, row)
-        }
-    }
-
     /// Reads the currently visible viewport's rows off the main thread (one
     /// read per row), whether at the bottom or scrolled back into scrollback.
     func readViewportRows(_ done: @escaping @Sendable (_ rows: [String]) -> Void) {
@@ -781,6 +757,13 @@ final class TerminalView: UIView, TerminalOutput {
     func sendShiftTab() {
         forget()
         press([.named("tab", shift: true, ctrl: false, alt: false)])
+    }
+
+    /// Sends Alt+M directly to the terminal (e.g. model switcher in Antigravity),
+    /// for the composer's quick-keys bar and More Keys menu.
+    func sendAltM() {
+        forget()
+        press(KeyEvent.typing("m", alt: true))
     }
 
     /// Types a key of the bar that types text, as the keyboard would.
@@ -1315,10 +1298,21 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     var onHoldVoiceCancel: (() -> Void)? {
         didSet { composer?.onHoldVoiceCancel = onHoldVoiceCancel }
     }
+    /// Whether this host sits inside a rounded iPad/Duo tiled pane card, where the 48 pt
+    /// ComposerBar uses a 2 pt bottom gap (`4 inner + 2 gap + 24 half-height = 30 pt`) so its
+    /// vertical centerline aligns to 0 pt with the 44 pt sidebar footer (`8 + 22 = 30 pt`).
+    var inTiledCard = false {
+        didSet {
+            guard inTiledCard != oldValue else { return }
+            composerBottom?.constant = -composerGap
+        }
+    }
+    private var composerBottom: NSLayoutConstraint?
+    private var composerGap: CGFloat { inTiledCard ? 2 : ComposerBar.gap }
     /// Visual height + gap occupied by the compose bar, or 0 when absent.
     private var visualComposerInset: CGFloat {
         guard let c = composer else { return 0 }
-        return (c.bounds.height > 0 ? c.bounds.height : ComposerBar.baseHeight) + ComposerBar.gap
+        return (c.bounds.height > 0 ? c.bounds.height : ComposerBar.baseHeight) + composerGap
     }
     /// Composer inset reported to `TerminalScreen` (which adds `KeyBar.height`
     /// when `hasBar` is true). Subtracting `KeyBar.height` while the phone key
@@ -1424,11 +1418,13 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         addSubview(c)
         let bottom = keyboardLayoutGuide.topAnchor
         let trailing = c.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(10 + composerTrailingReserve))
+        let bottomPin = c.bottomAnchor.constraint(equalTo: bottom, constant: -composerGap)
         composerTrailing = trailing
+        composerBottom = bottomPin
         NSLayoutConstraint.activate([
             c.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             trailing,
-            c.bottomAnchor.constraint(equalTo: bottom, constant: -ComposerBar.gap),
+            bottomPin,
         ])
         composer = c
         syncKeyBarForComposer(animated: false)
@@ -1436,7 +1432,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         terminal.composerCover = ComposerBar.baseInset
         c.onHeightChange = { [weak self] h in
             guard let self else { return }
-            let inset = h + ComposerBar.gap
+            let inset = h + self.composerGap
             terminal.composerCover = inset
             placeBottomEdge()
             let reported = reportedComposerInset
@@ -1808,8 +1804,8 @@ final class KeyBar: UIView, UIScrollViewDelegate {
             fill,
             row.widthAnchor.constraint(lessThanOrEqualToConstant: 440),
             centerX,
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
         ])
     }
 

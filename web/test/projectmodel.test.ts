@@ -316,3 +316,25 @@ test("launcherGlyphs caps at three pinned agents and launcherMenuAgents lists on
   assert.deepEqual(launcherMenuAgents([], agents).map((a) => a.id), ["claude", "codex", "agy", "omp", "devin"]);
   assert.deepEqual(launcherMenuAgents(undefined, agents.slice(0, 3)), []);
 });
+
+test("SpaceStore tracks per-host visibility overrides, renames, deletes, and gorex.space.set_visibility", async () => {
+  const mem = new Map<string, string>();
+  const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+  const s = new SpaceStore(storage);
+  assert.equal(s.isHostHidden("h1", "Work", ["Work"]), true);
+  assert.equal(s.isHostHidden("h1", "Home", ["Work"]), false);
+  s.queueVisibility("h1", "Work", false);
+  assert.equal(s.isHostHidden("h1", "Work", ["Work"]), false);
+  s.queueVisibility("h1", "Work", true);
+  s.rename("Work", "Job", []);
+  assert.equal(s.isHostHidden("h1", "Job", []), true);
+  s.delete("Job", []);
+  assert.equal(s.waitingVisibility("h1").length, 0);
+
+  const v2 = { features: ["gorex.projects", "gorex.space_visibility"], feature_versions: { "gorex.projects": 2 } };
+  const { c, calls } = fake(v2, { "gorex.space.set_visibility": { hidden_spaces: ["Work"] } });
+  assert.equal(c.hasSpaceVisibility, true);
+  const got = await c.spaceSetVisibility("Work", true);
+  assert.deepEqual(got, ["Work"]);
+  assert.deepEqual(calls, [["gorex.space.set_visibility", { space: "Work", hidden: true }]]);
+});

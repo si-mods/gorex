@@ -13,9 +13,9 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
     }
 
     @MainActor func testDecodePreservesCustomOrderAndDeduplicates() {
-        let decoded = ComposerQuickKey.decode("ctrl_c, shift_tab, space, page_up, enter, ctrl_c, bogus, esc")
-        XCTAssertEqual(decoded, [.ctrlC, .shiftTab, .space, .pageUp, .enter, .esc])
-        XCTAssertEqual(ComposerQuickKey.encode(decoded), "ctrl_c,shift_tab,space,page_up,enter,esc")
+        let decoded = ComposerQuickKey.decode("ctrl_c, shift_tab, alt_m, space, page_up, enter, ctrl_c, bogus, esc")
+        XCTAssertEqual(decoded, [.ctrlC, .shiftTab, .altM, .space, .pageUp, .enter, .esc])
+        XCTAssertEqual(ComposerQuickKey.encode(decoded), "ctrl_c,shift_tab,alt_m,space,page_up,enter,esc")
         XCTAssertEqual(ComposerQuickKey.encode([]), ComposerQuickKey.defaultRaw)
     }
 
@@ -23,6 +23,7 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         let grouped = ComposerQuickKey.Group.allCases.flatMap(\.keys)
         XCTAssertEqual(grouped.count, ComposerQuickKey.allCases.count)
         XCTAssertEqual(Set(grouped), Set(ComposerQuickKey.allCases))
+        XCTAssertTrue(ComposerQuickKey.Group.primary.keys.contains(.altM))
         XCTAssertTrue(ComposerQuickKey.Group.editing.keys.contains(.space))
     }
 
@@ -30,6 +31,13 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         for key in ComposerQuickKey.allCases {
             XCTAssertNotNil(key.icon(), "Missing icon for \(key.rawValue)")
         }
+    }
+
+    @MainActor func testAltMKeyEventEncodesOptionM() {
+        XCTAssertEqual(
+            KeyEvent.typing("m", alt: true),
+            [KeyEvent(code: 0x2E, text: "m", mods: .alt, unshifted: "m")]
+        )
     }
 
     @MainActor func testSlotIndexClampsToTrackBounds() {

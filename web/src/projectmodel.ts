@@ -108,6 +108,8 @@ export interface HostModel {
   loose?: { id: string; tabs: TabRow[] };
   /** Space names the host offers though no project carries them (gorex.space.list). */
   offered?: string[];
+  /** Space names where this host is hidden (gorex.space.list); "" is Default. */
+  hiddenSpaces?: string[];
 }
 
 /** What the model reads of a host's connection. */
@@ -115,11 +117,18 @@ export interface Source {
   host: { id: string; name: string };
   sessions: Iterable<{ id: string; label: string; project?: ProjectInfo; view?: any }>;
   offered?: string[];
+  hiddenSpaces?: string[];
 }
 
 /** A host's model from its live sessions; `title` names a window of a view. */
 export function hostModel(c: Source, title: (w: any) => string): HostModel {
-  const m: HostModel = { host: c.host.id, name: c.host.name, projects: [], offered: c.offered?.length ? [...c.offered] : undefined };
+  const m: HostModel = {
+    host: c.host.id,
+    name: c.host.name,
+    projects: [],
+    offered: c.offered?.length ? [...c.offered] : undefined,
+    hiddenSpaces: c.hiddenSpaces?.length ? [...c.hiddenSpaces] : undefined,
+  };
   for (const s of c.sessions) {
     if (!s.project || !s.view) continue;
     const tabs = (s.view.windows ?? []).map((w: any) => ({ id: String(w.window_id), title: title(w) }));
@@ -160,12 +169,21 @@ export interface Pending {
   to: string;
 }
 
+/** A pending/local per-space host visibility update waiting for a host to connect or overriding an older host. */
+export interface PendingVisibility {
+  host: string;
+  space: string;
+  hidden: boolean;
+  offer?: boolean;
+}
+
 interface Saved {
   current: string;
   colors: Record<string, string>;
   order: string[];
   made: string[];
   pending: Pending[];
+  visibility?: PendingVisibility[];
 }
 
 const key = "gorex.web.spaces";
@@ -182,6 +200,7 @@ export class SpaceStore {
   order: string[] = [];
   made: string[] = [];
   pending: Pending[] = [];
+  visibility: PendingVisibility[] = [];
 
   constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | undefined = safeStorage()) {
     try {
@@ -192,6 +211,9 @@ export class SpaceStore {
       this.order = strings(j.order);
       this.made = strings(j.made);
       if (Array.isArray(j.pending)) this.pending = j.pending.filter((p) => p && typeof p.host === "string" && typeof p.from === "string" && typeof p.to === "string");
+      if (Array.isArray(j.visibility)) {
+        this.visibility = j.visibility.filter((v) => v && typeof v.host === "string" && typeof v.space === "string" && typeof v.hidden === "boolean");
+      }
     } catch {
       // Nothing kept, or unreadable: start empty.
     }
@@ -199,7 +221,14 @@ export class SpaceStore {
 
   private save() {
     try {
-      const s: Saved = { current: this.current, colors: this.colors, order: this.order, made: this.made, pending: this.pending };
+      const s: Saved = {
+        current: this.current,
+        colors: this.colors,
+        order: this.order,
+        made: this.made,
+        pending: this.pending,
+        visibility: this.visibility.length ? this.visibility : undefined,
+      };
       this.storage?.setItem(key, JSON.stringify(s));
     } catch {
       // Not kept: the page still works.
@@ -242,7 +271,44 @@ export class SpaceStore {
       delete this.colors[from];
     }
     for (const host of offline) this.pending.push({ host, from, to });
+    for (const v of this.visibility) if (v.space === from) v.space = to;
     this.save();
+  }
+
+  /** Whether host is hidden in space, honoring pending/local overrides first. */
+  isHostHidden(host: string, space: string, hostHidden?: string[]): boolean {
+    const ov = this.visibility.find((v) => v.host === host && v.space === space);
+    if (ov) return ov.hidden;
+    if (!hostHidden?.length) return false;
+    return hostHidden.some((s) => this.mapSpace(host, s) === space);
+  }
+
+  /** Queues or updates a pending/local visibility change for a host. */
+  queueVisibility(host: string, space: string, hidden: boolean, offer = false) {
+    this.visibility = this.visibility.filter((v) => !(v.host === host && v.space === space));
+    this.visibility.push(offer ? { host, space, hidden, offer: true } : { host, space, hidden });
+    this.save();
+  }
+
+  /** Clears a pending/local visibility entry for a host and space. */
+  clearVisibility(host: string, space: string) {
+    const next = this.visibility.filter((v) => !(v.host === host && v.space === space));
+    if (next.length !== this.visibility.length) {
+      this.visibility = next;
+      this.save();
+    }
+  }
+
+  waitingVisibility(host: string): PendingVisibility[] {
+    return this.visibility.filter((v) => v.host === host);
+  }
+
+  doneVisibility(v: PendingVisibility) {
+    const i = this.visibility.indexOf(v);
+    if (i >= 0) {
+      this.visibility.splice(i, 1);
+      this.save();
+    }
   }
 
   /** Deletes a space on this client: its color, order and made name go, and Default shows in its place. `offline`: the hosts not connected; each gets the delete when it connects. */
@@ -253,6 +319,7 @@ export class SpaceStore {
     this.made = this.made.filter((x) => x !== name);
     delete this.colors[name];
     for (const host of offline) this.pending.push({ host, from: name, to: "" });
+    this.visibility = this.visibility.filter((v) => v.space !== name);
     this.save();
   }
 

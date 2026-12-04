@@ -6,7 +6,7 @@ import type { HostConn } from "./hostconn";
 import { Msg, t } from "./i18n";
 import { askText, confirmDanger } from "./manage";
 import { describe } from "./pane";
-import { chooseFolder } from "./projectdialog";
+import { askNewSpace, askSpaceHosts, chooseFolder } from "./projectdialog";
 import { hostModel, HostModel, Offline, SpaceStore } from "./projectmodel";
 import { isFolderMissing } from "./projects";
 import { spaceName, windowTitle } from "./sidebar";
@@ -217,13 +217,78 @@ export function createProjectOps(deps: ProjectOpsDeps) {
     }
   }
 
+  /** Whether hostId is hidden in space. */
+  function isHostHidden(hostId: string, sp: string, model?: HostModel): boolean {
+    const c = deps.conn(hostId);
+    const hostHidden = isLive(c) ? c.hiddenSpaces : model?.hiddenSpaces;
+    return store.isHostHidden(hostId, sp, hostHidden);
+  }
+
+  /** Sets visibility of one host in a space, sending immediately if connected with support or queuing locally. */
+  async function setHostVisibility(hostId: string, sp: string, hidden: boolean, offer = false) {
+    const c = deps.conn(hostId);
+    if (isLive(c) && c.hasSpaceVisibility) {
+      store.clearVisibility(hostId, sp);
+      // Update local state optimistically.
+      if (hidden) {
+        if (!c.hiddenSpaces.includes(sp)) c.hiddenSpaces = [...c.hiddenSpaces, sp];
+      } else {
+        c.hiddenSpaces = c.hiddenSpaces.filter((x) => x !== sp);
+        if (offer && sp && !c.offered.includes(sp)) c.offered = [...c.offered, sp];
+      }
+      deps.redraw();
+      try {
+        await c.spaceSetVisibility(sp, hidden, offer);
+      } catch (e) {
+        store.queueVisibility(hostId, sp, hidden, offer);
+        deps.status(() => t("statusRenameSpaceHostFailed", { host: c.host.name, error: describe(e) }));
+      }
+      deps.redraw();
+      return;
+    }
+    store.queueVisibility(hostId, sp, hidden, offer);
+    deps.redraw();
+  }
+
+  /** Opens the Hosts… dialog for an existing space and applies changes. */
+  async function editSpaceHosts(sp: string) {
+    const vs = views();
+    const byHost = new Map(vs.map((v) => [v.model.host, v]));
+    const choices = deps.hosts().map((h) => {
+      const m = byHost.get(h.id)?.model;
+      const projects = m ? m.projects.filter((p) => store.mapSpace(h.id, p.space) === sp).length : 0;
+      return { id: h.id, name: h.name, checked: !isHostHidden(h.id, sp, m), projects };
+    });
+    const next = await askSpaceHosts(t("spaceHostsTitle", { name: label(sp) }), choices, t("spaceSave"));
+    deps.focusKeys();
+    if (!next) return;
+    await Promise.all(
+      choices.map((ch) => {
+        const wantHidden = !next.get(ch.id);
+        const wasHidden = !ch.checked;
+        if (wantHidden === wasHidden) return Promise.resolve();
+        return setHostVisibility(ch.id, sp, wantHidden, false);
+      }),
+    );
+  }
+
   /** New Space…: a name that shows in the picker, empty, until a project moves in. */
   async function newSpace() {
-    const name = await askText(t("spaceNewTitle"), t("spaceNameLabel"), "", t("spaceCreate"));
+    const hosts = deps.hosts().map((h) => ({ id: h.id, name: h.name }));
+    const res = await askNewSpace(hosts);
     deps.focusKeys();
-    if (!name) return;
+    if (!res) return;
+    const { name, hidden } = res;
     if (!spaces().includes(name)) store.add(name);
     else store.setCurrent(name);
+    if (hidden.size > 0) {
+      await Promise.all(
+        hosts.map((h) => {
+          const isHidden = hidden.has(h.id);
+          return setHostVisibility(h.id, name, isHidden, !isHidden);
+        }),
+      );
+    }
     deps.redraw();
   }
 
@@ -271,7 +336,7 @@ export function createProjectOps(deps: ProjectOpsDeps) {
     deps.redraw();
   }
 
-  /** A host connected: it takes the renames and deletes it waited for, in order. */
+  /** A host connected: it takes the renames, deletes, and visibility changes it waited for, in order. */
   async function flush(conn: HostConn) {
     if (!conn.v2) return;
     for (const p of store.waiting(conn.host.id)) {
@@ -283,6 +348,17 @@ export function createProjectOps(deps: ProjectOpsDeps) {
         const key = p.to === "" ? "statusDeleteSpaceHostFailed" : "statusRenameSpaceHostFailed";
         deps.status(() => t(key, { host: conn.host.name, error: describe(e) }));
         return;
+      }
+    }
+    if (conn.hasSpaceVisibility) {
+      for (const v of store.waitingVisibility(conn.host.id)) {
+        try {
+          await conn.spaceSetVisibility(v.space, v.hidden, !!v.offer);
+          store.doneVisibility(v);
+        } catch (e) {
+          deps.status(() => t("statusRenameSpaceHostFailed", { host: conn.host.name, error: describe(e) }));
+          return;
+        }
       }
     }
     deps.redraw();
@@ -304,7 +380,7 @@ export function createProjectOps(deps: ProjectOpsDeps) {
     }
   }
 
-  return { store, views, spaces, space, label, newProject, newProjectOn, newTab, moveTab, renameProject, moveProjectToSpace, setProjectLaunchers, newSpace, renameSpace, deleteSpace, flush, isLive };
+  return { store, views, spaces, space, label, newProject, newProjectOn, newTab, moveTab, renameProject, moveProjectToSpace, setProjectLaunchers, newSpace, renameSpace, deleteSpace, isHostHidden, setHostVisibility, editSpaceHosts, flush, isLive };
 }
 
 export type ProjectOps = ReturnType<typeof createProjectOps>;

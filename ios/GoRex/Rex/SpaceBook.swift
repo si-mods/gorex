@@ -18,11 +18,20 @@ final class SpaceBook {
         var to: String
     }
 
+    /// A per-space host visibility update waiting for a host to connect or
+    /// stored locally for hosts without gorex.space_visibility (including SSH).
+    struct VisibilityOp: Codable, Equatable {
+        var space: String
+        var hidden: Bool
+        var offer: Bool = false
+    }
+
     private struct Saved: Codable {
         var order: [String] = []
         var colors: [String: String] = [:]
         var made: [String] = []
         var renames: [String: [Rename]] = [:]
+        var visibility: [String: [VisibilityOp]]? = nil
     }
 
     static let savedKey = "spaces.v2"
@@ -39,6 +48,8 @@ final class SpaceBook {
     /// The renames and deletions each host is still to take, by host ID,
     /// in order.
     private(set) var renames: [String: [Rename]]
+    /// Pending or local per-space host visibility overrides, by host ID.
+    private(set) var visibility: [String: [VisibilityOp]]
     /// Each host's projects as last seen, by host ID.
     private(set) var listings: [String: ProjectListing]
     /// The space shown; "" is Default.
@@ -59,6 +70,7 @@ final class SpaceBook {
         colors = saved.colors
         made = saved.made
         renames = saved.renames
+        visibility = saved.visibility ?? [:]
         chosen = defaults.string(forKey: Self.chosenKey) ?? ""
         listings = (try? Data(contentsOf: listingsURL)).flatMap { try? JSONDecoder().decode([String: ProjectListing].self, from: $0) } ?? [:]
     }
@@ -132,6 +144,9 @@ final class SpaceBook {
         colors[from] = nil
         made = made.contains(to) ? made.filter { $0 != from } : made.map { $0 == from ? to : $0 }
         for h in hosts { renames[h, default: []].append(Rename(from: from, to: to)) }
+        for (hk, ops) in visibility {
+            visibility[hk] = ops.map { $0.space == from ? VisibilityOp(space: to, hidden: $0.hidden, offer: $0.offer) : $0 }
+        }
         if chosen == from { chosen = to }
         save()
     }
@@ -145,8 +160,43 @@ final class SpaceBook {
         colors[name] = nil
         made.removeAll { $0 == name }
         for h in hosts { renames[h, default: []].append(Rename(from: name, to: "")) }
+        for (hk, ops) in visibility {
+            let next = ops.filter { $0.space != name }
+            visibility[hk] = next.isEmpty ? nil : next
+        }
         if chosen == name { chosen = "" }
         save()
+    }
+
+    // MARK: Host visibility
+
+    /// Whether host is hidden in space, honoring pending/local overrides first.
+    func isHostHidden(_ host: String, in space: String, hostHidden: [String]?) -> Bool {
+        if let op = visibility[host]?.first(where: { $0.space == space }) {
+            return op.hidden
+        }
+        guard let hostHidden, !hostHidden.isEmpty else { return false }
+        return hostHidden.contains { self.space($0, on: host) == space }
+    }
+
+    /// Queues or updates a pending/local visibility override for a host.
+    func queueVisibility(host: String, space: String, hidden: Bool, offer: Bool = false) {
+        var ops = visibility[host] ?? []
+        ops.removeAll { $0.space == space }
+        ops.append(VisibilityOp(space: space, hidden: hidden, offer: offer))
+        visibility[host] = ops
+        save()
+    }
+
+    /// Clears a pending/local visibility override for a host and space.
+    func clearVisibility(host: String, space: String) {
+        guard var ops = visibility[host] else { return }
+        let before = ops.count
+        ops.removeAll { $0.space == space }
+        if ops.count != before {
+            visibility[host] = ops.isEmpty ? nil : ops
+            save()
+        }
     }
 
     /// Forgets a rename or deletion the host took.
@@ -174,6 +224,16 @@ final class SpaceBook {
                 return false
             }
         }
+        if host.hasSpaceVisibility {
+            for op in visibility[key] ?? [] {
+                do {
+                    try await host.setSpaceVisibility(op.space, hidden: op.hidden, offer: op.offer)
+                    clearVisibility(host: key, space: op.space)
+                } catch {
+                    return false
+                }
+            }
+        }
         return true
     }
 
@@ -195,7 +255,10 @@ final class SpaceBook {
     /// Forgets a host, as it is removed.
     func forget(host: String) {
         if listings.removeValue(forKey: host) != nil { saveListings() }
-        if renames.removeValue(forKey: host) != nil { save() }
+        var dirty = false
+        if renames.removeValue(forKey: host) != nil { dirty = true }
+        if visibility.removeValue(forKey: host) != nil { dirty = true }
+        if dirty { save() }
     }
 
     /// A host's projects as last seen, in the spaces they show in here.
@@ -203,13 +266,14 @@ final class SpaceBook {
         guard var l = listings[host] else { return nil }
         for i in l.projects.indices { l.projects[i].space = space(l.projects[i].space, on: host) }
         l.offered = l.offered.map { $0.map { space($0, on: host) } }
+        l.hiddenSpaces = l.hiddenSpaces.map { $0.map { space($0, on: host) } }
         return l
     }
 
     // MARK: Storage
 
     private func save() {
-        let s = Saved(order: order, colors: colors, made: made, renames: renames)
+        let s = Saved(order: order, colors: colors, made: made, renames: renames, visibility: visibility.isEmpty ? nil : visibility)
         defaults.set(try? JSONEncoder().encode(s), forKey: Self.savedKey)
     }
 

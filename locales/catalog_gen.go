@@ -6166,18 +6166,18 @@ func (msgs Messages) RemoteRelayInvalid() string {
 	return Catalog.Format(msgs.locale, "remoteRelayInvalid", nil)
 }
 
-// RemoteReachableTitle says "Reachable at"
+// RemoteReachableTitle says "LAN reachable"
 // in the language the app shows.
 //
-// Row title: the IP address of this machine at which devices dial it
-// directly.
+// Switch: devices on this machine's local network connect to it directly,
+// without the relay.
 func RemoteReachableTitle() string { return In(i18n.Locale()).RemoteReachableTitle() }
 
-// RemoteReachableTitle says "Reachable at"
+// RemoteReachableTitle says "LAN reachable"
 // in the language of msgs.
 //
-// Row title: the IP address of this machine at which devices dial it
-// directly.
+// Switch: devices on this machine's local network connect to it directly,
+// without the relay.
 func (msgs Messages) RemoteReachableTitle() string {
 	return Catalog.Format(msgs.locale, "remoteReachableTitle", nil)
 }
@@ -6185,29 +6185,29 @@ func (msgs Messages) RemoteReachableTitle() string {
 // RemoteReachableNote says "Devices that can reach this address connect straight to this machine, with no relay. It opens port {port} on that add…"
 // in the language the app shows.
 //
-// Hint under the Reachable at field. {port} is a port number.
+// Hint under the LAN reachable switch. {port} is a port number.
 func RemoteReachableNote(port string) string { return In(i18n.Locale()).RemoteReachableNote(port) }
 
 // RemoteReachableNote says "Devices that can reach this address connect straight to this machine, with no relay. It opens port {port} on that add…"
 // in the language of msgs.
 //
-// Hint under the Reachable at field. {port} is a port number.
+// Hint under the LAN reachable switch. {port} is a port number.
 func (msgs Messages) RemoteReachableNote(port string) string {
 	return Catalog.Format(msgs.locale, "remoteReachableNote", map[string]any{"port": port})
 }
 
-// RemoteReachableOff says "Turn Off"
+// RemoteReachableAddress says "Address"
 // in the language the app shows.
 //
-// Button: turn Reachable at off.
-func RemoteReachableOff() string { return In(i18n.Locale()).RemoteReachableOff() }
+// Label of the field that sets the address LAN reachable uses.
+func RemoteReachableAddress() string { return In(i18n.Locale()).RemoteReachableAddress() }
 
-// RemoteReachableOff says "Turn Off"
+// RemoteReachableAddress says "Address"
 // in the language of msgs.
 //
-// Button: turn Reachable at off.
-func (msgs Messages) RemoteReachableOff() string {
-	return Catalog.Format(msgs.locale, "remoteReachableOff", nil)
+// Label of the field that sets the address LAN reachable uses.
+func (msgs Messages) RemoteReachableAddress() string {
+	return Catalog.Format(msgs.locale, "remoteReachableAddress", nil)
 }
 
 // RemoteReachableInvalid says "Enter one IP address of this machine, such as 192.0.2.10."
@@ -8130,6 +8130,82 @@ func SpaceDeleteConfirm() string { return In(i18n.Locale()).SpaceDeleteConfirm()
 // Delete Space dialog: the button that deletes the space.
 func (msgs Messages) SpaceDeleteConfirm() string {
 	return Catalog.Format(msgs.locale, "spaceDeleteConfirm", nil)
+}
+
+// SpaceHosts says "Hosts"
+// in the language the app shows.
+//
+// New Space and Edit Spaces dialogs: heading for picking which hosts appear
+// in a space.
+func SpaceHosts() string { return In(i18n.Locale()).SpaceHosts() }
+
+// SpaceHosts says "Hosts"
+// in the language of msgs.
+//
+// New Space and Edit Spaces dialogs: heading for picking which hosts appear
+// in a space.
+func (msgs Messages) SpaceHosts() string {
+	return Catalog.Format(msgs.locale, "spaceHosts", nil)
+}
+
+// SpaceHostsAll says "All hosts"
+// in the language the app shows.
+//
+// Edit Spaces: summary chip when every host appears in the space.
+func SpaceHostsAll() string { return In(i18n.Locale()).SpaceHostsAll() }
+
+// SpaceHostsAll says "All hosts"
+// in the language of msgs.
+//
+// Edit Spaces: summary chip when every host appears in the space.
+func (msgs Messages) SpaceHostsAll() string {
+	return Catalog.Format(msgs.locale, "spaceHostsAll", nil)
+}
+
+// SpaceHostsCount says "{shown}/{total} hosts"
+// in the language the app shows.
+//
+// Edit Spaces: summary chip when a subset of hosts appears in the space.
+func SpaceHostsCount(shown int, total int) string {
+	return In(i18n.Locale()).SpaceHostsCount(shown, total)
+}
+
+// SpaceHostsCount says "{shown}/{total} hosts"
+// in the language of msgs.
+//
+// Edit Spaces: summary chip when a subset of hosts appears in the space.
+func (msgs Messages) SpaceHostsCount(shown int, total int) string {
+	return Catalog.Format(msgs.locale, "spaceHostsCount", map[string]any{"shown": shown, "total": total})
+}
+
+// SpaceNoHosts says "No hosts selected for this space."
+// in the language the app shows.
+//
+// Sidebar empty state when every host is unchecked for the active space.
+func SpaceNoHosts() string { return In(i18n.Locale()).SpaceNoHosts() }
+
+// SpaceNoHosts says "No hosts selected for this space."
+// in the language of msgs.
+//
+// Sidebar empty state when every host is unchecked for the active space.
+func (msgs Messages) SpaceNoHosts() string {
+	return Catalog.Format(msgs.locale, "spaceNoHosts", nil)
+}
+
+// SpaceHostsHiddenHint says "{n, plural, one {# project hidden} other {# projects hidden}}"
+// in the language the app shows.
+//
+// Edit Spaces: subtle note next to an unchecked host that still holds
+// projects in the space.
+func SpaceHostsHiddenHint(n int) string { return In(i18n.Locale()).SpaceHostsHiddenHint(n) }
+
+// SpaceHostsHiddenHint says "{n, plural, one {# project hidden} other {# projects hidden}}"
+// in the language of msgs.
+//
+// Edit Spaces: subtle note next to an unchecked host that still holds
+// projects in the space.
+func (msgs Messages) SpaceHostsHiddenHint(n int) string {
+	return Catalog.Format(msgs.locale, "spaceHostsHiddenHint", map[string]any{"n": n})
 }
 
 // ToastActionFailed says "Couldn't run {action}: {reason}."
