@@ -572,7 +572,7 @@ func (a *App) devCard(c *ui.Context, k *colors, m devModel) {
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Text(c, locales.SettingsDeveloperMode()).FontSize(fontCallout).FontWeight(600).TextColor(k.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-			if ui.Button(c.Key("copy"), locales.DevCopy()).Clicked() {
+			if iconButton(c.Key("copy"), k, "copy", locales.DevCopy(), 22, 14).Tooltip(locales.DevCopy()).Clicked() {
 				c.WriteClipboard(a.devReport(m, time.Now()))
 				a.toast.show(&toastMsg{kind: toastStatus, text: locales.DevCopied()})
 			}
