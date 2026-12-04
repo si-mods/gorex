@@ -169,9 +169,9 @@ type inkSteps struct {
 var lightInk = inkSteps{
 	hover: 0.055, pressed: 0.1, tabHover: 0.05, tabSep: 0.13, groupFace: 0.045, panelBorder: 0.08, folderTileBorder: 0.10,
 	cardBorder: 0.72, cardBorderFocused: 1, track: 0.34, trackBorder: 0.45, tabActive: 0.97, pillFace: 0.45, pillShadow: 0.06, pillLift: 0.92,
-	paneRimInner: 0.48, paneRimInnerFocused: 0.78, paneRimBevel: 0.18, paneRimBevelFocused: 0.38,
+	paneRimInner: 0.34, paneRimInnerFocused: 0.52, paneRimBevel: 0.08, paneRimBevelFocused: 0.18,
 	liftShadow: 0.06, folderTileShadow: 0.10,
-	paneRimOuter: 0.07, paneRimOuterFocused: 0.11, paneDimScrim: 0.045,
+	paneRimOuter: 0.10, paneRimOuterFocused: 0.16, paneDimScrim: 0.05,
 	panelGlass: 0.80, panelSel: 0.12,
 }
 
@@ -613,6 +613,10 @@ func headerColors(k *colors, bg ui.Color) *colors {
 	}
 	h := withLadder(k, ref)
 	h.cardBorder, h.cardBorderFocused = ref.cardBorder, ref.cardBorderFocused
+	h.paneRimOuter, h.paneRimOuterFocused = ref.paneRimOuter, ref.paneRimOuterFocused
+	h.paneRimInner, h.paneRimInnerFocused = ref.paneRimInner, ref.paneRimInnerFocused
+	h.paneRimBevel, h.paneRimBevelFocused = ref.paneRimBevel, ref.paneRimBevelFocused
+	h.paneDimScrim = ref.paneDimScrim
 	return h
 }
 

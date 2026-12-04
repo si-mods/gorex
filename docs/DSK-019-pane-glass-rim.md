@@ -41,10 +41,12 @@ Add role-named ink steps to `inkSteps` and derived colors to `colors` (`derive`)
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `paneRimOuter` / `Focused` | black `0.07` / `0.11` | black `0.36` / `0.50` | Outer contact hairline |
-| `paneRimInner` / `Focused` | white `0.48` / `0.78` | white `0.11` / `0.22` | Top-biased inner specular hairline |
-| `paneRimBevel` / `Focused` | white `0.18` / `0.38` | white `0.06` / `0.14` | Soft top inner bevel glow |
-| `paneDimScrim` | black `0.045` | black `0.14` | Unfocused pane depth veil (multi-pane tabs only) |
+| `paneRimOuter` / `Focused` | black `0.10` / `0.16` | black `0.36` / `0.50` | Outer contact hairline |
+| `paneRimInner` / `Focused` | white `0.34` / `0.52` | white `0.11` / `0.22` | Top-biased inner specular hairline |
+| `paneRimBevel` / `Focused` | white `0.08` / `0.18` | white `0.06` / `0.14` | Soft top inner bevel glow |
+| `paneDimScrim` | black `0.05` | black `0.14` | Unfocused pane depth veil (multi-pane tabs only) |
+
+`headerColors(k, bg)` copies all `paneRim*` and `paneDimScrim` tokens from the lightness-matched reference palette so a dark terminal inside a light window (or a light terminal inside a dark window) always uses rim tokens calibrated for the terminal card's own surface.
 
 ### Shader & CPU fallback (`panerim.go`)
 

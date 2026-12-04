@@ -3,7 +3,30 @@ package main
 import (
 	"image"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
+
+func TestHeaderColorsCopiesPaneRimForDarkTerminalInLightWindow(t *testing.T) {
+	darkTermBG := ui.Hex("#1e1e20")
+	hk := headerColors(&lightColors, darkTermBG)
+	if hk.paneRimInnerFocused != darkColors.paneRimInnerFocused {
+		t.Errorf("dark terminal in light window got inner rim %v, want darkColors %v",
+			hk.paneRimInnerFocused, darkColors.paneRimInnerFocused)
+	}
+	if hk.paneRimOuterFocused != darkColors.paneRimOuterFocused {
+		t.Errorf("dark terminal in light window got outer rim %v, want darkColors %v",
+			hk.paneRimOuterFocused, darkColors.paneRimOuterFocused)
+	}
+	if hk.paneRimBevelFocused != darkColors.paneRimBevelFocused {
+		t.Errorf("dark terminal in light window got bevel %v, want darkColors %v",
+			hk.paneRimBevelFocused, darkColors.paneRimBevelFocused)
+	}
+	if hk.paneDimScrim != darkColors.paneDimScrim {
+		t.Errorf("dark terminal in light window got scrim %v, want darkColors %v",
+			hk.paneDimScrim, darkColors.paneDimScrim)
+	}
+}
 
 func TestPaneGlassRimTokens(t *testing.T) {
 	for _, tc := range []struct {
