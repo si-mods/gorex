@@ -16,8 +16,9 @@ import (
 var sshBinary = "ssh"
 
 // remoteSocketProbe finds the first existing GoRex or Rex Unix socket on the
-// remote host.
-const remoteSocketProbe = `for p in "$GOREX_SERVER" "${GOREX_DIR:+$GOREX_DIR/server.sock}" "${XDG_DATA_HOME:+$XDG_DATA_HOME/gorex/server.sock}" "$HOME/.local/share/gorex/server.sock" "$HOME/Library/Application Support/GoRex/server.sock" "$HOME/.gorex/server.sock" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/rex/server.sock}" "$HOME/.local/share/rex/server.sock" "/run/rex/server.sock" "/var/run/rex/server.sock" "$HOME/Library/Application Support/rex/server.sock"; do [ -n "$p" ] && [ -S "$p" ] && printf '%s\n' "$p" && exit 0; done; exit 1`
+// remote host, following MOD-013's home-directory order (~/.gorex first, then
+// legacy GoRex directories, then upstream Rex).
+const remoteSocketProbe = `for p in "$GOREX_SERVER" "${GOREX_DIR:+$GOREX_DIR/server.sock}" "$HOME/.gorex/server.sock" "$HOME/Library/Application Support/GoRex/server.sock" "${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/GoRex/server.sock}" "$HOME/.config/GoRex/server.sock" "${XDG_DATA_HOME:+$XDG_DATA_HOME/gorex/server.sock}" "$HOME/.local/share/gorex/server.sock" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/rex/server.sock}" "$HOME/.local/share/rex/server.sock" "/run/rex/server.sock" "/var/run/rex/server.sock" "$HOME/Library/Application Support/rex/server.sock"; do [ -n "$p" ] && [ -S "$p" ] && printf '%s\n' "$p" && exit 0; done; exit 1`
 
 // SSHConfig holds effective settings parsed from `ssh -G`.
 type SSHConfig struct {

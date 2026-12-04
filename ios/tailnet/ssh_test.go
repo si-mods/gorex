@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -1975,4 +1976,126 @@ func TestSSHRediscoversWhenCachedEndpointMoves(t *testing.T) {
 	if statusExecs != 2 {
 		t.Fatalf("expected 2 status discovery execs (initial + after move), got %d (%v)", statusExecs, srv.execRan)
 	}
+}
+
+// Discovery against an older GoRex host whose CLI has no `gorex server status`
+// subcommand falls back to `gorex rexapi call server.status` before giving up.
+func TestSSHDiscoveryRexAPIFallback(t *testing.T) {
+	Stop()
+	signer := sshEnv(t)
+	srv := newFakeSSHD(t, signer.PublicKey())
+	setSSHHosts(t, sshHost{ID: "alice-laptop", User: "alice", Host: "127.0.0.1", Port: srv.port(), HostKey: srv.hostFP})
+
+	if socketNet == "unix" {
+		srv.mu.Lock()
+		srv.execs["gorex rexapi call server.status"] = `{"listeners":[{"endpoint":"` +
+			(&url.URL{Scheme: "unix", Path: srv.socket}).String() +
+			`","transport":"unix","admission":"peer_credentials","primary":true}]}`
+		srv.mu.Unlock()
+		c, err := dialSSH(context.Background(), "alice-laptop")
+		if err != nil {
+			t.Fatalf("dial via gorex rexapi call server.status unix: %v", err)
+		}
+		roundTrip(t, c, "hi")
+		c.Close()
+	}
+
+	dropClient("alice-laptop")
+	srv.mu.Lock()
+	srv.execs = map[string]string{
+		"gorex rexapi call server.status": `{"listeners":[{"endpoint":"http://` + echoTCP(t) + `","transport":"tcp"}]}`,
+	}
+	srv.mu.Unlock()
+	c, err := dialSSH(context.Background(), "alice-laptop")
+	if err != nil {
+		t.Fatalf("dial via gorex rexapi call server.status tcp: %v", err)
+	}
+	roundTrip(t, c, "hi")
+	c.Close()
+}
+
+// rexProbe must actually discover GoRex's own rexapi.sock locations under /bin/sh
+// (not only upstream rex's server.sock paths), honoring env overrides and paths
+// with spaces, while still falling back to upstream rex when GoRex is absent.
+func TestSSHProbeGoRexSockets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets and sh")
+	}
+	makeSock := func(t *testing.T, p string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("unix", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		return p
+	}
+	runProbe := func(t *testing.T, home string, extraEnv ...string) string {
+		t.Helper()
+		cmd := exec.Command("sh", "-c", rexProbe)
+		env := []string{
+			"PATH=/usr/local/bin:/usr/bin:/bin",
+			"HOME=" + home,
+			"GOREX_REXAPI_SOCKET=",
+			"GOREX_DIR=",
+			"XDG_CONFIG_HOME=",
+			"XDG_RUNTIME_DIR=",
+		}
+		cmd.Env = append(env, extraEnv...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("rexProbe failed: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	// Default GoRex home (~/.gorex/rexapi.sock) beats upstream rex when both exist.
+	t.Run("default home beats upstream rex", func(t *testing.T) {
+		home := t.TempDir()
+		want := makeSock(t, filepath.Join(home, ".gorex", "rexapi.sock"))
+		makeSock(t, filepath.Join(home, ".local", "share", "rex", "server.sock"))
+		if got := runProbe(t, home); got != want {
+			t.Fatalf("rexProbe = %q, want %q", got, want)
+		}
+	})
+
+	// GOREX_DIR overrides ~/.gorex, and GOREX_REXAPI_SOCKET overrides GOREX_DIR.
+	t.Run("env overrides", func(t *testing.T) {
+		home := t.TempDir()
+		makeSock(t, filepath.Join(home, ".gorex", "rexapi.sock"))
+		dir := t.TempDir()
+		dirSock := makeSock(t, filepath.Join(dir, "rexapi.sock"))
+		if got := runProbe(t, home, "GOREX_DIR="+dir); got != dirSock {
+			t.Fatalf("rexProbe with GOREX_DIR = %q, want %q", got, dirSock)
+		}
+		explicit := makeSock(t, filepath.Join(t.TempDir(), "custom.sock"))
+		if got := runProbe(t, home, "GOREX_DIR="+dir, "GOREX_REXAPI_SOCKET="+explicit); got != explicit {
+			t.Fatalf("rexProbe with GOREX_REXAPI_SOCKET = %q, want %q", got, explicit)
+		}
+	})
+
+	// Legacy Linux (~/.config/GoRex/rexapi.sock) and macOS (Application Support/GoRex/rexapi.sock).
+	t.Run("legacy paths", func(t *testing.T) {
+		home := t.TempDir()
+		linuxLegacy := makeSock(t, filepath.Join(home, ".config", "GoRex", "rexapi.sock"))
+		if got := runProbe(t, home); got != linuxLegacy {
+			t.Fatalf("rexProbe legacy linux = %q, want %q", got, linuxLegacy)
+		}
+		macLegacy := makeSock(t, filepath.Join(home, "Library", "Application Support", "GoRex", "rexapi.sock"))
+		if got := runProbe(t, home); got != macLegacy {
+			t.Fatalf("rexProbe legacy mac = %q, want %q", got, macLegacy)
+		}
+	})
+
+	// Upstream rex fallback still works when no GoRex socket is present.
+	t.Run("upstream rex fallback", func(t *testing.T) {
+		home := t.TempDir()
+		upstream := makeSock(t, filepath.Join(home, ".local", "share", "rex", "server.sock"))
+		if got := runProbe(t, home); got != upstream {
+			t.Fatalf("rexProbe upstream = %q, want %q", got, upstream)
+		}
+	})
 }

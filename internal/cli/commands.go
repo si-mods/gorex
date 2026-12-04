@@ -182,7 +182,7 @@ Usage:
   gorex [-S HOST] pair [--json]
   gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
   gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|auto|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY
-  gorex server restart | upgrade
+  gorex server status [--json] | restart | upgrade
   gorex update (Linux)
   gorex config path | config check [FILE] | config reload | config get agent-highlight [--json] | config set agent-highlight on|off
   gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
