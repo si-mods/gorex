@@ -576,20 +576,21 @@ func (a *App) tabContent(k *colors, t *Tab) {
 			return
 		}
 		if t.Zoom != nil {
-			a.paneCell(k, t, t.Zoom, whole, bounds, tr)
+			a.paneCell(k, t, t.Zoom, whole, bounds, tr, nil)
 		} else {
+			splitSig := ui.NewSignal(0)
 			type split struct {
 				n *Node
 				s share
 			}
 			var splits []split
 			t.Root.shares(whole, func(p *Pane, s share) {
-				a.paneCell(k, t, p, s, bounds, tr)
+				a.paneCell(k, t, p, s, bounds, tr, splitSig)
 			}, func(n *Node, s share) {
 				splits = append(splits, split{n, s})
 			})
 			for _, sp := range splits {
-				a.divider(k, sp.n, sp.s, bounds, tr)
+				a.divider(k, t.Root, sp.n, sp.s, bounds, tr, splitSig)
 			}
 		}
 		var minimized []*Float
@@ -688,19 +689,71 @@ func (p *Pane) restAt(rest ui.Rect) bool {
 	return moved
 }
 
+func paneShare(root *Node, target *Pane, fallback share) share {
+	found := fallback
+	root.shares(whole, func(p *Pane, s share) {
+		if p == target {
+			found = s
+		}
+	}, func(*Node, share) {})
+	return found
+}
+
+func nodeShare(root *Node, target *Node, fallback share) share {
+	found := fallback
+	root.shares(whole, func(*Pane, share) {}, func(n *Node, s share) {
+		if n == target {
+			found = s
+		}
+	})
+	return found
+}
+
 // TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // paneCell places pane p in its share s of the tab's room, which is
 // bounds, half the gap from the panes beside it.
-func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *ui.Transition) {
+func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *ui.Transition, splitSig *ui.Signal[int]) {
 	top, right, bottom, left := cellInsets(s)
-	cell := ui.Column().Key(cellKey(p.ID)).Style(ui.Style{
-		Position: style.Absolute,
-		Left:     style.Percent(s.x * 100),
-		Top:      style.Percent(s.y * 100),
-		Width:    style.Percent(s.w * 100),
-		Height:   style.Percent(s.h * 100),
-		Padding:  style.Pad(top, right, bottom, left),
-	})
+	cell := ui.Column().Key(cellKey(p.ID))
+	if splitSig != nil {
+		cell.Style(func() ui.Style {
+			rev := splitSig.Get()
+			cs := s
+			if rev > 0 {
+				cs = paneShare(t.Root, p, s)
+			}
+			ct, cr, cb, cl := cellInsets(cs)
+			st := ui.Style{
+				Position: style.Absolute,
+				Left:     style.Percent(cs.x * 100),
+				Top:      style.Percent(cs.y * 100),
+				Width:    style.Percent(cs.w * 100),
+				Height:   style.Percent(cs.h * 100),
+				Padding:  style.Pad(ct, cr, cb, cl),
+			}
+			if tr != nil && rev == 0 {
+				st.Transition = tr
+				st.Enter = pop
+				st.Exit = pop
+			}
+			return st
+		})
+	} else {
+		st := ui.Style{
+			Position: style.Absolute,
+			Left:     style.Percent(s.x * 100),
+			Top:      style.Percent(s.y * 100),
+			Width:    style.Percent(s.w * 100),
+			Height:   style.Percent(s.h * 100),
+			Padding:  style.Pad(top, right, bottom, left),
+		}
+		if tr != nil {
+			st.Transition = tr
+			st.Enter = pop
+			st.Exit = pop
+		}
+		cell.Style(st)
+	}
 	rest := ui.Rect{
 		X: bounds.X + s.x*bounds.W + left,
 		Y: bounds.Y + s.y*bounds.H + top,
@@ -708,9 +761,6 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 		H: s.h*bounds.H - top - bottom,
 	}
 	starts := p.restAt(rest) && tr != nil && tr.Size
-	if tr != nil {
-		cell.Style(ui.Style{Transition: tr, Enter: pop, Exit: pop})
-	}
 	held := a.dividerHeld || tr != nil && (starts || cell.Transitioning().Peek() || a.sidebarMoving)
 	// The size a drag's hold leaves to take follows it by a frame, which
 	// the count tells (syncSize): a hold that ends at the size it began
@@ -770,33 +820,46 @@ func glassTint(k *colors, focused bool) style.Color {
 // TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // divider is the edge between the two sides of split n, in its share s of
 // the tab's room, which is bounds: dragging it moves the split's ratio.
-func (a *App) divider(k *colors, n *Node, s share, bounds ui.Rect, tr *ui.Transition) {
-	div := ui.Box().Key(dividerKey(n.ID)).Style(ui.Style{Position: style.Absolute}).Role(ui.RoleSplitter).Label(locales.PaneDivider())
-	total := bounds.W * s.w
-	if n.Vertical {
-		total = bounds.H * s.h
-		div.Style(ui.Style{
-			Left:   style.Percent(s.x * 100),
-			Width:  style.Percent(s.w * 100),
-			Top:    style.Percent((s.y + s.h*n.Ratio) * 100),
-			Height: style.Px(gap),
-			Pose:   style.Pose{Y: -gap / 2},
-			Cursor: style.CursorResizeRow,
-		})
-	} else {
-		div.Style(ui.Style{
-			Top:    style.Percent(s.y * 100),
-			Height: style.Percent(s.h * 100),
-			Left:   style.Percent((s.x + s.w*n.Ratio) * 100),
-			Width:  style.Px(gap),
-			Pose:   style.Pose{X: -gap / 2},
-			Cursor: style.CursorResizeColumn,
-		})
-	}
+func (a *App) divider(k *colors, root, n *Node, s share, bounds ui.Rect, tr *ui.Transition, splitSig *ui.Signal[int]) {
+	div := ui.Box().Key(dividerKey(n.ID)).Role(ui.RoleSplitter).Label(locales.PaneDivider())
+	var dtr *ui.Transition
 	if tr != nil {
-		dtr := ui.Transition{Animation: tr.Animation, Position: tr.Position, Size: tr.Size, Colors: tr.Colors}
-		div.Style(ui.Style{Transition: &dtr})
+		tCopy := ui.Transition{Animation: tr.Animation, Position: tr.Position, Size: tr.Size, Colors: tr.Colors}
+		dtr = &tCopy
 	}
+	div.Style(func() ui.Style {
+		rev := splitSig.Get()
+		cs := s
+		if rev > 0 {
+			cs = nodeShare(root, n, s)
+		}
+		var st ui.Style
+		if n.Vertical {
+			st = ui.Style{
+				Position: style.Absolute,
+				Left:     style.Percent(cs.x * 100),
+				Width:    style.Percent(cs.w * 100),
+				Top:      style.Percent((cs.y + cs.h*n.Ratio) * 100),
+				Height:   style.Px(gap),
+				Pose:     style.Pose{Y: -gap / 2},
+				Cursor:   style.CursorResizeRow,
+			}
+		} else {
+			st = ui.Style{
+				Position: style.Absolute,
+				Top:      style.Percent(cs.y * 100),
+				Height:   style.Percent(cs.h * 100),
+				Left:     style.Percent((cs.x + cs.w*n.Ratio) * 100),
+				Width:    style.Px(gap),
+				Pose:     style.Pose{X: -gap / 2},
+				Cursor:   style.CursorResizeColumn,
+			}
+		}
+		if dtr != nil && rev == 0 {
+			st.Transition = dtr
+		}
+		return st
+	})
 	var dragging bool
 	var lastPos ui.Point
 	div.OnPointer(func(ev ui.PointerEvent) {
@@ -815,7 +878,15 @@ func (a *App) divider(k *colors, n *Node, s share, bounds ui.Rect, tr *ui.Transi
 			lastPos = ev.Window
 			a.dividerNow = true
 		case ui.PointerMove:
-			if !dragging || total <= 0 {
+			if !dragging {
+				return
+			}
+			cs := nodeShare(root, n, s)
+			total := bounds.W * cs.w
+			if n.Vertical {
+				total = bounds.H * cs.h
+			}
+			if total <= 0 {
 				return
 			}
 			d := ev.Window.X - lastPos.X
@@ -827,12 +898,14 @@ func (a *App) divider(k *colors, n *Node, s share, bounds ui.Rect, tr *ui.Transi
 			if d != 0 {
 				n.Ratio = min(max(n.Ratio+d/total, 0.08), 0.92)
 				a.dividerDrag = true
-				a.changed()
-				a.invalidate()
+				splitSig.Set(splitSig.Peek() + 1)
 			}
 		case ui.PointerRelease:
 			if dragging {
 				dragging = false
+				a.dividerDrag = false
+				a.dividerNow = false
+				a.changed()
 				a.invalidate()
 			}
 		}

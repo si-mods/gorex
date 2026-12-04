@@ -337,32 +337,38 @@ func (a *App) sidebarDrawer(k *colors, right bool, open float32) {
 		return
 	}
 	winW := c.Size().Peek().Width
-	full := sidebarWidthIn(winW) + gap
-	drawerStyle := ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true}
-	if open < 1 {
-		drawerStyle.Overflow = style.Clip
-	}
-	drawer := ui.Row().Key("sidebar-drawer").Style(drawerStyle)
-	drawer.Children(func() {
-		inStyle := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(full), Align: style.Stretch}
-		if right {
-			inStyle.Left = style.Px(0)
-		} else {
-			inStyle.Right = style.Px(0)
+	wSig := ui.NewSignal(sidebarWidthIn(winW))
+	drawer := ui.Row().Key("sidebar-drawer").Style(func() ui.Style {
+		full := wSig.Get() + gap
+		st := ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true}
+		if open < 1 {
+			st.Overflow = style.Clip
 		}
-		ui.Row().Style(inStyle).Children(func() { a.sidebarParts(k, right) })
+		return st
+	})
+	drawer.Children(func() {
+		ui.Row().Style(func() ui.Style {
+			full := wSig.Get() + gap
+			st := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(full), Align: style.Stretch}
+			if right {
+				st.Left = style.Px(0)
+			} else {
+				st.Right = style.Px(0)
+			}
+			return st
+		}).Children(func() { a.sidebarParts(k, right, wSig) })
 	})
 }
 
 // sidebarParts are the sidebar and its edge, the edge inside.
-func (a *App) sidebarParts(k *colors, right bool) {
+func (a *App) sidebarParts(k *colors, right bool, wSig *ui.Signal[float32]) {
 	if right {
-		a.sidebarEdge(k, true)
-		a.sidebar(k, true)
+		a.sidebarEdge(k, true, wSig)
+		a.sidebar(k, true, wSig)
 		return
 	}
-	a.sidebar(k, false)
-	a.sidebarEdge(k, false)
+	a.sidebar(k, false, wSig)
+	a.sidebarEdge(k, false, wSig)
 }
 
 // paneBar is the title bar over the panes beside a sidebar: the sidebar's
@@ -438,17 +444,18 @@ func (a *App) sidebarButton(k *colors, right bool) {
 // (projectsList); the settings' button, New Project and the host's at its
 // foot. With own controls on the left, its head holds the space picker
 // beside the button, and the pane bar has the title buttons.
-func (a *App) sidebar(k *colors, right bool) {
+func (a *App) sidebar(k *colors, right bool, wSig *ui.Signal[float32]) {
 	c := ui.Current()
 	k = sidebarPalette(k, c.Theme().Dark)
 	bar := c.TitleBar().Peek()
 	picker := a.st != nil
 	unified := !right && ownControls
-	winW := c.Size().Peek().Width
 	// A theme's sideBar.background is the column's face under its rows,
 	// and titleBar.background the face of its head, each with the text
 	// of its lightness (docs/DSK-012-theme-shaders.md, New roles).
-	col := ui.Column().Style(ui.Style{Width: style.Px(sidebarWidthIn(winW)), NoShrink: true, MinHeight: style.Px(0)})
+	col := ui.Column().Style(func() ui.Style {
+		return ui.Style{Width: style.Px(wSig.Get()), NoShrink: true, MinHeight: style.Px(0)}
+	})
 	k, face, ok := themedFace(k, roleSideBarBackground)
 	if ok {
 		paintFace(col, k, roleSideBarBackground, face)
@@ -559,7 +566,7 @@ func listReach(right bool) (r, l float32) {
 
 // sidebarEdge is the sidebar's inner edge, which drags its width; a double
 // click gives it its default width back.
-func (a *App) sidebarEdge(k *colors, right bool) {
+func (a *App) sidebarEdge(k *colors, right bool, wSig *ui.Signal[float32]) {
 	c := ui.Current()
 	e := ui.Column().Key("sidebar-edge").Style(ui.Style{Width: style.Px(gap), NoShrink: true, Cursor: style.CursorResizeColumn, ZIndex:
 	// Over the list, whose box reaches over the edge (listReach), so the
@@ -575,8 +582,11 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 		}
 	}
 	// The width follows the pointer from where the drag began, so that the
-	// edge comes back under it after a bound stopped it.
+	// edge comes back under it after a bound stopped it. Updating wSig
+	// instead of calling a.invalidate() keeps this element mounted so
+	// MyGo retains pointer capture for the whole drag.
 	hovered := ui.NewSignal(false)
+	dragging := ui.NewSignal(false)
 	e.OnHover(func(in bool) { hovered.Set(in) })
 	e.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -587,10 +597,12 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 			if ev.Clicks >= 2 {
 				prefs.SidebarWidth = 0
 				saveSettings()
+				wSig.Set(sidebarWidthIn(c.Size().Peek().Width))
 				a.invalidate()
 				return
 			}
 			a.edgeDrag = true
+			dragging.Set(true)
 			a.edgeFrom = sidebarWidthIn(c.Size().Peek().Width)
 			a.edgeMoved = ev.Window.X
 		case ui.PointerMove:
@@ -601,22 +613,23 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 			if right {
 				dx = -dx
 			}
-			if dx != 0 {
-				w := c.Size().Peek().Width
-				prefs.SidebarWidth = min(max(a.edgeFrom+dx, sidebarMinW), sidebarMax(w))
-				a.invalidate()
+			w := min(max(a.edgeFrom+dx, sidebarMinW), sidebarMax(c.Size().Peek().Width))
+			if w != prefs.SidebarWidth {
+				prefs.SidebarWidth = w
+				wSig.Set(w)
 			}
 		case ui.PointerRelease:
 			if !a.edgeDrag {
 				return
 			}
 			a.edgeDrag = false
+			dragging.Set(false)
 			saveSettings()
 			a.invalidate()
 		}
 	})
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
-		if hovered.Get() || a.edgeDrag {
+		if hovered.Get() || dragging.Get() {
 			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, k.iconMuted.Alpha(0.6), 1.5)
 		}
 	})
