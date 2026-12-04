@@ -117,6 +117,7 @@ func (a *App) fetchIconPackRegistry() {
 				iconPacksUI.regErr = ""
 			}
 			iconPacksUI.mu.Unlock()
+			settingsInvalidate()
 		}
 		if win != nil {
 			win.Update(apply)
@@ -185,6 +186,7 @@ func (a *App) installIconPack(rp iconpack.RegistryPack, update bool) {
 				iconPacksUI.actionErr = err.Error()
 			}
 			iconPacksUI.mu.Unlock()
+			settingsInvalidate()
 		}
 		if win != nil {
 			win.Update(apply)
@@ -235,17 +237,15 @@ func (a *App) iconPacksSettings(k *colors) {
 	}
 	settingsGroup(k, locales.SettingsIconPacksInstalled(), "", actionErr, func() {
 		settingRow(k, locales.SettingsIconPackPriority(), "", func() {
-			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep prio in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Segmented(&prio, locales.SettingsIconPackPriorityPack(), locales.SettingsIconPackPriorityOSC()).Label(locales.SettingsIconPackPriority()).Changed() {
+			ui.Segmented(intSig(&prio, func() {
 				next := "pack"
 				if prio == 1 {
 					next = "osc"
 				}
 				a.setPref(func(s *settings) { s.IconPackPriority = next })
 				reloadIconPacks(a.luaConfig)
-			}
+				settingsInvalidate()
+			}), locales.SettingsIconPackPriorityPack(), locales.SettingsIconPackPriorityOSC()).Label(locales.SettingsIconPackPriority())
 		})
 		if len(installed) == 0 {
 			groupRow(k, "installed-empty").Children(func() {
@@ -258,11 +258,9 @@ func (a *App) iconPacksSettings(k *colors) {
 			groupRow(k, "installed-"+s.ID).Children(func() {
 				title := cmp.Or(s.Name, s.ID)
 				rowLine(k, title, func() {
+					s := s
 					enabled := slices.Contains(prefs.IconPacks, s.ID)
-					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
-					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-					if ui.Switch(&enabled).Label(title).Changed() {
+					ui.Switch(boolSig(&enabled, func() {
 						a.setPref(func(st *settings) {
 							if enabled {
 								if !slices.Contains(st.IconPacks, s.ID) {
@@ -273,8 +271,8 @@ func (a *App) iconPacksSettings(k *colors) {
 							}
 						})
 						reloadIconPacks(a.luaConfig)
-					}
-					// TODO(mygo 1.0): this handler changes iconPacksUI.actionErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						settingsInvalidate()
+					}), "").Label(title)
 					ui.Button(locales.SettingsIconPacksRemove()).OnClick(func() {
 						if err := iconpack.Remove(iconpack.Dir(), s.ID); err != nil {
 							iconPacksUI.mu.Lock()
@@ -286,6 +284,7 @@ func (a *App) iconPacksSettings(k *colors) {
 							})
 							a.refreshInstalledIconPacks()
 						}
+						settingsInvalidate()
 					})
 				})
 				sub := s.ID
@@ -324,8 +323,8 @@ func (a *App) iconPacksSettings(k *colors) {
 	settingsGroup(k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
 		groupRow(k, "registry-toolbar").Children(func() {
 			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-				box, in := searchField(k, &iconPacksUI.query, fieldRegular, nil)
-				box.Grow(1).MinWidth(0)
+				box, in := searchField(k, &iconPacksUI.query, fieldRegular, settingsInvalidate)
+				box.Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
 				in.Placeholder(locales.SettingsIconPacksSearch()).Label(locales.SettingsIconPacksSearch())
 				ui.Button(locales.SettingsIconPacksRefresh()).OnClick(func() {
 					a.fetchIconPackRegistry()
@@ -440,11 +439,9 @@ func (a *App) extensionsGroup(k *colors, exts []ext.Installed) {
 			groupRow(k, "ext-"+s.ID).Children(func() {
 				title := cmp.Or(s.Name, s.ID)
 				rowLine(k, title, func() {
+					s := s
 					enabled := !slices.Contains(prefs.DisabledExts, s.ID)
-					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
-					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-					if ui.Switch(&enabled).Label(title).Changed() {
+					ui.Switch(boolSig(&enabled, func() {
 						a.setPref(func(st *settings) {
 							if enabled {
 								st.DisabledExts = slices.DeleteFunc(st.DisabledExts, func(x string) bool { return x == s.ID })
@@ -453,8 +450,8 @@ func (a *App) extensionsGroup(k *colors, exts []ext.Installed) {
 							}
 						})
 						a.reloadExtPacks()
-					}
-					// TODO(mygo 1.0): this handler changes iconPacksUI.actionErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						settingsInvalidate()
+					}), "").Label(title)
 					ui.Button(locales.SettingsIconPacksRemove()).Label(locales.SettingsIconPacksRemove() + " " + title).OnClick(func() {
 						if err := ext.Remove(ext.Dir(config.Dir()), s.ID); err != nil {
 							iconPacksUI.mu.Lock()
@@ -467,6 +464,7 @@ func (a *App) extensionsGroup(k *colors, exts []ext.Installed) {
 							a.reloadExtPacks()
 							a.refreshInstalledIconPacks()
 						}
+						settingsInvalidate()
 					})
 				})
 				sub := extensionKind(iconpack.KindExtension) + " · " + s.ID
@@ -571,10 +569,9 @@ func (a *App) useTheme(id string) {
 	}
 	iconPacksUI.mu.Unlock()
 	for _, o := range a.peers() {
-		if o.win != nil {
-			o.win.Update(func() {})
-		}
+		o.invalidate()
 	}
+	settingsInvalidate()
 }
 
 // removeTheme deletes an installed theme, and goes back to the built-in
@@ -584,10 +581,12 @@ func (a *App) removeTheme(id string) {
 		iconPacksUI.mu.Lock()
 		iconPacksUI.themeErr = err.Error()
 		iconPacksUI.mu.Unlock()
+		settingsInvalidate()
 		return
 	}
 	if prefs.Theme == id {
 		a.useTheme("")
 	}
 	a.refreshInstalledIconPacks()
+	settingsInvalidate()
 }

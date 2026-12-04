@@ -312,30 +312,27 @@ func (a *App) lanRow(k *colors) {
 	row := groupRow(k, "lan").Style(ui.Style{Gap: 10})
 	if page.focusLAN {
 		page.focusLAN = false
-		// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-		row.ScrollIntoView()
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
 	row.Children(func() {
 		apiLine(k, locales.RemoteLanSwitch(), false, func() {
 			statusLine(k, dot, label).Selectable()
 		}, func() {
-			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Switch(&on).Key("lan").Label(locales.RemoteLanSwitch()).Changed() {
+			ui.Switch(boolSig(&on, func() {
 				next := conf
 				next.Enabled = on
 				if on {
 					next = next.WithDefaults()
 					if next.Listen == "" {
 						page.lanErr = locales.RemoteLanNoAddress()
+						settingsInvalidate()
 						return
 					}
 					page.lanListen, page.lanEdited = next.Listen, false
 				}
 				saveLAN(next)
-			}
+				settingsInvalidate()
+			}), "").Key("lan").Label(locales.RemoteLanSwitch())
 		})
 		// Not dimmed: its color is its meaning.
 		if page.lanErr != "" {
@@ -357,20 +354,18 @@ func (a *App) lanRow(k *colors) {
 		}
 		more.Children(func() {
 			rowLine(k, locales.RemoteLanListenOn(), func() {
-				// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-				// TODO(mygo 1.0): .Font(monoFamily()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-				if textField(k, &page.lanListen, fieldRegular).Placeholder("192.168.1.20:7297").
-					Label(locales.RemoteLanAddress()).Style(ui.Style{Font: monoFamily(), Width: 200}).Changed() {
+				settingsTextField(k, &page.lanListen, fieldRegular, func() {
 					page.lanEdited = true
-				}
-				// TODO(mygo 1.0): this handler changes page.lanEdited, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					settingsInvalidate()
+				}).Placeholder("192.168.1.20:7297").
+					Label(locales.RemoteLanAddress()).Style(ui.Style{Font: monoFamily(), Width: 200})
 				ui.Button(locales.RemoteLanSave()).Key("lan-save").Disabled(!page.lanEdited).OnClick(func() {
 					next := conf
 					next.Listen = strings.TrimSpace(page.lanListen)
 					if saveLAN(next) {
 						page.lanEdited = false
 					}
+					settingsInvalidate()
 				})
 			})
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -392,14 +387,12 @@ func (a *App) lanRow(k *colors) {
 				})
 			}
 			ui.Row().Style(ui.Style{Gap: 10, Align: style.Center}).Children(func() {
-				// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-				textField(k, &page.lanAdd, fieldRegular).Placeholder(locales.RemoteLanAddPlaceholder()).Style(ui.Style{Grow: 1})
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if ui.Button(locales.RemoteLanAdd()).Key("lan-add-btn").Disabled(strings.TrimSpace(page.lanAdd) == "").Clicked() {
+				settingsTextField(k, &page.lanAdd, fieldRegular, settingsInvalidate).Placeholder(locales.RemoteLanAddPlaceholder()).Style(ui.Style{Grow: 1})
+				ui.Button(locales.RemoteLanAdd()).Key("lan-add-btn").Disabled(strings.TrimSpace(page.lanAdd) == "").OnClick(func() {
 					p, err := rexapi.ParseNetwork(page.lanAdd)
 					if err != nil {
 						page.lanErr = err.Error()
+						settingsInvalidate()
 						return
 					}
 					next := conf
@@ -409,7 +402,8 @@ func (a *App) lanRow(k *colors) {
 					if saveLAN(next) {
 						page.lanAdd = ""
 					}
-				}
+					settingsInvalidate()
+				})
 			})
 		})
 		rowHint(k, locales.RemoteLanNote())
@@ -426,11 +420,13 @@ func apiRow(k *colors, title string, mono bool, under, control func()) {
 func apiLine(k *colors, title string, mono bool, under, control func()) {
 	ui.Row().Style(ui.Style{Gap: 12, Align: style.Center}).Children(func() {
 		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: 2}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			t := ui.Text(title).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+			st := ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, MaxLines: 1, Ellipsis: "…"}
 			if mono {
-				// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				t.Font(monoFamily()).Selectable()
+				st.Font = monoFamily()
+			}
+			t := ui.Text(title).Style(st)
+			if mono {
+				t.Selectable()
 			}
 			under()
 		})
@@ -711,17 +707,13 @@ func tileLine(k *colors, glyph, title string, under, control func()) {
 
 // remoteSwitch is a row of the Remote page's first group: a switch of the
 // server's, its title, and its hint under them.
-func remoteSwitch(k *colors, key, title, hint string, on *bool, disabled bool) bool {
-	changed := false
+func remoteSwitch(k *colors, key, title, hint string, on *bool, disabled bool, onChange func()) {
 	groupRow(k, nil).Children(func() {
 		rowLine(k, title, func() {
-			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			changed = ui.Switch(on).Key(key).Label(title).Disabled(disabled).Changed()
+			ui.Switch(boolSig(on, onChange), "").Key(key).Label(title).Disabled(disabled)
 		})
 		rowHint(k, hint)
 	})
-	return changed
 }
 
 func (a *App) remoteSettings(k *colors) {
@@ -759,29 +751,28 @@ func (a *App) remoteControlServer(k *colors) {
 	conf := page.ts
 	groupRow(k, nil).Children(func() {
 		rowLine(k, locales.RemoteTailscaleControl(), func() {
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): .Font(monoFamily()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if textField(k, &page.tsURL, fieldRegular).Placeholder(locales.RemoteTailscalePlaceholder()).
-				Label(locales.RemoteTailscaleControl()).Style(ui.Style{Font: monoFamily(), Width: 260}).Changed() {
+			settingsTextField(k, &page.tsURL, fieldRegular, func() {
 				page.tsEdited, page.tsErr = true, ""
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Button(locales.RemoteLanSave()).Key("ts-save").Disabled(!page.tsEdited).Clicked() {
+				settingsInvalidate()
+			}).Placeholder(locales.RemoteTailscalePlaceholder()).
+				Label(locales.RemoteTailscaleControl()).Style(ui.Style{Font: monoFamily(), Width: 260})
+			ui.Button(locales.RemoteLanSave()).Key("ts-save").Disabled(!page.tsEdited).OnClick(func() {
 				url := strings.TrimSpace(page.tsURL)
 				if url != "" && !tailnode.ValidControlURL(url) {
 					page.tsErr = locales.RemoteTailscaleInvalid()
+					settingsInvalidate()
 					return
 				}
 				next := conf
 				next.ControlURL = url
 				if err := rexapi.SaveTailscale(rexapi.TailnetDir(), next); err != nil {
 					page.tsErr = err.Error()
+					settingsInvalidate()
 					return
 				}
 				page.ts, page.tsErr, page.tsEdited = next, "", false
-			}
+				settingsInvalidate()
+			})
 		})
 		rowHint(k, locales.RemoteTailscaleNote())
 		// A saved control server this version refuses, such as a
@@ -820,17 +811,14 @@ func (a *App) remoteHeader(k *colors, st rex.RemoteStatus) {
 					ui.Text(locales.RemoteConnect()).Style(ui.Style{FontSize: fontTitle, FontWeight: 600, TextColor: k.text})
 					statusLine(k, dot, label)
 				})
-				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-				sw := ui.Switch(&on).Key("allow").Label(locales.RemoteConnect()).Disabled(page.unreachable || page.busy)
-				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-				if sw.Changed() {
+				ui.Switch(boolSig(&on, func() {
 					if on {
 						a.remoteDo((*rex.Client).EnableRemote, nil)
 					} else {
 						a.remoteDo((*rex.Client).DisableRemote, nil)
 					}
-				}
+					settingsInvalidate()
+				}), "").Key("allow").Label(locales.RemoteConnect()).Disabled(page.unreachable || page.busy)
 			})
 			rowHint(k, detail)
 			if page.err != nil {
@@ -847,7 +835,7 @@ func (a *App) remoteHeader(k *colors, st rex.RemoteStatus) {
 func (a *App) remoteReachable(k *colors, st rex.RemoteStatus) {
 	page := &remoteUI
 	on := st.ReachableAt != ""
-	if remoteSwitch(k, "reachable", locales.RemoteReachableTitle(), locales.RemoteReachableNote(strconv.Itoa(rex.RemotePort)), &on, page.busy) {
+	remoteSwitch(k, "reachable", locales.RemoteReachableTitle(), locales.RemoteReachableNote(strconv.Itoa(rex.RemotePort)), &on, page.busy, func() {
 		ip := ""
 		if on {
 			ip = "auto"
@@ -857,29 +845,30 @@ func (a *App) remoteReachable(k *colors, st rex.RemoteStatus) {
 				if !on {
 					page.reach, page.reachEdited, page.reachErr = "", false, ""
 				}
+				settingsInvalidate()
 			})
-	}
+	})
 	groupRow(k, "reachable-address").Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.ReachableAt != "" {
 			rowLine(k, locales.RemoteReachableAddress(), func() {
-				// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-				// TODO(mygo 1.0): .Font(monoFamily()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-				if textField(k, &page.reach, fieldRegular).Placeholder("192.0.2.10").
-					Label(locales.RemoteReachableAddress()).Style(ui.Style{Font: monoFamily(), Width: 160}).Changed() {
+				settingsTextField(k, &page.reach, fieldRegular, func() {
 					page.reachEdited, page.reachErr = true, ""
-				}
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-				if ui.Button(locales.RemoteLanSave()).Key("reach-save").Label(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()).Disabled(!page.reachEdited || page.busy).Clicked() {
+					settingsInvalidate()
+				}).Placeholder("192.0.2.10").
+					Label(locales.RemoteReachableAddress()).Style(ui.Style{Font: monoFamily(), Width: 160})
+				ui.Button(locales.RemoteLanSave()).Key("reach-save").Label(locales.RemoteReachableAddress() + ": " + locales.RemoteLanSave()).Disabled(!page.reachEdited || page.busy).OnClick(func() {
 					ip, err := rex.NormalizeReachable(strings.TrimSpace(page.reach))
 					if err != nil || ip == "" {
 						page.reachErr = locales.RemoteReachableInvalid()
+						settingsInvalidate()
 						return
 					}
 					a.remoteDo(func(srv *rex.Client) error { return srv.SetReachable(ip) },
-						func() { page.reach, page.reachEdited = ip, false })
-				}
+						func() {
+							page.reach, page.reachEdited = ip, false
+							settingsInvalidate()
+						})
+				})
 			})
 		}
 		if page.reachErr != "" {
@@ -951,8 +940,7 @@ func (a *App) remoteDevices(k *colors, st rex.RemoteStatus) {
 			groupRow(k, nil).Children(func() {
 				tileLine(k, "plus", locales.RemotePairTitle(), func() {
 					statusLine(k, k.attention, locales.RemotePairWaiting(pairingLeft(st.Pairing.ExpiresAt, c.Now())))
-					// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-					c.After(time.Second)
+					c.After(time.Second, settingsInvalidate)
 				}, func() {
 					ui.Button(locales.RemotePairStop()).Key("pair-stop").Disabled(page.busy).OnClick(func() {
 						a.remoteDo((*rex.Client).StopPairing, nil)
@@ -1009,10 +997,10 @@ func (a *App) remoteDevices(k *colors, st rex.RemoteStatus) {
 						})
 					}
 				}
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if st.Running && ui.PrimaryButton(locales.RemoteRexGoQR()).Key("rexgo-qr").Disabled(page.busy).Clicked() {
-					a.openRexGoQR()
+				if st.Running {
+					ui.PrimaryButton(locales.RemoteRexGoQR()).Key("rexgo-qr").Disabled(page.busy).OnClick(func() {
+						a.openRexGoQR()
+					})
 				}
 			})
 		})
@@ -1099,25 +1087,26 @@ func (a *App) addByKey(k *colors, st rex.RemoteStatus) {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Text(locales.RemoteAddByKey()).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text})
 		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if textField(k, &page.name, fieldRegular).Placeholder(locales.RemoteNamePlaceholder()).Label(locales.RemoteNameLabel()).Style(ui.Style{Width: 150, NoShrink: true}).Changed() {
+			clearAddErr := func() {
 				page.addErr = false
+				settingsInvalidate()
 			}
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if textField(k, &page.key, fieldRegular).Placeholder("nodekey:…").Label(locales.RemoteKeyLabel()).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Changed() {
-				page.addErr = false
-			}
-			// TODO(mygo 1.0): this handler changes page.addingKey, page.addErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			settingsTextField(k, &page.name, fieldRegular, clearAddErr).Placeholder(locales.RemoteNamePlaceholder()).Label(locales.RemoteNameLabel()).Style(ui.Style{Width: 150, NoShrink: true})
+			settingsTextField(k, &page.key, fieldRegular, clearAddErr).Placeholder("nodekey:…").Label(locales.RemoteKeyLabel()).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
 			ui.Button(locales.RemoteCancel()).Key("add-cancel").OnClick(func() {
 				page.addingKey, page.addErr = false, false
+				settingsInvalidate()
 			})
 			ui.Button(locales.RemoteAdd()).Disabled(page.busy).OnClick(func() {
 				if page.addErr = validateNewClient(page.name, page.key, st.Allowed) != ""; !page.addErr {
 					name, pub := strings.TrimSpace(page.name), strings.TrimSpace(page.key)
 					a.remoteDo(func(srv *rex.Client) error { return srv.AllowRemote(name, pub) },
-						func() { page.name, page.key = "", "" })
+						func() {
+							page.name, page.key = "", ""
+							settingsInvalidate()
+						})
+				} else {
+					settingsInvalidate()
 				}
 			})
 		})
@@ -1140,24 +1129,21 @@ func (a *App) remoteDetails(k *colors, st rex.RemoteStatus) {
 		label = locales.RemoteHideDetails()
 	}
 	row := groupRow(k, "details").Style(ui.Style{Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(page.details).Label(label)
-	// TODO(mygo 1.0): this handler changes page.details, page.reveal, page.confirm, page.st.Address, page.st.ReachableAddress, page.revealDirect, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	row.OnClick(func() {
 		page.details = !page.details
 		page.reveal, page.confirm, page.st.Address, page.st.ReachableAddress = false, false, "", ""
 		page.revealDirect = false
+		settingsInvalidate()
 	})
 	row.Children(func() {
 		ui.Row().Style(ui.Style{Gap: 6, Align: style.Center}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.accent})
-			// TODO(mygo 1.0): glyphIcon no longer takes a context: give the key to the element it makes with .Key
 			chevron := glyphIcon("chevron-down", 11, k.accent).Style(ui.Style{NoShrink: true})
 			turn := float32(-90)
 			if page.details {
 				turn = 0
 			}
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			chevron.Rotate(animated(chevron, "fold", turn))
+			chevron.Style(ui.Style{Pose: style.Pose{Rotate: animated(chevron, "fold", turn)}})
 		})
 	})
 	if !page.details {
@@ -1178,9 +1164,10 @@ func (a *App) remoteDetails(k *colors, st rex.RemoteStatus) {
 		if st.Tailnet.Side == rex.TailnetBuiltin {
 			note = locales.TailnetModeNoteBuiltin()
 		}
-		if remoteSwitch(k, "system-tailscale", locales.TailnetMode(), note, &tailnet, page.unreachable || page.busy) {
+		remoteSwitch(k, "system-tailscale", locales.TailnetMode(), note, &tailnet, page.unreachable || page.busy, func() {
 			a.remoteDo(func(srv *rex.Client) error { return srv.SetTailnet(tailnet) }, nil)
-		}
+			settingsInvalidate()
+		})
 		a.remoteTailnet(k, st.Tailnet)
 	}
 	a.remoteControlServer(k)
@@ -1195,9 +1182,9 @@ func (a *App) remoteDetails(k *colors, st rex.RemoteStatus) {
 		} else {
 			groupRow(k, nil).Children(func() {
 				rowLine(k, locales.RemoteAddByKey(), func() {
-					// TODO(mygo 1.0): this handler changes page.addingKey, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.RemoteAddByKeyAsk()).Key("add-key").OnClick(func() {
 						page.addingKey = true
+						settingsInvalidate()
 					})
 				})
 			})
@@ -1228,14 +1215,16 @@ func (a *App) remoteDetails(k *colors, st rex.RemoteStatus) {
 				// Rex pairs by this machine's QR code; until an address
 				// serves it, the way to set it up is the local network's
 				// listener, in the Local API group above.
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if tailnet, lan := localRexPairs(); tailnet != "" || lan != "" {
 					ui.Button(locales.HostsRexQR()).Key("local-rex-qr").OnClick(func() {
 						a.openLocalPairQR()
+						settingsInvalidate()
 					})
-				} else if ui.Button(locales.HostsSetUpRex()).Key("setup-rex").Clicked() {
-					remoteUI.focusLAN = true
+				} else {
+					ui.Button(locales.HostsSetUpRex()).Key("setup-rex").OnClick(func() {
+						remoteUI.focusLAN = true
+						settingsInvalidate()
+					})
 				}
 				ui.Button(copyLabel("mine")).Key("copy-mine").Disabled(page.myKey == "").OnClick(func() {
 					copyText("mine", page.myKey)
@@ -1276,24 +1265,26 @@ func (a *App) remoteAddress(k *colors, direct bool) {
 				return
 			}
 			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, NoShrink: true}).Children(func() {
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if *reveal {
-					// TODO(mygo 1.0): this handler changes *reveal, *addr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.RemoteHide()).Key("hide-" + copyKey).OnClick(func() {
 						*reveal, *addr = false, ""
+						settingsInvalidate()
 					})
-				} else if ui.Button(locales.RemoteShow()).Key("show-" + copyKey).Clicked() {
-					*reveal = true
-					a.fetchRemote()
+				} else {
+					ui.Button(locales.RemoteShow()).Key("show-" + copyKey).OnClick(func() {
+						*reveal = true
+						a.fetchRemote()
+						settingsInvalidate()
+					})
 				}
 				ui.Button(copyLabel(copyKey)).Key("copy-" + copyKey).OnClick(func() {
 					a.copyAddress(direct)
 				})
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if !direct && ui.Button(locales.RemoteRegenerateAsk()).Clicked() {
-					page.confirm = true
+				if !direct {
+					ui.Button(locales.RemoteRegenerateAsk()).OnClick(func() {
+						page.confirm = true
+						settingsInvalidate()
+					})
 				}
 			})
 		})
@@ -1360,23 +1351,21 @@ func (a *App) remoteRelay(k *colors) {
 	page := &remoteUI
 	groupRow(k, nil).Children(func() {
 		rowLine(k, locales.RemoteRelay(), func() {
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): .Font(monoFamily()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if textField(k, &page.relay, fieldRegular).Placeholder(locales.RemoteRelayPlaceholder()).
-				Label(locales.RemoteRelay()).Style(ui.Style{Font: monoFamily(), Width: 220}).Changed() {
+			settingsTextField(k, &page.relay, fieldRegular, func() {
 				page.relayEdited, page.relayErr = true, ""
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Button(locales.RemoteLanSave()).Key("relay-save").Disabled(!page.relayEdited || page.busy).Clicked() {
+				settingsInvalidate()
+			}).Placeholder(locales.RemoteRelayPlaceholder()).
+				Label(locales.RemoteRelay()).Style(ui.Style{Font: monoFamily(), Width: 220})
+			ui.Button(locales.RemoteLanSave()).Key("relay-save").Disabled(!page.relayEdited || page.busy).OnClick(func() {
 				relay, err := rex.NormalizeRelay(page.relay)
 				if err != nil {
 					page.relayErr = locales.RemoteRelayInvalid()
+					settingsInvalidate()
 					return
 				}
 				a.saveRelay(relay)
-			}
+				settingsInvalidate()
+			})
 		})
 		if page.relayErr != "" {
 			rowError(k, page.relayErr)

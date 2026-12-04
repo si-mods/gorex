@@ -92,13 +92,10 @@ func (a *App) integrationsSettings(k *colors) {
 					rowHint(k, locales.SettingsIntegrateAgentsHint())
 				})
 				ui.Row().Style(ui.Style{Gap: 8, Align: s.Center, NoShrink: true}).Children(func() {
-					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep integrated in a *ui.Signal and pass it
-					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if ui.Switch(&integrated).Label(locales.SettingsIntegrateAgents()).Changed() {
+					ui.Switch(boolSig(&integrated, func() {
 						a.setAgentIntegration(integrated)
-					}
+						settingsInvalidate()
+					}), "").Label(locales.SettingsIntegrateAgents())
 				})
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -116,13 +113,10 @@ func (a *App) integrationsSettings(k *colors) {
 		}
 		row.Children(func() {
 			rowLine(k, locales.SettingsAutoNamePanes(), func() {
-				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep paneNaming in a *ui.Signal and pass it
-				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-				sw := ui.Switch(&paneNaming).Label(locales.SettingsAutoNamePanes()).Disabled(!st.Integrated)
-				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-				if sw.Changed() {
+				ui.Switch(boolSig(&paneNaming, func() {
 					a.setAgentPaneNaming(paneNaming)
-				}
+					settingsInvalidate()
+				}), "").Label(locales.SettingsAutoNamePanes()).Disabled(!st.Integrated)
 			})
 			rowHint(k, locales.SettingsAutoNamePanesHint())
 		})

@@ -124,5 +124,5 @@ func fieldFocusRing(e ui.Element, k *colors) ui.Element {
 // dialogPanel styles a frosted modal dialog panel of width w with the
 // standard padding, radius, border, and dialog shadow.
 func dialogPanel(panel ui.Element, k *colors, w float32) ui.Element {
-	return dialogShadow(glassPanel(panel.Style(ui.Style{Width: s.Px(w), Padding: s.Pad(20), Radius: s.Round(k.radius(radiusXXL))}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+	return dialogShadow(glassPanel(panel.Style(ui.Style{Width: s.Px(w), Padding: s.Pad(20), Radius: k.radius(radiusXXL)}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
 }

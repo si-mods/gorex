@@ -238,13 +238,13 @@ func (a *App) inboxButtonWith(k *colors, popover bool, items []inboxItem, sum in
 			ui.Text(badge).Style(ui.Style{FontSize: fontCaption, FontWeight: 700, TextColor: fg, MaxLines: 1})
 		})
 	}).Tooltip(tip(label, &cmdInbox))
-	// TODO(mygo 1.0): this handler changes a.inboxOpen, a.inboxMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
 		if popover {
 			a.inboxOpen = !a.inboxOpen
 		} else {
 			a.inboxMode = !a.inboxMode
 		}
+		a.invalidate()
 	})
 	if popover {
 		a.inboxPopover(k, b, items, sum)
@@ -258,7 +258,7 @@ func (a *App) inboxButtonWith(k *colors, popover bool, items []inboxItem, sum in
 type inboxSurface struct {
 	closePopover bool
 	active       func(ui.Element, *colors) *colors
-	hover        func(ui.Element, *colors) *colors
+	hoverBg      func(*colors) style.Color
 }
 
 var sidebarInboxSurface = inboxSurface{
@@ -266,17 +266,15 @@ var sidebarInboxSurface = inboxSurface{
 		paintFace(e, k, roleTabActiveBackground, k.tabActive)
 		return surface(k, roleTabActiveBackground).on(k)
 	},
-	hover: func(e ui.Element, k *colors) *colors {
-		paintFace(e, k, roleTabHoverBackground, hoverFace(k))
-		return sidebarHoverColors(k)
+	hoverBg: func(k *colors) style.Color {
+		return hoverFace(k)
 	},
 }
 
 var popoverInboxSurface = inboxSurface{
 	closePopover: true,
-	hover: func(e ui.Element, k *colors) *colors {
-		e.Background(k.hover)
-		return k
+	hoverBg: func(k *colors) style.Color {
+		return k.hover
 	},
 }
 
@@ -285,14 +283,19 @@ func (a *App) inboxPopover(k *colors, anchor ui.Element, items []inboxItem, sum 
 	c := ui.Current()
 	popoverBase(anchor, &a.inboxOpen, func(panel ui.Element, _ bool) {
 		k := k.window()
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		_, winH := c.Size()
+		winH := c.Size().Get().Height
 		room := winH - 24
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(14).Radius(k.radius(radiusXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		panel.Style(ui.Style{
+			Margin:    style.Pad(8, 0, 0, 0),
+			MaxHeight: style.Px(room),
+			Width:     style.Px(340),
+			Padding:   style.Pad(14),
+			Radius:    k.radius(radiusXL),
+		})
+		popoverShadow(glassPanel(panel, k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
 		ui.ScrollView().Style(ui.Style{MinHeight: style.Px(0)}).Children(func() {
 			a.inboxList(k, items, sum, popoverInboxSurface)
 		})
@@ -329,17 +332,16 @@ func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, style.Color) {
 // muted label, hairline rule, trailing count, and disclosure chevron.
 func (a *App) inboxShelfHeader(k *colors, key, title string, count int, surf inboxSurface) bool {
 	collapsed := a.inboxSectionCollapsed(key)
-	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	hdr := ui.Row().Key("inbox-sec-" + key).Style(ui.Style{Height: 28, Padding: style.Pad(0, 8), Gap: 6, Radius: k.radius(radiusS), Align: style.Center, Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
-	hk := k
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if hdr.Hovered() && surf.hover != nil {
-		hk = surf.hover(hdr, k)
+	hdrStyle := ui.Style{Height: 28, Padding: style.Pad(0, 8), Gap: 6, Radius: k.radius(radiusS), Align: style.Center, Cursor: style.CursorPointer}
+	if surf.hoverBg != nil {
+		hdrStyle.Hover = &ui.Style{Background: surf.hoverBg(k)}
 	}
 	if motion() != nil {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		hdr.Transition(hoverFade)
+		tr := hoverFade
+		hdrStyle.Transition = &tr
 	}
+	hdr := ui.Row().Key("inbox-sec-" + key).Style(hdrStyle).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
+	hk := k
 	hdr.Children(func() {
 		// TODO(mygo 1.0): .TextColor(hk.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Text(title).Style(ui.Style{FontSize: fontCaption, FontWeight: 500, TextColor: hk.textMuted, MaxLines: 1})
@@ -355,6 +357,7 @@ func (a *App) inboxShelfHeader(k *colors, key, title string, count int, surf inb
 	})
 	hdr.OnClick(func() {
 		a.toggleInboxSection(key)
+		a.invalidate()
 	})
 	return collapsed
 }
@@ -449,28 +452,26 @@ func (a *App) inboxRow(k *colors, it inboxItem, multiHost, quiet bool, surf inbo
 	c := ui.Current()
 	active := !surf.closePopover && it.target.app == a && it.target.tab != nil && it.target.tab == a.tab() &&
 		(it.target.pane == nil || it.target.pane == it.target.tab.Focus)
-	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	row := ui.Column().Key("inbox-row-" + it.id).Style(ui.Style{Padding: style.Pad(6, 8), Gap: 2, Radius: k.radius(radiusM), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(it.heading)
-	ck := k
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if active && surf.active != nil {
-		ck = surf.active(row, k)
-	} else if !active && row.Hovered() && surf.hover != nil {
-		ck = surf.hover(row, k)
+	rowStyle := ui.Style{Padding: style.Pad(6, 8), Gap: 2, Radius: k.radius(radiusM), Cursor: style.CursorPointer}
+	if !active && surf.hoverBg != nil {
+		rowStyle.Hover = &ui.Style{Background: surf.hoverBg(k)}
 	}
 	if motion() != nil {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		row.Transition(hoverFade)
+		tr := hoverFade
+		rowStyle.Transition = &tr
+	}
+	row := ui.Column().Key("inbox-row-" + it.id).Style(rowStyle).Role(ui.RoleButton).Label(it.heading)
+	ck := k
+	if active && surf.active != nil {
+		ck = surf.active(row, k)
 	}
 
-	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	bounces := motion() != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
+	bounces := motion() != nil && !c.WindowHidden().Get() && (it.state == "blocked" || it.state == "error")
 	done := it.state == "done"
 	var age string
 	if !it.updated.IsZero() {
 		text, next := ago(it.updated, c.Now())
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(next)
+		c.After(next, func() { a.invalidate() })
 		age = text
 	}
 	statusText, statusCol := inboxStatusLabel(ck, it.status)

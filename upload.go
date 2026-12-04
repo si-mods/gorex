@@ -390,7 +390,9 @@ func (a *App) download(p *Pane, link string) bool {
 				x.err = strings.TrimPrefix(err.Error(), "rex: ")
 			default:
 				x.done, x.ok = x.size, true
-				a.services.OpenURL(fileURL(got))
+				if a.ctx != nil {
+					a.ctx.OpenURL(fileURL(got))
+				}
 			}
 		})
 	}()
@@ -465,40 +467,49 @@ var fileDrops = transfer.DropOptions{Formats: []transfer.Format{transfer.FileLis
 // they are dragged over. Over one that does not take them, it says why
 // while the terminal, tv, takes them as before.
 func (a *App) fileDrop(k *colors, p *Pane, card, tv ui.Element) {
-	var label string
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	dragLabel := ui.NewSignal("")
 	switch h := p.host; {
 	case transfersFiles(p):
 		// The card is an ancestor of all the pane shows, and the native
 		// drag asks for its data targets before the terminal's files.
-		// TODO(mygo 1.0): ui.DropData is gone: use .OnDataDrop(options, func(d transfer.Drop) { … })
-		if d, ok := ui.DropData(card, fileDrops); ok {
+		card.OnDataDrop(fileDrops, func(d transfer.Drop) {
 			if paths, err := d.Data.Files(); err == nil && len(paths) > 0 {
 				a.upload(p, paths)
+				a.invalidate()
 			}
-		}
-		// TODO(mygo 1.0): ui.DataDragOver is gone: use .OnDataDragOver(func(offer transfer.Offer, over bool) { … })
-		if _, over := ui.DataDragOver(card, fileDrops); over {
-			label = locales.PaneDropUpload(cmp.Or(p.info.Dir, "~"), h.label())
-			if h.hello.Can(rex.CapabilityFileTemp) {
-				label = locales.PaneDropUploadTemp(h.label())
+		})
+		card.OnDataDragOver(func(_ transfer.Offer, over bool) {
+			if over {
+				lbl := locales.PaneDropUpload(cmp.Or(p.info.Dir, "~"), h.label())
+				if h.hello.Can(rex.CapabilityFileTemp) {
+					lbl = locales.PaneDropUploadTemp(h.label())
+				}
+				dragLabel.Set(lbl)
+			} else {
+				dragLabel.Set("")
 			}
-			drawPaneDrop(card, k, dropCenter, a.cardR(k))
-		}
-	case h != nil && h.current() != nil && tv.FileDragOver():
-		label = locales.PaneDropUpdate(h.label())
-	}
-	if label == "" {
-		return
+		})
+	case h != nil && h.current() != nil:
+		tv.OnFileDragOver(func(over bool) {
+			if over {
+				dragLabel.Set(locales.PaneDropUpdate(h.label()))
+			} else {
+				dragLabel.Set("")
+			}
+		})
 	}
 	// What it says lets the drag through, to the terminal under it.
-	ui.Column().Key("file-drop").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center}).PassThrough().Children(func() {
-		const r = 12
-		frostPanel(toastShadow(ui.Row().Style(ui.Style{Padding: s.Pad(8, 14), Radius: r, MaxWidth: 420}).PassThrough(), k), k, r).
-			Children(func() {
-				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(label).Style(ui.Style{FontSize: fontCallout, TextColor: k.text}).PassThrough()
-			})
+	ui.Show(func() bool { return dragLabel.Get() != "" }, func() {
+		if transfersFiles(p) {
+			drawPaneDrop(card, k, dropCenter, a.cardR(k))
+		}
+		ui.Column().Key("file-drop").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center}).PassThrough().Children(func() {
+			const r = 12
+			frostPanel(toastShadow(ui.Row().Style(ui.Style{Padding: s.Pad(8, 14), Radius: r, MaxWidth: 420}).PassThrough(), k), k, r).
+				Children(func() {
+					ui.Text(dragLabel.Get).Style(ui.Style{FontSize: fontCallout, TextColor: k.text}).PassThrough()
+				})
+		})
 	})
 }
 
@@ -519,8 +530,7 @@ func (a *App) transfers(k *colors, p *Pane) {
 		}
 		left := transferShown - now.Sub(x.ended)
 		if left > 0 {
-			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-			c.After(left)
+			c.After(left, func() { a.invalidate() })
 		}
 		return left <= 0
 	})
@@ -540,47 +550,38 @@ func (a *App) transfers(k *colors, p *Pane) {
 	toastShadow(list, k)
 	frostPanel(list, k, r)
 	anim := motion()
+	bannerEnter := &ui.Style{Pose: s.Pose{Y: 12}, Opacity: s.Frac(0)}
 	if anim != nil {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
-		list.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: bannerMotion, Exit: bannerMotion}, durExitMove))
+		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true, Pose: true}, durExitMove)
+		list.Style(ui.Style{Transition: &tr, Enter: bannerEnter, Exit: bannerEnter})
 	}
-	// A row clicked away goes once the list is built.
-	var gone *fileTransfer
-	defer func() {
-		ts.list = slices.DeleteFunc(ts.list, func(x *fileTransfer) bool { return x == gone })
-	}()
+	removeTransfer := func(target *fileTransfer) {
+		ts.list = slices.DeleteFunc(ts.list, func(x *fileTransfer) bool { return x == target })
+		a.invalidate()
+	}
 	list.Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, x := range ts.list {
-			// TODO(mygo 1.0): .Radius(concentric(r, pad)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			x := x
 			row := ui.Column().Key(x).Style(ui.Style{Padding: s.Pad(6, 8), Gap: 4, Radius: concentric(r, pad)})
 			if anim != nil {
-				row.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Size: true, Enter: bannerMotion, Exit: bannerMotion}, durExitMove))
+				tr := exitIn(ui.Transition{Animation: *anim, Position: true, Size: true, Opacity: true, Pose: true}, durExitMove)
+				row.Style(ui.Style{Transition: &tr, Enter: bannerEnter, Exit: bannerEnter})
 			}
 			failed := x.err != ""
 			if failed {
-				// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				row.Cursor(s.CursorPointer)
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if row.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					row.Background(k.hover)
-				}
-				// TODO(mygo 1.0): this handler changes gone, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				row.Style(ui.Style{Cursor: s.CursorPointer, Hover: &ui.Style{Background: k.hover}})
 				row.OnClick(func() {
-					gone = x
+					removeTransfer(x)
 				})
 			}
 			row.Children(func() {
 				ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
-					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					ui.Text(x.name).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: s.Px(0)})
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if x.cancel != nil && !x.ok && !failed &&
-						iconButton(k, "x", locales.PaneTransferCancel(), 18, 11).Clicked() {
-						x.cancel()
-						gone = x
+					if x.cancel != nil && !x.ok && !failed {
+						iconButton(k, "x", locales.PaneTransferCancel(), 18, 11).OnClick(func() {
+							x.cancel()
+							removeTransfer(x)
+						})
 					}
 				})
 				if !failed && !x.ok {

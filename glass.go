@@ -187,7 +187,7 @@ func glassPill(e ui.Element, k *colors, h float32) {
 	// draws no glass (before macOS 26, on Windows and Linux, in tests) it
 	// is the flat face of light over the window.
 	systemGlass(e.Style(ui.Style{
-		Radius: s.Round(k.capsule(h)),
+		Radius: k.capsule(h),
 		Shadow: s.Shadow{Y: 1.5, Blur: 3.5, Color: k.pillShadow},
 	}), k.pillTint, faceMaterial{k.pillFace})
 }
@@ -215,7 +215,7 @@ func liftedPill(e ui.Element, k *colors, h float32) {
 		{Y: 1, Blur: 4, Color: k.liftShadow},
 	}
 	systemGlass(e.Style(ui.Style{
-		Radius:      s.Round(k.capsule(h)),
+		Radius:      k.capsule(h),
 		Shadows:     &sh,
 		BorderWidth: liftBorderW,
 		BorderColor: k.text.Alpha(liftBorderAlpha),

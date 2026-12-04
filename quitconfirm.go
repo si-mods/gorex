@@ -65,20 +65,17 @@ func (a *App) quitConfirm(k *colors) {
 	}
 	n := a.localSessions()
 	title := locales.QuitEndTitle(n)
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.quitAsk in a *ui.Signal and pass it
-	ui.DialogBase(&a.quitAsk, func(backdrop, panel ui.Element) {
+	ui.DialogBase(boolSig(&a.quitAsk, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Background(k.backdrop)
-		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(title)
+		backdrop.Style(ui.Style{Background: k.backdrop})
+		dialogPanel(panel, k, 380).Key("quit-confirm").Role(ui.RoleDialog).Label(title)
 		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
-			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(locales.QuitEndBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
 			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.quitAsk, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				cancelButton(locales.SessionCancel()).AutoFocus().OnClick(func() {
 					a.quitAsk = false
+					a.invalidate()
 				})
 				dangerButton(k, locales.QuitEndConfirm()).Focusable().OnClick(func() {
 					a.quitAsk = false
@@ -86,7 +83,7 @@ func (a *App) quitConfirm(k *colors) {
 				})
 			})
 		})
-	}).Key("quit-confirm")
+	})
 
 	if !a.quitAsk {
 		if t := a.tab(); t != nil && a.focusReq == nil {

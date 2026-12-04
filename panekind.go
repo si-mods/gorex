@@ -27,12 +27,12 @@ type paneExt interface {
 	// badge reports whether the activity badge shows in the header.
 	badge() bool
 	// body draws the pane's content.
-	body(a *App, c *ui.Context, k *colors, t *Tab, p *Pane)
+	body(a *App, k *colors, t *Tab, p *Pane)
 	// header draws the pane's header in place of the default one, and
 	// reports whether it did; false gives the pane the default header.
-	header(a *App, c *ui.Context, k *colors, t *Tab, p *Pane, focused, hovered bool) bool
+	header(a *App, k *colors, t *Tab, p *Pane, focused, hovered bool) bool
 	// headerActions draws the kind's buttons in the header's action row.
-	headerActions(a *App, c *ui.Context, k *colors, t *Tab, p *Pane)
+	headerActions(a *App, k *colors, t *Tab, p *Pane)
 	// save writes the pane's fields into n, its layout node.
 	save(p *Pane, n *savedNode)
 	// apply reads s, a node of this kind in a layout the window reads,

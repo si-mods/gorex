@@ -949,7 +949,6 @@ func (a *App) quitAndEnd() {
 // menu items run there before the view sees them. The window's shortcuts
 // come before the terminal's keys.
 func (a *App) shortcuts() {
-	c := ui.Current()
 	a.canvasSpace()
 	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() {
 		a.cycleTab(1)
@@ -977,9 +976,11 @@ func (a *App) shortcuts() {
 		if cmd.Passthrough && cmd.Available != nil && !cmd.Available(a) {
 			continue
 		}
-		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-		if cmd.Other != (shortcut{}) && c.Shortcut(cmd.Other.Mods, cmd.Other.Key) {
-			a.later(func() { a.invokeCommand(cmd, nil) })
+		if cmd.Other != (shortcut{}) {
+			cmd := cmd
+			ui.Shortcut(cmd.Other.Mods, cmd.Other.Key, func() {
+				a.later(func() { a.invokeCommand(cmd, nil) })
+			})
 		}
 	}
 	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic

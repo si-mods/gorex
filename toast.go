@@ -129,7 +129,7 @@ func (s *toastSlot) build(k *colors, bannerTop float32) {
 			h := c.Size().Get().Height
 			bottom = h - bannerTop + 8
 		}
-		viewport.Style(ui.Style{Padding: style.PadTRBL(0, 0, bottom, 0), Align: style.Center})
+		viewport.Style(ui.Style{Padding: style.Pad(0, 0, bottom, 0), Align: style.Center})
 	}, func(tp ui.ToastParts) {
 		if m := s.now; m != nil && m.id == tp.Toast.ID {
 			toastView(k, tp, m)
@@ -146,10 +146,10 @@ func toastView(k *colors, tp ui.ToastParts, m *toastMsg) {
 		root.Role(ui.RoleAlert)
 	}
 	toastShadow(root.Style(ui.Style{
-		Direction:   style.Row,
+		Direction:   style.Horizontal,
 		Gap:         10,
-		Padding:     style.PadTRBL(8, 10, 8, 14),
-		Radius:      style.Round(k.radius(radiusL)),
+		Padding:     style.Pad(8, 10, 8, 14),
+		Radius:      k.radius(radiusL),
 		Background:  k.panel,
 		BorderWidth: k.borderW(),
 		BorderColor: k.panelBorder,
@@ -158,7 +158,7 @@ func toastView(k *colors, tp ui.ToastParts, m *toastMsg) {
 	root.Children(func() {
 		switch m.kind {
 		case toastError:
-			ui.Box().Style(ui.Style{Width: style.Px(8), Height: style.Px(8), Radius: style.Round(k.capsule(8)), Background: k.danger, NoShrink: true})
+			ui.Box().Style(ui.Style{Width: style.Px(8), Height: style.Px(8), Radius: k.capsule(8), Background: k.danger, NoShrink: true})
 		case toastStatus:
 			glyphIcon("check", 14, k.textMuted).Style(ui.Style{NoShrink: true})
 		}

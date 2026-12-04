@@ -60,10 +60,9 @@ func menuReveal(e ui.Element, entering bool, i int) ui.Element {
 	return e
 }
 
-// boolSig bridges a legacy *bool field to a MyGo 1.0 *ui.Signal[bool].
-// When the signal changes (e.g. from DialogBase/PopoverBase dismiss),
-// *ptr is updated to match.
-func boolSig(ptr *bool, onChange ...func()) *ui.Signal[bool] {
+// ptrSig bridges a legacy *T field to a MyGo 1.0 *ui.Signal[T].
+// When the signal changes, *ptr is updated to match.
+func ptrSig[T comparable](ptr *T, onChange ...func()) *ui.Signal[T] {
 	sig := ui.NewSignal(*ptr)
 	ui.Effect(func() {
 		v := sig.Get()
@@ -77,6 +76,26 @@ func boolSig(ptr *bool, onChange ...func()) *ui.Signal[bool] {
 		}
 	})
 	return sig
+}
+
+// boolSig bridges a legacy *bool field to a MyGo 1.0 *ui.Signal[bool].
+func boolSig(ptr *bool, onChange ...func()) *ui.Signal[bool] {
+	return ptrSig(ptr, onChange...)
+}
+
+// stringSig bridges a legacy *string field to a MyGo 1.0 *ui.Signal[string].
+func stringSig(ptr *string, onChange ...func()) *ui.Signal[string] {
+	return ptrSig(ptr, onChange...)
+}
+
+// intSig bridges a legacy *int field to a MyGo 1.0 *ui.Signal[int].
+func intSig(ptr *int, onChange ...func()) *ui.Signal[int] {
+	return ptrSig(ptr, onChange...)
+}
+
+// floatSig bridges a legacy *float64 field to a MyGo 1.0 *ui.Signal[float64].
+func floatSig(ptr *float64, onChange ...func()) *ui.Signal[float64] {
+	return ptrSig(ptr, onChange...)
 }
 
 // popoverBase wraps ui.PopoverBase for *bool state with optional motion.

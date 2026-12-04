@@ -38,13 +38,11 @@ func emptyPage(k *colors, draw func(p *ui.Painter, r ui.Rect, k *colors), title,
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if primary.label != "" || ghost.label != "" {
 				ui.Row().Style(ui.Style{Gap: 8, Align: s.Center, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if ghost.label != "" && linkButton(k, ghost.label).Clicked() {
-						ghost.run()
+					if ghost.label != "" {
+						linkButton(k, ghost.label).OnClick(ghost.run)
 					}
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if primary.label != "" && ui.PrimaryButton(primary.label).Clicked() {
-						primary.run()
+					if primary.label != "" {
+						ui.PrimaryButton(primary.label).OnClick(primary.run)
 					}
 				})
 			}
@@ -60,9 +58,8 @@ func emptyRow(k *colors, key, title string, ghost emptyAction) ui.Element {
 	row.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Text(title).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, Grow: 1, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"}).Label(title)
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if ghost.label != "" && linkButton(k, ghost.label).Clicked() {
-			ghost.run()
+		if ghost.label != "" {
+			linkButton(k, ghost.label).OnClick(ghost.run)
 		}
 	})
 	return row

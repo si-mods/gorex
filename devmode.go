@@ -553,6 +553,7 @@ func (a *App) devPill(k *colors, m devModel) {
 	pill.OnClick(func() {
 		a.dev.expanded, a.dev.focusCard = true, true
 		a.devWake(devEveryExpanded)
+		a.invalidate()
 	})
 	pill.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -565,7 +566,7 @@ func (a *App) devPill(k *colors, m devModel) {
 func (a *App) devCard(k *colors, m devModel) {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, h := c.Size()
+	h := c.Size().Get().Height
 	radius := k.radius(radiusL)
 	// TODO(mygo 1.0): .MaxHeight(max(160, min(520, h-110))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Radius(radius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -579,7 +580,14 @@ func (a *App) devCard(k *colors, m devModel) {
 		card.Focus()
 	}
 	// TODO(mygo 1.0): an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
-	card.OnShortcut(0, ui.KeyEscape, a.devFold)
+	card.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEscape && ev.Mods == 0 {
+			a.devFold()
+			a.invalidate()
+			return true
+		}
+		return false
+	})
 	card.Children(func() {
 		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, NoShrink: true}).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -592,6 +600,7 @@ func (a *App) devCard(k *colors, m devModel) {
 			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
 			iconButton(k, "x", locales.DevCollapse(), 22, 14).Tooltip(locales.DevCollapse()).OnClick(func() {
 				a.devFold()
+				a.invalidate()
 			})
 		})
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -675,6 +684,7 @@ func (a *App) devTabView(k *colors, r devTabRow) {
 				a.dev.open = map[string]bool{}
 			}
 			a.dev.open[r.key] = !open
+			a.invalidate()
 		})
 		row.Children(func() {
 			glyphIcon(map[bool]string{false: "chevron-right", true: "chevron-down"}[open], 11, k.textMuted).Style(ui.Style{NoShrink: true})

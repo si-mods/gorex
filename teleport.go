@@ -77,9 +77,10 @@ func (a *App) teleportMenu(m *ui.Menu, p *Pane) {
 		if why[i] != "" {
 			label = why[i]
 		}
-		if m.Item(label).Disabled(why[i] != "").Chosen() {
+		h := h
+		m.Item(label).Disabled(why[i] != "").OnClick(func() {
 			a.teleport(p, h)
-		}
+		})
 	}
 }
 
@@ -284,37 +285,32 @@ func (a *App) teleportConfirm(k *colors) {
 	name, _ := ask.tab.label()
 	title := locales.TeleportAskTitle(name, a.hostName(ask.host))
 	reason := a.tabTeleportBlocked(ask.tab, ask.host)
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep ask.open in a *ui.Signal and pass it
-	ui.DialogBase(&ask.open, func(backdrop, panel ui.Element) {
+	ui.DialogBase(boolSig(&ask.open, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Background(k.backdrop)
+		backdrop.Style(ui.Style{Background: k.backdrop})
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(title)
 		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
 			body := reason
 			if body == "" {
 				body = locales.TeleportAskBody(a.hostName(ask.host))
 			}
-			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(body).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
 			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
-				// TODO(mygo 1.0): this handler changes ask.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.TeleportCancel()).OnClick(func() {
 					ask.open = false
+					a.invalidate()
 				})
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if reason == "" && ui.PrimaryButton(locales.TeleportAskConfirm()).Clicked() {
-					// The tab comes to the front, so that its overlay
-					// shows the step and its Cancel.
-					t, p, h := ask.tab, ask.tab.allPanes()[0], ask.host
-					ask.open = false
-					a.later(func() {
-						if i := slices.Index(a.tabs, t); i >= 0 {
-							a.selectTab(i)
-						}
-						a.teleport(p, h)
+				if reason == "" {
+					ui.PrimaryButton(locales.TeleportAskConfirm()).OnClick(func() {
+						t, p, h := ask.tab, ask.tab.allPanes()[0], ask.host
+						ask.open = false
+						a.later(func() {
+							if i := slices.Index(a.tabs, t); i >= 0 {
+								a.selectTab(i)
+							}
+							a.teleport(p, h)
+						})
 					})
 				}
 			})

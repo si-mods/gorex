@@ -378,8 +378,7 @@ func drawAgentPaneBorder(card ui.Element, k *colors, p *Pane, cardR float32) {
 	}
 	animates := canAnimateFocused()
 	if !animates && rem > 0 {
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(rem + 20*time.Millisecond)
+		c.After(rem+20*time.Millisecond, func() { card.Repaint() })
 	}
 	card.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 2 || r.H <= 2 {

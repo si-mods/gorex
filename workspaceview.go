@@ -12,7 +12,8 @@ import (
 // workspaceRenameField renames the workspace in place, as tabs are: Enter
 // or moving the focus away keeps the name, Escape goes back.
 func (a *App) workspaceRenameField(k *colors, name string) {
-	in := textField(k, &a.wsRenameText, fieldCompact).Placeholder(name).Style(ui.Style{Grow: 1, MinWidth: 60}).AutoFocus()
+	in := textField(k, &a.wsRenameText, fieldCompact).Placeholder(name)
+	in.Style(ui.Style{Grow: 1, MinWidth: s.Px(60)}).AutoFocus()
 	done := func(keep bool) {
 		if keep {
 			a.renameWorkspace(a.wsRenameText)
@@ -21,19 +22,9 @@ func (a *App) workspaceRenameField(k *colors, name string) {
 		if t := a.tab(); t != nil {
 			a.focusReq = t.Focus
 		}
+		a.invalidate()
 	}
-	// TODO(mygo 1.0): an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
-	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-	switch {
-	case in.Shortcut(0, ui.KeyEscape):
-		done(false)
-	case in.Submitted():
-		done(true)
-	case in.Focused():
-		a.wsRenameFocus = true
-	case a.wsRenameFocus:
-		done(true) // the focus went elsewhere
-	}
+	renameKeys(in, a.wsRenameText, &a.wsRenameFocus, done)
 }
 
 // startWorkspaceRename opens the field that renames the workspace.
@@ -122,20 +113,17 @@ func (a *App) workspaceConfirm(k *colors) {
 	}
 	name := a.ws.Name
 	was := a.wsConfirm
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.wsConfirm in a *ui.Signal and pass it
-	ui.DialogBase(&a.wsConfirm, func(backdrop, panel ui.Element) {
+	ui.DialogBase(boolSig(&a.wsConfirm, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Background(k.backdrop)
+		backdrop.Style(ui.Style{Background: k.backdrop})
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(locales.SessionCloseTitle(name))
 		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(locales.SessionCloseTitle(name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
-			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(locales.SessionCloseBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
 			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.wsConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				cancelButton(locales.SessionCancel()).OnClick(func() {
 					a.wsConfirm = false
+					a.invalidate()
 				})
 				dangerButton(k, cmdCloseSession.Title()).OnClick(func() {
 					a.wsConfirm = false
@@ -163,23 +151,20 @@ func cancelButton(label string) ui.Element {
 // dangerButton is a button that destroys: contrasting ink on k.danger, darker
 // under the pointer and pressed.
 func dangerButton(k *colors, label string) ui.Element {
-	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	b := ui.Row().Style(ui.Style{Height: 32, Padding: s.Pad(0, 14), Radius: k.radius(radiusM), Align: s.Center, Cursor: s.CursorPointer}).
-		Role(ui.RoleButton).Label(label)
 	bg := k.danger
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case b.Pressed():
-		bg = bg.Mix(s.Hex("#000000"), 0.25)
-	case b.Hovered():
-		bg = bg.Mix(s.Hex("#000000"), 0.12)
-	}
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	b.Background(bg).Transition(hoverFade)
+	tr := hoverFade
+	b := ui.Row().Style(ui.Style{
+		Height:     s.Px(32),
+		Padding:    s.Pad(0, 14),
+		Radius:     k.radius(radiusM),
+		Align:      s.Center,
+		Cursor:     s.CursorPointer,
+		Background: bg,
+		Transition: &tr,
+		Hover:      &ui.Style{Background: bg.Mix(s.Hex("#000000"), 0.12)},
+		Pressed:    &ui.Style{Background: bg.Mix(s.Hex("#000000"), 0.25)},
+	}).Role(ui.RoleButton).Label(label)
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(inkOnFill(bg)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: inkOnFill(bg)})
 	})
 	return b

@@ -218,13 +218,9 @@ func (a *App) resetCanvasView() {
 // and a scroll or a pinch over it that nothing in it takes pans or zooms
 // it.
 func (a *App) canvasRoom(t *Tab, room ui.Element) {
-	room.Clip().HandleInput(func(ev ui.InputEvent) bool {
-		// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
-		if ev.Kind == ui.InputScroll || ev.Kind == ui.InputZoom {
-			return a.canvasScroll(t, ev)
-		}
-		return false
-	})
+	room.Style(ui.Style{Overflow: style.Clip}).
+		OnScroll(func(ev ui.ScrollEvent) bool { return a.canvasScrollEvent(t, ev) }).
+		OnPinch(func(pn ui.Pinch) { a.canvasPinch(t, pn) })
 }
 
 // canvasContent lays out the panes of t, a canvas, in its room, of bounds:
@@ -234,38 +230,61 @@ func (a *App) canvasRoom(t *Tab, room ui.Element) {
 func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 	cv := t.canvas
 	back := ui.Box().Key(canvasBackKey(t.ID)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Percent(100), Height: style.Percent(100)})
-	// TODO(mygo 1.0): Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)
-	if dx, dy, ok := back.Dragged(); ok && (dx != 0 || dy != 0) {
-		cv.X -= dx / cv.Scale
-		cv.Y -= dy / cv.Scale
-		a.changed()
-	}
 	// A press of any button on the plane says where its menu puts a new
 	// box, in back's own axes, which the layer's are placed in. Its
 	// handler, not the room's, gets the input over the plane, so it takes
 	// a scroll or a pinch there too.
-	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-	back.HandleInput(func(ev ui.InputEvent) bool {
-		// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
+	var dragging bool
+	var last ui.Point
+	back.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
-		case ui.InputPointerDown:
+		case ui.PointerPress:
 			a.canvasAt = [2]float32{ev.X, ev.Y}
-		case ui.InputScroll, ui.InputZoom:
-			return a.canvasScroll(t, ev)
+			if ev.Button == 0 {
+				dragging = true
+				last = ev.Window
+			}
+		case ui.PointerMove:
+			if dragging {
+				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+				last = ev.Window
+				if dx != 0 || dy != 0 {
+					cv.X -= dx / cv.Scale
+					cv.Y -= dy / cv.Scale
+					a.changed()
+					a.invalidate()
+				}
+			}
+		case ui.PointerRelease:
+			if dragging {
+				dragging = false
+			}
 		}
-		return false
+	}).OnScroll(func(ev ui.ScrollEvent) bool {
+		return a.canvasScrollEvent(t, ev)
+	}).OnPinch(func(pn ui.Pinch) {
+		a.canvasPinch(t, pn)
+	}).OnHover(func(in bool) {
+		if in {
+			a.canvasHover = t
+		} else if a.canvasHover == t {
+			a.canvasHover = nil
+		}
 	}).ContextMenu(func(m *ui.Menu) { a.canvasMenu(m, t) })
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if back.Hovered() {
-		a.canvasHover = t
-	} else if a.canvasHover == t {
-		a.canvasHover = nil
-	}
-	// TODO(mygo 1.0): .Size(cv.W) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): an element's transform is Style's Pose in 1.0 (s.Pose{X, Y, Scale, Rotate, SkewX…}); painting takes a ui.Matrix (p.Transform)
-	// TODO(mygo 1.0): a transform's origin is Style's Pose in 1.0 (s.Pose{OriginX, OriginY}, fractions of the box, its center when not set)
-	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Px(cv.W), Height: style.Px(cv.H)}).PassThrough().
-		TransformOrigin(0, 0).Transform(ui.Translation(-cv.X, -cv.Y).Then(ui.Scaling(cv.Scale, cv.Scale)))
+	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(ui.Style{
+		Position: style.Absolute,
+		Left:     style.Px(0),
+		Top:      style.Px(0),
+		Width:    style.Px(cv.W),
+		Height:   style.Px(cv.H),
+		Pose: style.Pose{
+			X:       -cv.X * cv.Scale,
+			Y:       -cv.Y * cv.Scale,
+			Scale:   cv.Scale,
+			OriginX: style.Frac(0),
+			OriginY: style.Frac(0),
+		},
+	}).PassThrough()
 	var zoomed *Float
 	layer.Children(func() {
 		for _, f := range slices.Clone(t.Floats) {
@@ -304,7 +323,6 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 // held, so that its repeats go nowhere; over a box, or with a field of the
 // window's open, it is theirs. Space held pans the canvas (canvasPanner).
 func (a *App) canvasSpace() {
-	c := ui.Current()
 	t := a.tab()
 	if a.canvasPan != nil && (a.canvasPan != t || !a.focusedWin || t.canvas == nil) {
 		// Let go of in another window, or away from the canvas.
@@ -314,11 +332,13 @@ func (a *App) canvasSpace() {
 		a.paletteOpen || a.wsConfirm || a.teleportAsk.open || a.pickerOpen || a.spaces.open || a.hostOpen || a.inboxOpen || a.paneRenaming != nil || a.renaming != nil || a.findPane != nil {
 		return
 	}
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if c.Shortcut(0, ui.KeySpace) && a.canvasPan != t {
-		a.canvasPan = t
-		a.changed()
-	}
+	ui.Shortcut(0, ui.KeySpace, func() {
+		if a.canvasPan != t {
+			a.canvasPan = t
+			a.changed()
+			a.invalidate()
+		}
+	})
 }
 
 // canvasPanner lays out, over t's canvas, what Space held makes of it: a
@@ -326,27 +346,54 @@ func (a *App) canvasSpace() {
 // is let go of.
 func (a *App) canvasPanner(t *Tab) {
 	cv := t.canvas
-	// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-	pan := ui.Box().Key(canvasPanKey(t.ID)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Percent(100), Height: style.Percent(100)}).Focusable().Focus()
-	// TODO(mygo 1.0): Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)
-	if dx, dy, ok := pan.Dragged(); ok && (dx != 0 || dy != 0) {
-		cv.X -= dx / cv.Scale
-		cv.Y -= dy / cv.Scale
-		a.changed()
-	}
-	cur := style.CursorGrab
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	if pan.Pressed() {
-		cur = style.CursorGrabbing
-	}
-	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-	// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	pan.Cursor(cur).HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace || ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+	pan := ui.Box().Key(canvasPanKey(t.ID)).Style(ui.Style{
+		Position: style.Absolute,
+		Left:     style.Px(0),
+		Top:      style.Px(0),
+		Width:    style.Percent(100),
+		Height:   style.Percent(100),
+		Cursor:   style.CursorGrab,
+		Pressed:  &ui.Style{Cursor: style.CursorGrabbing},
+	}).Focusable().AutoFocus()
+	var dragging bool
+	var last ui.Point
+	pan.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				dragging = true
+				last = ev.Window
+			}
+		case ui.PointerMove:
+			if dragging {
+				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+				last = ev.Window
+				if dx != 0 || dy != 0 {
+					cv.X -= dx / cv.Scale
+					cv.Y -= dy / cv.Scale
+					a.changed()
+					a.invalidate()
+				}
+			}
+		case ui.PointerRelease:
+			if dragging {
+				dragging = false
+			}
+		}
+	}).OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEscape {
 			a.endCanvasPan()
+			a.invalidate()
 			return true
 		}
-		return ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputText
+		return true
+	}).OnKeyUp(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeySpace {
+			a.endCanvasPan()
+			a.invalidate()
+			return true
+		}
+		return true
 	})
 }
 
@@ -365,9 +412,11 @@ func (a *App) endCanvasPan() {
 // note there, its box's top left where it was clicked.
 func (a *App) canvasMenu(m *ui.Menu, t *Tab) {
 	x, y := a.canvasAt[0], a.canvasAt[1]
-	if h := t.host(); m.Item(locales.CanvasNewTerminal()).Disabled(h != nil && h.current() == nil).Chosen() {
+	h := t.host()
+	m.Item(locales.CanvasNewTerminal()).Disabled(h != nil && h.current() == nil).OnClick(func() {
 		a.canvasNew(t, "terminal", x, y)
-	}
+		a.invalidate()
+	})
 	// A tab's panes are on one host, which a browser's or a note's is not.
 	if t.host() != nil {
 		return
@@ -378,9 +427,11 @@ func (a *App) canvasMenu(m *ui.Menu, t *Tab) {
 		if pk.program.Name == "" {
 			continue
 		}
-		if m.Item("New " + pk.program.Name).Chosen() {
-			a.canvasNew(t, pk.kind, x, y)
-		}
+		kind := pk.kind
+		m.Item("New " + pk.program.Name).OnClick(func() {
+			a.canvasNew(t, kind, x, y)
+			a.invalidate()
+		})
 	}
 }
 
@@ -437,32 +488,33 @@ func (a *App) dropOnCanvas(t *Tab, p *Pane, x, y float32) {
 	a.changed()
 }
 
-// canvasScroll pans t's canvas by a scroll over its empty plane, or zooms
-// it around the pointer by a pinch or with Ctrl or Cmd held, and reports
-// whether it did:
-// a scroll over a pane is the pane's.
-func (a *App) canvasScroll(t *Tab, ev ui.InputEvent) bool {
+// canvasHitFloat reports whether (x, y) in room coordinates falls over a visible float.
+func canvasHitFloat(t *Tab, x, y float32) bool {
 	cv := t.canvas
-	if cv == nil {
-		return false
-	}
-	px, py := cv.X+ev.X/cv.Scale, cv.Y+ev.Y/cv.Scale
+	px, py := cv.X+x/cv.Scale, cv.Y+y/cv.Scale
 	for _, f := range t.Floats {
 		if f.Hidden {
 			continue
 		}
 		if f.Zoom || px >= f.X*cv.W && px < (f.X+f.W)*cv.W && py >= f.Y*cv.H && py < (f.Y+f.H)*cv.H {
-			return false
+			return true
 		}
 	}
-	// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
-	if ev.Kind == ui.InputZoom || ev.Mods&(ui.Ctrl|ui.Super) != 0 {
+	return false
+}
+
+// canvasScrollEvent pans t's canvas by a scroll over its empty plane, or zooms
+// it around the pointer with Ctrl or Cmd held, and reports whether it did:
+// a scroll over a pane is the pane's.
+func (a *App) canvasScrollEvent(t *Tab, ev ui.ScrollEvent) bool {
+	cv := t.canvas
+	if cv == nil || canvasHitFloat(t, ev.X, ev.Y) {
+		return false
+	}
+	px, py := cv.X+ev.X/cv.Scale, cv.Y+ev.Y/cv.Scale
+	if ev.Mods&(ui.Ctrl|ui.Super) != 0 {
 		by := float32(math.Exp(-float64(ev.DY) / 300))
-		if ev.Kind == ui.InputZoom {
-			by = ev.Scale
-		}
-		s := cv.Scale * by
-		s = min(max(s, canvasMinScale), canvasMaxScale)
+		s := min(max(cv.Scale*by, canvasMinScale), canvasMaxScale)
 		// The point under the pointer stays there.
 		cv.X, cv.Y, cv.Scale = px-ev.X/s, py-ev.Y/s, s
 	} else {
@@ -474,5 +526,19 @@ func (a *App) canvasScroll(t *Tab, ev ui.InputEvent) bool {
 		cv.Y += dy / cv.Scale
 	}
 	a.changed()
+	a.invalidate()
 	return true
+}
+
+// canvasPinch zooms t's canvas around the pinch center over its empty plane.
+func (a *App) canvasPinch(t *Tab, pn ui.Pinch) {
+	cv := t.canvas
+	if cv == nil || canvasHitFloat(t, pn.X, pn.Y) {
+		return
+	}
+	px, py := cv.X+pn.X/cv.Scale, cv.Y+pn.Y/cv.Scale
+	s := min(max(cv.Scale*pn.Scale, canvasMinScale), canvasMaxScale)
+	cv.X, cv.Y, cv.Scale = px-pn.X/s, py-pn.Y/s, s
+	a.changed()
+	a.invalidate()
 }

@@ -244,7 +244,7 @@ func pairQRCode(img ui.ImageSource, label string) {
 	ui.Row().Style(ui.Style{Justify: style.Center, Margin: style.Pad(2, 0, 2, 0)}).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Column().Style(ui.Style{Padding: style.Pad(10), Radius: k.radius(radiusL), Background: style.RGB(255, 255, 255)}).Children(func() {
-			ui.Image(img).Style(ui.Style{Width: 208, Height: 208}).Label(label)
+			ui.Image(func() ui.ImageSource { return img }).Style(ui.Style{Width: 208, Height: 208}).Label(label)
 		})
 	})
 }
@@ -259,12 +259,16 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 	if page.webImage != nil && page.tab == 1 {
 		title = locales.HostsPairWebTitle(page.host)
 	}
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep page.open in a *ui.Signal and pass it
-	ui.DialogBase(&page.open, func(backdrop, panel ui.Element) {
+	ui.DialogBase(boolSig(&page.open, func() {
+		if !page.open {
+			remoteUI.pairQR = nil
+		}
+		settingsInvalidate()
+	}), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
 		// The backdrop dims the window; the glass is the panel's, as in
 		// the other sheets over the app.
-		backdrop.Background(k.backdrop)
+		backdrop.Style(ui.Style{Background: k.backdrop})
 		dialogPanel(panel, k, 360).Style(ui.Style{Gap: 14}).Role(ui.RoleDialog).Label(title)
 		// Rex Go pairing uses a calm 3-step flow:
 		// 1. Scan QR -> 2. Confirm fingerprint & Approve -> 3. Paired.
@@ -286,15 +290,12 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 		hasSameNet := page.rexGo && page.directImage != nil
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if web {
-			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep page.tab in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			ui.Segmented(&page.tab, locales.HostsPairCodeAddress(), locales.HostsPairCodePage()).Label(title).Changed()
+			ui.Segmented(intSig(&page.tab, settingsInvalidate), locales.HostsPairCodeAddress(), locales.HostsPairCodePage()).Label(title)
 		} else if hasSameNet {
-			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep page.tab in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if ui.Segmented(&page.tab, locales.RemoteQRRelay(), locales.RemoteQRSameNetwork()).Label(title).Changed() {
+			ui.Segmented(intSig(&page.tab, func() {
 				page.copied, page.copyFailed = false, false
-			}
+				settingsInvalidate()
+			}), locales.RemoteQRRelay(), locales.RemoteQRSameNetwork()).Label(title)
 		}
 		activeImage, activeAddr := page.image, page.address
 		sameNetSelected := hasSameNet && page.tab == 1
@@ -317,26 +318,26 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 			} else {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				ui.Text(locales.HostsPairWebUntrusted()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
-				// TODO(mygo 1.0): this handler changes page.webAllowFailed, page.webTrusted, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.HostsPairWebTrust(rexapi.WebOrigin)).Key("trust-web").OnClick(func() {
 					if _, err := rexapi.AllowWebOrigin(rexapi.TailnetDir(), rexapi.WebOrigin); err != nil {
 						page.webAllowFailed, page.webErr = true, err.Error()
 					} else {
 						page.webTrusted, page.webAllowFailed = true, false
 					}
+					settingsInvalidate()
 				})
 			}
 			if page.webAllowFailed {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				ui.Text(locales.HostsPairWebTrustFailed(page.webErr)).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
 			}
-			// TODO(mygo 1.0): this handler changes page.webOpenFailed, page.webErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.HostsPairWebOpen()).Key("open-web").OnClick(func() {
 				if err := openWebLink(page.webURL); err != nil {
 					page.webOpenFailed, page.webErr = true, err.Error()
 				} else {
 					page.webOpenFailed = false
 				}
+				settingsInvalidate()
 			})
 			if page.webOpenFailed {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -374,8 +375,7 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 					ui.Row().Style(ui.Style{Justify: style.Center}).Children(func() {
 						statusLine(k, k.attention, locales.RemotePairWaiting(pairingLeft(remoteUI.st.Pairing.ExpiresAt, c.Now())))
 					})
-					// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-					c.After(time.Second)
+					c.After(time.Second, settingsInvalidate)
 				}
 			} else {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -406,9 +406,9 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if page.rexGo && page.showQR && len(remoteUI.st.Pending) > 0 {
-				// TODO(mygo 1.0): this handler changes page.showQR, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.PrimaryButton(locales.RemoteApprove()).Key("back-approve").OnClick(func() {
 					page.showQR = false
+					settingsInvalidate()
 				})
 			}
 			ui.Spacer()
@@ -420,15 +420,16 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 				if page.copied {
 					label = locales.HostsRexQRCopied()
 				}
-				// TODO(mygo 1.0): this handler changes page.copied, page.copyFailed, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(label).Key("copy").OnClick(func() {
 					err := mygo.Clipboard.Write(transfer.TextData(activeAddr))
 					page.copied, page.copyFailed = err == nil, err != nil
+					settingsInvalidate()
 				})
 			}
-			// TODO(mygo 1.0): this handler changes page.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.HostsRexQRClose()).Key("close").OnClick(func() {
 				page.open = false
+				remoteUI.pairQR = nil
+				settingsInvalidate()
 			})
 		})
 	})
@@ -467,13 +468,12 @@ func (a *App) rexGoApproveStep(k *colors, page *hostPairQR) {
 		ui.Row().Style(ui.Style{Justify: style.Center}).Children(func() {
 			statusLine(k, k.attention, locales.RemotePairWaiting(pairingLeft(remoteUI.st.Pairing.ExpiresAt, c.Now())))
 		})
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(time.Second)
+		c.After(time.Second, settingsInvalidate)
 	}
 	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
-		// TODO(mygo 1.0): this handler changes page.showQR, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Button(locales.RemoteQRShowCode()).Key("qr-show").OnClick(func() {
 			page.showQR = true
+			settingsInvalidate()
 		})
 		ui.Spacer()
 		ui.Button(locales.RemoteReject()).Key("qr-reject").Disabled(remoteUI.busy).OnClick(func() {
@@ -503,15 +503,16 @@ func rexGoPairedStep(k *colors, page *hostPairQR) {
 		ui.Text(locales.RemoteQRPairedHint(page.host)).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
 	})
 	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
-		// TODO(mygo 1.0): this handler changes page.pairedDevice, page.showQR, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Button(locales.RemoteQRPairAnother()).Key("qr-another").OnClick(func() {
 			page.pairedDevice = ""
 			page.showQR = false
+			settingsInvalidate()
 		})
 		ui.Spacer()
-		// TODO(mygo 1.0): this handler changes page.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.PrimaryButton(locales.RemoteQRDone()).Key("qr-done").OnClick(func() {
 			page.open = false
+			remoteUI.pairQR = nil
+			settingsInvalidate()
 		})
 	})
 }

@@ -92,6 +92,7 @@ func (a *App) startRecording(cmd *command) {
 		a.st.recording = true
 		doRebuildMenu(a.st)
 	}
+	settingsInvalidate()
 }
 
 func (a *App) stopRecording() {
@@ -100,46 +101,48 @@ func (a *App) stopRecording() {
 		a.st.recording = false
 		doRebuildMenu(a.st)
 	}
+	settingsInvalidate()
 }
 
 // recordShortcut takes the next key press for the command being recorded.
 func (a *App) recordShortcut() {
-	c := ui.Current()
 	if shortcutsUI.recording == nil {
 		return
 	}
-	// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
-	// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if c.Shortcut(0, ui.KeyEscape) {
+	ui.Shortcut(0, ui.KeyEscape, func() {
 		a.stopRecording()
-		return
-	}
+	})
 	for _, mods := range recordMods {
 		for _, key := range recordKeys {
-			if !c.Shortcut(mods, key) {
-				continue
-			}
-			if mods == 0 && (key < ui.KeyF1 || key > ui.KeyF12) {
-				shortcutsUI.err = "Use a modifier, or an F-key"
-				return
-			}
-			chord := keyChord{Mods: mods, Key: key}.String()
-			if owner, ok := conflictingShortcut(shortcutsUI.recording.ID, chord); ok {
-				shortcutsUI.err = "Already bound to " + owner
-				return
-			}
-			if owner := a.bindingOwner(mods, key, shortcutsUI.recording); owner != nil {
-				shortcutsUI.err = "Already bound to " + owner.Title()
-				return
-			}
-			if err := saveShortcut(shortcutsUI.recording.ID, chord); err != nil {
-				shortcutsUI.err = err.Error()
-				return
-			}
-			a.stopRecording()
-			doReloadConfig(a)
-			return
+			mods, key := mods, key
+			ui.Shortcut(mods, key, func() {
+				if shortcutsUI.recording == nil {
+					return
+				}
+				if mods == 0 && (key < ui.KeyF1 || key > ui.KeyF12) {
+					shortcutsUI.err = "Use a modifier, or an F-key"
+					settingsInvalidate()
+					return
+				}
+				chord := keyChord{Mods: mods, Key: key}.String()
+				if owner, ok := conflictingShortcut(shortcutsUI.recording.ID, chord); ok {
+					shortcutsUI.err = "Already bound to " + owner
+					settingsInvalidate()
+					return
+				}
+				if owner := a.bindingOwner(mods, key, shortcutsUI.recording); owner != nil {
+					shortcutsUI.err = "Already bound to " + owner.Title()
+					settingsInvalidate()
+					return
+				}
+				if err := saveShortcut(shortcutsUI.recording.ID, chord); err != nil {
+					shortcutsUI.err = err.Error()
+					settingsInvalidate()
+					return
+				}
+				a.stopRecording()
+				doReloadConfig(a)
+			})
 		}
 	}
 }

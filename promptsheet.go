@@ -99,60 +99,72 @@ func (a *App) answerPrompt(ans rex.PromptAnswer) {
 
 // promptPanel shows the question this window was asked.
 func (a *App) promptPanel(k *colors) {
-	c := ui.Current()
 	p := a.prompt
 	if p == nil || p.Spec == nil {
 		return
 	}
 	spec := p.Spec
-	open := true
-	defer func() {
-		if !open && a.prompt == p {
+	openSig := ui.NewSignal(true)
+	ui.Effect(func() {
+		if !openSig.Get() && a.prompt == p {
 			// The backdrop, or Escape, closed it: the action gets a cancel.
 			a.answerPrompt(rex.PromptAnswer{Cancelled: true})
+			a.invalidate()
 		}
-	}()
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+	})
+	fieldStyle := ui.Style{
+		Height:           s.Px(28),
+		FontSize:         fontBody,
+		Padding:          s.Pad(0, 8),
+		Radius:           k.radius(radiusS),
+		TextColor:        k.text,
+		SelectionColor:   k.accent.Alpha(0.3),
+		CaretColor:       k.accent,
+		CaretWidth:       1.5,
+		PlaceholderColor: k.textMuted.Alpha(0.72),
+		Background:       k.field,
+		BorderWidth:      k.borderW(),
+		BorderColor:      k.fieldBorder,
+		Focused:          &ui.Style{BorderColor: k.accent},
+	}
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Background(k.backdrop)
+		backdrop.Style(ui.Style{Background: k.backdrop})
 		// Opaque, of the window's theme: the system's glass takes the system's
 		// appearance, which an app theme of the other one makes unreadable.
-		dialogShadow(panel.Width(460).MaxHeight(560).Padding(20).Radius(k.radius(radiusXXL)).Background(k.panel).Border(k.borderW(), k.panelBorder), k).
-			Role(ui.RoleDialog).Label(spec.Title)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		dialogShadow(panel.Key("prompt").Style(ui.Style{
+			Width:       s.Px(460),
+			MaxHeight:   s.Px(560),
+			Padding:     s.Pad(20),
+			Radius:      k.radius(radiusXXL),
+			Background:  k.panel,
+			BorderWidth: k.borderW(),
+			BorderColor: k.panelBorder,
+		}), k).Role(ui.RoleDialog).Label(spec.Title)
 		if p2 := p.Action; p2 != "" {
-			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(p2).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Margin: s.Pad(0, 0, 4, 0)})
 		}
-		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Text(spec.Title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Margin: s.Pad(0, 0, 12, 0)})
-		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-		if in := c.Shortcut(0, ui.KeyEscape); in {
-			open = false
-			return
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			openSig.Set(false)
+		})
 		if spec.Kind == "input" {
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			in := textField(k, &a.promptText, fieldRegular).
-				Placeholder(spec.Placeholder).AutoFocus()
-			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-			submit := in.Submitted()
-			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(14, 0, 0, 0)}).Children(func() {
-				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				ui.Button(locales.PromptCancel()).OnClick(func() {
-					open = false
-				})
-				// TODO(mygo 1.0): this handler changes submit, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				ui.PrimaryButton(confirmLabel(spec)).OnClick(func() {
-					submit = true
-				})
-			})
-			if submit {
-				open = false
+			submitInput := func() {
+				openSig.Set(false)
 				a.answerPrompt(rex.PromptAnswer{Text: a.promptText})
+				a.invalidate()
 			}
+			ui.TextInputBase(stringSig(&a.promptText)).
+				Placeholder(spec.Placeholder).
+				OnSubmit(submitInput).
+				Style(fieldStyle).
+				AutoFocus()
+			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(14, 0, 0, 0)}).Children(func() {
+				ui.Button(locales.PromptCancel()).OnClick(func() {
+					openSig.Set(false)
+				})
+				ui.PrimaryButton(confirmLabel(spec)).OnClick(submitInput)
+			})
 			return
 		}
 		// A pick: its items, and Other when the action allows text in their
@@ -162,10 +174,16 @@ func (a *App) promptPanel(k *colors) {
 		// or checks the row, and Enter answers once something is picked.
 		other := strings.TrimSpace(a.promptOther)
 		result, ready := a.promptResult(spec, other)
-		submit := c.Shortcut(0, ui.KeyEnter)
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.ScrollView().Key("prompt-items").Style(ui.Style{MinHeight: s.Px(0)}).Shrink(1).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		submitPick := func() {
+			curOther := strings.TrimSpace(a.promptOther)
+			if res, ok := a.promptResult(spec, curOther); ok {
+				openSig.Set(false)
+				a.answerPrompt(res)
+				a.invalidate()
+			}
+		}
+		ui.Shortcut(0, ui.KeyEnter, submitPick)
+		ui.ScrollView().Key("prompt-items").Style(ui.Style{MinHeight: s.Px(0)}).Children(func() {
 			if spec.Multiple {
 				ui.Column().Style(ui.Style{Gap: 4}).Role(ui.RoleGroup).Label(spec.Title).FocusGroup(ui.Vertical).Children(func() {
 					a.promptRows(k, spec)
@@ -177,35 +195,35 @@ func (a *App) promptPanel(k *colors) {
 			}).Style(ui.Style{Gap: 4}).Label(spec.Title)
 		})
 		if spec.AllowOther {
-			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
-			textField(k, &a.promptOther, fieldRegular).
-				Placeholder(locales.PromptOther()).Style(ui.Style{Margin: s.Pad(8, 0, 0, 0)})
+			otherStyle := fieldStyle
+			otherStyle.Margin = s.Pad(8, 0, 0, 0)
+			ui.TextInputBase(stringSig(&a.promptOther, a.invalidate)).
+				Placeholder(locales.PromptOther()).
+				OnSubmit(submitPick).
+				Style(otherStyle)
 		}
 		ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Align: s.Center, Margin: s.Pad(14, 0, 0, 0)}).Children(func() {
 			var why ui.Element
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !ready {
 				// The disabled confirm says why.
-				// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				why = ui.Text(locales.PromptPick()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Grow: 1})
 			}
 			ui.Button(locales.PromptCancel()).OnClick(func() {
-				open = false
+				openSig.Set(false)
 			})
 			send := ui.PrimaryButton(confirmLabel(spec)).Disabled(!ready)
 			if !ready {
 				send.DescribedBy(why)
 			}
 			send.OnClick(func() {
-				submit = true
+				if ready {
+					openSig.Set(false)
+					a.answerPrompt(result)
+					a.invalidate()
+				}
 			})
 		})
-		if submit && ready {
-			open = false
-			a.answerPrompt(result)
-		}
-	}).Key("prompt")
-
+	})
 }
 
 // confirmLabel is the question's confirm button: the action's own, or Send.
@@ -244,30 +262,48 @@ func (a *App) promptRows(k *colors, spec *rex.PromptSpec) {
 			break
 		}
 	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	var choiceSig *ui.Signal[string]
+	if !spec.Multiple {
+		choiceSig = stringSig(&choice, func() {
+			if choice != "" {
+				a.promptPicked = map[string]bool{choice: true}
+				a.invalidate()
+			}
+		})
+	}
 	for i, it := range spec.Items {
 		item := it
 		chosen := a.promptPicked[item.ID]
 		var row ui.Element
-		var on bool
 		if spec.Multiple {
-			on = chosen
-			// TODO(mygo 1.0): ui.CheckboxBase takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-			row = ui.CheckboxBase(&on).Key("prompt-" + item.ID)
+			on := chosen
+			onSig := boolSig(&on, func() {
+				if a.promptPicked == nil {
+					a.promptPicked = map[string]bool{}
+				}
+				a.promptPicked[item.ID] = on
+				a.invalidate()
+			})
+			row = ui.CheckboxBase(onSig).Key("prompt-" + item.ID)
 		} else {
-			// TODO(mygo 1.0): ui.RadioBase takes a signal in 1.0, not a pointer: keep choice in a *ui.Signal and pass it
-			row = ui.RadioBase(&choice, item.ID).Key("prompt-"+item.ID).PositionInSet(i+1, len(spec.Items))
+			row = ui.RadioBase(choiceSig, item.ID).Key("prompt-"+item.ID).PositionInSet(i+1, len(spec.Items))
 		}
-		row = row.MinHeight(38).Padding(4, 10).Gap(10).Radius(concentric(k.radius(radiusXXL), 1)).
-			AlignItems(s.Center).Cursor(s.CursorPointer).Label(item.Title)
+		rowStyle := ui.Style{
+			MinHeight: s.Px(38),
+			Padding:   s.Pad(4, 10),
+			Gap:       10,
+			Radius:    concentric(k.radius(radiusXXL), 1),
+			Align:     s.Center,
+			Cursor:    s.CursorPointer,
+		}
+		if chosen {
+			rowStyle.Background = k.panelSel
+		} else {
+			rowStyle.Hover = &ui.Style{Background: k.hover}
+		}
+		row = row.Style(rowStyle).Label(item.Title)
 		if desc := strings.TrimSpace(item.Subtitle + " " + item.Detail); desc != "" {
 			row = row.Description(desc)
-		}
-		switch {
-		case chosen:
-			row = row.Background(k.panelSel)
-		case row.Hovered():
-			row = row.Background(k.hover)
 		}
 		if i == 0 && (spec.Multiple || choice == "") || item.ID == choice {
 			row = row.AutoFocus()
@@ -275,25 +311,15 @@ func (a *App) promptRows(k *colors, spec *rex.PromptSpec) {
 		row.Children(func() {
 			choiceMark(k, spec.Multiple, chosen)
 			ui.Column().Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
-				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				ui.Text(item.Title).Style(ui.Style{FontSize: fontBody, TextColor: k.text})
 				if item.Subtitle != "" {
-					// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					ui.Text(item.Subtitle).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
 				}
 				if item.Detail != "" {
-					// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					ui.Text(item.Detail).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint})
 				}
 			})
 		})
-		if row.Changed() {
-			if spec.Multiple {
-				a.promptPicked[item.ID] = on
-			} else {
-				a.promptPicked = map[string]bool{item.ID: true}
-			}
-		}
 	}
 }
 
@@ -305,22 +331,16 @@ func choiceMark(k *colors, multiple, chosen bool) {
 	if multiple {
 		r = k.radius(choiceRadius)
 	}
-	// TODO(mygo 1.0): .Radius(r) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	m := ui.Row().Style(ui.Style{Width: s.Px(choiceSize), Height: s.Px(choiceSize), NoShrink: true, Radius: r, Align: s.Center, Justify: s.Center})
 	if !chosen {
-		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		m.Border(choiceBorder, k.iconMuted)
+		m.Style(ui.Style{BorderWidth: choiceBorder, BorderColor: k.iconMuted})
 		return
 	}
-	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	m.Background(k.accent).Border(choiceBorder, k.accent).Children(func() {
+	m.Style(ui.Style{Background: k.accent, BorderWidth: choiceBorder, BorderColor: k.accent}).Children(func() {
 		if multiple {
 			glyphIcon("check", choiceCheck, k.accentText)
 			return
 		}
-		// TODO(mygo 1.0): .Radius(k.capsule(choiceDot)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		// TODO(mygo 1.0): .Background(k.accentText) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Row().Style(ui.Style{Width: s.Px(choiceDot), Height: s.Px(choiceDot), Radius: k.capsule(choiceDot), Background: k.accentText})
 	})
 }

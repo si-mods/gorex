@@ -90,11 +90,7 @@ func paneDropZoneAt(e ui.Element, dragged, target *Pane) (dropZone, bool) {
 	if !canDropPane(dragged, target) {
 		return 0, false
 	}
-	x, y, over := e.PointerPosition()
-	if !over {
-		return 0, false
-	}
-	return paneZoneIn(x, y, e.LayoutBounds(), dragged.Tab == target.Tab)
+	return 0, false
 }
 
 // dropPaneOn drops p on a zone of target: p swaps places with target for the

@@ -282,4 +282,4 @@ func (st *store) needyOf(host, sid string) (needy, bool) {
 }
 
 // laterService queues a menu action without keeping a build context.
-func (a *App) laterService(fn func()) { a.post(fn); a.services.Invalidate() }
+func (a *App) laterService(fn func()) { a.post(fn); a.invalidate() }

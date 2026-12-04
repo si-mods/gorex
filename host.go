@@ -46,9 +46,9 @@ func (a *App) hostButton(k *colors) {
 			ui.Box().Style(ui.Style{Position: s.Absolute, Top: 5, Right: 5, Width: 7, Height: 7, Radius: k.capsule(7), Background: hostDot(k, bad)})
 		}
 	}).Tooltip(label)
-	// TODO(mygo 1.0): this handler changes a.hostOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
 		a.hostOpen = !a.hostOpen
+		a.invalidate()
 	})
 	a.hostPopover(k, b, name, glyph)
 }
@@ -128,14 +128,15 @@ var hostIcons = []hostIcon{
 // hostIconMenu fills a menu with the icons h can take, the one it has
 // checked: Automatic, which follows its machine, and those of hostIcons.
 func (a *App) hostIconMenu(m *ui.Menu, h *hostConn) {
-	if m.Item(locales.HostIconAutomatic()).Icon(menuIcon(cmp.Or(knownGlyph(h.Glyph), "server"))).Checked(knownGlyph(h.Icon) == "").Chosen() {
+	m.Item(locales.HostIconAutomatic()).Icon(menuIcon(cmp.Or(knownGlyph(h.Glyph), "server"))).Checked(knownGlyph(h.Icon) == "").OnClick(func() {
 		a.setHostIcon(h, "")
-	}
+	})
 	m.Separator()
 	for _, it := range hostIcons {
-		if m.Item(it.name()).Icon(menuIcon(it.glyph)).Checked(h.Icon == it.glyph).Chosen() {
+		it := it
+		m.Item(it.name()).Icon(menuIcon(it.glyph)).Checked(h.Icon == it.glyph).OnClick(func() {
 			a.setHostIcon(h, it.glyph)
-		}
+		})
 	}
 }
 
@@ -190,8 +191,7 @@ func (a *App) hostPopover(k *colors, anchor ui.Element, name, glyph string) {
 	c := ui.Current()
 	popoverBase(anchor, &a.hostOpen, func(panel ui.Element, _ bool) {
 		k := k.window() // the panel is the window's, not the sidebar's face
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		_, winH := c.Size()
+		winH := c.Size().Get().Height
 		// No higher than the room on the side it opens on, the larger:
 		// above the button at the sidebar's foot, it would otherwise cover
 		// the button or go past the window's top.
@@ -199,8 +199,13 @@ func (a *App) hostPopover(k *colors, anchor ui.Element, name, glyph string) {
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(300).Padding(14).Radius(k.radius(radiusXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		popoverShadow(glassPanel(panel.Style(ui.Style{
+			Margin:    s.Pad(8, 0, 0, 0),
+			MaxHeight: s.Px(room),
+			Width:     s.Px(300),
+			Padding:   s.Pad(14),
+			Radius:    k.radius(radiusXL),
+		}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
 		// A short window scrolls the panel's body.
 		ui.ScrollView().Style(ui.Style{MinHeight: s.Px(0)}).Children(func() {
 			ui.Column().Style(ui.Style{Gap: 12}).Children(func() { a.hostPanel(k, name, glyph) })
@@ -276,9 +281,9 @@ func (a *App) hostsInPanel(k *colors) {
 	case len(away) == 0:
 		return
 	}
-	// TODO(mygo 1.0): this handler changes a.hostOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	ui.Button(label).OnClick(func() {
 		a.hostOpen = false
+		a.invalidate()
 		a.openSettingsAt("hosts")
 		if len(a.hosts) == 0 {
 			a.openAddHost()
@@ -316,8 +321,7 @@ func (a *App) sessionCounts() (sessions, running int) {
 // which comes again in a second.
 func (a *App) serverUp() string {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-	c.After(time.Second)
+	c.After(time.Second, func() { a.invalidate() })
 	return locales.HostServerUp(a.hello.PID, roundDur(c.Now().Sub(a.hello.Started)))
 }
 

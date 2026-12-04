@@ -170,17 +170,11 @@ func (a *App) resumeBar(k *colors, p *Pane) ui.Element {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.failed != "" {
 			msg := "did not resume: " + h.failed
-			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(msg).Key("failed").Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, Grow: 1, MinWidth: style.Px(
-				0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).Tooltip(msg)
+			ui.Text(msg).Key("failed").Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Tooltip(msg)
 		} else {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			ui.Text(locales.ResumeLastRun()).Key("what").Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, NoShrink: true, MaxLines: 1})
-			// TODO(mygo 1.0): .TextColor(k.text.Alpha(0.8)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(h.cmd).Key("cmd").Style(ui.Style{Font: monoFamily(), FontSize: fontFootnote, TextColor: k.text.Alpha(0.8), Grow: 1, MinWidth: style.Px(
-				0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).Tooltip(h.cmd)
+			ui.Text(h.cmd).Key("cmd").Style(ui.Style{Font: monoFamily(), FontSize: fontFootnote, TextColor: k.text.Alpha(0.8), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Tooltip(h.cmd)
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.cont != "" {

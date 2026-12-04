@@ -62,26 +62,29 @@ func (a *App) projectPicker(k *colors) {
 	}
 	host := a.hostName(w.host)
 	label := host + " › " + name
-	// TODO(mygo 1.0): .Radius(pillRadius(k, 28, k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	chip := ui.Row().Key("project-picker").Style(ui.Style{Height: 28, Gap: 6, Padding: style.Pad(0, 8), Radius: pillRadius(k, 28, k.radius(radiusM)), Align: style.Center, Cursor: style.CursorPointer, MaxWidth: 320, MinWidth: 60}).Role(ui.RoleButton).Label(label).Tooltip(label).Shrink(1)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if chip.Hovered() || a.pickerOpen {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		chip.Background(hoverFace(k))
+	chipStyle := ui.Style{
+		Height:   28,
+		Gap:      6,
+		Padding:  style.Pad(0, 8),
+		Radius:   pillRadius(k, 28, k.radius(radiusM)),
+		Align:    style.Center,
+		Cursor:   style.CursorPointer,
+		MaxWidth: 320,
+		MinWidth: 60,
+		Hover:    &ui.Style{Background: hoverFace(k)},
 	}
-	// TODO(mygo 1.0): this handler changes a.pickerOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	if a.pickerOpen {
+		chipStyle.Background = hoverFace(k)
+	}
+	chip := ui.Row().Key("project-picker").Style(chipStyle).Role(ui.RoleButton).Label(label).Tooltip(label)
 	chip.OnClick(func() {
 		a.pickerOpen = !a.pickerOpen
+		a.invalidate()
 	})
 	chip.Children(func() {
-		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.Text(host).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+		ui.Text(host).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 		glyphIcon("chevron-right", 12, k.textFaint).Style(ui.Style{NoShrink: true})
-		// TODO(mygo 1.0): .TextColor(k.text.Alpha(0.85)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.Text(name).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+		ui.Text(name).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 		if s := a.st.status(w); s != nil && s.State == "error" {
 			statusDot(k, s, 7).Label(statusTip(s))
 		}
@@ -89,13 +92,17 @@ func (a *App) projectPicker(k *colors) {
 	})
 	popoverBase(chip, &a.pickerOpen, func(panel ui.Element, entering bool) {
 		k := k.window() // the menu lies on the window's panel, not on the chip's face
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		_, winH := c.Size()
-		menuStyleOf(k, c.Theme().Dark).Panel(panel.Margin(6, 0, 0, 0).Width(340).MaxHeight(winH-24-titleH), 0)
+		winH := c.Size().Get().Height
+		m := menuStyleOf(k, c.Theme().Dark)
+		panel.Style(*m).Style(ui.Style{
+			Margin:    style.Pad(6, 0, 0, 0),
+			Width:     style.Px(340),
+			MaxHeight: style.Px(winH - 24 - titleH),
+		})
+		popoverShadow(glassPanel(panel, k), k)
 		// The menu's parts come in one after another, a step apart.
 		i := 0
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.ScrollView().Key("picker-list").Style(ui.Style{MinHeight: style.Px(0)}).Shrink(1).Children(func() {
+		ui.ScrollView().Key("picker-list").Style(ui.Style{MinHeight: style.Px(0)}).Children(func() {
 			ui.Column().Children(func() { a.pickerList(k, entering, &i) })
 		})
 		// TODO(mygo 1.0): .Background(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
@@ -109,10 +116,9 @@ func (a *App) projectPicker(k *colors) {
 // of the menu still opening, or the empty state of a space with no
 // projects.
 func (a *App) pickerList(k *colors, entering bool, i *int) {
-	c := ui.Current()
 	space := shownSpace()
 	// A host's header lines up with its rows.
-	pad := menuStyleOf(k, c.Theme().Dark).RowPadding
+	const pad = float32(10)
 	listed := 0
 	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, h := range a.allHosts() {

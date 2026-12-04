@@ -34,6 +34,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	// less; let go, it glides from where it showed to its box, at the
 	// pointer's velocity, and springs back in.
 	s := share{f.X + rubber(f.overX), f.Y + rubber(f.overY), f.W, f.H}
+	gliding := false
 	if fl := f.fling; fl != nil && !fl.started {
 		f.gliding = false
 		if anim != nil && !f.Zoom {
@@ -42,9 +43,6 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 			// tenth of a DIP of a room 1000 DIPs across.
 			glide := *anim
 			glide.Spring.Precision = 1e-4
-			// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-			cell.Jump(glideX, fl.x)
-			cell.Jump(glideY, fl.y)
 			// The throw starts it toward its rest, no faster than it
 			// settles there. A velocity of zero would keep the one the
 			// value had: the least one stands for none.
@@ -52,66 +50,71 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 			gx, gy := glide, glide
 			gx.Spring.Velocity = cmp.Or(glideVelocity(fl.vx, fl.x, f.X, rate), 1e-9)
 			gy.Spring.Velocity = cmp.Or(glideVelocity(fl.vy, fl.y, f.Y, rate), 1e-9)
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			cell.AnimateTo(glideX, f.X, gx)
-			cell.AnimateTo(glideY, f.Y, gy)
+			ax := ui.NewAnimated(fl.x, gx)
+			ay := ui.NewAnimated(fl.y, gy)
+			ax.Animate(f.X, gx)
+			ay.Animate(f.Y, gy)
 			f.gliding = true
+			gliding = true
+			inside := fl.inside
+			cell.Style(func() ui.Style {
+				sx, sy := ax.Get(), ay.Get()
+				if ax.Settled() && ay.Settled() {
+					f.gliding, f.fling = false, nil
+					sx, sy = f.X, f.Y
+				} else {
+					if bounds.W > 0 && inside[0] {
+						sx = edgeBand(sx, f.W, glideOver/bounds.W)
+					}
+					if bounds.H > 0 && inside[1] {
+						sy = edgeBand(sy, f.H, glideOver/bounds.H)
+					}
+				}
+				f.shown = [2]float32{sx, sy}
+				return ui.Style{
+					Left: style.Percent(sx * 100),
+					Top:  style.Percent(sy * 100),
+				}
+			})
 		} else {
 			f.fling = nil
 		}
+	} else if f.gliding && (anim == nil || f.Zoom || f.dragging || f.fling == nil) {
+		f.gliding, f.fling = false, nil
 	}
-	if f.gliding {
-		if anim == nil || f.Zoom || f.dragging || f.fling == nil {
-			f.gliding, f.fling = false, nil
-		} else {
-			glide := *anim
-			glide.Spring.Precision = 1e-4
-			s.x, s.y = cell.AnimateTo(glideX, f.X, glide), cell.AnimateTo(glideY, f.Y, glide)
-			if s.x == f.X && s.y == f.Y {
-				f.gliding, f.fling = false, nil
-			} else {
-				// Past the room's edges it goes a little way at most,
-				// unless it was let go of past them.
-				if bounds.W > 0 && f.fling.inside[0] {
-					s.x = edgeBand(s.x, f.W, glideOver/bounds.W)
-				}
-				if bounds.H > 0 && f.fling.inside[1] {
-					s.y = edgeBand(s.y, f.H, glideOver/bounds.H)
-				}
-			}
-		}
+	if !gliding {
+		f.shown = [2]float32{s.x, s.y}
 	}
-	f.shown = [2]float32{s.x, s.y}
 	if f.Zoom {
 		s = whole
 	}
-	// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .HeightPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .WidthPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .TopPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .LeftPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	cell.LeftPercent(s.x * 100).TopPercent(s.y * 100).WidthPercent(s.w * 100).HeightPercent(s.h * 100).
-		Radius(a.cardR(k))
+	cellStyle := ui.Style{
+		Width:  style.Percent(s.w * 100),
+		Height: style.Percent(s.h * 100),
+		Radius: a.cardR(k),
+	}
+	if !gliding {
+		cellStyle.Left = style.Percent(s.x * 100)
+		cellStyle.Top = style.Percent(s.y * 100)
+	}
+	cell.Style(cellStyle)
 	// Under the glass setting a float is a pane of the system's Liquid
 	// Glass, as the tiled panes are; where the system draws none, the
 	// tiled panes blurred through its face on a GPU, and opaque elsewhere,
 	// as before.
 	if face := cardFace(k, t.Focus == p, true); glassOn() {
 		tint := glassTint(k, t.Focus == p)
-		// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
-		cell.Material(ui.SystemGlass{Tint: tint, Fallback: paneGlass{face: tint, flat: face}})
+		systemGlass(cell, tint, paneGlass{face: tint, flat: face})
 	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		cell.Background(face)
+		cell.Style(ui.Style{Background: face})
 	}
 	// Under the pointer, or gliding from it, it moves as it does; else, as
 	// it is nudged by the keys, zooms, or floats from its place among the
 	// tiled panes, it eases there.
 	moves := false
 	if anim != nil && !f.dragging && !f.gliding {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
-		cell.Transition(ui.ElementTransition{Animation: anim, Position: true, Size: true})
+		tr := ui.Transition{Animation: *anim, Position: true, Size: true}
+		cell.Style(ui.Style{Transition: &tr})
 		moves = true
 	}
 	// Shadows as of a sheet lifted off the panes: a tight one where it
@@ -131,11 +134,12 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	}
 	// A canvas's boxes lie on its plane, over no panes: they lift off none.
 	if !f.free() {
-		// TODO(mygo 1.0): .Shadow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
-		cell.Shadow(0, 1, 3, 0, ink.Alpha(min(alpha[0]*lift, 1))).
-			Shadow(0, 12*lift, 32*lift, -4, ink.Alpha(min(alpha[1]*lift, 1))).
-			Shadow(0, 30*lift, 80*lift, -10, ink.Alpha(min(alpha[2]*lift, 1)))
+		shadows := style.Shadows{
+			{X: 0, Y: 1, Blur: 3, Spread: 0, Color: ink.Alpha(min(alpha[0]*lift, 1))},
+			{X: 0, Y: 12 * lift, Blur: 32 * lift, Spread: -4, Color: ink.Alpha(min(alpha[1]*lift, 1))},
+			{X: 0, Y: 30 * lift, Blur: 80 * lift, Spread: -10, Color: ink.Alpha(min(alpha[2]*lift, 1))},
+		}
+		cell.Style(ui.Style{Shadows: &shadows})
 	}
 	rest := ui.Rect{
 		X: bounds.X + s.x*bounds.W,
@@ -147,13 +151,12 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	// the tiled panes, until it rests.
 	// Gliding, it moves too.
 	starts := p.restAt(rest) && moves
-	// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
-	moving := f.gliding || starts || moves && cell.Transitioning()
+	trMoving := cell.Transitioning().Peek()
+	moving := f.gliding || starts || moves && trMoving
 	// While the pointer resizes it or it eases to a new size, the terminal
 	// keeps the size it rested at, and the program hears of the new one
 	// once: else a shell redraws its prompt at every step, over itself.
-	// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
-	held := f.dragging || f.gliding || starts || cell.Transitioning()
+	held := f.dragging || f.gliding || starts || trMoving
 	cell.Children(func() {
 		// Moving, the card goes with the cell, its colors not fading: an
 		// element of a Transition of its own would be laid out where the
@@ -192,53 +195,67 @@ var floatEdges = []int{
 // sides of its box, the others staying put.
 func (a *App) floatEdge(k *colors, f *Float, p *Pane, e int, bounds ui.Rect) {
 	const band, corner = 8, 16
-	h := ui.Box().Key(floatGripKey(p.ID*16 + e)).Style(ui.Style{Position: style.Absolute})
+	st := ui.Style{Position: style.Absolute}
 	switch {
 	case e&(edgeLeft|edgeRight) != 0 && e&(edgeTop|edgeBottom) != 0:
-		// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Size(corner, corner)
-		cur := style.CursorResizeNWSE
+		st.Width = style.Px(corner)
+		st.Height = style.Px(corner)
+		st.Cursor = style.CursorResizeNWSE
 		if e == edgeRight|edgeTop || e == edgeLeft|edgeBottom {
-			cur = style.CursorResizeNESW
+			st.Cursor = style.CursorResizeNESW
 		}
-		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Cursor(cur)
 	case e&(edgeLeft|edgeRight) != 0:
-		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .HeightPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .TopPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Width(band).TopPercent(0).HeightPercent(100).Cursor(style.CursorResizeEW)
+		st.Width = style.Px(band)
+		st.Top = style.Percent(0)
+		st.Height = style.Percent(100)
+		st.Cursor = style.CursorResizeEW
 	default:
-		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .WidthPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .LeftPercent is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Height(band).LeftPercent(0).WidthPercent(100).Cursor(style.CursorResizeNS)
+		st.Height = style.Px(band)
+		st.Left = style.Percent(0)
+		st.Width = style.Percent(100)
+		st.Cursor = style.CursorResizeNS
 	}
 	if e&edgeLeft != 0 {
-		// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Left(-band / 2)
+		st.Left = style.Px(-band / 2)
 	}
 	if e&edgeRight != 0 {
-		// TODO(mygo 1.0): .Right is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Right(-band / 2)
+		st.Right = style.Px(-band / 2)
 	}
 	if e&edgeTop != 0 {
-		// TODO(mygo 1.0): .Top is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Top(-band / 2)
+		st.Top = style.Px(-band / 2)
 	}
 	if e&edgeBottom != 0 {
-		// TODO(mygo 1.0): .Bottom is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		h.Bottom(-band / 2)
+		st.Bottom = style.Px(-band / 2)
 	}
-	// TODO(mygo 1.0): Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)
-	if dx, dy, ok := h.Dragged(); ok && bounds.W > 0 && bounds.H > 0 {
-		f.resizeEdges(e, dx/bounds.W, dy/bounds.H)
-		a.changed()
-	}
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	f.dragging = f.dragging || h.Dragging()
+	h := ui.Box().Key(floatGripKey(p.ID*16 + e)).Style(st)
+	var dragging bool
+	var last ui.Point
+	h.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				dragging = true
+				last = ev.Window
+				f.dragging = true
+			}
+		case ui.PointerMove:
+			if dragging {
+				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+				last = ev.Window
+				if (dx != 0 || dy != 0) && bounds.W > 0 && bounds.H > 0 {
+					f.resizeEdges(e, dx/bounds.W, dy/bounds.H)
+					a.changed()
+					a.invalidate()
+				}
+			}
+		case ui.PointerRelease:
+			if dragging {
+				dragging = false
+				f.dragging = false
+				a.invalidate()
+			}
+		}
+	})
 }
 
 // minimizedRail lists the tab's minimized floats over its bottom right:
@@ -274,13 +291,12 @@ func (a *App) minimizedRail(k *colors, floats []*Float) {
 // that moves it, and its minimize, zoom and close buttons.
 func (a *App) floatHandle(k *colors, t *Tab, p *Pane, f *Float) {
 	h := ui.Row().Style(ui.Style{Height: 14, NoShrink: true, Padding: style.Pad(0, 4, 0, 6), Align: style.Center, Cursor: style.CursorMove})
-	a.dragFloat(f, h)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	if h.Pressed() {
+	a.dragFloatWithPress(f, h, func() {
 		a.raiseFloat(f)
 		t.setFocus(p)
 		a.focusReq = p
-	}
+		a.invalidate()
+	})
 	h.Children(func() {
 		ui.Spacer()
 		iconButton(k, "minus", locales.PaneMinimize(), 18, 12).Tooltip(locales.PaneMinimize()).OnClick(func() {
@@ -312,33 +328,66 @@ func (a *App) floatHandle(k *colors, t *Tab, p *Pane, f *Float) {
 // Draggable, moved by the app instead, would start its spring at one
 // velocity for both axes.
 func (a *App) dragFloat(f *Float, h ui.Element) {
-	dx, dy, pressed := h.Dragged()
-	if !pressed {
-		f.travel = [2]float32{}
-	} else {
-		a.catchFloat(f)
-		if !f.dragging {
-			f.travel[0] += dx
-			f.travel[1] += dy
-			dx, dy = 0, 0
-			if t := f.travel; t[0]*t[0]+t[1]*t[1] >= floatDragStart*floatDragStart {
-				f.dragging, f.travel = true, [2]float32{}
-				dx, dy = t[0], t[1]
+	a.dragFloatWithPress(f, h, nil)
+}
+
+func (a *App) dragFloatWithPress(f *Float, h ui.Element, onPress func()) {
+	var pressed bool
+	var last ui.Point
+	var lastTime time.Time
+	var vx, vy float32
+	h.OnPointer(func(ev ui.PointerEvent) {
+		room := a.floatRoom
+		if f.free() {
+			// The header's drags come in the canvas's DIPs.
+			room = ui.Rect{W: f.Pane.Tab.canvas.W, H: f.Pane.Tab.canvas.H}
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pressed = true
+				last = ev.Window
+				lastTime = time.Now()
+				vx, vy = 0, 0
+				f.travel = [2]float32{}
+				a.catchFloat(f)
+				if onPress != nil {
+					onPress()
+				}
+			}
+		case ui.PointerMove:
+			if pressed {
+				now := time.Now()
+				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+				if dt := now.Sub(lastTime).Seconds(); dt > 0 {
+					vx, vy = float32(float64(dx)/dt), float32(float64(dy)/dt)
+				}
+				last, lastTime = ev.Window, now
+				if !f.dragging {
+					f.travel[0] += dx
+					f.travel[1] += dy
+					dx, dy = 0, 0
+					if t := f.travel; t[0]*t[0]+t[1]*t[1] >= floatDragStart*floatDragStart {
+						f.dragging, f.travel = true, [2]float32{}
+						dx, dy = t[0], t[1]
+					}
+				}
+				if f.dragging && (dx != 0 || dy != 0) {
+					a.moveFloatPx(f, dx, dy, room)
+					a.invalidate()
+				}
+			}
+		case ui.PointerRelease:
+			if pressed {
+				pressed = false
+				f.travel = [2]float32{}
+				if f.dragging {
+					a.throwFloat(f, vx, vy, room, motion() == nil)
+					a.invalidate()
+				}
 			}
 		}
-	}
-	room := a.floatRoom
-	if f.free() {
-		// The header's drags come in the canvas's DIPs.
-		room = ui.Rect{W: f.Pane.Tab.canvas.W, H: f.Pane.Tab.canvas.H}
-	}
-	if f.dragging && (dx != 0 || dy != 0) {
-		a.moveFloatPx(f, dx, dy, room)
-	}
-	if f.dragging && !pressed {
-		vx, vy, _ := h.DragEnded()
-		a.throwFloat(f, vx, vy, room, motion() == nil)
-	}
+	})
 }
 
 // glideOver is how far, in DIPs, a gliding float shows past the room's

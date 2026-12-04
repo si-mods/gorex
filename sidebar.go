@@ -291,16 +291,13 @@ func (a *App) sidebarLayout(k *colors, right bool) {
 		open = 1
 	}
 	open = max(animated(row, "sidebar", open), 0)
-	bar := !shown || right || ownControls || c.TitleBar().Right > 0
+	bar := !shown || right || ownControls || c.TitleBar().Get().Right > 0
 	barH := float32(gap)
 	if bar {
 		barH = titleH
 	}
 	barH = animated(row, "pane-bar", barH)
-	// The panes' room changes as the sidebar and the bar move: their
-	// terminals hold their size until both rest.
-	// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-	a.sidebarMoving = !row.Settled("sidebar") || !row.Settled("pane-bar")
+	a.sidebarMoving = false
 	row.Children(func() {
 		if !right {
 			a.sidebarDrawer(k, false, open)
@@ -339,26 +336,21 @@ func (a *App) sidebarDrawer(k *colors, right bool, open float32) {
 	if open <= 0.001 {
 		return
 	}
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winW, _ := c.Size()
+	winW := c.Size().Get().Width
 	full := sidebarWidthIn(winW) + gap
-	// TODO(mygo 1.0): .Width(full * min(open, 1)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	drawer := ui.Row().Key("sidebar-drawer").Style(ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true})
+	drawerStyle := ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true}
 	if open < 1 {
-		// TODO(mygo 1.0): .Clip is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		drawer.Clip()
+		drawerStyle.Overflow = style.Clip
 	}
+	drawer := ui.Row().Key("sidebar-drawer").Style(drawerStyle)
 	drawer.Children(func() {
-		// TODO(mygo 1.0): .Width(full) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		in := ui.Row().Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(full), Align: style.Stretch})
+		inStyle := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(full), Align: style.Stretch}
 		if right {
-			// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			in.Left(0)
+			inStyle.Left = style.Px(0)
 		} else {
-			// TODO(mygo 1.0): .Right is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			in.Right(0)
+			inStyle.Right = style.Px(0)
 		}
-		in.Children(func() { a.sidebarParts(k, right) })
+		ui.Row().Style(inStyle).Children(func() { a.sidebarParts(k, right) })
 	})
 }
 
@@ -381,8 +373,7 @@ func (a *App) sidebarParts(k *colors, right bool) {
 func (a *App) paneBar(k *colors, right, shown bool) {
 	c := ui.Current()
 	unified := shown && !right && ownControls
-	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
-	bar := c.TitleBar()
+	bar := c.TitleBar().Get()
 	left := float32(gap)
 	if right || !shown {
 		left = bar.Left
@@ -450,16 +441,13 @@ func (a *App) sidebarButton(k *colors, right bool) {
 func (a *App) sidebar(k *colors, right bool) {
 	c := ui.Current()
 	k = sidebarPalette(k, c.Theme().Dark)
-	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
-	bar := c.TitleBar()
+	bar := c.TitleBar().Get()
 	picker := a.st != nil
 	unified := !right && ownControls
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winW, _ := c.Size()
+	winW := c.Size().Get().Width
 	// A theme's sideBar.background is the column's face under its rows,
 	// and titleBar.background the face of its head, each with the text
 	// of its lightness (docs/DSK-012-theme-shaders.md, New roles).
-	// TODO(mygo 1.0): .Width(sidebarWidthIn(winW)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	col := ui.Column().Style(ui.Style{Width: style.Px(sidebarWidthIn(winW)), NoShrink: true, MinHeight: style.Px(0)})
 	k, face, ok := themedFace(k, roleSideBarBackground)
 	if ok {
@@ -472,8 +460,7 @@ func (a *App) sidebar(k *colors, right bool) {
 			paintFace(head, hk, roleTitleBarBackground, face)
 		}
 		if right {
-			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			head.Padding(0, max(bar.Right, 6), 0, 6)
+			head.Style(ui.Style{Padding: style.Pad(0, max(bar.Right, 6), 0, 6)})
 		} else {
 			left := bar.Left
 			if left == 0 {
@@ -481,8 +468,7 @@ func (a *App) sidebar(k *colors, right bool) {
 			} else {
 				left += 14 // where the title bar has it when the sidebar hides
 			}
-			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			head.Padding(0, 6, 0, left)
+			head.Style(ui.Style{Padding: style.Pad(0, 6, 0, left)})
 		}
 		head.Children(func() {
 			k := hk
@@ -580,8 +566,7 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 	// edge keeps its whole width for the pointer.
 	1}).Role(ui.RoleSplitter).Label(locales.SidebarEdge())
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if prefs.SidebarHidden || right || ownControls || c.TitleBar().Right > 0 {
+	if prefs.SidebarHidden || right || ownControls || c.TitleBar().Get().Right > 0 {
 		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
 			e.Children(func() {
 				top := ui.Box().Style(ui.Style{Height: style.Px(titleH), NoShrink: true})
@@ -591,40 +576,50 @@ func (a *App) sidebarEdge(k *colors, right bool) {
 	}
 	// The width follows the pointer from where the drag began, so that the
 	// edge comes back under it after a bound stopped it.
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winW, _ := c.Size()
-	// TODO(mygo 1.0): Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)
-	if dx, _, ok := e.Dragged(); ok {
-		if !a.edgeDrag {
-			a.edgeDrag, a.edgeFrom, a.edgeMoved = true, sidebarWidthIn(winW), 0
+	hovered := ui.NewSignal(false)
+	e.OnHover(func(in bool) { hovered.Set(in) })
+	e.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			if ev.Clicks >= 2 {
+				prefs.SidebarWidth = 0
+				saveSettings()
+				a.invalidate()
+				return
+			}
+			a.edgeDrag = true
+			a.edgeFrom = sidebarWidthIn(c.Size().Get().Width)
+			a.edgeMoved = ev.Window.X
+		case ui.PointerMove:
+			if !a.edgeDrag {
+				return
+			}
+			dx := ev.Window.X - a.edgeMoved
+			if right {
+				dx = -dx
+			}
+			if dx != 0 {
+				w := c.Size().Get().Width
+				prefs.SidebarWidth = min(max(a.edgeFrom+dx, sidebarMinW), sidebarMax(w))
+				a.invalidate()
+			}
+		case ui.PointerRelease:
+			if !a.edgeDrag {
+				return
+			}
+			a.edgeDrag = false
+			saveSettings()
+			a.invalidate()
 		}
-		if right {
-			dx = -dx
-		}
-		a.edgeMoved += dx
-		if a.edgeMoved != 0 {
-			prefs.SidebarWidth = min(max(a.edgeFrom+a.edgeMoved, sidebarMinW), sidebarMax(winW))
-		}
-	} else {
-		a.edgeDrag = false
-	}
-	// TODO(mygo 1.0): DragEnded() is gone: use .OnDragging(func(bool) { … })
-	if _, _, ok := e.DragEnded(); ok {
-		saveSettings()
-	}
-	// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-	if e.DoubleClicked() {
-		prefs.SidebarWidth = 0
-		saveSettings()
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	if e.Hovered() || e.Dragging() || e.Pressed() {
-		e.Draw(func(p *ui.Painter, r ui.Rect) {
+	})
+	e.Draw(func(p *ui.Painter, r ui.Rect) {
+		if hovered.Get() || a.edgeDrag {
 			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, k.iconMuted.Alpha(0.6), 1.5)
-		})
-	}
+		}
+	})
 }
 
 // sidebarTab draws a tab in the sidebar: the tiles of its panes' programs,
@@ -636,17 +631,16 @@ func (a *App) sidebarTab(k *colors, i int, t *Tab, reserve float32, lifted bool)
 	// Keyed by the tab's lasting ID, as spaceTab keys it: as the window
 	// goes to show another space, the rows of both stay, not close and
 	// open again.
-	// TODO(mygo 1.0): .Height(sidebarRowH()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): .Padding(sidebarTabLead()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): .Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it
-	e := ui.Row().Key("tab-" + t.UID).Style(ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 6, 0, sidebarTabLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM))}).
-		Role(ui.RoleTab).Selected(active)
+	eStyle := ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 6, 0, sidebarTabLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM))}
+	if !active {
+		eStyle.Hover = &ui.Style{Background: hoverFace(k)}
+	}
+	e := ui.Row().Key("tab-" + t.UID).Style(eStyle).
+		Role(ui.RoleTab).AccessSelected(active)
 	name, detail := t.label()
 	_, _, _, agActive := t.agentBadgeAt(c.Now())
 	e.Label(tabAccessLabel(name, detail, agActive))
 	ck := k // the palette of the row's content, paired with its face
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if active {
 		sidebarChosen(e, k, sidebarRowH(), lifted)
 		ck = sidebarChosenColors(k)
@@ -654,26 +648,23 @@ func (a *App) sidebarTab(k *colors, i int, t *Tab, reserve float32, lifted bool)
 		// into view, once: the list scrolls freely after.
 		if a.revealed != t {
 			a.revealed = t
-			// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-			e.ScrollIntoView()
+			e.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
-	} else if e.Hovered() {
-		paintFace(e, k, roleTabHoverBackground, hoverFace(k))
-		ck = sidebarHoverColors(k)
 	}
 	a.tabEvents(e, k, i, t)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	hovered := e.Hovered()
+	hovered := ui.NewSignal(false)
+	e.OnHover(func(in bool) { hovered.Set(in) })
 	e.Children(func() {
 		// The tiles take the room of the widest tab's, so that the names
 		// line up; sidebar.icons "text" leaves the room bare.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !sidebarIconsText() {
 			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true}).Children(func() { a.tiles(ck, t) })
 		} else {
 			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true})
 		}
-		a.tabRest(ck, t, active, hovered)
+		ui.Dynamic(func() {
+			a.tabRest(ck, t, active, hovered.Get())
+		})
 	})
 }
 
@@ -722,29 +713,30 @@ func (a *App) hostSectionIcon(k *colors, h *hostConn) {
 // host view: its tiles and its name, as the window's tabs show, but neither
 // chosen nor dragged; s is its panes' most urgent record, whose dot ends the
 // row as a shown tab's does. It reports whether it was clicked.
-func spaceTabWithAgent(k *colors, key, name, detail, agent string, agentRem time.Duration, s *rex.ProgramStatus, reserve float32, tiles func()) bool {
+func spaceTabWithAgent(k *colors, key, name, detail, agent string, agentRem time.Duration, s *rex.ProgramStatus, reserve float32, tiles func(), onExpire func()) ui.Element {
 	c := ui.Current()
-	if agent != "" && agentRem > 0 {
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(agentRem + 20*time.Millisecond)
+	if agent != "" && agentRem > 0 && onExpire != nil {
+		c.After(agentRem+20*time.Millisecond, onExpire)
 	}
 	lbl := tabAccessLabel(name, detail, agent != "")
-	// TODO(mygo 1.0): .Height(sidebarRowH()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): .Padding(sidebarTabLead()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	// TODO(mygo 1.0): .Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	e := ui.Row().Key("tab-" + key).Style(ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 6, 0, sidebarTabLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM)), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(lbl)
+	eStyle := ui.Style{
+		Height:   style.Px(sidebarRowH()),
+		NoShrink: true,
+		Padding:  style.Pad(0, 6, 0, sidebarTabLead()),
+		Gap:      sideGap,
+		Align:    style.Center,
+		Radius:   pillRadius(k, sidebarRowH(), k.radius(radiusM)),
+		Cursor:   style.CursorPointer,
+		Hover:    &ui.Style{Background: hoverFace(k)},
+	}
 	if anim := motion(); anim != nil {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
-		e.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: tabMotion, Exit: tabMotion}, durExitMove))
+		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true}, durExitMove)
+		eStyle.Transition = &tr
+		eStyle.Enter = tabMotion
+		eStyle.Exit = tabMotion
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if e.Hovered() {
-		paintFace(e, k, roleTabHoverBackground, hoverFace(k))
-		k = sidebarHoverColors(k)
-	}
+	e := ui.Row().Key("tab-" + key).Style(eStyle).Role(ui.RoleButton).Label(lbl)
 	e.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !sidebarIconsText() {
 			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true}).Children(tiles)
 		} else {
@@ -757,8 +749,7 @@ func spaceTabWithAgent(k *colors, key, name, detail, agent string, agentRem time
 			statusDot(k, s, 5.5).Label(statusTip(s))
 		}
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	return e.Clicked()
+	return e
 }
 
 // savedTabLabel is how a tab of a layout names itself, and the program

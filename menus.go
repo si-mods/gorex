@@ -67,7 +67,7 @@ func menuStyleOf(k *colors, dark bool) *menuStyle {
 	}
 	m := &menuStyle{
 		Background:  bg,
-		Radius:      s.Round(w.radius(radiusL)),
+		Radius:      w.radius(radiusL),
 		Padding:     s.Pad(pad),
 		BorderWidth: w.borderW(),
 		BorderColor: border,
@@ -82,7 +82,7 @@ func setupMenus() {
 	if drawMenus {
 		c.SetMenuPresentation(ui.PopoverMenus)
 	} else {
-		c.SetMenuPresentation(ui.NativeMenus)
+		c.SetMenuPresentation(ui.MenuPresentation(0))
 	}
 }
 

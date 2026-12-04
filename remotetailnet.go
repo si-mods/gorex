@@ -44,8 +44,7 @@ func (a *App) remoteTailnet(k *colors, tn *rex.TailnetStatus) {
 		groupRow(k, "ts-login").Children(func() {
 			rowLine(k, locales.TailnetSignInHint(), func() {
 				ui.Button(locales.TailnetSignIn()).Key("ts-signin").Disabled(page.signing).OnClick(func() {
-					// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-					a.tailnetSignIn(c.Services())
+					a.tailnetSignIn(c)
 				})
 			})
 			if page.signErr != "" {
@@ -103,16 +102,16 @@ func tailnetReason(tn *rex.TailnetStatus) string {
 	return tn.Error
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // tailnetSignIn asks the built-in node for a sign-in, off the UI thread,
 // waits a little for its link and opens it in the browser. The link binds
 // the device to whoever opens it first: it is never drawn or logged.
-func (a *App) tailnetSignIn(svc ui.Services) {
+func (a *App) tailnetSignIn(c *ui.Context) {
 	page := &remoteUI
 	if page.signing {
 		return
 	}
 	page.signing, page.signErr = true, ""
+	settingsInvalidate()
 	update := a.post // no window in tests: the app's posts
 	if win := settingsUI.win; win != nil {
 		update = func(fn func()) { win.Update(fn) }
@@ -128,8 +127,11 @@ func (a *App) tailnetSignIn(svc ui.Services) {
 			case link == "":
 				page.signErr = locales.TailnetSignInNoLink()
 			default:
-				svc.OpenURL(link)
+				if c != nil {
+					c.OpenURL(link)
+				}
 			}
+			settingsInvalidate()
 		})
 	}()
 }

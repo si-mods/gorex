@@ -126,7 +126,7 @@ func (a *App) openLink(p *Pane, link string) bool {
 	web, isWeb := webURL(link)
 	if p != nil && p.host != nil {
 		if isWeb {
-			a.services.OpenURL(web)
+			a.ctx.OpenURL(web)
 			return true
 		}
 		return a.download(p, link)
@@ -134,11 +134,11 @@ func (a *App) openLink(p *Pane, link string) bool {
 	path, ok := panePath(p, link)
 	if !ok {
 		if isWeb {
-			a.services.OpenURL(web)
+			a.ctx.OpenURL(web)
 		}
 		return isWeb
 	}
-	a.services.OpenURL(fileURL(path))
+	a.ctx.OpenURL(fileURL(path))
 	return true
 }
 

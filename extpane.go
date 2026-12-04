@@ -514,22 +514,23 @@ func (e *extPane) body(a *App, k *colors, t *Tab, p *Pane) {
 				a.changed()
 			}
 		}
-		if wv.Hovered() {
-			a.pageHover = p
-		}
+		wv.OnHover(func(in bool) {
+			if in {
+				a.pageHover = p
+			} else if a.pageHover == p {
+				a.pageHover = nil
+			}
+		})
 	}
 	wv := ui.WebView(e.web)
 	if e.slot == nil {
-		// TODO(mygo 1.0): .MinHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		wv.Grow(1).MinHeight(0)
+		wv.Style(ui.Style{Grow: 1, MinHeight: style.Px(0)})
 	} else {
 		h := e.def.ChromeHeight
 		if h <= 0 {
 			h = headerH
 		}
-		// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		wv.Height(h)
+		wv.Style(ui.Style{Height: style.Px(h)})
 	}
 	focus(wv, e.web)
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -791,15 +792,15 @@ func (a *App) termContextMenu(p *Pane, m *ui.Menu, info terminal.ContextMenuInfo
 		return
 	}
 	if p.host == nil {
-		if m.Item(locales.MenuOpenLinkBrowserSplit()).Chosen() {
+		m.Item(locales.MenuOpenLinkBrowserSplit()).OnClick(func() {
 			if t := a.tab(); t != nil && t.Focus != p {
 				t.setFocus(p)
 			}
 			a.splitLocal(false, func() *Pane { return a.newExtPaneFor(pk, pd, u) })
-		}
+		})
 	}
-	if m.Item(locales.MenuOpenLinkBrowserTab()).Chosen() {
+	m.Item(locales.MenuOpenLinkBrowserTab()).OnClick(func() {
 		a.newPaneTab(a.newExtPaneFor(pk, pd, u))
-	}
+	})
 	m.Separator()
 }
