@@ -1,26 +1,38 @@
 #!/bin/bash
-# test-notes: set a TestFlight build's What to Test, per locale, to the
-# bullets ios/WhatToTest.md gained since another commit: a tester's view of
-# what changed, written for them, not the commits that made it.
+# test-notes: manage TestFlight What to Test notes from per-PR fragment files
+# under ios/what-to-test/*.md (one file per change, eliminating merge conflicts
+# on a shared changelog file).
 #
-#   test-notes VERSION BUILD FROM [TO]  set the build's notes; TO is HEAD
-#   test-notes check [BASE] [TO]        what a pull request owes testers: a
-#                                       bullet in each locale when it changes
-#                                       what they see, and no bullet that
-#                                       reads like a commit subject
+#   test-notes VERSION BUILD FROM [TO]   set the build's notes; TO is HEAD
+#   test-notes render LOCALE FROM [TO]   print the rendered notes for LOCALE
+#   test-notes check [BASE] [TO]         validate a pull request's fragments
+#
+# Each TestFlight build receives:
+#   1. New in this build: fragments added in FROM..TO (newest first)
+#   2. Recent changes: active fragments added in the last RECENT_DAYS days
+#      before FROM, so testers who skip intermediate builds still see them.
 #
 # FROM is the commit of the last build that uploaded. The key is upload's:
 # ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID. A build just uploaded shows in
 # App Store Connect after a while, so setting its notes tries for 20 minutes.
 set -euo pipefail
-cd "$(dirname "$0")/.." # ios/, whose scripts this shares
-. scripts/asc-env
-cd .. # the repository root: the paths below are its
-export ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY_PATH
 
-# The locales set, each from its section of ios/WhatToTest.md.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="${TEST_NOTES_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+cd "$REPO_DIR"
+
 LOCALES="en-US zh-Hans"
-# What a locale says when a build gains no bullet for it.
+FRAG_DIR="ios/what-to-test"
+CURRENT_MAX="${TEST_NOTES_CURRENT_MAX:-10}"
+RECENT_MAX="${TEST_NOTES_RECENT_MAX:-15}"
+RECENT_DAYS="${TEST_NOTES_RECENT_DAYS:-14}"
+MAX_CHARS="${TEST_NOTES_MAX_CHARS:-3800}"
+
+# What the app is, to a tester: its sources, not its tests, builds or notes.
+# Not APP: that is the app's App Store Connect ID, from scripts/asc-env, which
+# the notes below are set on.
+APP_PATHS='ios/GoRex ios/GoRexWidgets ios/Shared ios/project.yml ios/share ios/tailnet internal/tailnode'
+
 fallback() {
 	case $1 in
 	en-US) printf '%s' "- Bug fixes and internal improvements; no new features in this build." ;;
@@ -28,91 +40,285 @@ fallback() {
 	esac
 }
 
-section() { # REV LOCALE: the bullets of that locale's section, or nothing
-	git show "$1:ios/WhatToTest.md" 2>/dev/null |
-		awk -v h="## $2" '
-			substr($0, 1, length(h)) == h { on = 1; next }
-			on && /^## / { on = 0 }
-			on && /^[-*][[:space:]]/ { print }' || true
+heading_current() {
+	case $1 in
+	en-US) printf '%s' "New in this build:" ;;
+	zh-Hans) printf '%s' "本构建新增：" ;;
+	esac
 }
 
-gained() { # FROM LOCALE TO: the bullets TO has that FROM had not
-	diff <(section "$1" "$2") <(section "$3" "$2") 2>/dev/null |
-		sed -n 's/^> [-*][[:space:]]\([^[:space:]].*\)$/- \1/p' |
-		sed -n '1,10p' || true
+heading_recent() {
+	case $1 in
+	en-US) printf '%s' "Recent changes:" ;;
+	zh-Hans) printf '%s' "近期更新：" ;;
+	esac
 }
 
-# What the app is, to a tester: its sources, not its tests, builds or notes.
-# Not APP: that is the app's App Store Connect ID, from scripts/asc-env, which
-# the notes below are set on.
-APP_PATHS='ios/GoRex ios/GoRexWidgets ios/Shared ios/project.yml ios/share ios/tailnet internal/tailnode'
+is_fragment_path() {
+	case $1 in
+	"$FRAG_DIR/README.md" | "$FRAG_DIR/readme.md") return 1 ;;
+	"$FRAG_DIR/"*.md) return 0 ;;
+	*) return 1 ;;
+	esac
+}
 
-check() { # BASE [TO]: what the pull request in BASE..TO owes testers
-	local base=$1 to=${2:-HEAD} from app locale bullets b bad=0 re=
-	from=$(git merge-base "$base" "$to")
-	re='^(feat|fix|perf|chore|ci|docs|refactor|test)(\([^)]*\))?!?:[[:space:]]'
-	# The app's sources, not its tests: a test-only change owes no bullet.
-	app=$(git diff --name-only "$from" "$to" -- $APP_PATHS ':!ios/GoRexTests' ':!*_test.go')
-	for locale in $LOCALES; do
-		bullets=$(gained "$from" "$locale" "$to")
-		if [ -n "$app" ] && [ -z "$bullets" ]; then
-			echo "::error::ios/WhatToTest.md gains no $locale bullet for the app change this pull request makes"
-			bad=1
-		fi
+# Print bullets (prefixed with "- ") for LOCALE from FILE at REV.
+read_fragment_locale() { # REV FILE LOCALE
+	local rev=$1 file=$2 locale=$3
+	git show "$rev:$file" 2>/dev/null |
+		awk -v key="$locale:" '
+			{ sub(/\r$/, "") }
+			substr($0, 1, length(key)) == key {
+				v = substr($0, length(key) + 1)
+				sub(/^[[:space:]]+/, "", v)
+				sub(/[[:space:]]+$/, "", v)
+				if (length(v) > 0) print "- " v
+			}' || true
+}
+
+# List unique fragment files added in FROM..TO (newest commit first) that still exist at TO.
+added_fragments() { # FROM TO
+	local from=$1 to=$2 f
+	git log --diff-filter=A --name-only --format= "$from..$to" -- "$FRAG_DIR" 2>/dev/null |
+		awk 'NF && !seen[$0]++' |
+		while IFS= read -r f; do
+			is_fragment_path "$f" || continue
+			git cat-file -e "$to:$f" 2>/dev/null || continue
+			printf '%s\n' "$f"
+		done
+}
+
+# List unique active fragment files added within RECENT_DAYS before FROM (newest first),
+# excluding any file already in added_fragments(FROM, TO).
+recent_fragments() { # FROM TO
+	local from=$1 to=$2 f
+	local current_list
+	current_list=$(added_fragments "$from" "$to")
+	[ "$RECENT_DAYS" -gt 0 ] || return 0
+	git log --diff-filter=A --name-only --format= --since="${RECENT_DAYS} days ago" "$from" -- "$FRAG_DIR" 2>/dev/null |
+		awk 'NF && !seen[$0]++' |
+		while IFS= read -r f; do
+			is_fragment_path "$f" || continue
+			git cat-file -e "$to:$f" 2>/dev/null || continue
+			if [ -n "$current_list" ] && printf '%s\n' "$current_list" | grep -Fxq "$f"; then
+				continue
+			fi
+			printf '%s\n' "$f"
+		done
+}
+
+collect_bullets() { # REV LOCALE MAX (reads file paths from stdin)
+	local rev=$1 locale=$2 max=$3 count=0 f b
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
 		while IFS= read -r b; do
 			[ -n "$b" ] || continue
-			b=${b#- }
-			if [[ $b =~ ^[a-z] ]]; then
-				echo "::error::the $locale bullet starts lower-case, like a commit subject: $b"
-				bad=1
+			printf '%s\n' "$b"
+			count=$((count + 1))
+			if [ "$count" -ge "$max" ]; then
+				return 0
 			fi
-			if [[ $b =~ $re ]]; then
-				echo "::error::the $locale bullet reads like a commit subject: $b"
-				bad=1
-			fi
-			if [[ $b =~ \(#[0-9]+\)$ ]]; then
-				echo "::error::the $locale bullet cites a pull request: $b"
-				bad=1
-			fi
-			if [ ${#b} -gt 200 ]; then
-				echo "::error::the $locale bullet is longer than 200 characters"
-				bad=1
-			fi
-		done <<<"$bullets"
+		done < <(read_fragment_locale "$rev" "$f" "$locale")
 	done
+}
+
+# Render final TestFlight notes for LOCALE across FROM..TO, including recent
+# changes so testers skipping intermediate builds still see them, bounded by MAX_CHARS.
+render_locale() { # LOCALE FROM TO
+	local locale=$1 from=$2 to=$3
+	local current_bullets recent_bullets out="" line candidate
+	local cur_head rec_head
+
+	current_bullets=$(added_fragments "$from" "$to" | collect_bullets "$to" "$locale" "$CURRENT_MAX")
+	recent_bullets=$(recent_fragments "$from" "$to" | collect_bullets "$to" "$locale" "$RECENT_MAX")
+
+	if [ -z "$current_bullets" ]; then
+		current_bullets=$(fallback "$locale")
+	fi
+
+	if [ -z "$recent_bullets" ]; then
+		while IFS= read -r line; do
+			[ -n "$line" ] || continue
+			candidate="${out:+${out}"$'\n'"}${line}"
+			if [ "${#candidate}" -gt "$MAX_CHARS" ]; then
+				break
+			fi
+			out=$candidate
+		done <<<"$current_bullets"
+		printf '%s' "${out:-$(fallback "$locale")}"
+		return 0
+	fi
+
+	cur_head=$(heading_current "$locale")
+	rec_head=$(heading_recent "$locale")
+	out="$cur_head"
+	while IFS= read -r line; do
+		[ -n "$line" ] || continue
+		candidate="${out}"$'\n'"${line}"
+		if [ "${#candidate}" -gt "$MAX_CHARS" ]; then
+			break
+		fi
+		out=$candidate
+	done <<<"$current_bullets"
+
+	local added_recent=0
+	while IFS= read -r line; do
+		[ -n "$line" ] || continue
+		if [ "$added_recent" -eq 0 ]; then
+			candidate="${out}"$'\n\n'"${rec_head}"$'\n'"${line}"
+		else
+			candidate="${out}"$'\n'"${line}"
+		fi
+		if [ "${#candidate}" -gt "$MAX_CHARS" ]; then
+			break
+		fi
+		out=$candidate
+		added_recent=1
+	done <<<"$recent_bullets"
+
+	printf '%s' "$out"
+}
+
+validate_bullet() { # FILE LOCALE TEXT -> returns 0 if valid, 1 otherwise
+	local file=$1 locale=$2 b=$3
+	local re='^(feat|fix|perf|chore|ci|docs|refactor|test)(\([^)]*\))?!?:[[:space:]]'
+	local bad=0
+	if [[ $b =~ ^[a-z] ]]; then
+		echo "::error::${file}: the ${locale} bullet starts lower-case, like a commit subject: $b"
+		bad=1
+	fi
+	if [[ $b =~ $re ]]; then
+		echo "::error::${file}: the ${locale} bullet reads like a commit subject: $b"
+		bad=1
+	fi
+	if [[ $b =~ \(#[0-9]+\)$ ]]; then
+		echo "::error::${file}: the ${locale} bullet cites a pull request: $b"
+		bad=1
+	fi
+	if [ "${#b}" -gt 200 ]; then
+		echo "::error::${file}: the ${locale} bullet is longer than 200 characters"
+		bad=1
+	fi
+	return "$bad"
+}
+
+validate_fragment_file() { # REV FILE -> returns 0 if valid, 1 otherwise
+	local rev=$1 file=$2 bad=0
+	local has_en=0 has_zh=0 line key val
+
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		# Skip blank lines and comment lines.
+		if [[ $line =~ ^[[:space:]]*$ ]] || [[ $line =~ ^[[:space:]]*# ]]; then
+			continue
+		fi
+		if [[ $line =~ ^(en-US|zh-Hans):[[:space:]]*(.*)$ ]]; then
+			key=${BASH_REMATCH[1]}
+			val=${BASH_REMATCH[2]}
+			val=$(printf '%s' "$val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+			if [ -z "$val" ]; then
+				echo "::error::${file}: empty ${key} bullet"
+				bad=1
+				continue
+			fi
+			if ! validate_bullet "$file" "$key" "$val"; then
+				bad=1
+			fi
+			if [ "$key" = "en-US" ]; then
+				has_en=1
+			else
+				has_zh=1
+			fi
+		else
+			echo "::error::${file}: unrecognized line (expected 'en-US: ...' or 'zh-Hans: ...'): $line"
+			bad=1
+		fi
+	done < <(git show "$rev:$file" 2>/dev/null)
+
+	if [ "$has_en" -eq 0 ]; then
+		echo "::error::${file}: missing 'en-US:' bullet"
+		bad=1
+	fi
+	if [ "$has_zh" -eq 0 ]; then
+		echo "::error::${file}: missing 'zh-Hans:' bullet"
+		bad=1
+	fi
+	return "$bad"
+}
+
+check() { # BASE [TO]: what the pull request in BASE..TO owes testers
+	local base=$1 to=${2:-HEAD} from app bad=0 f valid_fragments=0
+
+	from=$(git merge-base "$base" "$to")
+
+	# Guard against recreating the retired shared changelog file.
+	if git diff --diff-filter=AM --name-only "$from" "$to" -- ios/WhatToTest.md | grep -q .; then
+		echo "::error::ios/WhatToTest.md is retired; add a new fragment file under ${FRAG_DIR}/<name>.md instead"
+		bad=1
+	fi
+
+	# Validate every added or modified fragment in this pull request.
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		is_fragment_path "$f" || continue
+		if validate_fragment_file "$to" "$f"; then
+			valid_fragments=$((valid_fragments + 1))
+		else
+			bad=1
+		fi
+	done < <(git diff --diff-filter=AM --name-only "$from" "$to" -- "$FRAG_DIR")
+
+	# The app's sources, not its tests: a test-only change owes no bullet.
+	app=$(git diff --name-only "$from" "$to" -- $APP_PATHS ':!ios/GoRexTests' ':!*_test.go')
+	if [ -n "$app" ] && [ "$valid_fragments" -eq 0 ]; then
+		echo "::error::${FRAG_DIR}/ gains no valid fragment for the app change this pull request makes"
+		bad=1
+	fi
+
 	if [ "$bad" -ne 0 ]; then
-		echo "A bullet says what a tester gets to try, in their terms: see ios/WhatToTest.md."
+		echo "Add a fragment file under ${FRAG_DIR}/<name>.md with 'en-US:' and 'zh-Hans:' lines; see ${FRAG_DIR}/README.md."
 		exit 1
 	fi
 }
 
-if [ "${1:-}" = check ]; then
+case "${1:-}" in
+check)
 	shift
 	check "${1:-origin/main}" "${2:-HEAD}"
 	exit 0
-fi
+	;;
+render)
+	shift
+	LOCALE=${1:?locale}
+	FROM=${2:?from}
+	TO=${3:-HEAD}
+	render_locale "$LOCALE" "$FROM" "$(git rev-parse "$TO")"
+	printf '\n'
+	exit 0
+	;;
+esac
+
+# Upload mode: source App Store Connect credentials and publish rendered notes.
+cd "$REPO_DIR/ios"
+. scripts/asc-env
+cd "$REPO_DIR"
+export ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY_PATH
 
 V=${1:?version} B=${2:?build} FROM=${3:?from} TO=${4:-HEAD}
 TO=$(git rev-parse "$TO")
-en=$(gained "$FROM" en-US "$TO")
-zh=$(gained "$FROM" zh-Hans "$TO")
-if [ -z "$en" ] && [ -z "$zh" ]; then
-	# An app change nobody wrote a bullet for reads as an empty build.
-	if ! git diff --quiet "$FROM" "$TO" -- . ':!ios/WhatToTest.md'; then
-		echo "::warning::${FROM:0:7}..${TO:0:7} changes the app, but ios/WhatToTest.md gains no bullet"
+
+en_current=$(added_fragments "$FROM" "$TO" | collect_bullets "$TO" en-US "$CURRENT_MAX")
+zh_current=$(added_fragments "$FROM" "$TO" | collect_bullets "$TO" zh-Hans "$CURRENT_MAX")
+if [ -z "$en_current" ] && [ -z "$zh_current" ]; then
+	if ! git diff --quiet "$FROM" "$TO" -- . ":!${FRAG_DIR}"; then
+		echo "::warning::${FROM:0:7}..${TO:0:7} changes the app, but ${FRAG_DIR}/ gains no fragment"
 	fi
-elif [ -z "$en" ] || [ -z "$zh" ]; then
-	echo "::warning::${FROM:0:7}..${TO:0:7} gains a bullet in one locale only: both get it"
-	en=${en:-$zh}
-	zh=${zh:-$en}
 fi
+
 err=$(mktemp)
 trap 'rm -f "$err"' EXIT
 for locale in $LOCALES; do
-	case $locale in
-	en-US) notes=${en:-$(fallback "$locale")} ;;
-	*) notes=${zh:-$(fallback "$locale")} ;;
-	esac
+	notes=$(render_locale "$locale" "$FROM" "$TO")
 	for _ in $(seq 40); do
 		if ASC_TIMEOUT=60s asc builds test-notes update --app "$APP" --build-number "$B" --platform IOS --version "$V" \
 			--locale "$locale" --whats-new "$notes" --output json >/dev/null 2>"$err" ||
