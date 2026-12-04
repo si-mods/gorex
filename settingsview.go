@@ -390,7 +390,9 @@ func (a *App) sidebarItem(k *colors, id, iconName string, primary mygostyle.Colo
 	if !active {
 		st.Hover = &ui.Style{Background: hoverFace(k)}
 	}
+	rowHover := ui.NewSignal(false)
 	e := ui.Row().Key(id).Style(st).Role(ui.RoleTab).AccessSelected(active).Label(label)
+	e.OnHover(func(in bool) { rowHover.Set(in) })
 	if active {
 		glassPill(e, k, sidebarItemH)
 	}
@@ -401,11 +403,12 @@ func (a *App) sidebarItem(k *colors, id, iconName string, primary mygostyle.Colo
 	e.Children(func() {
 		// Bare Kubai two-tone icon driven by the row's hover state (DSK-014).
 		duotone.Must(iconName).View(duotone.Options{
-			Size:     20,
-			Primary:  primary,
-			Dark:     dark,
-			Still:    true,
-			NoMotion: prefs.NoIconMotion || prefs.Animation == "off",
+			Size:       20,
+			Primary:    primary,
+			Dark:       dark,
+			Still:      true,
+			HoveredSig: rowHover,
+			NoMotion:   prefs.NoIconMotion || prefs.Animation == "off",
 		})
 		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, MaxLines: 1})
 	})
@@ -690,7 +693,7 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 			} else if chosen {
 				fg = k.text
 			}
-			weight := 0
+			var weight mygostyle.Weight
 			if chosen {
 				weight = 600
 			}

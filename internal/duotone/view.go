@@ -19,6 +19,8 @@ type Options struct {
 	Dark bool
 	// Hovered drives the hover motion from a parent element such as a row.
 	Hovered bool
+	// HoveredSig reactively drives the hover motion from an enclosing element's OnHover signal.
+	HoveredSig *ui.Signal[bool]
 	// Still disables pointer-driven hover on the icon itself (Hovered still applies).
 	Still bool
 	// NoMotion keeps the icon at its rest pose even when hovered.
@@ -112,7 +114,7 @@ func (ic *Icon) View(o Options) ui.Element {
 	if o.Label != "" {
 		box = box.Label(o.Label)
 	}
-	hovered := !o.NoMotion && o.Hovered
+	hovered := !o.NoMotion && (o.Hovered || (o.HoveredSig != nil && o.HoveredSig.Peek()))
 	now := c.Now()
 	reduce := o.NoMotion || c.Preferences().ReduceMotion
 	from := 0.0
@@ -126,7 +128,13 @@ func (ic *Icon) View(o Options) ui.Element {
 		start:    now,
 		enterDur: ic.enterDur,
 	}
-	if !o.NoMotion && !o.Still {
+	if !o.NoMotion && o.HoveredSig != nil {
+		ui.Effect(func() {
+			in := o.HoveredSig.Get()
+			st.update(o.Hovered || in, c.Now(), reduce)
+			box.Repaint()
+		})
+	} else if !o.NoMotion && !o.Still {
 		box.OnHover(func(in bool) {
 			st.update(o.Hovered || in, c.Now(), reduce)
 			box.Repaint()
