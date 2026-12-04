@@ -159,7 +159,7 @@ func (a *App) closeAskFallback(k *colors) {
 	}
 	ui.DialogBase(boolSig(&ask.open, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
 		dialogPanel(panel, k, 320)
 		a.closeAskBody(k, panel)
 	})

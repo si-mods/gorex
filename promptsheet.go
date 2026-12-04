@@ -129,7 +129,7 @@ func (a *App) promptPanel(k *colors) {
 	}
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
 		// Opaque, of the window's theme: the system's glass takes the system's
 		// appearance, which an app theme of the other one makes unreadable.
 		dialogShadow(panel.Key("prompt").Style(ui.Style{

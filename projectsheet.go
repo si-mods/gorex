@@ -663,7 +663,7 @@ func (a *App) projectSheetView(k *colors) {
 		}
 	})
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
 		sz := c.Size().Get()
 		panel.Key("project-sheet").Style(ui.Style{Width: style.Px(min(560, sz.Width-24)), MaxHeight: style.Px(min(440, sz.Height-24)), Radius: k.radius(paletteR)})
 		frostPanel(panel, k, k.radius(paletteR))

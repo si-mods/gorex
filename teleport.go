@@ -287,7 +287,7 @@ func (a *App) teleportConfirm(k *colors) {
 	reason := a.tabTeleportBlocked(ask.tab, ask.host)
 	ui.DialogBase(boolSig(&ask.open, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(title)
 		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
 			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})

@@ -1026,7 +1026,7 @@ func (a *App) addHostSheet(k *colors) {
 		settingsInvalidate()
 	}), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
 		dialogPanel(panel, k, 440).Style(ui.Style{Gap: 12}).Role(ui.RoleDialog).Label(locales.HostsAddTitle())
 		ui.Row().Style(ui.Style{Gap: 12, Align: style.Center}).Children(func() {
 			ui.Text(locales.HostsAddTitle()).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Grow: 1})

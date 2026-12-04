@@ -268,7 +268,7 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 		dialogEnter(backdrop, panel)
 		// The backdrop dims the window; the glass is the panel's, as in
 		// the other sheets over the app.
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
 		dialogPanel(panel, k, 360).Style(ui.Style{Gap: 14}).Role(ui.RoleDialog).Label(title)
 		// Rex Go pairing uses a calm 3-step flow:
 		// 1. Scan QR -> 2. Confirm fingerprint & Approve -> 3. Paired.

@@ -275,7 +275,7 @@ func (a *App) palette(k *colors) {
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		// The backdrop dims the window; the glass is the panel's, which
 		// blurs only what it covers.
-		backdrop.Style(ui.Style{Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
 		// Under the glass setting the panel is Liquid Glass over the
 		// dimmed window, as the other floating layers are.
 		panel.Key("palette").Style(ui.Style{Width: style.Px(560), MaxHeight: style.Px(440), Radius: k.radius(paletteR)})

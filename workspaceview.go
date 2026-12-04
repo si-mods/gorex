@@ -115,7 +115,7 @@ func (a *App) workspaceConfirm(k *colors) {
 	was := a.wsConfirm
 	ui.DialogBase(boolSig(&a.wsConfirm, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Background: k.backdrop})
+		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(locales.SessionCloseTitle(name))
 		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
 			ui.Text(locales.SessionCloseTitle(name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
