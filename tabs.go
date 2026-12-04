@@ -32,7 +32,6 @@ const (
 // with them when the title bar has no room for them all. The track is part
 // of the title bar: its edges and the gaps between tabs drag the window.
 func (a *App) tabStrip(k *colors) {
-	c := ui.Current()
 	widths := make([]float32, len(a.tabs))
 	total := float32(4 + max(len(a.tabs)-1, 0)) // the padding and separators
 	for i, t := range a.tabs {
@@ -70,22 +69,8 @@ func (a *App) tabStrip(k *colors) {
 			}
 		}
 		if hasActive {
-			trackB := track.LayoutBounds()
-			activeB := activeEl.LayoutBounds()
-			if activeB.W > 0 && trackB.W > 0 {
-				targetX := activeB.X - trackB.X
-				targetW := activeB.W
-				pillStyle := ui.Style{Position: style.Absolute, Top: 2, Left: style.Px(targetX), Width: style.Px(targetW), Height: style.Px(tabH), ZIndex: -1}
-				if anim != nil {
-					tr := ui.Transition{Animation: *anim, Position: true, Size: true}
-					pillStyle.Transition = &tr
-				}
-				pill := ui.Box().Key("tab-active-pill").Style(pillStyle)
-				glassPill(pill, k, tabH)
-				a.tabPill = pill.Bounds()
-			} else {
-				c.After(0, func() { a.invalidate() })
-			}
+			glassPill(activeEl, k, tabH)
+			a.tabPill = activeEl.Bounds()
 		}
 	})
 }

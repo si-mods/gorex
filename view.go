@@ -561,10 +561,6 @@ func (a *App) tabContent(k *colors, t *Tab) {
 		ref = a.floatRoom
 	}
 	a.syncCanvas(t, ref)
-	if prefs.Canvas && t.Root != nil {
-		// The room is not measured yet: the canvas comes in the next frame.
-		a.invalidate()
-	}
 	a.floatRoom = bounds
 	a.passes++
 	tr := a.paneTransition(t)

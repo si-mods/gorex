@@ -2,6 +2,7 @@ package main
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -204,8 +205,9 @@ type App struct {
 	postMu sync.Mutex
 	posted []func()
 	// ctx and rev keep redraw requests available to menu callbacks and goroutines.
-	ctx *ui.Context
-	rev *ui.Signal[uint64]
+	ctx       *ui.Context
+	rev       *ui.Signal[uint64]
+	invQueued atomic.Bool
 }
 
 // invalidate bumps the window's revision signal so ui.Dynamic rebuilds.
@@ -214,7 +216,11 @@ func (a *App) invalidate() {
 		return
 	}
 	if a.ctx != nil {
+		if !a.invQueued.CompareAndSwap(false, true) {
+			return
+		}
 		a.ctx.Post(func() {
+			a.invQueued.Store(false)
 			a.rev.Set(a.rev.Peek() + 1)
 		})
 		return
