@@ -1404,35 +1404,39 @@ struct TerminalScreen: View {
                 topCornerWidth: (showSidebar != nil && sidebarHidden) ? shellTopCornerWidth : 0
             )
             : nil
-        return HStack(spacing: 10) {
-            ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
-                .frame(width: 21 * k, height: 16 * k)
-                .overlay(alignment: .topTrailing) {
-                    AgentTileBadge(host: host, block: currentTarget.block)
-                        .offset(x: 3.5, y: -3.5)
-                }
-                .scaleEffect(small)
-                .frame(width: 21 * k * small, height: 16 * k * small)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(title.asText)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let shortDir {
-                    Text(verbatim: shortDir)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        let phonePillMaxWidth: CGFloat? = pageSize.width > 0
+            ? max(120, pageSize.width - 144 - (hasPorts ? 54 : 0))
+            : nil
+        let pillMaxWidth: CGFloat? = isIPadRegular ? iPadPillMaxWidth : phonePillMaxWidth
+        return ClampedFittingWidth(maxWidth: pillMaxWidth) {
+            HStack(spacing: 10) {
+                ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
+                    .frame(width: 21 * k, height: 16 * k)
+                    .overlay(alignment: .topTrailing) {
+                        AgentTileBadge(host: host, block: currentTarget.block)
+                            .offset(x: 3.5, y: -3.5)
+                    }
+                    .scaleEffect(small)
+                    .frame(width: 21 * k * small, height: 16 * k * small)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title.asText)
+                        .font(.body.weight(.semibold))
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                        .truncationMode(.tail)
+                    if let shortDir {
+                        Text(verbatim: shortDir)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
+                .id(currentTarget.block)
+                .transition(.push(from: edge))
             }
-            .id(currentTarget.block)
-            .transition(.push(from: edge))
+            .padding(.leading, isIPadRegular ? 4 : 12)
+            .padding(.trailing, isIPadRegular ? 8 : 16)
         }
-        .padding(.leading, isIPadRegular ? 4 : 12)
-        .padding(.trailing, isIPadRegular ? 8 : 18)
-        .frame(minWidth: isIPadRegular ? 140 : 180, maxWidth: iPadPillMaxWidth, alignment: .leading)
-        .fixedSize(horizontal: isIPadRegular, vertical: false)
         .frame(height: 44)
         .clipped()
         // Interactive glass swells and lights under the finger on phone; on iPad the
@@ -1443,7 +1447,9 @@ struct TerminalScreen: View {
             }
         }
         .contentShape(.capsule)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("terminal-title-pill")
         .offset(x: pillDrag)
         // A tap or a long press opens the session's sheet, whose rows carry
         // the tile of each window's programs; the menu a long press once
@@ -2163,6 +2169,29 @@ private struct TerminalAgentAccessibility: ViewModifier {
 }
 
 /// The screen's navigation title, read in the modifier's own body.
+/// Fits a single child tightly to its natural width when it fits within
+/// `maxWidth`, and clamps the proposal to `maxWidth` when it is wider so
+/// `Text` truncates cleanly with an ellipsis instead of clipping.
+private struct ClampedFittingWidth: Layout {
+    let maxWidth: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let limit = [proposal.width, maxWidth].compactMap { $0 }.min()
+        let ideal = child.sizeThatFits(.unspecified)
+        let idealW = ceil(ideal.width)
+        if let limit, idealW > limit {
+            return child.sizeThatFits(ProposedViewSize(width: limit, height: proposal.height))
+        }
+        return CGSize(width: idealW, height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 private struct ScreenTitle: ViewModifier {
     let host: Host
     let target: TerminalTarget

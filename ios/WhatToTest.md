@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- The terminal header title capsule now adapts its width to the title length instead of leaving trailing blank space on short titles, while still expanding cleanly for longer names.
 - Large iPhones in landscape now use the three-state sidebar (starting in compact icon rail) and tile side-by-side panes simultaneously, falling back to single-pane switching for vertical splits.
 - Removed the horizontal divider lines between rows inside project cards in the host list for a cleaner, less cluttered look.
 - Removed the glass backdrop from the iPad sidebar and content-area session title so the sidebar stays flush with the window and the session title reads clearly over dark terminals.
@@ -287,6 +288,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 顶部终端标题胶囊现已按标题文字长度自适应宽度，短标题不再右侧留大片空白，中等与长标题也能完整展开或按顶栏可用宽度自然省略。
 - 大屏 iPhone 横屏现已启用三态竖向侧边栏（默认紧凑图标轨）与左右分屏同时平铺，上下分屏自动回退为单窗格切换以保证终端可读高度。
 - 移除主机列表项目分组卡片内各行之间的横向分割线，界面更简洁清爽。
 - 移除 iPad 侧边栏的玻璃底板与内容区会话标题的玻璃胶囊背景，侧边栏恢复贴边统一底色，会话标题在深色终端上方更清晰易读。
