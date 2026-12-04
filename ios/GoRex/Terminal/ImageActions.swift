@@ -52,14 +52,40 @@ enum PhotoSaver {
             return
         }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                let req = PHAssetCreationRequest.forAsset()
-                req.addResource(with: .photo, data: data, options: nil)
-            }
+            try await performPhotoLibrarySave(data: data)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             Toasts.shared.status(String(localized: "Saved to Photos"))
         } catch {
             Toasts.shared.fail("Can't Save Photo", error)
+        }
+    }
+
+    /// Runs `PHPhotoLibrary.performChanges` outside `@MainActor` isolation.
+    /// `PHPhotoLibrary` invokes its change block on a private background
+    /// dispatch queue; a closure formed inside a `@MainActor` function inherits
+    /// `@MainActor` isolation under Swift 6 (`SWIFT_DEFAULT_ACTOR_ISOLATION =
+    /// MainActor`) and traps in `_swift_task_checkIsolatedSwift`
+    /// (`_dispatch_assert_queue_fail`).
+    nonisolated static func performPhotoLibrarySave(data: Data) async throws {
+        try await performPhotoLibrarySave(
+            data: data,
+            perform: { block in
+                try await PHPhotoLibrary.shared().performChanges(block)
+            },
+            addResource: { bytes in
+                let req = PHAssetCreationRequest.forAsset()
+                req.addResource(with: .photo, data: bytes, options: nil)
+            }
+        )
+    }
+
+    nonisolated static func performPhotoLibrarySave(
+        data: Data,
+        perform: @Sendable (@escaping @Sendable () -> Void) async throws -> Void,
+        addResource: @escaping @Sendable (Data) -> Void
+    ) async throws {
+        try await perform {
+            addResource(data)
         }
     }
 }
