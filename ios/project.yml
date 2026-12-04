@@ -158,6 +158,7 @@ targets:
       - GoRex/Push
       - Shared
       - GoRex/WidgetPublisher.swift
+      - GoRex/Views/GlassPanelRim.swift
       - GoRexWidgets/InboxWidgetView.swift
       - GoRexWidgets/TerminalActivityView.swift
       - GoRex/Terminal/TerminalLive.swift

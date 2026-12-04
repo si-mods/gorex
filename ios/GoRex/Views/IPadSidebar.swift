@@ -34,6 +34,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @Environment(SpaceBook.self) private var book
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @FocusState private var searchFocused: Bool
     @State private var opening: Set<String> = []
@@ -42,26 +43,29 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
     private static var headerButtonSize: CGFloat { 44 }
     private static var buttonSize: CGFloat { 48 }
+    private static var panelInset: CGFloat { 8 }
+    private static var panelTrailingInset: CGFloat { 2 }
+    private var panelLeadingInset: CGFloat { mode == .rail ? 5 : Self.panelInset }
+    private var panelCornerRadius: CGFloat { mode == .rail ? 24 : 20 }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            Group {
-                if mode == .rail {
-                    railContent
-                } else {
-                    expandedContent
-                }
+        let radius = panelCornerRadius
+        Group {
+            if mode == .rail {
+                railContent
+            } else {
+                expandedContent
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(.container, edges: [.top, .bottom])
-            .background { sidebarBackground }
-
-            // Whisper-soft hairline so the unified sidebar and pane canvas feel continuous.
-            Rectangle()
-                .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.06))
-                .frame(width: 0.5)
-                .ignoresSafeArea()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .background { sidebarSurface(radius: radius) }
+        .glassPanelRim(cornerRadius: radius, role: .sidebarPanel, scheme: colorScheme)
+        .padding(.leading, panelLeadingInset)
+        .padding(.trailing, Self.panelTrailingInset)
+        .padding(.top, Self.panelInset)
+        .padding(.bottom, Self.panelInset)
+        .ignoresSafeArea(.container, edges: [.top, .bottom])
         .alert("Rename Tab", isPresented: Binding { renamingTab != nil } set: { if !$0 { renamingTab = nil } }, presenting: renamingTab) { r in
             TextField(r.title, text: $renameText)
             Button("Cancel", role: .cancel) {}
@@ -79,14 +83,20 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    private var sidebarBackground: some View {
-        ZStack {
-            (ScreenStyle.shared.background ?? Color.page)
-            if ScreenStyle.shared.background != nil {
-                (colorScheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
+    @ViewBuilder
+    private func sidebarSurface(radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if reduceTransparency {
+            ZStack {
+                shape.fill(ScreenStyle.shared.background ?? Color.page)
+                if ScreenStyle.shared.background != nil {
+                    shape.fill(colorScheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
+                }
             }
+        } else {
+            Color.clear
+                .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
         }
-        .ignoresSafeArea()
     }
 
     // MARK: - Expanded Sidebar (252 pt)
@@ -132,9 +142,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .accessibilityIdentifier("ipad-sidebar-hide")
         }
         .frame(minHeight: Self.headerButtonSize)
-        .padding(.leading, headerLeadingInset)
-        .padding(.trailing, 12)
-        .padding(.top, headerTopInset)
+        .padding(.leading, max(8, headerLeadingInset - Self.panelInset))
+        .padding(.trailing, 10)
+        .padding(.top, max(8, headerTopInset - Self.panelInset))
         .padding(.bottom, 8)
     }
 
@@ -517,8 +527,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             .background {
                 if selected {
                     Capsule()
-                        .fill(Color.clear)
-                        .glassEffect(.regular, in: .capsule)
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.085))
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(
+                                    Color.white.opacity(colorScheme == .dark ? 0.14 : 0.55),
+                                    lineWidth: 0.5
+                                )
+                        }
                 }
             }
         }
@@ -530,66 +546,68 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     }
 
     private var expandedFooter: some View {
-        HStack(spacing: 10) {
-            glassCircleButton(
-                systemImage: "arrow.down.right.and.arrow.up.left",
-                label: String(localized: "Collapse Sidebar"),
-                action: onToggleCompact
-            )
-            .accessibilityIdentifier("ipad-sidebar-collapse")
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                glassCircleButton(
+                    systemImage: "arrow.down.right.and.arrow.up.left",
+                    label: String(localized: "Collapse Sidebar"),
+                    action: onToggleCompact
+                )
+                .accessibilityIdentifier("ipad-sidebar-collapse")
 
-            Spacer()
+                Spacer()
 
-            // Unified floating bottom glass capsule: Search, Inbox, Settings (docs/IOS-041-ipad-multiplexer.md).
-            HStack(spacing: 2) {
-                if !store.hosts.isEmpty {
-                    Button {
-                        withAnimation(reduceMotion ? nil : .snappy) {
-                            if searching || !query.isEmpty {
-                                query = ""
-                                searching = false
-                                searchFocused = false
-                            } else {
-                                searching = true
-                                searchFocused = true
+                // Unified floating bottom glass capsule: Search, Inbox, Settings (docs/IOS-041-ipad-multiplexer.md).
+                HStack(spacing: 2) {
+                    if !store.hosts.isEmpty {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) {
+                                if searching || !query.isEmpty {
+                                    query = ""
+                                    searching = false
+                                    searchFocused = false
+                                } else {
+                                    searching = true
+                                    searchFocused = true
+                                }
                             }
+                        } label: {
+                            Image(systemName: searching || !query.isEmpty ? "xmark" : "magnifyingglass")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .frame(width: 40, height: Self.buttonSize)
+                                .contentShape(.rect)
                         }
-                    } label: {
-                        Image(systemName: searching || !query.isEmpty ? "xmark" : "magnifyingglass")
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(searching || !query.isEmpty ? "Close" : "Search tabs")
+                        .accessibilityIdentifier("ipad-sidebar-search")
+                    }
+
+                    InboxToolbarButton(inbox: inbox) {
+                        withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
+                    }
+                    .frame(width: 40, height: Self.buttonSize)
+                    .accessibilityIdentifier("ipad-sidebar-inbox")
+
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "gearshape")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
                             .frame(width: 40, height: Self.buttonSize)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(searching || !query.isEmpty ? "Close" : "Search tabs")
-                    .accessibilityIdentifier("ipad-sidebar-search")
+                    .accessibilityLabel("Settings")
+                    .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
+                    .accessibilityIdentifier("ipad-sidebar-settings")
                 }
-
-                InboxToolbarButton(inbox: inbox) {
-                    withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
-                }
-                .frame(width: 40, height: Self.buttonSize)
-                .accessibilityIdentifier("ipad-sidebar-inbox")
-
-                Button(action: onOpenSettings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 40, height: Self.buttonSize)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-                .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
-                .accessibilityIdentifier("ipad-sidebar-settings")
+                .padding(.horizontal, 4)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .padding(.horizontal, 4)
-            .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.top, 8)
-        .padding(.bottom, footerBottomInset)
+        .padding(.bottom, max(8, footerBottomInset - Self.panelInset))
     }
 
     // MARK: - Compact Icon Rail (64 pt)
@@ -603,11 +621,11 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             if showRailSidebarToggle {
                 glassCircleButton(systemImage: "sidebar.left", label: String(localized: "Hide Sidebar"), size: Self.headerButtonSize, action: onHide)
                     .accessibilityIdentifier("ipad-sidebar-hide")
-                    .padding(.top, railHeaderTopInset ?? headerTopInset)
+                    .padding(.top, max(8, (railHeaderTopInset ?? headerTopInset) - Self.panelInset))
                     .padding(.bottom, 10)
             } else {
                 Spacer()
-                    .frame(height: railHeaderTopInset ?? headerTopInset)
+                    .frame(height: max(8, (railHeaderTopInset ?? headerTopInset) - Self.panelInset))
             }
 
             ScrollView(.vertical) {
@@ -627,36 +645,38 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
 
-            VStack(spacing: 10) {
-                InboxToolbarButton(inbox: inbox) {
-                    withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
-                }
-                .frame(width: Self.buttonSize, height: Self.buttonSize)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityIdentifier("ipad-sidebar-inbox")
+            GlassEffectContainer(spacing: 10) {
+                VStack(spacing: 10) {
+                    InboxToolbarButton(inbox: inbox) {
+                        withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
+                    }
+                    .frame(width: Self.buttonSize, height: Self.buttonSize)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityIdentifier("ipad-sidebar-inbox")
 
-                Button(action: onOpenSettings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: Self.buttonSize, height: Self.buttonSize)
-                        .contentShape(.circle)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-                .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
-                .accessibilityIdentifier("ipad-sidebar-settings")
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: Self.buttonSize, height: Self.buttonSize)
+                            .contentShape(.circle)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                    .matchedTransitionSource(id: ZoomSource.settings, in: zoom)
+                    .accessibilityIdentifier("ipad-sidebar-settings")
 
-                glassCircleButton(
-                    systemImage: "arrow.up.left.and.arrow.down.right",
-                    label: String(localized: "Expand Sidebar"),
-                    action: onToggleCompact
-                )
-                .accessibilityIdentifier("ipad-sidebar-expand")
+                    glassCircleButton(
+                        systemImage: "arrow.up.left.and.arrow.down.right",
+                        label: String(localized: "Expand Sidebar"),
+                        action: onToggleCompact
+                    )
+                    .accessibilityIdentifier("ipad-sidebar-expand")
+                }
             }
             .padding(.top, 8)
-            .padding(.bottom, footerBottomInset)
+            .padding(.bottom, max(8, footerBottomInset - Self.panelInset))
         }
     }
 
@@ -668,8 +688,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             ZStack {
                 if selected {
                     Circle()
-                        .fill(Color.clear)
-                        .glassEffect(.regular, in: .circle)
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.09))
+                        .overlay {
+                            Circle()
+                                .strokeBorder(
+                                    Color.white.opacity(colorScheme == .dark ? 0.16 : 0.60),
+                                    lineWidth: 0.5
+                                )
+                        }
                 }
                 ProgramTile(program: .of(item.program), scale: 1.22, plate: false)
                     .frame(width: 26, height: 20)
