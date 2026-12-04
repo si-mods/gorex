@@ -247,7 +247,10 @@ func (a *App) do(fn func()) {
 	if a.win == nil {
 		return
 	}
-	a.win.Update(fn)
+	a.win.Update(func() {
+		fn()
+		a.invalidate()
+	})
 }
 
 // run runs a command of the menus in the window w, or the one focused

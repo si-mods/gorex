@@ -61,9 +61,16 @@ var settingsUI struct {
 // settingsInvalidate bumps the settings window's root signal so its
 // ui.Dynamic tree rebuilds.
 func settingsInvalidate() {
-	if settingsUI.rev != nil {
-		settingsUI.rev.Set(settingsUI.rev.Peek() + 1)
+	if settingsUI.rev == nil {
+		return
 	}
+	if settingsUI.ctx != nil {
+		settingsUI.ctx.Post(func() {
+			settingsUI.rev.Set(settingsUI.rev.Peek() + 1)
+		})
+		return
+	}
+	settingsUI.rev.Set(settingsUI.rev.Peek() + 1)
 }
 
 // settingsTextField builds a textField backed by a signal that runs onChange
