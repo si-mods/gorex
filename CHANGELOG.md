@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.78.1
+
+### Features
+
+* **desktop:** add Rex-inspired dual-layer pane glass rim and unfocused pane depth (DSK-019) ([#1490](https://github.com/si-mods/gorex/pull/1490))
+* **desktop:** add Developer Mode with per-tab memory and latency ([#1486](https://github.com/si-mods/gorex/pull/1486))
+* **ios:** add dual-layer glass pane rims, large iPhone landscape tiling, and Composer Ctrl+Enter ([#1487](https://github.com/si-mods/gorex/pull/1487), [#1491](https://github.com/si-mods/gorex/pull/1491), [#1494](https://github.com/si-mods/gorex/pull/1494))
+
+### Bug Fixes
+
+* **desktop:** copy pane rim tokens in `headerColors` and soften light-mode rim ([#1493](https://github.com/si-mods/gorex/pull/1493))
+* **ios:** refine iPad sidebar alignment, glassless header title, title pill width, and project card layout ([#1485](https://github.com/si-mods/gorex/pull/1485), [#1488](https://github.com/si-mods/gorex/pull/1488), [#1489](https://github.com/si-mods/gorex/pull/1489), [#1492](https://github.com/si-mods/gorex/pull/1492), [#1495](https://github.com/si-mods/gorex/pull/1495))
+
 ## 0.78.0
 
 ### Features
