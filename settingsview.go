@@ -226,13 +226,19 @@ func settingsTheme(base *ui.Theme, k *colors) *ui.Theme {
 }
 
 func (a *App) settingsViewRoot() {
-	settingsUI.ctx = ui.Current()
+	c := ui.Current()
+	settingsUI.ctx = c
 	if settingsUI.rev == nil {
 		settingsUI.rev = ui.NewSignal[uint64](0)
 	}
 	ui.Dynamic(func() {
 		_ = settingsUI.rev.Get()
-		a.settingsView()
+		_ = c.Size().Get()
+		_ = c.TitleBar().Get()
+		ui.Untrack(func() struct{} {
+			a.settingsView()
+			return struct{}{}
+		})
 	})
 }
 

@@ -231,7 +231,12 @@ func (a *App) viewRoot() {
 	}
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
-		a.view()
+		_ = c.Size().Get()
+		_ = c.TitleBar().Get()
+		ui.Untrack(func() struct{} {
+			a.view()
+			return struct{}{}
+		})
 	})
 }
 
