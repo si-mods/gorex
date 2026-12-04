@@ -238,10 +238,13 @@ func (a *App) settingsViewRoot() {
 	if settingsUI.rev == nil {
 		settingsUI.rev = ui.NewSignal[uint64](0)
 	}
+	off := mygo.Theme.OnUpdated(func() { settingsInvalidate() })
+	ui.OnCleanup(off)
 	ui.Dynamic(func() {
 		_ = settingsUI.rev.Get()
 		_ = c.Size().Get()
 		_ = c.TitleBar().Get()
+		_ = c.Locale()
 		ui.Untrack(func() struct{} {
 			a.settingsView()
 			return struct{}{}
@@ -261,7 +264,10 @@ func (a *App) settingsView() {
 			k = o.colors()
 		}
 	}
-	c.SetTheme(settingsTheme(c.Theme(), k))
+	c.SetThemes(
+		settingsTheme(ui.LightTheme(), paletteOf(false)),
+		settingsTheme(ui.DarkTheme(), paletteOf(true)),
+	)
 	setupMenus()
 	rootBackground(k.bgBottom)
 	wash, dark, moves := backgroundAlpha(), c.Theme().Dark, themeShaderMoves()

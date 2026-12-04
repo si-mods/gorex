@@ -443,7 +443,10 @@ func (e *extPane) register() {
 // update runs fn on the window's thread, where the pane's fields change.
 func (e *extPane) update(fn func()) {
 	if e.a != nil && e.a.win != nil {
-		e.a.win.Update(fn)
+		e.a.win.Update(func() {
+			fn()
+			e.a.invalidate()
+		})
 		return
 	}
 	fn()

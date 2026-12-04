@@ -98,7 +98,7 @@ func reasonOf(err error) string {
 func settingsToastError(text string) {
 	settingsUI.toast.show(&toastMsg{kind: toastError, text: text})
 	if w := settingsUI.win; w != nil {
-		w.Update(func() {})
+		w.Update(func() { settingsInvalidate() })
 	}
 }
 

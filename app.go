@@ -235,10 +235,13 @@ func (a *App) viewRoot() {
 	if a.rev == nil {
 		a.rev = ui.NewSignal(uint64(0))
 	}
+	off := mygo.Theme.OnUpdated(func() { a.invalidate() })
+	ui.OnCleanup(off)
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
 		_ = c.Size().Get()
 		_ = c.TitleBar().Get()
+		_ = c.Locale()
 		ui.Untrack(func() struct{} {
 			a.view()
 			return struct{}{}

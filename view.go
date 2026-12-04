@@ -109,7 +109,7 @@ func (a *App) view() {
 	}
 	a.claimFocus()
 	a.syncSizes()
-	c.SetTheme(widgetTheme(c.Theme(), k))
+	c.SetThemes(widgetTheme(ui.LightTheme(), paletteOf(false)), widgetTheme(ui.DarkTheme(), paletteOf(true)))
 	setupMenus()
 	rootBackground(k.bgBottom)
 	wash, moves := backgroundAlpha(), themeShaderMoves()
@@ -160,7 +160,10 @@ func (a *App) view() {
 	// them, and the caret of the field with the focus is the space's
 	// accent, as are the shades that go with it (focus ring, selection).
 	// A popover's rows took their colors as they were made.
-	c.SetTheme(c.Theme().WithAccent(k.accent))
+	c.SetThemes(
+		widgetTheme(ui.LightTheme(), paletteOf(false)).WithAccent(k.accent),
+		widgetTheme(ui.DarkTheme(), paletteOf(true)).WithAccent(k.accent),
+	)
 	rootBackground(k.bgBottom) // SetTheme gave the root the theme's
 	if a.saveDue && time.Since(a.lastSave) > saveDelay() && !a.gesturing() {
 		a.save()

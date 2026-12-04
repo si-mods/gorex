@@ -542,6 +542,10 @@ func (a *App) setAppearance(v string) {
 	prefs.Appearance = v
 	applyAppearance()
 	saveSettings()
+	for _, o := range a.peers() {
+		o.do(func() {})
+	}
+	settingsInvalidate()
 }
 
 // setLanguage shows the language of tag, "" for the system's. The app keeps
@@ -550,6 +554,10 @@ func (a *App) setLanguage(tag string) {
 	prefs.Language = tag
 	saveSettings()
 	setLocale(tag)
+	for _, o := range a.peers() {
+		o.do(func() {})
+	}
+	settingsInvalidate()
 }
 
 // setWindowPref changes a choice of how the windows lay out, keeps it, and

@@ -577,12 +577,16 @@ func (a *App) hostRedraw() func(func()) {
 		case win != nil:
 			win.Update(func() {
 				fn()
+				a.invalidate()
 				if w := settingsUI.win; w != nil {
-					w.Update(func() {})
+					w.Update(func() { settingsInvalidate() })
 				}
 			})
 		case set != nil:
-			set.Update(fn)
+			set.Update(func() {
+				fn()
+				settingsInvalidate()
+			})
 		default:
 			a.post(fn)
 		}

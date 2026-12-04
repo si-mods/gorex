@@ -213,7 +213,10 @@ func (st *store) debug(dir, line string) {
 	}
 	debugMain(func() {
 		if a.win != nil {
-			a.win.Update(func() {})
+			a.win.Update(func() { a.invalidate() })
+		}
+		if settingsUI.win != nil {
+			settingsUI.win.Update(func() { settingsInvalidate() })
 		}
 	})
 }

@@ -913,6 +913,6 @@ func (st *store) redraw() {
 		a.updater()(func() {})
 	}
 	if w := settingsUI.win; w != nil {
-		w.Update(func() {})
+		w.Update(func() { settingsInvalidate() })
 	}
 }
