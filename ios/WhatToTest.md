@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Aligned the iPad and Duo sidebar layout: Space picker, headers, icons, trailing controls, footer buttons, and bottom scroll clearance now share one grid, with no duplicate Needs You heading.
 - Refined iPad tiled panes, the floating Liquid Glass sidebar, and iPhone project cards with crisp dual-layer glass edges, subtle ambient depth, and focus dimming.
 - Fixed opening or closing the sidebar on unfolded iPhone Duo in landscape resizing the terminal; the pane now slides smoothly without reflowing text.
 - In non-fullscreen iPad windows, Compact Rail now places the sidebar toggle button on the top bar beside the traffic lights just like hidden mode, keeping the icon rail clean.
@@ -283,6 +284,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 统一对齐 iPad 与展开态 iPhone Duo 侧边栏：空间选择器、分组图标与标题、右侧新建和折叠按钮、底部栏按钮样式及底部滚动留白全部对齐，并移除收件箱重复标题。
 - 为 iPad 多分屏终端卡片、悬浮 Liquid Glass 侧边栏及 iPhone 项目卡片升级双层玻璃高光边缘与背景氛围层次，非活跃分屏轻度压暗以突出当前焦点。
 - 修复展开态 iPhone Duo 横屏切换侧边栏时触发终端重新调整尺寸与文字重排的问题，现在终端画布仅平滑平移不再 resize。
 - 在 iPad 非全屏窗口模式下，紧凑图标栏（Compact Rail）的侧边栏切换按钮改为放在顶栏红绿灯右侧，与隐藏态位置一致。

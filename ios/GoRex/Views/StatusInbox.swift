@@ -4,29 +4,55 @@ import SwiftUI
 /// status updates redraw only the badge, without reading block titles.
 struct InboxToolbarButton: View {
     let inbox: Bool
+    var font: Font? = nil
+    var foreground: Color? = nil
+    var frameSize: CGSize? = nil
+    var plain: Bool = false
     let action: () -> Void
     @Environment(HostStore.self) private var store
 
     var body: some View {
         let summary = Inbox.summary(store.hosts.flatMap(\.inbox))
-        Button(action: action) {
-            Image(systemName: inbox ? "tray.fill" : "tray")
-                .overlay(alignment: .topTrailing) {
-                    if let text = Inbox.badgeText(summary.attentionCount) {
-                        Text(text)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(summary.hasError ? Color.white : Color.black)
-                            .padding(.horizontal, 4)
-                            .frame(minWidth: 16, minHeight: 16)
-                            .background(summary.hasError ? Color.red : Color.attention, in: Capsule())
-                            .offset(x: 7, y: -5)
-                            .accessibilityHidden(true)
-                    }
-                }
+        let button = Button(action: action) {
+            icon(summary: summary)
+                .frame(width: frameSize?.width, height: frameSize?.height)
+                .contentShape(.rect)
         }
         .accessibilityLabel(inbox ? Text("Show All Tabs") : Text("Needs You"))
         .accessibilityValue(summary.attentionCount > 0 ? Text("\(summary.attentionCount) needs you") : Text(""))
+
+        if plain {
+            button.buttonStyle(.plain)
+        } else {
+            button
+        }
+    }
+
+    @ViewBuilder private func icon(summary: Inbox.Summary) -> some View {
+        let base = Image(systemName: inbox ? "tray.fill" : "tray")
+            .overlay(alignment: .topTrailing) {
+                if let text = Inbox.badgeText(summary.attentionCount) {
+                    Text(text)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(summary.hasError ? Color.white : Color.black)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(summary.hasError ? Color.red : Color.attention, in: Capsule())
+                        .offset(x: 7, y: -5)
+                        .accessibilityHidden(true)
+                }
+            }
+        switch (font, foreground) {
+        case let (f?, c?):
+            base.font(f).foregroundStyle(c)
+        case let (f?, nil):
+            base.font(f)
+        case let (nil, c?):
+            base.foregroundStyle(c)
+        case (nil, nil):
+            base
+        }
     }
 }
 
@@ -37,6 +63,8 @@ struct StatusInbox: View {
     @Binding var collapsed: Set<String>
     /// What the rows move between the lists in.
     let places: Namespace.ID
+    var showHeader: Bool = true
+    var sectionHeaderInset: CGFloat = 0
     let open: (TerminalTarget) -> Void
     @Environment(HostStore.self) private var store
 
@@ -48,7 +76,7 @@ struct StatusInbox: View {
         // Hosts not online may need the user too: the inbox can't tell.
         let away = store.hosts.filter { $0.status != .online }
 
-        if !store.hosts.isEmpty {
+        if showHeader && !store.hosts.isEmpty {
             header(summary: summary)
         }
 
@@ -93,6 +121,7 @@ struct StatusInbox: View {
                     }
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .padding(.horizontal, sectionHeaderInset)
                 }
             }
         }
@@ -158,6 +187,7 @@ struct StatusInbox: View {
                 .foregroundStyle(.secondary)
                 .font(.body.weight(.semibold))
             }
+            .padding(.horizontal, sectionHeaderInset)
             if !isCollapsed {
                 VStack(spacing: 12) {
                     ForEach(items) { item in

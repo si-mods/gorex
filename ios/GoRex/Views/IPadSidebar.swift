@@ -42,8 +42,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var renameText = ""
 
     private static var headerButtonSize: CGFloat { 44 }
-    private static var buttonSize: CGFloat { 48 }
-    private static var panelInset: CGFloat { 8 }
+    private static var buttonSize: CGFloat { IPadSidebarMetrics.footerButtonSize }
+    private static var panelInset: CGFloat { IPadSidebarMetrics.panelInset }
     private static var panelTrailingInset: CGFloat { 2 }
     private var panelLeadingInset: CGFloat { mode == .rail ? 5 : Self.panelInset }
     private var panelCornerRadius: CGFloat { mode == .rail ? 24 : 20 }
@@ -107,13 +107,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 expandedHeader
                 if searching || !query.isEmpty {
                     searchField
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, IPadSidebarMetrics.outerInset)
                         .padding(.bottom, 8)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if store.demo != nil {
                     compactDemoBanner
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, IPadSidebarMetrics.outerInset)
                         .padding(.bottom, 6)
                 }
                 expandedBody
@@ -126,14 +126,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     }
 
     private var expandedHeader: some View {
-        HStack(spacing: headerLeadingInset > 12 ? 6 : 8) {
+        let localLeading = IPadSidebarMetrics.headerLeading(headerLeadingInset: headerLeadingInset)
+        let contentLeading = IPadSidebarMetrics.headerContentLeadingPadding(headerLeadingInset: headerLeadingInset)
+        return HStack(spacing: localLeading > IPadSidebarMetrics.outerInset ? 6 : 8) {
             if inbox {
-                Text("Needs You")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .padding(.leading, 4)
+                inboxHeaderTitle
+                    .padding(.leading, contentLeading)
             } else if hasSpaces {
                 spacePicker()
+                    .padding(.leading, contentLeading)
             }
 
             Spacer(minLength: 4)
@@ -142,10 +143,30 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .accessibilityIdentifier("ipad-sidebar-hide")
         }
         .frame(minHeight: Self.headerButtonSize)
-        .padding(.leading, max(8, headerLeadingInset - Self.panelInset))
-        .padding(.trailing, 10)
+        .padding(.leading, localLeading)
+        .padding(.trailing, IPadSidebarMetrics.outerInset)
         .padding(.top, max(8, headerTopInset - Self.panelInset))
         .padding(.bottom, 8)
+    }
+
+    private var inboxHeaderTitle: some View {
+        let summary = Inbox.summary(store.hosts.flatMap { $0.inbox(matching: query) })
+        return HStack(spacing: 8) {
+            Text("Needs You")
+                .font(.title3.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if let text = Inbox.badgeText(summary.attentionCount) {
+                Text(text)
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(summary.hasError ? Color.white : Color.black)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(summary.hasError ? Color.red : Color.attention, in: Capsule())
+                    .fixedSize()
+            }
+        }
     }
 
     private var searchField: some View {
@@ -169,7 +190,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
         .padding(.vertical, 7)
         .background(.fill.tertiary, in: Capsule())
     }
@@ -188,23 +209,31 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
         .padding(.vertical, 7)
         .background(.fill.quaternary, in: Capsule())
     }
 
     @ViewBuilder private var expandedBody: some View {
+        let bottomClearance = IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: footerBottomInset)
         if store.hosts.isEmpty {
             NoHostsView(zoom: zoom, tryDemo: { store.enterDemo() }, addHost: onAddHost)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if inbox {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    StatusInbox(query: query, collapsed: $collapsed, places: places, open: onSelect)
+                    StatusInbox(
+                        query: query,
+                        collapsed: $collapsed,
+                        places: places,
+                        showHeader: false,
+                        sectionHeaderInset: IPadSidebarMetrics.rowInnerPadding,
+                        open: onSelect
+                    )
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, IPadSidebarMetrics.outerInset)
                 .padding(.top, 8)
-                .padding(.bottom, 68)
+                .padding(.bottom, bottomClearance)
             }
             .scrollEdgeEffectStyle(.soft, for: .all)
         } else {
@@ -215,9 +244,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .snappy, value: query)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, IPadSidebarMetrics.outerInset)
                 .padding(.top, 4)
-                .padding(.bottom, 68)
+                .padding(.bottom, bottomClearance)
             }
             .scrollEdgeEffectStyle(.soft, for: .all)
         }
@@ -238,6 +267,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         Image(systemName: host.config.icon ?? "desktopcomputer")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(host.status == .online ? Color.primary.opacity(0.75) : Color.secondary)
+                            .frame(width: IPadSidebarMetrics.hostIconWidth)
                         Text(verbatim: host.config.name)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(host.status == .online ? Color.primary : Color.secondary)
@@ -259,7 +289,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         Image(systemName: "folder.badge.plus")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 26, height: 26)
+                            .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -268,7 +298,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .matchedTransitionSource(id: ZoomSource.newProject(host.id), in: zoom)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
             .padding(.top, 4)
 
             if !isCollapsed {
@@ -287,7 +317,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
                     .padding(.vertical, 6)
                 }
             }
@@ -321,7 +351,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         if expanded.contains(olderKey) { expanded.remove(olderKey) } else { expanded.insert(olderKey) }
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 4) {
                         Text("Older")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -330,12 +360,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.tertiary)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.tertiary)
                             .rotationEffect(.degrees(olderOpen ? 90 : 0))
+                            .frame(width: IPadSidebarMetrics.trailingChevronWidth, height: IPadSidebarMetrics.trailingActionSize)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
+                    .padding(.vertical, 4)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -352,7 +383,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             let looseKey = HostSection.key(host, "loose")
             let isOpen = looseWindows.isEmpty || !collapsed.contains(looseKey) || !query.isEmpty
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy) {
                             if collapsed.contains(looseKey) { collapsed.remove(looseKey) } else { collapsed.insert(looseKey) }
@@ -362,18 +393,12 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                             Image(systemName: "terminal")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 14)
+                                .frame(width: IPadSidebarMetrics.groupIconWidth)
                             Text("No Project")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
-                            if !looseWindows.isEmpty {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.tertiary)
-                                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                            }
                         }
                         .contentShape(.rect)
                     }
@@ -381,18 +406,37 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .disabled(looseWindows.isEmpty)
 
                     Button { newLooseTab(on: host) } label: {
-                        Image(systemName: "plus")
-                            .font(.caption.weight(.semibold))
+                        Image(systemName: "plus.circle")
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 26, height: 26)
+                            .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
                     .hoverEffect(.highlight)
                     .accessibilityLabel("New Tab")
+
+                    if !looseWindows.isEmpty {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) {
+                                if collapsed.contains(looseKey) { collapsed.remove(looseKey) } else { collapsed.insert(looseKey) }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                                .frame(width: IPadSidebarMetrics.trailingChevronWidth, height: IPadSidebarMetrics.trailingActionSize)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Color.clear
+                            .frame(width: IPadSidebarMetrics.trailingChevronWidth, height: IPadSidebarMetrics.trailingActionSize)
+                    }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
+                .padding(.vertical, 4)
 
                 if isOpen {
                     ForEach(looseWindows, id: \.1.window_id) { s, w, b in
@@ -418,11 +462,17 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        if let color = Color(project: s.project?.color) {
-                            Circle()
-                                .fill(color)
-                                .frame(width: 6, height: 6)
+                        Group {
+                            if let color = Color(project: s.project?.color) {
+                                Circle()
+                                    .fill(color)
+                                    .frame(width: 6, height: 6)
+                            } else {
+                                Color.clear
+                                    .frame(width: 6, height: 6)
+                            }
                         }
+                        .frame(width: IPadSidebarMetrics.groupIconWidth)
                         Text(verbatim: s.label)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -434,13 +484,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .buttonStyle(.plain)
 
                 if opening.contains(s.id) {
-                    ProgressView().controlSize(.mini)
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
                 } else {
                     Button { newProjectTab(s, on: host) } label: {
                         Image(systemName: "plus.circle")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
+                            .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -459,13 +511,16 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.tertiary)
                             .rotationEffect(.degrees(isOpen ? 90 : 0))
-                            .frame(width: 20, height: 24)
+                            .frame(width: IPadSidebarMetrics.trailingChevronWidth, height: IPadSidebarMetrics.trailingActionSize)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                } else {
+                    Color.clear
+                        .frame(width: IPadSidebarMetrics.trailingChevronWidth, height: IPadSidebarMetrics.trailingActionSize)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
             .padding(.vertical, 4)
 
             if isOpen {
@@ -521,7 +576,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
                 }
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
             .frame(minHeight: 38)
             .contentShape(Capsule())
             .background {
@@ -583,10 +638,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         .accessibilityIdentifier("ipad-sidebar-search")
                     }
 
-                    InboxToolbarButton(inbox: inbox) {
+                    InboxToolbarButton(
+                        inbox: inbox,
+                        font: .system(size: 16, weight: .medium),
+                        foreground: .primary,
+                        frameSize: CGSize(width: 40, height: Self.buttonSize),
+                        plain: true
+                    ) {
                         withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
                     }
-                    .frame(width: 40, height: Self.buttonSize)
                     .accessibilityIdentifier("ipad-sidebar-inbox")
 
                     Button(action: onOpenSettings) {
@@ -605,9 +665,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, max(8, footerBottomInset - Self.panelInset))
+        .padding(.horizontal, IPadSidebarMetrics.outerInset)
+        .padding(.top, IPadSidebarMetrics.footerTopPadding)
+        .padding(.bottom, IPadSidebarMetrics.panelFooterBottomInset(footerBottomInset: footerBottomInset))
     }
 
     // MARK: - Compact Icon Rail (64 pt)
@@ -647,10 +707,15 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
             GlassEffectContainer(spacing: 10) {
                 VStack(spacing: 10) {
-                    InboxToolbarButton(inbox: inbox) {
+                    InboxToolbarButton(
+                        inbox: inbox,
+                        font: .system(size: 16, weight: .medium),
+                        foreground: .primary,
+                        frameSize: CGSize(width: Self.buttonSize, height: Self.buttonSize),
+                        plain: true
+                    ) {
                         withAnimation(reduceMotion ? nil : .snappy) { inbox.toggle() }
                     }
-                    .frame(width: Self.buttonSize, height: Self.buttonSize)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityIdentifier("ipad-sidebar-inbox")
 
@@ -675,8 +740,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .accessibilityIdentifier("ipad-sidebar-expand")
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, max(8, footerBottomInset - Self.panelInset))
+            .padding(.top, IPadSidebarMetrics.footerTopPadding)
+            .padding(.bottom, IPadSidebarMetrics.panelFooterBottomInset(footerBottomInset: footerBottomInset))
         }
     }
 

@@ -189,6 +189,59 @@ enum IPadSafeArea {
     }
 }
 
+/// Single source of truth for `IPadVerticalSidebar` horizontal grid, icon columns,
+/// trailing action slots, and floating-footer scroll clearance inside the floating glass panel.
+enum IPadSidebarMetrics {
+    /// Outer margin around the floating glass sidebar panel itself.
+    static let panelInset: CGFloat = 8
+    /// Outer margin inside the panel for floating chrome, capsules, search bar, demo banner, and tab pills.
+    static let outerInset: CGFloat = 10
+    /// Inner horizontal padding inside capsules and list rows so all content shares one vertical rail.
+    static let rowInnerPadding: CGFloat = 8
+    /// Unified leading/trailing content edge inside the panel (`outerInset + rowInnerPadding = 18 pt`).
+    static var contentInset: CGFloat { outerInset + rowInnerPadding }
+
+    /// Fixed icon column width for host headers so host names align across differing SF Symbols.
+    static let hostIconWidth: CGFloat = 16
+    /// Fixed leading mark column width for project groups and "No Project" rows.
+    static let groupIconWidth: CGFloat = 14
+    /// Fixed size for trailing row action buttons (`+`, `folder.badge.plus`).
+    static let trailingActionSize: CGFloat = 24
+    /// Fixed width for trailing disclosure chevrons (and empty placeholders when a group has no tabs).
+    static let trailingChevronWidth: CGFloat = 20
+
+    /// Height of the floating footer buttons (`IPadVerticalSidebar.buttonSize`).
+    static let footerButtonSize: CGFloat = 48
+    /// Top padding above the floating footer row.
+    static let footerTopPadding: CGFloat = 8
+    /// Breathing room between the last scrolled row and the top edge of the floating footer.
+    static let scrollFooterGap: CGFloat = 12
+
+    /// Panel-local leading padding for `expandedHeader` after accounting for `panelInset`.
+    static func headerLeading(headerLeadingInset: CGFloat) -> CGFloat {
+        max(outerInset, headerLeadingInset - panelInset)
+    }
+
+    /// Extra leading padding for header content (`SpacePicker` / Inbox title) so it aligns with
+    /// `contentInset` (18 pt inside the panel) in fullscreen while staying flush beside traffic
+    /// lights in non-fullscreen iPad windows.
+    static func headerContentLeadingPadding(headerLeadingInset: CGFloat) -> CGFloat {
+        let local = headerLeading(headerLeadingInset: headerLeadingInset)
+        guard local <= outerInset else { return 0 }
+        return max(0, contentInset - local)
+    }
+
+    /// Panel-local bottom inset for the floating footer buttons after accounting for `panelInset`.
+    static func panelFooterBottomInset(footerBottomInset: CGFloat) -> CGFloat {
+        max(8, footerBottomInset - panelInset)
+    }
+
+    /// Bottom scroll content padding so the last sidebar row clears the floating glass footer.
+    static func scrollBottomPadding(footerBottomInset: CGFloat) -> CGFloat {
+        footerButtonSize + footerTopPadding + panelFooterBottomInset(footerBottomInset: footerBottomInset) + scrollFooterGap
+    }
+}
+
 /// Pure state transitions for the three-state iPad vertical sidebar.
 struct IPadSidebarState: Equatable, Sendable {
     var mode: IPadSidebarMode
