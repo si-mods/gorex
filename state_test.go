@@ -12,7 +12,7 @@ import (
 	"gorex/locales"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestPaneStopped keeps the pane of a session whose stream ended while the
@@ -192,7 +192,7 @@ func TestNotificationImage(t *testing.T) {
 func TestTileImageKey(t *testing.T) {
 	py, ipy := programOf("python"), programOf("ipython")
 	other := py
-	other.TileBg = ui.Hex("#000000")
+	other.TileBg = s.Hex("#000000")
 	light := tileImage(py)
 	if light == nil {
 		t.Fatal("no tile")

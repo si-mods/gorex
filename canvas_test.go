@@ -200,6 +200,7 @@ func TestCanvasScroll(t *testing.T) {
 	f := tab.Floats[0]
 	f.X, f.Y, f.W, f.H = 0.1, 0.1, 0.2, 0.2
 	cv := tab.canvas
+	// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
 	if a.canvasScroll(tab, ui.InputEvent{Kind: ui.InputScroll, X: 150, Y: 100, DY: 30}) {
 		t.Error("a scroll over a pane panned")
 	}

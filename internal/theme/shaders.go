@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // The shaders key of docs/DSK-012-theme-shaders.md: the shader API this
@@ -76,7 +76,7 @@ type ShaderLayer struct {
 // appearance (ResolveParams).
 type Param struct {
 	Nums  []float32
-	Color *[2]ui.Color
+	Color *[2]style.Color
 	On    *bool
 	Bind  *Binding
 }
@@ -116,7 +116,7 @@ func pathExt(file string) string {
 // with a bad source, an image that is not an image asset, a face role that
 // is not a face, a face past the cap or a face with no flat color drops,
 // each with a warning. roles are the theme's roles, light then dark.
-func parseShaders(raw json.RawMessage, assets map[string]Asset, roles [2]map[Role]ui.Color, w *warner) *Shaders {
+func parseShaders(raw json.RawMessage, assets map[string]Asset, roles [2]map[Role]style.Color, w *warner) *Shaders {
 	m, ok := w.fields(raw, "shaders", "api", "background", "ambient", "faces")
 	if !ok {
 		return nil
@@ -327,7 +327,7 @@ func parseParam(raw json.RawMessage) (Param, bool) {
 	if !lok || !dok {
 		return Param{}, false
 	}
-	return Param{Color: &[2]ui.Color{light, dark}}, true
+	return Param{Color: &[2]style.Color{light, dark}}, true
 }
 
 // parseParamV2 reads a param of version 2: a number, true or false, a
@@ -379,7 +379,7 @@ func parseColorValue(s string) (Param, bool) {
 	if !lok || !dok {
 		return Param{}, false
 	}
-	return Param{Color: &[2]ui.Color{l, d}}, true
+	return Param{Color: &[2]style.Color{l, d}}, true
 }
 
 // kind returns the kind of declaration a manifest value of version 2
@@ -697,7 +697,7 @@ func fitsDecl(k ParamKind, t UniformType) error {
 // of its range clamps, each with a warning. color resolves a binding in
 // an appearance (0 light, 1 dark), so that each color param holds a color
 // of each appearance.
-func ResolveParams(src *ShaderSource, slot *ShaderLayer, color func(b Binding, dark int) ui.Color) (map[string]Param, []string) {
+func ResolveParams(src *ShaderSource, slot *ShaderLayer, color func(b Binding, dark int) style.Color) (map[string]Param, []string) {
 	var warn []string
 	out := map[string]Param{}
 	names := slices.Sorted(maps.Keys(src.Params))
@@ -741,7 +741,7 @@ func ResolveParams(src *ShaderSource, slot *ShaderLayer, color func(b Binding, d
 			}
 		}
 		if v.Bind != nil {
-			v = Param{Color: &[2]ui.Color{color(*v.Bind, 0), color(*v.Bind, 1)}}
+			v = Param{Color: &[2]style.Color{color(*v.Bind, 0), color(*v.Bind, 1)}}
 		}
 		out[name] = v
 	}

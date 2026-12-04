@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/theme"
@@ -28,7 +29,7 @@ const lightOnly = `{
 // no theme the pairing is the face's lightness, as before.
 func TestFaceLadderLightOnly(t *testing.T) {
 	keepTheme(t)
-	blue := ui.Hex("#2876c8")
+	blue := s.Hex("#2876c8")
 	if got := faceLadder(&lightColors, blue, &darkColors); got != &darkColors {
 		t.Fatalf("with no theme a dark face takes %v, want the built-in dark palette", got.text)
 	}
@@ -43,7 +44,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	set := useShaders(t, m, art)
 	for _, dark := range []bool{false, true} {
 		k, _, ok := themedFace(paletteOf(dark), roleTitleBarBackground)
-		if !ok || k.text != ui.Hex("#ffffff") {
+		if !ok || k.text != s.Hex("#ffffff") {
 			t.Errorf("dark %v: the title bar's text is %v, want white", dark, k.text)
 		}
 		if r := contrast(k.text, blue); r < faceTextContrast {
@@ -163,8 +164,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // description under its name.
 func TestThemeDescription(t *testing.T) {
 	a := &App{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.themesGroup(c, &lightColors, []theme.Summary{{ID: "blue", Name: "Blue Test", Description: "A made-up theme of blue bars"}})
+	tt := ui.NewTester(func() {
+		a.themesGroup(&lightColors, []theme.Summary{{ID: "blue", Name: "Blue Test", Description: "A made-up theme of blue bars"}})
 	}, 640, 400)
 	tt.Frame()
 	if !tt.HasText("A made-up theme of blue bars") {

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
@@ -463,17 +464,20 @@ var fileDrops = transfer.DropOptions{Formats: []transfer.Format{transfer.FileLis
 // dropped on it, the terminal's included, and show where they go while
 // they are dragged over. Over one that does not take them, it says why
 // while the terminal, tv, takes them as before.
-func (a *App) fileDrop(c *ui.Context, k *colors, p *Pane, card, tv ui.Element) {
+func (a *App) fileDrop(k *colors, p *Pane, card, tv ui.Element) {
 	var label string
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch h := p.host; {
 	case transfersFiles(p):
 		// The card is an ancestor of all the pane shows, and the native
 		// drag asks for its data targets before the terminal's files.
+		// TODO(mygo 1.0): ui.DropData is gone: use .OnDataDrop(options, func(d transfer.Drop) { … })
 		if d, ok := ui.DropData(card, fileDrops); ok {
 			if paths, err := d.Data.Files(); err == nil && len(paths) > 0 {
 				a.upload(p, paths)
 			}
 		}
+		// TODO(mygo 1.0): ui.DataDragOver is gone: use .OnDataDragOver(func(offer transfer.Offer, over bool) { … })
 		if _, over := ui.DataDragOver(card, fileDrops); over {
 			label = locales.PaneDropUpload(cmp.Or(p.info.Dir, "~"), h.label())
 			if h.hello.Can(rex.CapabilityFileTemp) {
@@ -488,18 +492,20 @@ func (a *App) fileDrop(c *ui.Context, k *colors, p *Pane, card, tv ui.Element) {
 		return
 	}
 	// What it says lets the drag through, to the terminal under it.
-	ui.Column(c.Key("file-drop")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).PassThrough().Children(func() {
+	ui.Column().Key("file-drop").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center}).PassThrough().Children(func() {
 		const r = 12
-		frostPanel(toastShadow(ui.Row(c).Padding(8, 14).Radius(r).MaxWidth(420).PassThrough(), k), k, r).
+		frostPanel(toastShadow(ui.Row().Style(ui.Style{Padding: s.Pad(8, 14), Radius: r, MaxWidth: 420}).PassThrough(), k), k, r).
 			Children(func() {
-				ui.Text(c, label).FontSize(fontCallout).TextColor(k.text).PassThrough()
+				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(label).Style(ui.Style{FontSize: fontCallout, TextColor: k.text}).PassThrough()
 			})
 	})
 }
 
 // transfers lists the transfers of p's session in its bottom-right
 // corner: a file there for transferShown, one that failed until clicked.
-func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
+func (a *App) transfers(k *colors, p *Pane) {
+	c := ui.Current()
 	if p.host == nil || p.host.transfers[p.SID] == nil {
 		return
 	}
@@ -513,6 +519,7 @@ func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
 		}
 		left := transferShown - now.Sub(x.ended)
 		if left > 0 {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(left)
 		}
 		return left <= 0
@@ -528,12 +535,14 @@ func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
 		edge += 1
 	}
 	r := concentric(a.cardR(k), edge)
-	list := ui.Column(c.Key("transfers")).Absolute().Right(inset).Bottom(inset).Width(260).Padding(pad).Gap(2).
-		Radius(r)
+	// TODO(mygo 1.0): .Radius(r) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	list := ui.Column().Key("transfers").Style(ui.Style{Position: s.Absolute, Right: s.Px(inset), Bottom: s.Px(inset), Width: 260, Padding: s.Pad(pad), Gap: 2, Radius: r})
 	toastShadow(list, k)
 	frostPanel(list, k, r)
-	anim := motion(c)
+	anim := motion()
 	if anim != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		list.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: bannerMotion, Exit: bannerMotion}, durExitMove))
 	}
 	// A row clicked away goes once the list is built.
@@ -542,26 +551,34 @@ func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
 		ts.list = slices.DeleteFunc(ts.list, func(x *fileTransfer) bool { return x == gone })
 	}()
 	list.Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, x := range ts.list {
-			row := ui.Column(c.Key(x)).Padding(6, 8).Gap(4).Radius(concentric(r, pad))
+			// TODO(mygo 1.0): .Radius(concentric(r, pad)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			row := ui.Column().Key(x).Style(ui.Style{Padding: s.Pad(6, 8), Gap: 4, Radius: concentric(r, pad)})
 			if anim != nil {
 				row.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Size: true, Enter: bannerMotion, Exit: bannerMotion}, durExitMove))
 			}
 			failed := x.err != ""
 			if failed {
-				row.Cursor(ui.CursorPointer)
+				// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				row.Cursor(s.CursorPointer)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if row.Hovered() {
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					row.Background(k.hover)
 				}
-				if row.Clicked() {
+				// TODO(mygo 1.0): this handler changes gone, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				row.OnClick(func() {
 					gone = x
-				}
+				})
 			}
 			row.Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, x.name).FontSize(fontCallout).TextColor(k.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(x.name).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: s.Px(0)})
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if x.cancel != nil && !x.ok && !failed &&
-						iconButton(c, k, "x", locales.PaneTransferCancel(), 18, 11).Clicked() {
+						iconButton(k, "x", locales.PaneTransferCancel(), 18, 11).Clicked() {
 						x.cancel()
 						gone = x
 					}
@@ -569,7 +586,9 @@ func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
 				if !failed && !x.ok {
 					// The track is a pressed face of the panel's: k.track is
 					// the window background's, white on a light panel.
-					ui.Box(c).Height(3).Radius(k.capsule(3)).Background(k.pressed).Draw(func(pt *ui.Painter, b ui.Rect) {
+					// TODO(mygo 1.0): .Radius(k.capsule(3)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					// TODO(mygo 1.0): .Background(k.pressed) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Box().Style(ui.Style{Height: 3, Radius: k.capsule(3), Background: k.pressed}).Draw(func(pt *ui.Painter, b ui.Rect) {
 						// A download's size is not known before it begins.
 						if x.size > 0 {
 							b.W *= float32(x.done) / float32(x.size)
@@ -586,7 +605,8 @@ func (a *App) transfers(c *ui.Context, k *colors, p *Pane) {
 				case x.size == 0:
 					text = "…"
 				}
-				ui.Text(c, text).FontSize(fontFootnote).TextColor(col).LineHeight(1.3)
+				// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(text).Style(ui.Style{FontSize: fontFootnote, TextColor: col, LineHeight: 1.3})
 			})
 		}
 	})

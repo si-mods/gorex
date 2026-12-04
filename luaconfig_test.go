@@ -165,7 +165,7 @@ func TestShortcutRecorder(t *testing.T) {
 		a.st.recording = false
 	})
 	a.startRecording(&cmdRenameTab)
-	tt := ui.NewTester(func(c *ui.Context) { a.keyboardSettings(c, colorsOf(c)) }, 900, 600)
+	tt := ui.NewTester(func() { a.keyboardSettings(colorsOf()) }, 900, 600)
 	tt.Frame()
 	tt.Key(0, ui.KeyJ)
 	tt.Frame()

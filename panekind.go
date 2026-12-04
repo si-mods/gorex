@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/locales"
@@ -170,7 +171,7 @@ func extProgram(s savedNode) (program, bool) {
 
 // extMissingProgram is the tile of a pane whose kind the build does not
 // have.
-var extMissingProgram = program{Name: "Extension", Glyph: "app-window", TileGlyph: "app-window", TileBg: ui.Hex("#8a919c"), TileFg: ui.Hex("#ffffff")}
+var extMissingProgram = program{Name: "Extension", Glyph: "app-window", TileGlyph: "app-window", TileBg: style.Hex("#8a919c"), TileFg: style.Hex("#ffffff")}
 
 // placeholderExt is a pane whose kind the build does not have: an
 // extension pack serves it once installed. It keeps the node's fields to
@@ -199,16 +200,16 @@ func (e *placeholderExt) label(p *Pane) (name, detail string) {
 func (e *placeholderExt) keepsHeader() bool { return true }
 func (e *placeholderExt) opaqueTiled() bool { return false }
 func (e *placeholderExt) badge() bool       { return false }
-func (e *placeholderExt) headerActions(*App, *ui.Context, *colors, *Tab, *Pane) {
+func (e *placeholderExt) headerActions(*App, *colors, *Tab, *Pane) {
 }
-func (e *placeholderExt) header(*App, *ui.Context, *colors, *Tab, *Pane, bool, bool) bool {
+func (e *placeholderExt) header(*App, *colors, *Tab, *Pane, bool, bool) bool {
 	return false
 }
-func (e *placeholderExt) body(a *App, c *ui.Context, k *colors, t *Tab, p *Pane) {
+func (e *placeholderExt) body(a *App, k *colors, t *Tab, p *Pane) {
 	draw := func(p *ui.Painter, r ui.Rect, k *colors) {
 		glyphIn(p, "app-window", ui.Rect{X: r.X + r.W/2 - 12, Y: r.Y + r.H/2 - 12, W: 24, H: 24}, k.textFaint)
 	}
-	emptyPage(c, k, draw, locales.PaneExtMissing(e.kindName), locales.PaneExtMissingHint(), emptyAction{}, emptyAction{})
+	emptyPage(k, draw, locales.PaneExtMissing(e.kindName), locales.PaneExtMissingHint(), emptyAction{}, emptyAction{})
 }
 func (e *placeholderExt) save(p *Pane, n *savedNode) {
 	keep := e.keep

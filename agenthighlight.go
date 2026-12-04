@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -336,7 +337,7 @@ func agentGlowScroll(now time.Time, tile, speed, staticOffset float64, animates 
 // paintAgentBorderGlowShader draws the two-layer counter-scrolling border glow
 // shader on r. Callers use it on GPU painters; CPU tests may call it directly
 // on a small rect to verify shader pixels.
-func paintAgentBorderGlowShader(pt *ui.Painter, r ui.Rect, col ui.Color, cardR, fade float32, now time.Time, animates bool) {
+func paintAgentBorderGlowShader(pt *ui.Painter, r ui.Rect, col style.Color, cardR, fade float32, now time.Time, animates bool) {
 	minDim := min(r.W, r.H)
 	stroke1 := min(agentGlowStroke1, minDim*0.35)
 	radius1 := max(cardR, min(agentGlowRadius1, minDim*0.25))
@@ -365,7 +366,8 @@ func paintAgentBorderGlowShader(pt *ui.Painter, r ui.Rect, col ui.Color, cardR, 
 
 // drawAgentPaneBorder overlays the electric-blue animated inner-glow border on
 // card while p is agent-owned or within the 60 s CLI input window.
-func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, cardR float32) {
+func drawAgentPaneBorder(card ui.Element, k *colors, p *Pane, cardR float32) {
+	c := ui.Current()
 	_, _, rem, ok := p.agentStateAt(c.Now())
 	if !ok {
 		return
@@ -374,8 +376,9 @@ func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, car
 	if col.A == 0 {
 		col = k.accent
 	}
-	animates := canAnimateFocused(c)
+	animates := canAnimateFocused()
 	if !animates && rem > 0 {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(rem + 20*time.Millisecond)
 	}
 	card.DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -406,8 +409,8 @@ func drawAgentPaneBorder(c *ui.Context, card ui.Element, k *colors, p *Pane, car
 		rad := concentric(cardR, 1)
 		glowAlpha := (0.10 + 0.18*wave) * curFade
 		lineAlpha := (0.42 + 0.46*wave) * curFade
-		pt.Stroke(d, col.Alpha(glowAlpha), rad, 3.5)
-		pt.Stroke(d, col.Alpha(lineAlpha), rad, 1.5)
+		pt.Border(d, col.Alpha(glowAlpha), 3.5, rad)
+		pt.Border(d, col.Alpha(lineAlpha), 1.5, rad)
 	})
 }
 
@@ -437,7 +440,7 @@ func drawAgentTileMark(p *ui.Painter, fr ui.Rect, k *colors, fade float32) {
 		H: r.H + 2*rimPad,
 	}
 	rimCol := k.panel.Alpha(0.92 * fade)
-	inkCol := ui.RGBA(255, 255, 255, fade)
+	inkCol := style.RGBA(255, 255, 255, fade)
 	if int(col.R)+int(col.G)+int(col.B) > 450 {
 		inkCol = k.panel.Alpha(fade)
 	}

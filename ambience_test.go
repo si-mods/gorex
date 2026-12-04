@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -29,11 +30,11 @@ func TestBackgroundAsBefore(t *testing.T) {
 			"Top": k.bgTop, "Mid": k.bgMid, "Low": k.bgLow, "Bottom": k.bgBottom, "Tint": k.bgTint, "Alpha": 1,
 			"Glow": [16]float32{2: 1, 3: 1, 6: 1, 7: 1, 10: 1, 11: 1, 14: 1, 15: 1},
 		}}
-		old := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, before) })
+		old := ui.NewTester(func() {
+			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, before) })
 		}, w, h).Image()
-		now := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
+		now := ui.NewTester(func() {
+			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
 		}, w, h).Image()
 		if !bytes.Equal(old.Pix, now.Pix) {
 			t.Fatal("the background paints other pixels than before the glows went")
@@ -115,7 +116,7 @@ func TestThemeLooksDropped(t *testing.T) {
 	plain := shot()
 	useThemeNow(t, "sea")
 	sea := shot()
-	if k := paletteOf(false); k.accent != ui.Hex("#3b62f6") {
+	if k := paletteOf(false); k.accent != s.Hex("#3b62f6") {
 		t.Errorf("the pack's accent %v did not load", k.accent)
 	}
 	if tt.HasText("Sea Whale") {

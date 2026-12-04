@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -34,7 +35,7 @@ type themeSlot struct {
 	// color; under is that color in each appearance, which the checks lay
 	// under the layers.
 	flat  bool
-	under [2]ui.Color
+	under [2]style.Color
 }
 
 // readsTime reports whether a layer of the slot reads Time.
@@ -220,7 +221,7 @@ func checkShaders(m *theme.Manifest, art *theme.Art) *themeShaders {
 		pal: &pal,
 		art: art,
 	}
-	check := func(where string, slot *theme.ShaderSlot, bg bool, under *[2]ui.Color, contrast func(*themeSlot, *checkSamples) error) *themeSlot {
+	check := func(where string, slot *theme.ShaderSlot, bg bool, under *[2]style.Color, contrast func(*themeSlot, *checkSamples) error) *themeSlot {
 		sl, warn, err := checkSlot(slot, env, bg, under, contrast)
 		for _, w := range warn {
 			at, w := layerNote(where, w)
@@ -242,9 +243,9 @@ func checkShaders(m *theme.Manifest, art *theme.Art) *themeShaders {
 	}
 	for _, role := range theme.FaceRoles {
 		if f := m.Shaders.Faces[role]; f != nil {
-			var under *[2]ui.Color
+			var under *[2]style.Color
 			if env.api == theme.ShaderAPI2 {
-				under = &[2]ui.Color{*roleField(&pal[0], role), *roleField(&pal[1], role)}
+				under = &[2]style.Color{*roleField(&pal[0], role), *roleField(&pal[1], role)}
 			}
 			if sl := check("shaders.faces."+role.String(), f, false, under, func(sl *themeSlot, s *checkSamples) error { return faceContrast(sl, &pal, role, s.face) }); sl != nil {
 				set.faces[role] = sl
@@ -281,7 +282,7 @@ type slotEnv struct {
 // color resolves a binding of version 2 in the appearance i: the theme's
 // seed, or its flat color of a role. The user's sidebar.colorCustomizations
 // do not feed it (docs/DSK-012, Declared params).
-func (e *slotEnv) color(b theme.Binding, i int) ui.Color {
+func (e *slotEnv) color(b theme.Binding, i int) style.Color {
 	if b.IsRole {
 		return *roleField(&e.pal[i], b.Role)
 	}
@@ -295,7 +296,7 @@ func (e *slotEnv) color(b theme.Binding, i int) ui.Color {
 // allSamples, the others fewSamples. under, for a face of version 2, is
 // its flat color, which its layers draw over. A panic in any check fails
 // the slot. With more than one layer, a warning names the layer.
-func checkSlot(slot *theme.ShaderSlot, e *slotEnv, bg bool, under *[2]ui.Color, contrast func(*themeSlot, *checkSamples) error) (sl *themeSlot, warn []string, err error) {
+func checkSlot(slot *theme.ShaderSlot, e *slotEnv, bg bool, under *[2]style.Color, contrast func(*themeSlot, *checkSamples) error) (sl *themeSlot, warn []string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			sl, err = nil, fmt.Errorf("a check failed: %v", r)
@@ -699,6 +700,7 @@ type shaderWindowKey struct{}
 // windowShader returns the shaderWindow of the window whose root element
 // is e.
 func windowShader(e ui.Element) *shaderWindow {
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	return ui.Local(e, shaderWindowKey{}, func() shaderWindow { return shaderWindow{} })
 }
 
@@ -716,9 +718,12 @@ func boolFloat(b bool) float32 {
 // less motion, in a window that is not active or is hidden, nor on
 // battery. The painter adds the CPU renderer (tickShaders). It asks
 // nothing of the system when no slot of the theme reads Time or Pointer.
-func themeShaderMoves(c *ui.Context) bool {
+func themeShaderMoves() bool {
+	c := ui.Current()
 	s := activeShaders()
-	return s != nil && (s.anyTime || s.anyPointer) && prefs.Ambience == "" && motion(c) != nil && c.WindowActive() && !c.WindowHidden() && !shaderOnBattery()
+	// TODO(mygo 1.0): c.WindowActive() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	return s != nil && (s.anyTime || s.anyPointer) && prefs.Ambience == "" && motion() != nil && c.WindowActive() && !c.WindowHidden() && !shaderOnBattery()
 }
 
 // shaderOnBattery reports whether the computer runs on its battery, asked
@@ -776,7 +781,7 @@ func (k *clock) at(now time.Time, moving bool) float32 {
 // color of the role, as a material that paints the shader on a GPU and
 // the flat color elsewhere; else face as the background. A color the user
 // or a space set over the role draws flat.
-func paintFace(e ui.Element, k *colors, role faceRole, face ui.Color) ui.Element {
+func paintFace(e ui.Element, k *colors, role faceRole, face style.Color) ui.Element {
 	if m, ok := faceFill(role, face); ok {
 		return e.Material(m)
 	}
@@ -785,7 +790,7 @@ func paintFace(e ui.Element, k *colors, role faceRole, face ui.Color) ui.Element
 
 // faceMaterialOf is the material of the face of role where the system
 // draws no glass: the theme's face shader, or face's color.
-func faceMaterialOf(role faceRole, face ui.Color) ui.Material {
+func faceMaterialOf(role faceRole, face style.Color) ui.Material {
 	if m, ok := faceFill(role, face); ok {
 		return m
 	}
@@ -793,7 +798,7 @@ func faceMaterialOf(role faceRole, face ui.Color) ui.Material {
 }
 
 // faceFill returns the face shader of role for the flat color face.
-func faceFill(role faceRole, face ui.Color) (faceShader, bool) {
+func faceFill(role faceRole, face style.Color) (faceShader, bool) {
 	set := activeShaders()
 	if set == nil || face.A == 0 {
 		return faceShader{}, false
@@ -809,7 +814,7 @@ func faceFill(role faceRole, face ui.Color) (faceShader, bool) {
 // color on the CPU renderer.
 type faceShader struct {
 	sl      *themeSlot
-	face    ui.Color
+	face    style.Color
 	el      ui.Element
 	primary bool
 	hasEl   bool
@@ -817,7 +822,7 @@ type faceShader struct {
 
 // statefulFaceMaterial returns a face shader material bound to el's live
 // hovered/pressed/focused/disabled state and primary flag.
-func statefulFaceMaterial(role faceRole, face ui.Color, el ui.Element, primary bool) (ui.Material, bool) {
+func statefulFaceMaterial(role faceRole, face style.Color, el ui.Element, primary bool) (ui.Material, bool) {
 	f, ok := faceFill(role, face)
 	if !ok {
 		return nil, false

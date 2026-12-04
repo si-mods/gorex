@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -147,7 +148,7 @@ func (ic *Icon) Name() string { return ic.spec.Name }
 // On light surfaces it blends primary at 40% over white, matching Kubai's
 // secondary(primary, 0.4). On dark surfaces it uses primary at 34% alpha so
 // the body stays muted and translucent over dark glass.
-func Secondary(primary ui.Color, dark bool) ui.Color {
+func Secondary(primary style.Color, dark bool) style.Color {
 	if dark {
 		return primary.Alpha(0.34)
 	}
@@ -155,10 +156,10 @@ func Secondary(primary ui.Color, dark bool) ui.Color {
 	blend := func(v uint8) uint8 {
 		return uint8(math.Round(255 - float64(255-int(v))*alpha))
 	}
-	return ui.RGB(blend(primary.R), blend(primary.G), blend(primary.B))
+	return style.RGB(blend(primary.R), blend(primary.G), blend(primary.B))
 }
 
-func packColor(c ui.Color) uint32 {
+func packColor(c style.Color) uint32 {
 	return uint32(c.R)<<24 | uint32(c.G)<<16 | uint32(c.B)<<8 | uint32(c.A)
 }
 
@@ -170,7 +171,7 @@ func fmtNum(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-func hexColor(c ui.Color) string {
+func hexColor(c style.Color) string {
 	return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 }
 
@@ -181,7 +182,7 @@ func alphaAttr(attr string, a uint8) string {
 	return fmt.Sprintf(` %s="%s"`, attr, fmtNum(float64(a)/255.0))
 }
 
-func shapeSVG(d string, sw float64, c ui.Color, extra, scale float64) string {
+func shapeSVG(d string, sw float64, c style.Color, extra, scale float64) string {
 	col := hexColor(c)
 	if sw > 0 {
 		return fmt.Sprintf(`<path d="%s" fill="none" stroke="%s"%s stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -197,7 +198,7 @@ func shapeSVG(d string, sw float64, c ui.Color, extra, scale float64) string {
 // RenderSVG builds the SVG markup for the icon at progress q in [0, 1].
 // When entering is true, q advances along the hover-in curve; when false, q
 // advances along the return-to-rest curve from the hovered pose back to rest.
-func (ic *Icon) RenderSVG(primary, secondary ui.Color, q float64, entering bool) string {
+func (ic *Icon) RenderSVG(primary, secondary style.Color, q float64, entering bool) string {
 	k := 1.0
 	if ic.spec.Key == "square" {
 		k = 13.0 / 12.0
@@ -210,7 +211,7 @@ func (ic *Icon) RenderSVG(primary, secondary ui.Color, q float64, entering bool)
 	var defs []string
 	pieces := make([]piece, 0, len(ic.spec.Layers))
 	maskBox := `maskUnits="userSpaceOnUse" x="-2" y="-2" width="20" height="20"><rect x="-2" y="-2" width="20" height="20" fill="#fff"/>`
-	black := ui.RGB(0, 0, 0)
+	black := style.RGB(0, 0, 0)
 
 	wrapPose := func(id, inner string) string {
 		pose, ok := ic.spec.Moves[id]
@@ -297,7 +298,7 @@ func (ic *Icon) RenderSVG(primary, secondary ui.Color, q float64, entering bool)
 }
 
 // SVG returns a cached parsed *ui.SVG for the icon at progress q in [0, 1].
-func (ic *Icon) SVG(primary, secondary ui.Color, q float64, entering bool) *ui.SVG {
+func (ic *Icon) SVG(primary, secondary style.Color, q float64, entering bool) *ui.SVG {
 	q = clamp01(q)
 	if q == 0 {
 		entering = true

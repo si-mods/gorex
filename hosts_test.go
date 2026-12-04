@@ -1349,7 +1349,7 @@ func TestTabWidthBadge(t *testing.T) {
 	}
 	local, remote := tab(nil), tab(h)
 	var lw, rw float32
-	tt := ui.NewTester(func(c *ui.Context) { lw, rw = tabWidth(c, local), tabWidth(c, remote) }, 400, 100)
+	tt := ui.NewTester(func() { lw, rw = tabWidth(local), tabWidth(remote) }, 400, 100)
 	tt.Frame()
 	if lw != tabMaxW {
 		t.Errorf("a long local tab is %v wide, not %v", lw, tabMaxW)

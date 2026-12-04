@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gorex/internal/rex"
 )
@@ -132,7 +133,7 @@ type program struct {
 	// TileBg and TileFg color the tile of the program in tabs; TileBgGradient,
 	// when set, fills the tile in place of TileBg; TileGlyph is the glyph on
 	// it, Glyph when empty.
-	TileBg, TileFg ui.Color
+	TileBg, TileFg style.Color
 	TileBgGradient *ui.LinearGradient
 	TileGlyph      string
 	// TileBorder outlines light tiles.
@@ -144,70 +145,70 @@ type program struct {
 }
 
 var (
-	shellTile = program{Glyph: "square-terminal", TileGlyph: "terminal", TileBg: ui.Hex("#1d2420"), TileFg: ui.Hex("#5fd38d"), Shell: true}
+	shellTile = program{Glyph: "square-terminal", TileGlyph: "terminal", TileBg: style.Hex("#1d2420"), TileFg: style.Hex("#5fd38d"), Shell: true}
 
 	ompTileGradient = ui.LinearGradient{
 		Angle: 126,
 		Stops: []ui.GradientStop{
-			{Color: ui.Hex("#ff35c4"), At: 0.10},
-			{Color: ui.Hex("#a747ff"), At: 0.66},
-			{Color: ui.Hex("#7098f9"), At: 1.00},
+			{Color: style.Hex("#ff35c4"), At: 0.10},
+			{Color: style.Hex("#a747ff"), At: 0.66},
+			{Color: style.Hex("#7098f9"), At: 1.00},
 		},
 	}
 
 	programs = func() map[string]program {
 		m := map[string]program{
-			"codex":     {Name: "Codex", Glyph: "brand:openai", TileBg: ui.Hex("#f7f7f7"), TileFg: ui.Hex("#1a1a1a"), TileBorder: true},
-			"claude":    {Name: "Claude Code", Glyph: "brand:claude", TileBg: ui.Hex("#d97757"), TileFg: ui.Hex("#ffffff")},
-			"agy":       {Name: "Antigravity", Glyph: "brand:antigravity", TileBg: ui.Hex("#1a73e8"), TileFg: ui.Hex("#ffffff")},
-			"devin":     {Name: "Devin", Glyph: "brand:devin", TileBg: ui.Hex("#111111"), TileFg: ui.Hex("#ffffff")},
-			"node":      {Name: "Node", Glyph: "node-hex", TileBg: ui.Hex("#5fa04e"), TileFg: ui.Hex("#ffffff"), TileGlyph: "brand:nodedotjs"},
-			"bun":       {Name: "Bun", Glyph: "brand:bun", TileBg: ui.Hex("#fbf0df"), TileFg: ui.Hex("#3b2a20"), TileBorder: true},
-			"deno":      {Name: "Deno", Glyph: "brand:deno", TileBg: ui.Hex("#1b1b1b"), TileFg: ui.Hex("#ffffff")},
-			"python":    {Name: "Python", Glyph: "brand:python", TileBg: ui.Hex("#3776ab"), TileFg: ui.Hex("#ffd43b")},
-			"lazygit":   {Name: "Git Changes", Glyph: "plus-minus-circle", TileBg: ui.Hex("#3f8f4f"), TileFg: ui.Hex("#ffffff"), TileGlyph: "diff"},
-			"tig":       {Name: "Git Log", Glyph: "git-branch", TileBg: ui.Hex("#f05032"), TileFg: ui.Hex("#ffffff")},
-			"git":       {Name: "Git", Glyph: "brand:git", TileBg: ui.Hex("#f05032"), TileFg: ui.Hex("#ffffff")},
-			"vim":       {Name: "Vim", Glyph: "brand:vim", TileBg: ui.Hex("#019733"), TileFg: ui.Hex("#ffffff")},
-			"nvim":      {Name: "Neovim", Glyph: "brand:neovim", TileBg: ui.Hex("#2b7a3d"), TileFg: ui.Hex("#ffffff")},
-			"hx":        {Name: "Helix", Glyph: "brand:helix", TileBg: ui.Hex("#281733"), TileFg: ui.Hex("#c7a3f5")},
-			"emacs":     {Name: "Emacs", Glyph: "brand:gnuemacs", TileBg: ui.Hex("#7f5ab6"), TileFg: ui.Hex("#ffffff")},
-			"htop":      {Name: "Activity", Glyph: "activity", TileBg: ui.Hex("#1f6f43"), TileFg: ui.Hex("#a7f3c4")},
-			"btop":      {Name: "Activity", Glyph: "activity", TileBg: ui.Hex("#1f6f43"), TileFg: ui.Hex("#a7f3c4")},
-			"top":       {Name: "Activity", Glyph: "activity", TileBg: ui.Hex("#1f6f43"), TileFg: ui.Hex("#a7f3c4")},
-			"ssh":       {Name: "SSH", Glyph: "globe", TileBg: ui.Hex("#5b4bd6"), TileFg: ui.Hex("#ffffff")},
-			"mosh":      {Name: "Mosh", Glyph: "globe", TileBg: ui.Hex("#5b4bd6"), TileFg: ui.Hex("#ffffff")},
-			"docker":    {Name: "Docker", Glyph: "brand:docker", TileBg: ui.Hex("#2496ed"), TileFg: ui.Hex("#ffffff")},
-			"go":        {Name: "Go", Glyph: "brand:go", TileBg: ui.Hex("#00add8"), TileFg: ui.Hex("#ffffff")},
-			"cargo":     {Name: "Cargo", Glyph: "brand:rust", TileBg: ui.Hex("#2b2b2b"), TileFg: ui.Hex("#f4a261")},
-			"rustc":     {Name: "Rust", Glyph: "brand:rust", TileBg: ui.Hex("#2b2b2b"), TileFg: ui.Hex("#f4a261")},
-			"npm":       {Name: "npm", Glyph: "brand:npm", TileBg: ui.Hex("#cb3837"), TileFg: ui.Hex("#ffffff")},
-			"pnpm":      {Name: "pnpm", Glyph: "brand:pnpm", TileBg: ui.Hex("#f69220"), TileFg: ui.Hex("#ffffff")},
-			"yarn":      {Name: "Yarn", Glyph: "brand:yarn", TileBg: ui.Hex("#2c8ebb"), TileFg: ui.Hex("#ffffff")},
-			"ruby":      {Name: "Ruby", Glyph: "brand:ruby", TileBg: ui.Hex("#cc342d"), TileFg: ui.Hex("#ffffff")},
-			"irb":       {Name: "Ruby", Glyph: "brand:ruby", TileBg: ui.Hex("#cc342d"), TileFg: ui.Hex("#ffffff")},
-			"lua":       {Name: "Lua", Glyph: "brand:lua", TileBg: ui.Hex("#2c2d72"), TileFg: ui.Hex("#ffffff")},
-			"php":       {Name: "PHP", Glyph: "brand:php", TileBg: ui.Hex("#777bb4"), TileFg: ui.Hex("#ffffff")},
-			"psql":      {Name: "PostgreSQL", Glyph: "brand:postgresql", TileBg: ui.Hex("#336791"), TileFg: ui.Hex("#ffffff")},
-			"mysql":     {Name: "MySQL", Glyph: "brand:mysql", TileBg: ui.Hex("#00758f"), TileFg: ui.Hex("#ffffff")},
-			"redis-cli": {Name: "Redis", Glyph: "brand:redis", TileBg: ui.Hex("#d82c20"), TileFg: ui.Hex("#ffffff")},
-			"tmux":      {Name: "tmux", Glyph: "brand:tmux", TileBg: ui.Hex("#1bb91f"), TileFg: ui.Hex("#ffffff")},
-			"make":      {Name: "Make", Glyph: "cpu", TileBg: ui.Hex("#6b7280"), TileFg: ui.Hex("#ffffff")},
-			"swift":     {Name: "Swift", Glyph: "brand:swift", TileBg: ui.Hex("#f05138"), TileFg: ui.Hex("#ffffff")},
-			"kotlin":    {Name: "Kotlin", Glyph: "brand:kotlin", TileBg: ui.Hex("#7f52ff"), TileFg: ui.Hex("#ffffff")},
+			"codex":     {Name: "Codex", Glyph: "brand:openai", TileBg: style.Hex("#f7f7f7"), TileFg: style.Hex("#1a1a1a"), TileBorder: true},
+			"claude":    {Name: "Claude Code", Glyph: "brand:claude", TileBg: style.Hex("#d97757"), TileFg: style.Hex("#ffffff")},
+			"agy":       {Name: "Antigravity", Glyph: "brand:antigravity", TileBg: style.Hex("#1a73e8"), TileFg: style.Hex("#ffffff")},
+			"devin":     {Name: "Devin", Glyph: "brand:devin", TileBg: style.Hex("#111111"), TileFg: style.Hex("#ffffff")},
+			"node":      {Name: "Node", Glyph: "node-hex", TileBg: style.Hex("#5fa04e"), TileFg: style.Hex("#ffffff"), TileGlyph: "brand:nodedotjs"},
+			"bun":       {Name: "Bun", Glyph: "brand:bun", TileBg: style.Hex("#fbf0df"), TileFg: style.Hex("#3b2a20"), TileBorder: true},
+			"deno":      {Name: "Deno", Glyph: "brand:deno", TileBg: style.Hex("#1b1b1b"), TileFg: style.Hex("#ffffff")},
+			"python":    {Name: "Python", Glyph: "brand:python", TileBg: style.Hex("#3776ab"), TileFg: style.Hex("#ffd43b")},
+			"lazygit":   {Name: "Git Changes", Glyph: "plus-minus-circle", TileBg: style.Hex("#3f8f4f"), TileFg: style.Hex("#ffffff"), TileGlyph: "diff"},
+			"tig":       {Name: "Git Log", Glyph: "git-branch", TileBg: style.Hex("#f05032"), TileFg: style.Hex("#ffffff")},
+			"git":       {Name: "Git", Glyph: "brand:git", TileBg: style.Hex("#f05032"), TileFg: style.Hex("#ffffff")},
+			"vim":       {Name: "Vim", Glyph: "brand:vim", TileBg: style.Hex("#019733"), TileFg: style.Hex("#ffffff")},
+			"nvim":      {Name: "Neovim", Glyph: "brand:neovim", TileBg: style.Hex("#2b7a3d"), TileFg: style.Hex("#ffffff")},
+			"hx":        {Name: "Helix", Glyph: "brand:helix", TileBg: style.Hex("#281733"), TileFg: style.Hex("#c7a3f5")},
+			"emacs":     {Name: "Emacs", Glyph: "brand:gnuemacs", TileBg: style.Hex("#7f5ab6"), TileFg: style.Hex("#ffffff")},
+			"htop":      {Name: "Activity", Glyph: "activity", TileBg: style.Hex("#1f6f43"), TileFg: style.Hex("#a7f3c4")},
+			"btop":      {Name: "Activity", Glyph: "activity", TileBg: style.Hex("#1f6f43"), TileFg: style.Hex("#a7f3c4")},
+			"top":       {Name: "Activity", Glyph: "activity", TileBg: style.Hex("#1f6f43"), TileFg: style.Hex("#a7f3c4")},
+			"ssh":       {Name: "SSH", Glyph: "globe", TileBg: style.Hex("#5b4bd6"), TileFg: style.Hex("#ffffff")},
+			"mosh":      {Name: "Mosh", Glyph: "globe", TileBg: style.Hex("#5b4bd6"), TileFg: style.Hex("#ffffff")},
+			"docker":    {Name: "Docker", Glyph: "brand:docker", TileBg: style.Hex("#2496ed"), TileFg: style.Hex("#ffffff")},
+			"go":        {Name: "Go", Glyph: "brand:go", TileBg: style.Hex("#00add8"), TileFg: style.Hex("#ffffff")},
+			"cargo":     {Name: "Cargo", Glyph: "brand:rust", TileBg: style.Hex("#2b2b2b"), TileFg: style.Hex("#f4a261")},
+			"rustc":     {Name: "Rust", Glyph: "brand:rust", TileBg: style.Hex("#2b2b2b"), TileFg: style.Hex("#f4a261")},
+			"npm":       {Name: "npm", Glyph: "brand:npm", TileBg: style.Hex("#cb3837"), TileFg: style.Hex("#ffffff")},
+			"pnpm":      {Name: "pnpm", Glyph: "brand:pnpm", TileBg: style.Hex("#f69220"), TileFg: style.Hex("#ffffff")},
+			"yarn":      {Name: "Yarn", Glyph: "brand:yarn", TileBg: style.Hex("#2c8ebb"), TileFg: style.Hex("#ffffff")},
+			"ruby":      {Name: "Ruby", Glyph: "brand:ruby", TileBg: style.Hex("#cc342d"), TileFg: style.Hex("#ffffff")},
+			"irb":       {Name: "Ruby", Glyph: "brand:ruby", TileBg: style.Hex("#cc342d"), TileFg: style.Hex("#ffffff")},
+			"lua":       {Name: "Lua", Glyph: "brand:lua", TileBg: style.Hex("#2c2d72"), TileFg: style.Hex("#ffffff")},
+			"php":       {Name: "PHP", Glyph: "brand:php", TileBg: style.Hex("#777bb4"), TileFg: style.Hex("#ffffff")},
+			"psql":      {Name: "PostgreSQL", Glyph: "brand:postgresql", TileBg: style.Hex("#336791"), TileFg: style.Hex("#ffffff")},
+			"mysql":     {Name: "MySQL", Glyph: "brand:mysql", TileBg: style.Hex("#00758f"), TileFg: style.Hex("#ffffff")},
+			"redis-cli": {Name: "Redis", Glyph: "brand:redis", TileBg: style.Hex("#d82c20"), TileFg: style.Hex("#ffffff")},
+			"tmux":      {Name: "tmux", Glyph: "brand:tmux", TileBg: style.Hex("#1bb91f"), TileFg: style.Hex("#ffffff")},
+			"make":      {Name: "Make", Glyph: "cpu", TileBg: style.Hex("#6b7280"), TileFg: style.Hex("#ffffff")},
+			"swift":     {Name: "Swift", Glyph: "brand:swift", TileBg: style.Hex("#f05138"), TileFg: style.Hex("#ffffff")},
+			"kotlin":    {Name: "Kotlin", Glyph: "brand:kotlin", TileBg: style.Hex("#7f52ff"), TileFg: style.Hex("#ffffff")},
 			// omp's glyph is that of its site's favicon (omp.sh/favicon.svg), as one path;
 			// its tile gradient matches Rex's block-glyph-omp tile.
-			"omp": {Name: "omp", Glyph: "brand:omp", TileBg: ui.Hex("#ff35c4"), TileFg: ui.Hex("#ffffff"), TileBgGradient: &ompTileGradient},
+			"omp": {Name: "omp", Glyph: "brand:omp", TileBg: style.Hex("#ff35c4"), TileFg: style.Hex("#ffffff"), TileBgGradient: &ompTileGradient},
 			// Windows shells: at their prompt they show as shells (Shell), with their own tile.
-			"pwsh":       {Name: "PowerShell", Glyph: "brand:powershell", TileBg: ui.Hex("#5391fe"), TileFg: ui.Hex("#ffffff"), Shell: true},
-			"powershell": {Name: "PowerShell", Glyph: "brand:powershell", TileBg: ui.Hex("#5391fe"), TileFg: ui.Hex("#ffffff"), Shell: true},
-			"cmd":        {Name: "Command Prompt", Glyph: "square-terminal", TileGlyph: "terminal", TileBg: ui.Hex("#0c0c0c"), TileFg: ui.Hex("#cccccc"), Shell: true},
+			"pwsh":       {Name: "PowerShell", Glyph: "brand:powershell", TileBg: style.Hex("#5391fe"), TileFg: style.Hex("#ffffff"), Shell: true},
+			"powershell": {Name: "PowerShell", Glyph: "brand:powershell", TileBg: style.Hex("#5391fe"), TileFg: style.Hex("#ffffff"), Shell: true},
+			"cmd":        {Name: "Command Prompt", Glyph: "square-terminal", TileGlyph: "terminal", TileBg: style.Hex("#0c0c0c"), TileFg: style.Hex("#cccccc"), Shell: true},
 		}
 		m["python3"] = m["python"]
 		m["ipython"] = m["python"]
 		m["view"] = m["vim"]
 		m["vi"] = m["vim"]
-		m["less"] = program{Name: "Pager", Glyph: "file-code", TileBg: ui.Hex("#475569"), TileFg: ui.Hex("#ffffff")}
+		m["less"] = program{Name: "Pager", Glyph: "file-code", TileBg: style.Hex("#475569"), TileFg: style.Hex("#ffffff")}
 		m["man"] = m["less"]
 		// Claude Code reports itself as claude-code in the status protocol.
 		m["claude-code"] = m["claude"]
@@ -237,18 +238,18 @@ func programOf(name string) program {
 		return p
 	}
 	// Any other program: its own name, on a tile of a color of its own.
-	p := program{Name: name, Glyph: "square-terminal", TileGlyph: "terminal", TileFg: ui.Hex("#ffffff")}
+	p := program{Name: name, Glyph: "square-terminal", TileGlyph: "terminal", TileFg: style.Hex("#ffffff")}
 	p.TileBg = hashColor(name)
 	return p
 }
 
 // hashColor picks a color for a name, the same every time.
-func hashColor(s string) ui.Color {
+func hashColor(s string) style.Color {
 	palette := []string{"#6d5bd0", "#2f80ed", "#0f9d8a", "#d9822b", "#c2417d", "#3a7d44", "#8a5a44", "#4e5d94"}
 	h := uint32(2166136261)
 	for i := 0; i < len(s); i++ {
 		h ^= uint32(s[i])
 		h *= 16777619
 	}
-	return ui.Hex(palette[h%uint32(len(palette))])
+	return style.Hex(palette[h%uint32(len(palette))])
 }

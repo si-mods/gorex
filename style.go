@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -17,66 +18,66 @@ import (
 type colors struct {
 	// The window's background: a gradient from top through mid to bottom,
 	// and a tint toward the right.
-	bgTop, bgMid, bgLow, bgBottom, bgTint ui.Color
+	bgTop, bgMid, bgLow, bgBottom, bgTint style.Color
 
-	card, cardFocused, cardBorder, cardBorderFocused ui.Color
-	paneRimOuter, paneRimOuterFocused                ui.Color
-	paneRimInner, paneRimInnerFocused                ui.Color
-	paneRimBevel, paneRimBevelFocused                ui.Color
-	paneDimScrim                                     ui.Color
-	shadow, shadowFocused                            ui.Color
+	card, cardFocused, cardBorder, cardBorderFocused style.Color
+	paneRimOuter, paneRimOuterFocused                style.Color
+	paneRimInner, paneRimInnerFocused                style.Color
+	paneRimBevel, paneRimBevelFocused                style.Color
+	paneDimScrim                                     style.Color
+	shadow, shadowFocused                            style.Color
 
-	text, textMuted, textFaint, iconMuted ui.Color
-	hover, pressed                        ui.Color
+	text, textMuted, textFaint, iconMuted style.Color
+	hover, pressed                        style.Color
 	// emptyMark is the slate of an empty state's picture: its placeholder
 	// bars and its one accent.
-	emptyMark ui.Color
+	emptyMark style.Color
 
-	track, trackBorder, tabActive, tabSep ui.Color
+	track, trackBorder, tabActive, tabSep style.Color
 	// pillFace and pillShadow are the active tab's pill under the glass
 	// setting: its face where the system draws no glass, and its shadow.
-	pillFace, pillShadow ui.Color
+	pillFace, pillShadow style.Color
 	// tabHover is a hovered tab's face under the glass setting, as Rex's:
 	// lighter in a dark window, darker in a light one, and no glass.
-	tabHover ui.Color
+	tabHover style.Color
 	// pillTint tints the system's glass of the active tab's pill.
-	pillTint ui.Color
+	pillTint style.Color
 	// groupFace is the face of the sidebar's current project, its row and
 	// tabs; pillLift the active tab's pill on it, lighter than pillFace,
 	// and liftShadow its shadow, so that it stands over the group's face.
-	groupFace, pillLift, liftShadow ui.Color
+	groupFace, pillLift, liftShadow style.Color
 	// folderTileTop and folderTileBottom form the vertical gradient of a
 	// project's folder tile; folderTileBorder its hairline rim and
 	// folderTileShadow its tight downward shadow.
-	folderTileTop, folderTileBottom, folderTileBorder, folderTileShadow ui.Color
+	folderTileTop, folderTileBottom, folderTileBorder, folderTileShadow style.Color
 
-	busy, attention, done, exited, danger, agent ui.Color
+	busy, attention, done, exited, danger, agent style.Color
 
 	// panel is the face of popovers, dialogs and the rows that float over
 	// a pane: opaque, so that the text they cover shows through nowhere.
-	panel, panelBorder, panelSel, backdrop ui.Color
+	panel, panelBorder, panelSel, backdrop style.Color
 	// panelGlass is panel as the palette lays it over the blurred window,
 	// translucent where panel is opaque, and as a panel lays it over
 	// MyGo's glass (glassPanel): dense enough that k.text and k.textMuted
 	// read on it whatever is behind it.
-	panelGlass ui.Color
+	panelGlass style.Color
 	// field is the face of a text field, which is opaque as panel, and its
 	// outline.
-	field, fieldBorder ui.Color
+	field, fieldBorder style.Color
 
 	// accent is the color of what is chosen or on; panelSel is its wash.
-	accent, accentHover, accentPressed ui.Color
+	accent, accentHover, accentPressed style.Color
 	// accentText is the color of text and glyphs on the accent faces.
-	accentText ui.Color
+	accentText style.Color
 	// surface is the face of controls, opaque as the popovers' panel.
-	surface, surfaceHover, surfacePressed ui.Color
+	surface, surfaceHover, surfacePressed style.Color
 
 	// The faces and the line of docs/DSK-012-theme-shaders.md's roles: the
 	// title bar, the sidebar column, a pane's header, the accent faces of
 	// the buttons, and a pane card's border. The built-in palettes have
 	// none (ui.Transparent): where one is unset, the app draws as it did
 	// before.
-	titleBarFace, sideBarFace, headerFace, buttonFace, dropdownFace, segmentedFace, windowControlFace, windowControlCloseFace, checkboxFace, radioFace, paneBorder, windowBorder, menuBackground, menuBorder, scrollbarTrack, scrollbarThumb, scrollbarHover, scrollbarActive ui.Color
+	titleBarFace, sideBarFace, headerFace, buttonFace, dropdownFace, segmentedFace, windowControlFace, windowControlCloseFace, checkboxFace, radioFace, paneBorder, windowBorder, menuBackground, menuBorder, scrollbarTrack, scrollbarThumb, scrollbarHover, scrollbarActive style.Color
 
 	// m are the theme's metrics: the corner scale, border width, chrome
 	// font and shadows the palette draws with.
@@ -130,24 +131,24 @@ func metricsOf(m *theme.Metrics) metrics {
 // faces and lines of light over a face are ink: derive makes them.
 type seeds struct {
 	// The window's background, as in colors.
-	bgTop, bgMid, bgLow, bgBottom, bgTint ui.Color
+	bgTop, bgMid, bgLow, bgBottom, bgTint style.Color
 
-	text, textMuted, textFaint, iconMuted, emptyMark ui.Color
+	text, textMuted, textFaint, iconMuted, emptyMark style.Color
 
-	busy, attention, done, exited, danger ui.Color
+	busy, attention, done, exited, danger style.Color
 
-	accent, accentHover, accentPressed ui.Color
-	accentText                         ui.Color
+	accent, accentHover, accentPressed style.Color
+	accentText                         style.Color
 
 	// panel is the opaque face of popovers and dialogs; its lightness
 	// picks the ink steps.
-	panel, field, fieldBorder             ui.Color
-	surface, surfaceHover, surfacePressed ui.Color
-	folderTileTop, folderTileBottom       ui.Color
+	panel, field, fieldBorder             style.Color
+	surface, surfaceHover, surfacePressed style.Color
+	folderTileTop, folderTileBottom       style.Color
 
 	// Tinted, not black or white ink: the light palette's shadows, backdrop
 	// and pill tint, and the dark palette's cards.
-	card, cardFocused, shadow, shadowFocused, backdrop, pillTint ui.Color
+	card, cardFocused, shadow, shadowFocused, backdrop, pillTint style.Color
 }
 
 // inkSteps are the alphas of the ink derive lays: contrast ink (black on
@@ -185,21 +186,21 @@ var darkInk = inkSteps{
 }
 
 // ink returns c at alpha a, or ui.Transparent when a is 0.
-func ink(c ui.Color, a float32) ui.Color {
+func ink(c style.Color, a float32) style.Color {
 	if a == 0 {
-		return ui.Transparent
+		return style.Transparent
 	}
-	return ui.RGBA(c.R, c.G, c.B, a)
+	return style.RGBA(c.R, c.G, c.B, a)
 }
 
 // derive makes the palette of s: the seeds as they are, and the ink at
 // the steps of the lightness of s.panel.
 func derive(s seeds) colors {
-	st, contrast, agent := lightInk, ui.RGBA(0, 0, 0, 1), ui.Hex("#0880f7")
+	st, contrast, agent := lightInk, style.RGBA(0, 0, 0, 1), style.Hex("#0880f7")
 	if isDark(s.panel) {
-		st, contrast, agent = darkInk, ui.RGBA(255, 255, 255, 1), ui.Hex("#0880f7")
+		st, contrast, agent = darkInk, style.RGBA(255, 255, 255, 1), style.Hex("#0880f7")
 	}
-	white, black := ui.RGBA(255, 255, 255, 1), ui.RGBA(0, 0, 0, 1)
+	white, black := style.RGBA(255, 255, 255, 1), style.RGBA(0, 0, 0, 1)
 	return colors{
 		bgTop: s.bgTop, bgMid: s.bgMid, bgLow: s.bgLow, bgBottom: s.bgBottom, bgTint: s.bgTint,
 
@@ -237,69 +238,69 @@ func derive(s seeds) colors {
 }
 
 var lightSeeds = seeds{
-	bgTop:    ui.Hex("#f6e7f6"),
-	bgMid:    ui.Hex("#efe1e6"),
-	bgLow:    ui.Hex("#eee0d3"),
-	bgBottom: ui.Hex("#ece1bd"),
-	bgTint:   ui.RGBA(242, 214, 222, 0.35),
+	bgTop:    style.Hex("#f6e7f6"),
+	bgMid:    style.Hex("#efe1e6"),
+	bgLow:    style.Hex("#eee0d3"),
+	bgBottom: style.Hex("#ece1bd"),
+	bgTint:   style.RGBA(242, 214, 222, 0.35),
 
-	text:      ui.Hex("#1d1d1f"),
-	textMuted: ui.Hex("#636366"),
-	textFaint: ui.Hex("#8e8e93"),
-	iconMuted: ui.Hex("#8a8a8f"),
-	emptyMark: ui.Hex("#7a869d"),
+	text:      style.Hex("#1d1d1f"),
+	textMuted: style.Hex("#636366"),
+	textFaint: style.Hex("#8e8e93"),
+	iconMuted: style.Hex("#8a8a8f"),
+	emptyMark: style.Hex("#7a869d"),
 
-	busy:      ui.Hex("#34a853"),
-	danger:    ui.Hex("#ef4444"),
-	attention: ui.Hex("#f59e0b"),
-	done:      ui.Hex("#7aa0c2"),
-	exited:    ui.Hex("#a1a1a6"),
+	busy:      style.Hex("#34a853"),
+	danger:    style.Hex("#ef4444"),
+	attention: style.Hex("#f59e0b"),
+	done:      style.Hex("#7aa0c2"),
+	exited:    style.Hex("#a1a1a6"),
 
-	accent: ui.Hex("#2e6fd0"), accentHover: ui.Hex("#2a64bd"), accentPressed: ui.Hex("#2459a8"), accentText: ui.Hex("#ffffff"),
+	accent: style.Hex("#2e6fd0"), accentHover: style.Hex("#2a64bd"), accentPressed: style.Hex("#2459a8"), accentText: style.Hex("#ffffff"),
 
-	panel: ui.Hex("#fcfcfd"), field: ui.Hex("#ffffff"), fieldBorder: ui.Hex("#d1d1d6"),
-	surface: ui.Hex("#fcfcfd"), surfaceHover: ui.Hex("#efeff2"), surfacePressed: ui.Hex("#e3e3e8"),
-	folderTileTop: ui.Hex("#ffffff"), folderTileBottom: ui.Hex("#f3f3f5"),
+	panel: style.Hex("#fcfcfd"), field: style.Hex("#ffffff"), fieldBorder: style.Hex("#d1d1d6"),
+	surface: style.Hex("#fcfcfd"), surfaceHover: style.Hex("#efeff2"), surfacePressed: style.Hex("#e3e3e8"),
+	folderTileTop: style.Hex("#ffffff"), folderTileBottom: style.Hex("#f3f3f5"),
 
-	card:          ui.RGBA(255, 255, 255, 0.66),
-	cardFocused:   ui.RGBA(255, 255, 255, 0.95),
-	shadow:        ui.RGBA(60, 40, 50, 0.07),
-	shadowFocused: ui.RGBA(60, 40, 50, 0.12),
-	backdrop:      ui.RGBA(40, 20, 40, 0.06),
-	pillTint:      ui.RGBA(29, 29, 29, 0.25),
+	card:          style.RGBA(255, 255, 255, 0.66),
+	cardFocused:   style.RGBA(255, 255, 255, 0.95),
+	shadow:        style.RGBA(60, 40, 50, 0.07),
+	shadowFocused: style.RGBA(60, 40, 50, 0.12),
+	backdrop:      style.RGBA(40, 20, 40, 0.06),
+	pillTint:      style.RGBA(29, 29, 29, 0.25),
 }
 
 var darkSeeds = seeds{
-	bgTop:    ui.Hex("#2c2131"),
-	bgMid:    ui.Hex("#231e27"),
-	bgLow:    ui.Hex("#221f22"),
-	bgBottom: ui.Hex("#2a2619"),
-	bgTint:   ui.RGBA(80, 40, 60, 0.25),
+	bgTop:    style.Hex("#2c2131"),
+	bgMid:    style.Hex("#231e27"),
+	bgLow:    style.Hex("#221f22"),
+	bgBottom: style.Hex("#2a2619"),
+	bgTint:   style.RGBA(80, 40, 60, 0.25),
 
-	text:      ui.Hex("#f2f2f7"),
-	textMuted: ui.Hex("#aeaeb2"),
-	textFaint: ui.Hex("#8e8e93"),
-	iconMuted: ui.Hex("#98989d"),
-	emptyMark: ui.Hex("#9aa4b8"),
+	text:      style.Hex("#f2f2f7"),
+	textMuted: style.Hex("#aeaeb2"),
+	textFaint: style.Hex("#8e8e93"),
+	iconMuted: style.Hex("#98989d"),
+	emptyMark: style.Hex("#9aa4b8"),
 
-	busy:      ui.Hex("#4ade80"),
-	danger:    ui.Hex("#ef4444"),
-	attention: ui.Hex("#fbbf24"),
-	done:      ui.Hex("#7aa0c2"),
-	exited:    ui.Hex("#636366"),
+	busy:      style.Hex("#4ade80"),
+	danger:    style.Hex("#ef4444"),
+	attention: style.Hex("#fbbf24"),
+	done:      style.Hex("#7aa0c2"),
+	exited:    style.Hex("#636366"),
 
-	accent: ui.Hex("#6cb2ff"), accentHover: ui.Hex("#82bfff"), accentPressed: ui.Hex("#5aa2f0"), accentText: ui.Hex("#10151c"),
+	accent: style.Hex("#6cb2ff"), accentHover: style.Hex("#82bfff"), accentPressed: style.Hex("#5aa2f0"), accentText: style.Hex("#10151c"),
 
-	panel: ui.Hex("#26262a"), field: ui.Hex("#1c1c20"), fieldBorder: ui.Hex("#36363c"),
-	surface: ui.Hex("#262629"), surfaceHover: ui.Hex("#303035"), surfacePressed: ui.Hex("#3a3a40"),
-	folderTileTop: ui.Hex("#36363c"), folderTileBottom: ui.Hex("#2a2a30"),
+	panel: style.Hex("#26262a"), field: style.Hex("#1c1c20"), fieldBorder: style.Hex("#36363c"),
+	surface: style.Hex("#262629"), surfaceHover: style.Hex("#303035"), surfacePressed: style.Hex("#3a3a40"),
+	folderTileTop: style.Hex("#36363c"), folderTileBottom: style.Hex("#2a2a30"),
 
-	card:          ui.RGBA(20, 20, 24, 0.5),
-	cardFocused:   ui.RGBA(36, 36, 41, 0.94),
-	shadow:        ui.RGBA(0, 0, 0, 0.25),
-	shadowFocused: ui.RGBA(0, 0, 0, 0.4),
-	backdrop:      ui.RGBA(0, 0, 0, 0.2),
-	pillTint:      ui.Transparent,
+	card:          style.RGBA(20, 20, 24, 0.5),
+	cardFocused:   style.RGBA(36, 36, 41, 0.94),
+	shadow:        style.RGBA(0, 0, 0, 0.25),
+	shadowFocused: style.RGBA(0, 0, 0, 0.4),
+	backdrop:      style.RGBA(0, 0, 0, 0.2),
+	pillTint:      style.Transparent,
 }
 
 // The built-in palettes, in light and dark windows.
@@ -347,13 +348,14 @@ func paletteOf(dark bool) *colors {
 // colorsOf returns the palette of c's appearance. Reduce Transparency
 // changes none of it: every face of the palette lies on the window's own
 // opaque gradient, not on a system material (docs/DSK-008-theme.md).
-func colorsOf(c *ui.Context) *colors {
+func colorsOf() *colors {
+	c := ui.Current()
 	return paletteOf(c.Theme().Dark)
 }
 
 // seedField returns the field of s that the seed id names.
-func seedField(s *seeds, id theme.Seed) *ui.Color {
-	return [theme.NumSeeds]*ui.Color{
+func seedField(s *seeds, id theme.Seed) *style.Color {
+	return [theme.NumSeeds]*style.Color{
 		&s.bgTop, &s.bgMid, &s.bgLow, &s.bgBottom, &s.bgTint,
 		&s.text, &s.textMuted, &s.textFaint, &s.iconMuted, &s.emptyMark,
 		&s.busy, &s.attention, &s.done, &s.exited, &s.danger,
@@ -364,8 +366,8 @@ func seedField(s *seeds, id theme.Seed) *ui.Color {
 }
 
 // roleField returns the field of k that the role names.
-func roleField(k *colors, r theme.Role) *ui.Color {
-	return [theme.NumRoles]*ui.Color{
+func roleField(k *colors, r theme.Role) *style.Color {
+	return [theme.NumRoles]*style.Color{
 		theme.ActiveGroupBackground:        &k.groupFace,
 		theme.ActiveGroupTabBackground:     &k.pillLift,
 		theme.ActiveGroupTabShadow:         &k.liftShadow,
@@ -473,7 +475,7 @@ func themeSpaceTint() bool {
 }
 
 // isDark reports whether c is darker than the midpoint, as a face is.
-func isDark(c ui.Color) bool {
+func isDark(c style.Color) bool {
 	return int(c.R)*299+int(c.G)*587+int(c.B)*114 < 128*1000
 }
 
@@ -499,7 +501,7 @@ func ladderOf(k *colors, dark bool) *colors {
 //
 // same is the caller's palette of the face's lightness, which it took
 // before the rule: ladderOf(k, dark), or paletteOf(dark) for themedFace.
-func faceLadder(k *colors, face ui.Color, same *colors) *colors {
+func faceLadder(k *colors, face style.Color, same *colors) *colors {
 	if p := palettes.Load(); p == nil || !p.themed {
 		return same
 	}
@@ -517,14 +519,14 @@ func builtinLadder(dark bool) *colors {
 
 // ladderReads reports how well ref's ladder reads on face: its worse margin
 // of text over 4.5:1 and textMuted over 3:1, 1 or more where both pass.
-func ladderReads(ref *colors, face ui.Color) float64 {
+func ladderReads(ref *colors, face style.Color) float64 {
 	return min(contrast(ref.text.Over(face), face)/faceTextContrast, contrast(ref.textMuted.Over(face), face)/faceMutedContrast)
 }
 
 // pickLadder returns the first of refs whose ladder reads on face, else the
 // ink ladder of face (inkLadder), or, should it not read either, the one
 // of them that reads best.
-func pickLadder(face ui.Color, refs ...*colors) *colors {
+func pickLadder(face style.Color, refs ...*colors) *colors {
 	best, score := refs[0], -1.0
 	for _, ref := range refs {
 		s := ladderReads(ref, face)
@@ -545,24 +547,26 @@ func pickLadder(face ui.Color, refs ...*colors) *colors {
 // inkLadders are the ink ladders inkLadder made, by face.
 var (
 	inkMu      sync.Mutex
-	inkLadders = map[ui.Color]*colors{}
+	inkLadders = map[style.Color]*colors{}
 )
 
 // inkLadder returns a ladder made for face: text in the ink, white or
 // black, that contrasts more with it, and the muted steps that ink laid
 // over the face at the least alpha from 0.72 up that keeps textMuted 3:1.
 // The palette is the same pointer for the same face.
-func inkLadder(face ui.Color) *colors {
+func inkLadder(face style.Color) *colors {
 	inkMu.Lock()
 	defer inkMu.Unlock()
 	if k, ok := inkLadders[face]; ok {
 		return k
 	}
-	ink, st := ui.RGBA(0, 0, 0, 1), lightInk
-	if contrast(ui.RGBA(255, 255, 255, 1), face) > contrast(ink, face) {
-		ink, st = ui.RGBA(255, 255, 255, 1), darkInk
+	ink, st := style.RGBA(0, 0, 0, 1), lightInk
+	if contrast(style.RGBA(255, 255, 255, 1), face) > contrast(ink, face) {
+		ink, st = style.RGBA(255, 255, 255, 1), darkInk
 	}
 	a := float32(0.72)
+	// TODO(mygo 1.0): .Over is not in 1.0: see docs/ui/migration.md
+	// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 	for a < 1 && contrast(ink.Alpha(a).Over(face), face) < faceMutedContrast {
 		a += 0.04
 	}
@@ -580,12 +584,12 @@ func inkLadder(face ui.Color) *colors {
 // chosen whenever it achieves at least 3:1 contrast (covering mid-tone reds,
 // oranges, and blues like #ef4444 or #b97a1e where pure WCAG midpoint picks
 // black); brighter fills have >7:1 contrast with black.
-func inkOnFill(fill ui.Color) ui.Color {
-	white := ui.RGBA(255, 255, 255, 1)
+func inkOnFill(fill style.Color) style.Color {
+	white := style.RGBA(255, 255, 255, 1)
 	if contrast(white, fill) >= faceMutedContrast {
 		return white
 	}
-	return ui.RGBA(0, 0, 0, 1)
+	return style.RGBA(0, 0, 0, 1)
 }
 
 // withLadder returns k with the text ladder of ref: k itself when ref is k,
@@ -606,7 +610,7 @@ func withLadder(k, ref *colors) *colors {
 // terminal does. Its title, its buttons and their hover faces then read on
 // the header, rather than turning black on a dark one, and the card's
 // edge is not a white ring around a dark face.
-func headerColors(k *colors, bg ui.Color) *colors {
+func headerColors(k *colors, bg style.Color) *colors {
 	ref := ladderOf(k, isDark(bg))
 	if ref == k {
 		return k
@@ -652,7 +656,7 @@ const (
 // The palette it makes is the same pointer for the same k and role, until
 // applyTheme, so that the caches keyed by a palette (menuStyleOf) do not
 // grow each frame. Its window() is k's window.
-func themedFace(k *colors, role faceRole) (*colors, ui.Color, bool) {
+func themedFace(k *colors, role faceRole) (*colors, style.Color, bool) {
 	face := *roleField(k, role)
 	if face.A == 0 {
 		return k, face, false
@@ -707,6 +711,7 @@ func buttonColors(t *ui.Theme, k *colors) {
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = face, ref.hover.Over(face), ref.pressed.Over(face), text
 }
 
+// TODO(mygo 1.0): ui.ButtonStyle is not in 1.0: see docs/ui/migration.md
 func buttonStyleOf(k *colors) *ui.ButtonStyle {
 	face := k.buttonFace
 	if face.A == 0 {
@@ -720,12 +725,13 @@ func buttonStyleOf(k *colors) *ui.ButtonStyle {
 	return &ui.ButtonStyle{
 		Style: func(b ui.Element, primary bool) {
 			if m, ok := statefulFaceMaterial(roleButtonBackground, face, b, primary); ok {
-				b.Padding(4, 12).Radius(k.radius(3)).Border(0, ui.Color{}).TextColor(ref.text).Material(m)
+				b.Padding(4, 12).Radius(k.radius(3)).Border(0, style.Color{}).TextColor(ref.text).Material(m)
 			}
 		},
 	}
 }
 
+// TODO(mygo 1.0): ui.SelectStyle is not in 1.0: see docs/ui/migration.md
 func selectStyleOf(k *colors) *ui.SelectStyle {
 	face := k.dropdownFace
 	if face.A == 0 {
@@ -740,15 +746,17 @@ func selectStyleOf(k *colors) *ui.SelectStyle {
 		Trigger: func(b ui.Element) {
 			b.Background(k.field).Border(k.m.border, k.fieldBorder).Radius(k.radius(0)).Padding(4, 4, 4, 8).TextColor(k.text)
 		},
-		Chevron: func(c *ui.Context) {
-			box := ui.Box(c).Size(18, 18).Shrink(0).Center().Radius(k.radius(2))
+		Chevron: func() {
+			// TODO(mygo 1.0): .Radius(k.radius(2)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			box := ui.Box().Style(ui.Style{Width: 18, Height: 18, NoShrink: true, Align: style.Center, Justify: style.Center, Radius: k.radius(2)})
 			if m, ok := statefulFaceMaterial(roleDropdownBackground, face, box, false); ok {
 				box.Material(m)
 			} else {
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				box.Background(face)
 			}
 			box.Children(func() {
-				ui.Box(c).Size(10, 10).Draw(func(p *ui.Painter, r ui.Rect) {
+				ui.Box().Style(ui.Style{Width: 10, Height: 10}).Draw(func(p *ui.Painter, r ui.Rect) {
 					var path ui.Path
 					path.MoveTo(r.X+r.W*0.15, r.Y+r.H*0.32).LineTo(r.X+r.W*0.5, r.Y+r.H*0.68).LineTo(r.X+r.W*0.85, r.Y+r.H*0.32)
 					p.StrokePath(&path, 1.8, ref.text)
@@ -758,6 +766,7 @@ func selectStyleOf(k *colors) *ui.SelectStyle {
 	}
 }
 
+// TODO(mygo 1.0): ui.SegmentedStyle is not in 1.0: see docs/ui/migration.md
 func segmentedStyleOf(k *colors) *ui.SegmentedStyle {
 	if face := k.segmentedFace; face.A > 0 {
 		if _, ok := faceFill(roleSegmentedBackground, face); ok {
@@ -765,11 +774,11 @@ func segmentedStyleOf(k *colors) *ui.SegmentedStyle {
 			ref := faceLadder(k, flat, ladderOf(k, isDark(flat)))
 			return &ui.SegmentedStyle{
 				Track: func(track ui.Element) {
-					track.Background(ui.Color{}).Border(0, ui.Color{}).Padding(0).Gap(4)
+					track.Background(style.Color{}).Border(0, style.Color{}).Padding(0).Gap(4)
 				},
 				Segment: func(seg ui.Element, selected bool) {
 					if m, ok := statefulFaceMaterial(roleSegmentedBackground, face, seg, selected); ok {
-						seg.Padding(4, 12).Radius(k.radius(3)).Border(0, ui.Color{}).TextColor(ref.text).Material(m)
+						seg.Padding(4, 12).Radius(k.radius(3)).Border(0, style.Color{}).TextColor(ref.text).Material(m)
 					}
 				},
 			}
@@ -795,6 +804,7 @@ func segmentedStyleOf(k *colors) *ui.SegmentedStyle {
 	}
 }
 
+// TODO(mygo 1.0): ui.CheckboxStyle is not in 1.0: see docs/ui/migration.md
 func checkboxStyleOf(k *colors) *ui.CheckboxStyle {
 	face := k.checkboxFace
 	if face.A == 0 {
@@ -803,11 +813,11 @@ func checkboxStyleOf(k *colors) *ui.CheckboxStyle {
 	if _, ok := faceFill(roleCheckboxBackground, face); !ok {
 		return nil
 	}
-	mark := ui.Hex("#21a121")
+	mark := style.Hex("#21a121")
 	return &ui.CheckboxStyle{
 		Box: func(box, row ui.Element, state ui.CheckState) {
 			if m, ok := statefulFaceMaterial(roleCheckboxBackground, face, row, state != ui.CheckOff); ok {
-				box.Radius(k.radius(2)).Border(0, ui.Color{}).Material(m)
+				box.Radius(k.radius(2)).Border(0, style.Color{}).Material(m)
 			}
 		},
 		Mark: func(p *ui.Painter, r ui.Rect, state ui.CheckState) {
@@ -823,6 +833,7 @@ func checkboxStyleOf(k *colors) *ui.CheckboxStyle {
 	}
 }
 
+// TODO(mygo 1.0): ui.RadioStyle is not in 1.0: see docs/ui/migration.md
 func radioStyleOf(k *colors) *ui.RadioStyle {
 	face := k.radioFace
 	if face.A == 0 {
@@ -831,11 +842,11 @@ func radioStyleOf(k *colors) *ui.RadioStyle {
 	if _, ok := faceFill(roleRadioBackground, face); !ok {
 		return nil
 	}
-	mark := ui.Hex("#21a121")
+	mark := style.Hex("#21a121")
 	return &ui.RadioStyle{
 		Dot: func(dot, row ui.Element, selected bool) {
 			if m, ok := statefulFaceMaterial(roleRadioBackground, face, row, selected); ok {
-				dot.Border(0, ui.Color{}).Material(m)
+				dot.Border(0, style.Color{}).Material(m)
 			}
 		},
 		Mark: func(p *ui.Painter, r ui.Rect, selected bool) {
@@ -872,9 +883,9 @@ func scrollbarStyleOf(k *colors) ui.ScrollbarStyle {
 // face's. Code that draws on the face takes them from here, so that a face
 // the user sets cannot keep text that does not read on it.
 type faceColors struct {
-	face                                  ui.Color
-	text, textMuted, textFaint, iconMuted ui.Color
-	hover, pressed                        ui.Color
+	face                                  style.Color
+	text, textMuted, textFaint, iconMuted style.Color
+	hover, pressed                        style.Color
 }
 
 // surface resolves role in k: the face k has for it, with the ladder of
@@ -1018,28 +1029,28 @@ const defaultFontFamily = "JetBrains Mono, SF Mono, Menlo, monospace"
 
 // The terminals' colors: soft ink on the panes' paper, and the dark kind.
 var lightTerm = &terminal.Theme{
-	Foreground: ui.Hex("#2a2d31"),
-	Background: ui.Hex("#fbfbfb"),
-	Cursor:     ui.Hex("#3a3d42"),
-	Selection:  ui.RGBA(46, 111, 208, 0.2),
-	Palette: [16]ui.Color{
-		ui.Hex("#2a2d31"), ui.Hex("#c2465a"), ui.Hex("#4e8e5f"), ui.Hex("#b07a1e"),
-		ui.Hex("#2e6fd0"), ui.Hex("#9050c8"), ui.Hex("#1e8c9c"), ui.Hex("#8a8d93"),
-		ui.Hex("#6e7178"), ui.Hex("#d9566b"), ui.Hex("#5ba671"), ui.Hex("#c89026"),
-		ui.Hex("#4a8fe0"), ui.Hex("#a56bd8"), ui.Hex("#2ba2b3"), ui.Hex("#b5b8be"),
+	Foreground: style.Hex("#2a2d31"),
+	Background: style.Hex("#fbfbfb"),
+	Cursor:     style.Hex("#3a3d42"),
+	Selection:  style.RGBA(46, 111, 208, 0.2),
+	Palette: [16]style.Color{
+		style.Hex("#2a2d31"), style.Hex("#c2465a"), style.Hex("#4e8e5f"), style.Hex("#b07a1e"),
+		style.Hex("#2e6fd0"), style.Hex("#9050c8"), style.Hex("#1e8c9c"), style.Hex("#8a8d93"),
+		style.Hex("#6e7178"), style.Hex("#d9566b"), style.Hex("#5ba671"), style.Hex("#c89026"),
+		style.Hex("#4a8fe0"), style.Hex("#a56bd8"), style.Hex("#2ba2b3"), style.Hex("#b5b8be"),
 	},
 }
 
 var darkTerm = &terminal.Theme{
-	Foreground: ui.Hex("#e6e6ea"),
-	Background: ui.Hex("#1e1e22"),
-	Cursor:     ui.Hex("#e6e6ea"),
-	Selection:  ui.RGBA(108, 178, 255, 0.28),
-	Palette: [16]ui.Color{
-		ui.Hex("#3a3a40"), ui.Hex("#ff6b7f"), ui.Hex("#7bd88f"), ui.Hex("#e5c07b"),
-		ui.Hex("#6cb2ff"), ui.Hex("#c792ea"), ui.Hex("#56d4dd"), ui.Hex("#d0d0d6"),
-		ui.Hex("#6e6e78"), ui.Hex("#ff8c9c"), ui.Hex("#9be8a8"), ui.Hex("#f2d28a"),
-		ui.Hex("#8ec5ff"), ui.Hex("#d7a8f2"), ui.Hex("#7fe3ea"), ui.Hex("#ffffff"),
+	Foreground: style.Hex("#e6e6ea"),
+	Background: style.Hex("#1e1e22"),
+	Cursor:     style.Hex("#e6e6ea"),
+	Selection:  style.RGBA(108, 178, 255, 0.28),
+	Palette: [16]style.Color{
+		style.Hex("#3a3a40"), style.Hex("#ff6b7f"), style.Hex("#7bd88f"), style.Hex("#e5c07b"),
+		style.Hex("#6cb2ff"), style.Hex("#c792ea"), style.Hex("#56d4dd"), style.Hex("#d0d0d6"),
+		style.Hex("#6e6e78"), style.Hex("#ff8c9c"), style.Hex("#9be8a8"), style.Hex("#f2d28a"),
+		style.Hex("#8ec5ff"), style.Hex("#d7a8f2"), style.Hex("#7fe3ea"), style.Hex("#ffffff"),
 	},
 }
 

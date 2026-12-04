@@ -3,6 +3,7 @@ package main
 import (
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -88,7 +89,7 @@ var (
 
 // paneRimColors returns the outer contact, inner specular, and top bevel
 // colors for a tiled pane card of palette k.
-func paneRimColors(k *colors, focused bool) (outer, inner, bevel ui.Color) {
+func paneRimColors(k *colors, focused bool) (outer, inner, bevel s.Color) {
 	if focused {
 		return k.paneRimOuterFocused, k.paneRimInnerFocused, k.paneRimBevelFocused
 	}
@@ -107,7 +108,7 @@ func paintPaneGlassRim(pt *ui.Painter, r ui.Rect, k *colors, focused bool, cardR
 	innerW := float32(0.75)
 
 	if !pt.Accelerated() {
-		pt.Stroke(r, outerCol, cardR, outerW)
+		pt.Border(r, outerCol, outerW, cardR)
 		inset := ui.Rect{
 			X: r.X + outerW,
 			Y: r.Y + outerW,
@@ -115,7 +116,7 @@ func paintPaneGlassRim(pt *ui.Painter, r ui.Rect, k *colors, focused bool, cardR
 			H: max(0, r.H-2*outerW),
 		}
 		if inset.W > 0 && inset.H > 0 {
-			pt.Stroke(inset, innerCol.Alpha(float32(innerCol.A)/255*0.65), concentric(cardR, outerW), innerW)
+			pt.Border(inset, innerCol.Alpha(float32(innerCol.A)/255*0.65), innerW, concentric(cardR, outerW))
 		}
 		return
 	}

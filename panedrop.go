@@ -149,6 +149,6 @@ func drawPaneDrop(e ui.Element, k *colors, z dropZone, cardR float32) {
 	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		d := paneDropRect(r, z)
 		p.Fill(d, k.busy.Alpha(0.18), concentric(cardR, dropInset))
-		p.Stroke(d, k.busy.Alpha(0.6), concentric(cardR, dropInset), 1.5)
+		p.Border(d, k.busy.Alpha(0.6), 1.5, concentric(cardR, dropInset))
 	})
 }

@@ -238,15 +238,17 @@ func TestTabDropTeleportAsks(t *testing.T) {
 			h := &hostConn{savedHost: savedHost{ID: "h1", Name: "office-mac"}}
 			a.hosts = []*hostConn{h}
 			dst.Focus.host = h
-			tt := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
-				list := ui.Column(c)
+			tt := ui.NewTester(func() {
+				k := colorsOf()
+				list := ui.Column()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if place == placementAbove {
-					list = ui.Row(c)
+					list = ui.Row()
 				}
 				list.Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i, tab := range slices.Clone(a.tabs) {
-						a.tabEvents(c, ui.Box(c.Key(tab.ID)).Size(120, 32).Label(tab.Name), k, i, tab)
+						a.tabEvents(ui.Box().Key(tab.ID).Style(ui.Style{Width: 120, Height: 32}).Label(tab.Name), k, i, tab)
 					}
 				})
 			}, 300, 100)

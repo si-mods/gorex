@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -17,9 +18,9 @@ import (
 // transform, not the render's scale, which would run the shader for each
 // pixel at scale 1.
 func renderSlot(sl *themeSlot, w, h int, scale float32, size ui.Point, dark bool, f shaderFrame) *image.RGBA {
-	return ui.Render(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Transform(ui.Scaling(scale, scale), 0, 0, func() {
+	return ui.Render(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Transform(ui.Scaling(scale, scale).Around(0, 0), func() {
 				if sl.flat {
 					c := sl.under[0]
 					if dark {
@@ -158,8 +159,8 @@ var builtinCost = sync.OnceValue(func() time.Duration {
 		"Glow": [16]float32{2: 1, 3: 1, 6: 1, 7: 1, 10: 1, 11: 1, 14: 1, 15: 1},
 	}}
 	return fastest(func() {
-		ui.Render(func(c *ui.Context) {
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, o) })
+		ui.Render(func() {
+			ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, o) })
 		}, 64, 64, 1)
 	})
 })
@@ -207,15 +208,15 @@ func costLimit(cost float64, layers int, slow shaderFrame) error {
 
 // overOpaque returns the premultiplied pixel px laid over the opaque
 // color bg.
-func overOpaque(px []uint8, bg ui.Color) ui.Color {
+func overOpaque(px []uint8, bg style.Color) style.Color {
 	a := 1 - float32(px[3])/255
 	ch := func(v, b uint8) uint8 { return uint8(min(float32(v)+float32(b)*a+0.5, 255)) }
-	return ui.RGB(ch(px[0], bg.R), ch(px[1], bg.G), ch(px[2], bg.B))
+	return style.RGB(ch(px[0], bg.R), ch(px[1], bg.G), ch(px[2], bg.B))
 }
 
 // readable checks that text and muted keep their contrast on each pixel
 // of img in area, laid over bg.
-func readable(img *image.RGBA, area image.Rectangle, bg, text, muted ui.Color) error {
+func readable(img *image.RGBA, area image.Rectangle, bg, text, muted style.Color) error {
 	b := img.Bounds().Intersect(area)
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {

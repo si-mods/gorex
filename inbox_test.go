@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
 	"gorex/locales"
 )
 
-func hasColorNear(img *image.RGBA, col ui.Color, tol int) bool {
+func hasColorNear(img *image.RGBA, col s.Color, tol int) bool {
 	if img == nil {
 		return false
 	}
@@ -66,7 +67,7 @@ func TestInboxBadgeText(t *testing.T) {
 }
 
 func TestInboxBadgeColors(t *testing.T) {
-	white := ui.RGBA(255, 255, 255, 1)
+	white := s.RGBA(255, 255, 255, 1)
 	cases := []struct {
 		name      string
 		k         colors
@@ -77,9 +78,9 @@ func TestInboxBadgeColors(t *testing.T) {
 		{"builtin dark attention", darkColors, false, false},
 		{"builtin light danger", lightColors, true, true},
 		{"builtin dark danger", darkColors, true, true},
-		{"dark themed attention", colors{attention: ui.Hex("#b97a1e"), danger: ui.Hex("#ef4444")}, false, true},
-		{"deep themed attention", colors{attention: ui.Hex("#78350f"), danger: ui.Hex("#ef4444")}, false, true},
-		{"light themed danger", colors{attention: ui.Hex("#f59e0b"), danger: ui.Hex("#fca5a5")}, true, false},
+		{"dark themed attention", colors{attention: s.Hex("#b97a1e"), danger: s.Hex("#ef4444")}, false, true},
+		{"deep themed attention", colors{attention: s.Hex("#78350f"), danger: s.Hex("#ef4444")}, false, true},
+		{"light themed danger", colors{attention: s.Hex("#f59e0b"), danger: s.Hex("#fca5a5")}, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -242,17 +243,17 @@ func TestWorkingDotsUsesAccentColor(t *testing.T) {
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{Animation: "off"}
 
-	var accent ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		k := colorsOf(c)
+	var accent s.Color
+	tt := ui.NewTester(func() {
+		k := colorsOf()
 		accent = k.accent
-		ui.Row(c).Fill().Background(ui.Hex("#000000")).Padding(8).Children(func() {
-			statusDot(c, k, &rex.ProgramStatus{App: "claude", State: "working"}, 6)
+		ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#000000"), Padding: s.Pad(8)}).Children(func() {
+			statusDot(k, &rex.ProgramStatus{App: "claude", State: "working"}, 6)
 		})
 	}, 40, 40)
 	tt.Frame()
 	// workingDots draws at alpha 0.75 over black background.
-	want := ui.Color{
+	want := s.Color{
 		R: uint8(float32(accent.R) * 0.75),
 		G: uint8(float32(accent.G) * 0.75),
 		B: uint8(float32(accent.B) * 0.75),
@@ -299,12 +300,12 @@ func TestNoOrangeDotsOnTabEndAndActivityBadge(t *testing.T) {
 			tc.pane.Tab = tab
 			a.tabs = []*Tab{tab}
 
-			var attnCol, dangerCol ui.Color
-			ttTab := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
+			var attnCol, dangerCol s.Color
+			ttTab := ui.NewTester(func() {
+				k := colorsOf()
 				attnCol, dangerCol = k.attention, k.danger
-				ui.Row(c).Padding(8).Children(func() {
-					a.tabEnd(c, k, tab, false)
+				ui.Row().Style(ui.Style{Padding: s.Pad(8)}).Children(func() {
+					a.tabEnd(k, tab, false)
 				})
 			}, 40, 40)
 			ttTab.Frame()
@@ -315,10 +316,10 @@ func TestNoOrangeDotsOnTabEndAndActivityBadge(t *testing.T) {
 				t.Errorf("tabEnd danger dot = %v, want %v", got, tc.wantDanger)
 			}
 
-			ttBadge := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
-				ui.Row(c).Padding(8).Children(func() {
-					a.activityBadge(c, k, tc.pane)
+			ttBadge := ui.NewTester(func() {
+				k := colorsOf()
+				ui.Row().Style(ui.Style{Padding: s.Pad(8)}).Children(func() {
+					a.activityBadge(k, tc.pane)
 				})
 			}, 40, 40)
 			ttBadge.Frame()
@@ -341,8 +342,8 @@ func TestTileBounceBlockedActiveAndSaved(t *testing.T) {
 		a := &App{}
 		p := &Pane{info: rex.SessionInfo{Statuses: []rex.ProgramStatus{{App: "claude", State: "blocked"}}}}
 		tab := &Tab{Root: &Node{Pane: p}, Focus: p}
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.tiles(c, colorsOf(c), tab)
+		tt := ui.NewTester(func() {
+			a.tiles(colorsOf(), tab)
 		}, 40, 40)
 		tt.Frame()
 		before := slices.Clone(tt.Image().Pix)
@@ -380,8 +381,8 @@ func TestTileBounceBlockedActiveAndSaved(t *testing.T) {
 			},
 		}
 		a := &App{st: st}
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.workspaceTabs(c, colorsOf(c), ws, tileSlot, false)
+		tt := ui.NewTester(func() {
+			a.workspaceTabs(colorsOf(), ws, tileSlot, false)
 		}, 240, 48)
 		tt.Frame()
 		before := slices.Clone(tt.Image().Pix)
@@ -424,11 +425,11 @@ func TestInboxSidebarToggleAndRowClickFocusesPane(t *testing.T) {
 	st.apps = []*App{a}
 	st.workspaces = []*Workspace{ws}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		a.runPosted()
-		k := colorsOf(c)
-		ui.Row(c).Fill().Children(func() {
-			a.sidebar(c, k, false)
+		k := colorsOf()
+		ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			a.sidebar(k, false)
 		})
 	}, 320, 600)
 	tt.Frame()
@@ -483,22 +484,25 @@ func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
 	// Render an unhovered working row over hoverFace(k) as the baseline:
 	// hovering the real row should paint the same hover face without changing
 	// the heading's font weight or text ink.
-	ttBase := ui.NewTester(func(c *ui.Context) {
-		k := colorsOf(c)
-		ui.Box(c).Fill().Background(k.surface).Children(func() {
-			ui.Column(c).Width(260).Radius(k.radius(radiusM)).Background(hoverFace(k)).Children(func() {
-				a.inboxRow(c, k, it, false, true, sidebarInboxSurface)
+	ttBase := ui.NewTester(func() {
+		k := colorsOf()
+		// TODO(mygo 1.0): .Background(k.surface) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: k.surface}).Children(func() {
+			// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Column().Style(ui.Style{Width: 260, Radius: k.radius(radiusM), Background: hoverFace(k)}).Children(func() {
+				a.inboxRow(k, it, false, true, sidebarInboxSurface)
 			})
 		})
 	}, 260, 56)
 	ttBase.Frame()
 	wantPix := slices.Clone(ttBase.Image().Pix)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		k := colorsOf(c)
-		ui.Box(c).Fill().Background(k.surface).Children(func() {
-			ui.Column(c).Width(260).Children(func() {
-				a.inboxRow(c, k, it, false, true, sidebarInboxSurface)
+	tt := ui.NewTester(func() {
+		k := colorsOf()
+		// TODO(mygo 1.0): .Background(k.surface) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: k.surface}).Children(func() {
+			ui.Column().Style(ui.Style{Width: 260}).Children(func() {
+				a.inboxRow(k, it, false, true, sidebarInboxSurface)
 			})
 		})
 	}, 260, 56)

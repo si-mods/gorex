@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -77,12 +78,16 @@ func glassTransparent() bool { return glassOn() && runtime.GOOS == "darwin" }
 // the setting is on and the system draws the material, which it does not
 // on Linux, before Windows 11 22H2, in a Windows window created without
 // one, or in a test. Elsewhere the page paints as it always did.
-func windowGlass(c *ui.Context) bool { return glassOn() && c.Vibrancy() }
+func windowGlass() bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	return glassOn() && c.Vibrancy()
+}
 
 // backgroundAlpha is how opaque the window's background paints in c's
 // window: a wash over the window's glass, else whole.
-func backgroundAlpha(c *ui.Context) float32 {
-	if windowGlass(c) {
+func backgroundAlpha() float32 {
+	if windowGlass() {
 		return glassWash
 	}
 	return 1
@@ -90,11 +95,12 @@ func backgroundAlpha(c *ui.Context) float32 {
 
 // rootBackground is the root's face: bg, or clear over the window's
 // glass, which shows wherever the page paints nothing.
-func rootBackground(c *ui.Context, bg ui.Color) {
-	if windowGlass(c) {
-		bg = ui.Transparent
+func rootBackground(bg s.Color) {
+	c := ui.Current()
+	if windowGlass() {
+		bg = s.Transparent
 	}
-	c.Root().Background(bg)
+	c.Root().Style(ui.Style{Background: bg})
 }
 
 // applyGlass shows the setting's material in every open window, the
@@ -120,7 +126,7 @@ func (a *App) applyGlass() {
 // is slow, the flat color flat, as the layer had before. The frame being
 // drawn is known only as it paints, so the material decides then.
 type paneGlass struct {
-	face, flat ui.Color
+	face, flat s.Color
 }
 
 func (g paneGlass) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
@@ -144,6 +150,7 @@ func glassPanel(e ui.Element, k *colors) ui.Element {
 	return e.Background(k.panel)
 }
 
+// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
 // panelMaterial is the glass of glassPanel: the system's, else MyGo's
 // with k.panelGlass over it, as the frost has. Bare, MyGo's glass shows a
 // dark terminal behind it grey in a light window, and a light one grey in
@@ -170,7 +177,8 @@ func pillRadius(k *colors, h, flat float32) float32 {
 // turn dark.
 func glassPill(e ui.Element, k *colors, h float32) {
 	if !glassOn() {
-		paintFace(e, k, roleTabActiveBackground, k.tabActive).Shadow(0, 1, 2, 0, k.shadow).Shadow(0, 2, 8, 0, k.shadow)
+		// TODO(mygo 1.0): .Shadow(k.shadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Shadow: s.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: k.shadow}})
 		return
 	}
 	// The system's own Liquid Glass, as Rex's selected tab is: no tint in a
@@ -178,6 +186,7 @@ func glassPill(e ui.Element, k *colors, h float32) {
 	// dark window, a faint light under it in a light one. Where the system
 	// draws no glass (before macOS 26, on Windows and Linux, in tests) it
 	// is the flat face of light over the window.
+	// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
 	e.Radius(k.capsule(h)).Material(ui.SystemGlass{Tint: k.pillTint, Fallback: faceMaterial{k.pillFace}}).
 		Shadow(0, 1.5, 3.5, 0, k.pillShadow)
 }
@@ -194,16 +203,20 @@ const (
 // deeper shadow and a hairline, so that it stands over the group.
 func liftedPill(e ui.Element, k *colors, h float32) {
 	if !glassOn() {
-		paintFace(e, k, roleTabActiveBackground, k.tabActive).Shadow(0, 1, 2, 0, k.shadow).Shadow(0, 1, 4, 0, k.liftShadow).Border(liftBorderW, k.text.Alpha(liftBorderAlpha))
+		// TODO(mygo 1.0): .Shadow(k.shadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		// TODO(mygo 1.0): .Shadow(k.liftShadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		// TODO(mygo 1.0): .Border(k.text.Alpha(liftBorderAlpha)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Shadow: s.Shadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.liftShadow}, BorderWidth: liftBorderW, BorderColor: k.text.Alpha(liftBorderAlpha)})
 		return
 	}
+	// TODO(mygo 1.0): ui.SystemGlass is not in 1.0: see docs/ui/migration.md
 	e.Radius(k.capsule(h)).Material(ui.SystemGlass{Tint: k.pillTint, Fallback: faceMaterialOf(roleActiveGroupTabBackground, k.pillLift)}).
 		Shadow(0, 1.5, 3.5, 0, k.pillShadow).Shadow(0, 1, 4, 0, k.liftShadow).Border(liftBorderW, k.text.Alpha(liftBorderAlpha))
 }
 
 // faceMaterial is a material of one color: the pill's where the system
 // draws no glass.
-type faceMaterial struct{ c ui.Color }
+type faceMaterial struct{ c s.Color }
 
 func (f faceMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	p.Fill(box, f.c, radii[0])
@@ -229,7 +242,7 @@ func darwinHasGlassPills(osrelease string) bool {
 // first, over k's panel), where the system draws no glass and a theme
 // sets the lowest layer; else k itself. Under a theme the ladder is
 // faceLadder's, so a light pill on a dark title bar gets dark text.
-func pillColors(k *colors, pill ui.Color, layers ...ui.Color) *colors {
+func pillColors(k *colors, pill s.Color, layers ...s.Color) *colors {
 	if systemGlassPills || len(layers) == 0 || layers[0].A == 0 {
 		return k
 	}
@@ -243,7 +256,7 @@ func pillColors(k *colors, pill ui.Color, layers ...ui.Color) *colors {
 
 // hoverFace is a hovered tab's face: Rex's under the glass setting, the
 // plain hover without it.
-func hoverFace(k *colors) ui.Color {
+func hoverFace(k *colors) s.Color {
 	if glassOn() {
 		return k.tabHover
 	}

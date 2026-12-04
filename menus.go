@@ -26,6 +26,7 @@ type menuStyleKey struct {
 	dark bool
 }
 
+// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // The styles made, one for each palette a window has been given, so that
 // a window's theme holds still from frame to frame: views that compare
 // themes, as markdown's, take a new style for a change of theme. The
@@ -36,6 +37,7 @@ var (
 	menuStyles   = map[menuStyleKey]*ui.MenuStyle{}
 )
 
+// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // menuStyleOf is the look of a drawn menu in k's colors, in a dark window
 // or a light one: the glass panel of the popovers, rounded as macOS 26's
 // menu, with rows of the same shape. The highlight is k.accent, with the
@@ -79,7 +81,9 @@ func menuStyleOf(k *colors, dark bool) *ui.MenuStyle {
 // setupMenus turns the drawn menus on in c's window, where drawMenus says.
 // Every window's view calls it each frame, before anything opens a menu.
 // The look comes with the theme: widgetTheme's, or menuTheme's.
-func setupMenus(c *ui.Context) {
+func setupMenus() {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.SetDrawMenus is not in 1.0's *ui.Context
 	c.SetDrawMenus(drawMenus)
 }
 

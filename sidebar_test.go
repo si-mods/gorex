@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/theme"
@@ -90,14 +91,14 @@ func TestSidebarPaletteOverrides(t *testing.T) {
 		"sideBar.activeGroupTabBackground": json.RawMessage(`{"light":"#ffffff","dark":"#3a3a52"}`),
 	}}
 	l := sidebarPalette(&lightColors, false)
-	if l.groupFace != ui.Hex("#112233") || l.pillLift != ui.Hex("#ffffff") {
+	if l.groupFace != s.Hex("#112233") || l.pillLift != s.Hex("#ffffff") {
 		t.Fatalf("light overrides %v %v", l.groupFace, l.pillLift)
 	}
 	if l == &lightColors {
 		t.Fatal("the shared palette was returned")
 	}
 	d := sidebarPalette(&darkColors, true)
-	if d.pillLift != ui.Hex("#3a3a52") || d.groupFace != ui.Hex("#112233") {
+	if d.pillLift != s.Hex("#3a3a52") || d.groupFace != s.Hex("#112233") {
 		t.Fatalf("dark overrides %v %v", d.pillLift, d.groupFace)
 	}
 	if darkColors.groupFace == d.groupFace {

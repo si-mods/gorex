@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 
 	"gorex/internal/theme"
 )
@@ -270,7 +270,7 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-func mustHex(t *testing.T, s string) ui.Color {
+func mustHex(t *testing.T, s string) style.Color {
 	t.Helper()
 	c, ok := theme.Hex(s)
 	if !ok {

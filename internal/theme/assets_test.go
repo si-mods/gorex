@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestParseDropsLooks: GoRex draws no look of its own from a pack
@@ -44,7 +44,7 @@ func TestParseDropsLooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Name != "Sea" || m.Seeds[0][Accent] != ui.Hex("#3b62f6") || m.Seeds[1][Accent] != ui.Hex("#6c8cff") {
+	if m.Name != "Sea" || m.Seeds[0][Accent] != s.Hex("#3b62f6") || m.Seeds[1][Accent] != s.Hex("#6c8cff") {
 		t.Errorf("colors %+v", m.Seeds)
 	}
 	if want := map[string]Asset{"side": {File: "side.png"}}; !reflect.DeepEqual(m.Assets, want) {

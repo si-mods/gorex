@@ -384,18 +384,21 @@ func TestTabEventsDropMergesHeadless(t *testing.T) {
 			a, src, dst := newMergeTestTabs()
 			src.Name, dst.Name = "source", "target"
 			sourceRoot := src.Root
-			view := func(c *ui.Context) {
-				k := colorsOf(c)
+			view := func() {
+				k := colorsOf()
 				drawTabs := func() {
 					for i, tab := range a.tabs {
-						e := ui.Box(c.Key(tab.ID)).Size(120, 32).Label(tab.Name)
-						a.tabEvents(c, e, k, i, tab)
+						e := ui.Box().Key(tab.ID).Style(ui.Style{Width: 120, Height: 32}).Label(tab.Name)
+						a.tabEvents(e, k, i, tab)
 					}
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if place == placementAbove {
-					ui.Row(c).Gap(0).Children(drawTabs)
+					// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+					ui.Row().Children(drawTabs)
 				} else {
-					ui.Column(c).Gap(0).Children(drawTabs)
+					// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+					ui.Column().Children(drawTabs)
 				}
 			}
 			tt := ui.NewTester(view, 300, 100)

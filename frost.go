@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -22,7 +23,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // blur DIPs and tinted, its corners rounded by radius. Where the frame is
 // not drawn on a GPU, as on the CPU renderer, where a shader runs slowly,
 // it fills r with the flat color flat instead.
-func paintFrost(p *ui.Painter, r ui.Rect, blur, radius float32, tint, flat ui.Color) {
+func paintFrost(p *ui.Painter, r ui.Rect, blur, radius float32, tint, flat s.Color) {
 	if !p.Accelerated() {
 		p.Fill(r, flat, radius)
 		return
@@ -44,6 +45,6 @@ func frostPanel(panel ui.Element, k *colors, radius float32) ui.Element {
 	}
 	return panel.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintFrost(p, r, 24, radius, k.panelGlass, k.panel)
-		p.Stroke(r, k.panelBorder, radius, 1)
+		p.Border(r, k.panelBorder, 1, radius)
 	})
 }

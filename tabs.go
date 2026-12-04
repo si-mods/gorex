@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -30,15 +31,18 @@ const (
 // tabStrip draws the tabs, in a track as wide as they are, which shrinks
 // with them when the title bar has no room for them all. The track is part
 // of the title bar: its edges and the gaps between tabs drag the window.
-func (a *App) tabStrip(c *ui.Context, k *colors) {
+func (a *App) tabStrip(k *colors) {
+	c := ui.Current()
 	widths := make([]float32, len(a.tabs))
 	total := float32(4 + max(len(a.tabs)-1, 0)) // the padding and separators
 	for i, t := range a.tabs {
-		widths[i] = tabWidth(c, t)
+		widths[i] = tabWidth(t)
 		total += widths[i]
 	}
-	track := ui.Row(c).Shrink(1).MinWidth(0).Height(tabH+4).Padding(2).Radius((tabH+4)/2).
-		Border(0.5, k.trackBorder).AlignItems(ui.Center).ClipX().
+	// TODO(mygo 1.0): .Border(k.trackBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): ClipX is gone: Style's Overflow clips both axes (s.Clip)
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	track := ui.Row().Shrink(1).Style(ui.Style{MinWidth: style.Px(0), Height: style.Px(tabH + 4), Padding: style.Pad(2), Radius: (tabH + 4) / 2, BorderWidth: 0.5, BorderColor: k.trackBorder, Align: style.Center}).ClipX().
 		DragWindow().Role(ui.RoleTabList).Label(locales.TabListLabel())
 	paintFace(track, k, roleTrackBackground, k.track)
 	// With a style of animation the track's width follows its tabs as
@@ -46,51 +50,64 @@ func (a *App) tabStrip(c *ui.Context, k *colors) {
 	// closes slides in whole, and one opening unfolds into the room the
 	// track makes. Growing, it is narrower than its tabs, which overflow
 	// it then rather than all shrinking for a moment.
-	anim := motion(c)
+	anim := motion()
 	shown, squeeze := total, true
 	if anim != nil {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 		shown = track.AnimateTo("width", total, *anim)
 		squeeze = shown >= total-0.5
 	}
+	// TODO(mygo 1.0): Basis is gone: set Width (in a row) or Height (in a column), with Grow
 	track.Basis(shown)
 	tabs := slices.Clone(a.tabs)
 	track.Children(func() {
 		var activeEl ui.Element
 		var hasActive bool
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, t := range tabs {
 			if i > 0 {
 				// The separator before a tab goes with it.
-				sep := ui.Box(c.Key(tabSepKey(t.ID))).Size(1, 16).Shrink(0)
+				sep := ui.Box().Key(tabSepKey(t.ID)).Style(ui.Style{Width: 1, Height: 16, NoShrink: true})
 				if i != a.active && i-1 != a.active {
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					sep.Background(k.tabSep)
 				}
 				if anim != nil {
+					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+					// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 					sep.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Colors: true, Enter: tabMotion, Exit: tabMotion}, durExitMove))
 				}
 			}
-			el := a.tabItem(c, k, i, t, widths[i], squeeze)
+			el := a.tabItem(k, i, t, widths[i], squeeze)
 			if i == a.active {
 				activeEl = el
 				hasActive = true
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasActive {
 			trackB := track.LayoutBounds()
 			activeB := activeEl.LayoutBounds()
 			if activeB.W > 0 && trackB.W > 0 {
 				targetX := activeB.X - trackB.X
 				targetW := activeB.W
-				pill := ui.Box(c.Key("tab-active-pill")).Absolute().Top(2).Height(tabH).ZIndex(-1)
+				pill := ui.Box().Key("tab-active-pill").Style(ui.Style{Position: style.Absolute, Top: 2, Height: style.Px(tabH), ZIndex: -1})
 				glassPill(pill, k, tabH)
 				if anim != nil {
+					// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					pill.Left(pill.AnimateTo("x", targetX, *anim))
+					// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					pill.Width(pill.AnimateTo("w", targetW, *anim))
 				} else {
+					// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 					pill.Left(pill.Jump("x", targetX))
+					// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					pill.Width(pill.Jump("w", targetW))
 				}
 				a.tabPill = pill.Bounds()
 			} else {
+				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 				c.Invalidate()
 			}
 		}
@@ -115,14 +132,16 @@ type tabSepKey int
 // tabWidth returns the width a tab takes when the title bar has room: its
 // tiles and its label, the label faded out past tabMaxW, and room for its
 // close button or its dot.
-func tabWidth(c *ui.Context, t *Tab) float32 {
+func tabWidth(t *Tab) float32 {
+	c := ui.Current()
 	name, detail := t.label()
-	w, _ := c.MeasureText(0, tabLabel(name, detail, ui.Color{}, ui.Color{})...)
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText and read its Width and Height
+	w, _ := c.MeasureText(0, tabLabel(name, detail, style.Color{}, style.Color{})...)
 	tiles := float32(tileW + tileStep*min(len(t.panes())-1, 2) + 2)
 	// A host's badge takes room of its own, past the label's widest.
 	badge := float32(0)
 	if h := t.host(); h != nil {
-		bw, _ := c.MeasureText(0, ui.Span{Text: h.label(), Size: badgeSize, Weight: 600})
+		bw, _ := c.MeasureText(0, ui.Span{Text: h.label(), Style: ui.Style{FontSize: badgeSize, FontWeight: 600}})
 		badge = min(bw, badgeMaxW) + 12 + 6
 	}
 	return min(max(9+tiles+6+w+6+18+10, tabMinW), tabMaxW) + badge
@@ -135,13 +154,16 @@ const (
 )
 
 // hostBadge names a tab's host, above, where tabs of every host mix.
-func hostBadge(c *ui.Context, k *colors, h *hostConn) {
-	ui.Text(c, h.label()).FontSize(badgeSize).FontWeight(600).TextColor(k.textMuted).Padding(2, 6).Radius(k.radius(radiusS)).
-		Background(k.hover).SingleLine().Ellipsis("…").MaxWidth(badgeMaxW + 12).Shrink(0)
+func hostBadge(k *colors, h *hostConn) {
+	// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	ui.Text(h.label()).Style(ui.Style{FontSize: badgeSize, FontWeight: 600, TextColor: k.textMuted, Padding: style.Pad(2, 6), Radius: k.radius(radiusS), Background: k.hover, MaxLines: 1, Ellipsis: "…", MaxWidth: style.Px(
+		badgeMaxW + 12), NoShrink: true})
 }
 
 // tabLabel is the label of a tab: the name and, fainter, the detail.
-func tabLabel(name, detail string, nameColor, detailColor ui.Color) []ui.Span {
+func tabLabel(name, detail string, nameColor, detailColor style.Color) []ui.Span {
 	return append(
 		titleSpans(name, 13.5, 500, nameColor),
 		titleSpans(" "+detail, 13.5, 400, detailColor)...,
@@ -153,7 +175,7 @@ func tabLabel(name, detail string, nameColor, detailColor ui.Color) []ui.Span {
 // with, as omp names its sessions with a Nerd Font glyph, draw in the
 // terminals' font, where alone they have glyphs, and its text in the
 // window's, which draws a box where the font of the terminals is absent.
-func titleSpans(text string, size float32, weight int, col ui.Color) []ui.Span {
+func titleSpans(text string, size float32, weight int, col style.Color) []ui.Span {
 	var spans []ui.Span
 	start, private, first := 0, false, true
 	for i := 0; i < len(text); {
@@ -181,8 +203,8 @@ func titleSpans(text string, size float32, weight int, col ui.Color) []ui.Span {
 
 // titleSpan is a span of a title, drawn in the terminals' font when its
 // text is a glyph of a private use area.
-func titleSpan(text string, size float32, weight int, col ui.Color, private bool) ui.Span {
-	sp := ui.Span{Text: text, Size: size, Weight: weight, Color: col}
+func titleSpan(text string, size float32, weight int, col style.Color, private bool) ui.Span {
+	sp := ui.Span{Text: text, Style: ui.Style{FontSize: size, FontWeight: style.Weight(weight), TextColor: col}}
 	if private {
 		sp.Font = termFont.Family
 	}
@@ -201,7 +223,8 @@ const titleFree = 56
 
 // tabItem draws a tab: the tiles of its panes' programs and its label. It
 // shrinks to fit the title bar while squeeze.
-func (a *App) tabItem(c *ui.Context, k *colors, i int, t *Tab, width float32, squeeze bool) ui.Element {
+func (a *App) tabItem(k *colors, i int, t *Tab, width float32, squeeze bool) ui.Element {
+	c := ui.Current()
 	active := i == a.active
 	if active {
 		k = activeTabColors(k)
@@ -210,53 +233,64 @@ func (a *App) tabItem(c *ui.Context, k *colors, i int, t *Tab, width float32, sq
 	if squeeze {
 		shrink = 1
 	}
-	e := ui.Row(c.Key(t.ID)).Height(tabH).Basis(width).Shrink(shrink).MinWidth(64).
-		Padding(0, 10, 0, 10).Gap(6).AlignItems(ui.Center).Radius(tabH / 2).Role(ui.RoleTab).AccessSelected(active)
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): Basis is gone: set Width (in a row) or Height (in a column), with Grow
+	e := ui.Row().Key(t.ID).Style(ui.Style{Height: style.Px(tabH), MinWidth: 64, Padding: style.Pad(
+		0, 10, 0, 10), Gap: 6, Align: style.Center, Radius: tabH / 2}).Basis(width).Shrink(shrink).
+		Role(ui.RoleTab).AccessSelected(active)
 	name, detail := t.label()
 	_, _, _, agActive := t.agentBadgeAt(c.Now())
 	e.Label(tabAccessLabel(name, detail, agActive))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if !active && e.Hovered() {
 		paintFace(e, k, roleTabHoverBackground, hoverFace(k))
 	}
-	a.tabEvents(c, e, k, i, t)
+	a.tabEvents(e, k, i, t)
 	// The tab stays hovered while its close button is pressed, which it
 	// shows then.
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hovered := e.Hovered()
 	e.Children(func() {
-		a.tiles(c, k, t)
+		a.tiles(k, t)
 		if h := t.host(); h != nil {
-			hostBadge(c, k, h)
+			hostBadge(k, h)
 		}
-		a.tabRest(c, k, t, active, hovered)
+		a.tabRest(k, t, active, hovered)
 	})
 	return e
 }
 
 // tabRest draws a tab after its tiles: its label and its end, or the field
 // that renames it.
-func (a *App) tabRest(c *ui.Context, k *colors, t *Tab, active, hovered bool) {
+func (a *App) tabRest(k *colors, t *Tab, active, hovered bool) {
 	name, detail := t.label()
 	if a.renaming == t {
-		a.renameField(c, k, t, name)
+		a.renameField(k, t, name)
 		return
 	}
 	nameColor, detailColor := k.text, k.textFaint
 	if !active {
 		nameColor = k.textMuted
 	}
-	label := ui.Box(c).Grow(1).MinWidth(0).Height(18)
+	label := ui.Box().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: 18})
 	label.Draw(func(p *ui.Painter, r ui.Rect) {
 		fadeText(p, r, tabLabel(name, detail, nameColor, detailColor))
 	})
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, ok := ui.Drop[*Pane](label); ok {
 		a.movePaneToTab(dragged, t)
 	}
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, over := ui.DragOver[*Pane](label); over && (t.Root == nil || dragged.host == t.host()) {
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		label.Border(1.5, k.busy.Alpha(0.6))
 	}
-	a.tabEnd(c, k, t, hovered)
+	a.tabEnd(k, t, hovered)
 }
 
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with Style's Enter and Exit, *ui.Style values, animated by its Transition (see docs/ui/migration.md#animation)
 // tabMotion is where a tab comes from as it opens, and goes as it closes:
 // folded to nothing along the tabs, so that those after it slide over.
 var tabMotion = &ui.Motion{Collapse: true, Opacity: 0}
@@ -265,8 +299,9 @@ var tabMotion = &ui.Motion{Collapse: true, Opacity: 0}
 // double click renames it, it drags to another tab's place, and it has the
 // tab's menu. With a style of animation it springs to its place, opens and
 // closes; without, only its colors fade.
-func (a *App) tabEvents(c *ui.Context, e ui.Element, k *colors, i int, t *Tab) {
-	if anim := motion(c); anim != nil {
+func (a *App) tabEvents(e ui.Element, k *colors, i int, t *Tab) {
+	if anim := motion(); anim != nil {
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		e.Transition(exitIn(ui.ElementTransition{Animation: anim, Colors: true, Position: true, Enter: tabMotion, Exit: tabMotion}, durExitMove))
 	} else {
 		e.Transition(hoverFade)
@@ -275,6 +310,8 @@ func (a *App) tabEvents(c *ui.Context, e ui.Element, k *colors, i int, t *Tab) {
 	// A tab of another host's takes a tab dropped on it to that host: it
 	// asks to teleport it.
 	away := func(dragged *Tab) bool { return len(t.allPanes()) > 0 && teleportsTo(dragged, t.host()) }
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, ok := ui.Drop[*Tab](e); ok && dragged != t {
 		merge, _, _ := tabDropZoneAt(e, tabPlacement())
 		switch {
@@ -286,6 +323,8 @@ func (a *App) tabEvents(c *ui.Context, e ui.Element, k *colors, i int, t *Tab) {
 			a.moveTab(dragged, i)
 		}
 	}
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, over := ui.DragOver[*Tab](e); over && dragged != t {
 		merge, _, inside := tabDropZoneAt(e, tabPlacement())
 		merge = merge && tabsCanMerge(dragged, t) || away(dragged)
@@ -371,17 +410,18 @@ func tabsCanMerge(src, dst *Tab) bool {
 
 // tabEnd draws the end of a tab: its close button while hovered, else the
 // working dots or error dot of its record.
-func (a *App) tabEnd(c *ui.Context, k *colors, t *Tab, hovered bool) {
+func (a *App) tabEnd(k *colors, t *Tab, hovered bool) {
 	// The button stays while it asks before closing, which it anchors.
 	if asking := a.asking(t, nil); hovered && len(a.tabs) > 1 || asking {
-		x := iconButton(c, k, "x", locales.CmdCloseTab(), 18, 12).Tooltip(locales.CmdCloseTab())
-		if x.Clicked() {
-			a.later(c, func() { a.askCloseTab(t) })
-		}
-		a.closeConfirm(c, k, x, t, nil)
+		x := iconButton(k, "x", locales.CmdCloseTab(), 18, 12).Tooltip(locales.CmdCloseTab())
+		x.OnClick(func() {
+			a.later(func() { a.askCloseTab(t) })
+		})
+		a.closeConfirm(k, x, t, nil)
 	} else if s := t.status(); hasTrailingStatusDot(s) {
-		dot := statusDot(c, k, s, 5.5)
+		dot := statusDot(k, s, 5.5)
 		if s.State == "error" {
+			// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			dot.Margin(0, 6, 0, 0)
 		}
 	}
@@ -390,8 +430,8 @@ func (a *App) tabEnd(c *ui.Context, k *colors, t *Tab, hovered bool) {
 // renameField edits the name of a tab in place: Enter or moving the focus
 // away keeps it, Escape goes back, and an empty name follows the panes
 // again.
-func (a *App) renameField(c *ui.Context, k *colors, t *Tab, name string) {
-	in := textField(c, k, &a.renameText, fieldCompact).Placeholder(name).Grow(1).MinWidth(0).AutoFocus()
+func (a *App) renameField(k *colors, t *Tab, name string) {
+	in := textField(k, &a.renameText, fieldCompact).Placeholder(name).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).AutoFocus()
 	done := func(keep bool) {
 		if keep {
 			a.setTabName(t, strings.TrimSpace(a.renameText))
@@ -567,7 +607,8 @@ func tileBounceAt(m tileMotion, now time.Time) (dy, sx, sy float32) {
 
 // tiles draws the tiles of a tab's programs: the focused pane's in front,
 // the others peeking out behind it.
-func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
+func (a *App) tiles(k *colors, t *Tab) {
+	c := ui.Current()
 	panes := t.panes()
 	front := t.Focus
 	var back []*Pane
@@ -583,7 +624,8 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 	// does: it tells of an unfocused window too, so it keeps at it where
 	// the working dots stand still.
 	m := tileStill
-	if motion(c) != nil && !c.WindowHidden() {
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	if motion() != nil && !c.WindowHidden() {
 		m = t.tileMotion()
 	}
 	done := false
@@ -592,10 +634,12 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 	}
 	agLabel, _, agRem, agOK := t.agentBadgeAt(c.Now())
 	if agOK && agRem > 0 {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(agRem + 20*time.Millisecond)
 	}
 	w := float32(tileW + tileStep*len(back) + 2)
-	box := ui.Box(c).Size(w, tileH+4).Shrink(0)
+	// TODO(mygo 1.0): .Size(w) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	box := ui.Box().Style(ui.Style{Width: style.Px(w), Height: style.Px(tileH + 4), NoShrink: true})
 	if agOK {
 		box.Tooltip(locales.TabAgentTooltip(agLabel))
 	}
@@ -606,6 +650,7 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 			inset := float32(i+1) * 0.8
 			drawTile(p, k, ui.Rect{X: x, Y: y + inset, W: tileW, H: tileH - 2*inset}, back[i].program(), false)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if front != nil {
 			fr := ui.Rect{X: r.X + 1, Y: y, W: tileW, H: tileH}
 			_, curFade, _, stillAgent := t.agentBadgeAt(p.Now())
@@ -628,7 +673,7 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 				p.AnimationFrameRate(ambientFPS(30))
 				dy, sx, sy := tileBounceAt(m, p.Now())
 				// iOS squashes about the tile's bottom edge, then lifts.
-				p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
+				p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)).Around(fr.X+fr.W/2, fr.Y+fr.H), paintFront)
 			}
 		}
 	})
@@ -647,8 +692,8 @@ func drawDoneDotOffset(p *ui.Painter, fr ui.Rect, k *colors, dx float32) {
 	}
 	p.Fill(r, k.done, dotSize/2)
 	p.FillGradient(r, ui.LinearGradient{
-		From:  ui.RGBA(255, 255, 255, 0.3),
-		To:    ui.RGBA(255, 255, 255, 0),
+		From:  style.RGBA(255, 255, 255, 0.3),
+		To:    style.RGBA(255, 255, 255, 0),
 		Angle: 180,
 		End:   0.5,
 	}, dotSize/2)
@@ -658,17 +703,17 @@ func drawDoneDotOffset(p *ui.Painter, fr ui.Rect, k *colors, dx float32) {
 // glyph when it is in front.
 func drawTile(p *ui.Painter, k *colors, r ui.Rect, prog program, glyph bool) {
 	rad := k.radius(radiusTile)
-	p.Shadow(r, rad, 0, 0.5, 1.5, 0, ui.RGBA(0, 0, 0, 0.18))
+	p.Shadow(r, rad, 0, 0.5, 1.5, 0, style.RGBA(0, 0, 0, 0.18))
 	if prog.TileBgGradient != nil {
 		p.FillGradient(r, *prog.TileBgGradient, rad)
 	} else {
 		p.Fill(r, prog.TileBg, rad)
 	}
 	if prog.TileBorder {
-		p.Stroke(r, ui.RGBA(0, 0, 0, 0.12), rad, 0.5)
+		p.Border(r, style.RGBA(0, 0, 0, 0.12), 0.5, rad)
 	}
 	// A sheen along the top, as on the app icons of macOS.
-	p.FillGradient(r, ui.LinearGradient{From: ui.RGBA(255, 255, 255, 0.18), To: ui.RGBA(255, 255, 255, 0), Angle: 180, End: 0.6}, rad)
+	p.FillGradient(r, ui.LinearGradient{From: style.RGBA(255, 255, 255, 0.18), To: style.RGBA(255, 255, 255, 0), Angle: 180, End: 0.6}, rad)
 	if !glyph {
 		return
 	}

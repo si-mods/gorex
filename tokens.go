@@ -1,11 +1,13 @@
 package main
 
-import "github.com/egoist/mygo/ui"
-
-// tokens.go holds the styles layer of DESIGN.md: the type ramp, the
-// fixed corner radii and the shadows a raised layer takes. A value in
-// UI code comes from here, not from a literal; TestDesignTokens checks
-// that. Spacing is the one literal allowed, on the grid.
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// tokens.go holds the styles layer of DESIGN.md: the type ramp, the
+	// fixed corner radii and the shadows a raised layer takes. A value in
+	// UI code comes from here, not from a literal; TestDesignTokens checks
+	// that. Spacing is the one literal allowed, on the grid.
+)
 
 // The type ramp (DESIGN.md, Type). Terminal text is not on it: sizes
 // relative to termFont.Size keep their own rule.
@@ -63,7 +65,7 @@ func (k *colors) borderW() float32 { return k.m.border }
 
 // lift gives e a shadow of the theme's metrics.shadow: its offset y and
 // its blur scaled, and the blur 0 when the theme asks for hard shadows.
-func (k *colors) lift(e ui.Element, y, blur, spread float32, col ui.Color) ui.Element {
+func (k *colors) lift(e ui.Element, y, blur, spread float32, col s.Color) ui.Element {
 	y, blur = k.shadowAt(y, blur)
 	return e.Shadow(0, y, blur, spread, col)
 }
@@ -95,16 +97,16 @@ func popoverShadow(e ui.Element, k *colors) ui.Element {
 
 // dialogShadow is the shadow of a dialog or a sheet over a backdrop.
 func dialogShadow(e ui.Element, k *colors) ui.Element {
-	return k.lift(k.lift(e, 24, 60, -8, ui.RGBA(0, 0, 0, 0.28)), 2, 6, 0, ui.RGBA(0, 0, 0, 0.06))
+	return k.lift(k.lift(e, 24, 60, -8, s.RGBA(0, 0, 0, 0.28)), 2, 6, 0, s.RGBA(0, 0, 0, 0.06))
 }
 
 // fieldBevelShadow is the subtle top inset shadow of a recessed macOS text
 // field well.
 func fieldBevelShadow(e ui.Element, k *colors) ui.Element {
 	if isDark(k.field) {
-		return e.InsetShadow(0, 1, 1.5, 0, ui.RGBA(0, 0, 0, 0.28))
+		return e.InsetShadow(0, 1, 1.5, 0, s.RGBA(0, 0, 0, 0.28))
 	}
-	return e.InsetShadow(0, 1, 1, 0, ui.RGBA(0, 0, 0, 0.06))
+	return e.InsetShadow(0, 1, 1, 0, s.RGBA(0, 0, 0, 0.06))
 }
 
 // fieldFocusRing is the soft outer accent halo of a focused macOS text or
@@ -116,5 +118,6 @@ func fieldFocusRing(e ui.Element, k *colors) ui.Element {
 // dialogPanel styles a frosted modal dialog panel of width w with the
 // standard padding, radius, border, and dialog shadow.
 func dialogPanel(panel ui.Element, k *colors, w float32) ui.Element {
-	return dialogShadow(glassPanel(panel.Width(w).Padding(20).Radius(k.radius(radiusXXL)), k).Border(k.borderW(), k.panelBorder), k)
+	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	return dialogShadow(glassPanel(panel.Width(w).Padding(20).Radius(k.radius(radiusXXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
 }

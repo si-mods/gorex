@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -564,46 +565,58 @@ type spaceUI struct {
 // spacePicker is the space's button atop the sidebar and in the title
 // bar: its color and name, and a menu of the spaces, New Space… and Edit
 // Spaces….
-func (a *App) spacePicker(c *ui.Context, k *colors, wide bool) {
+func (a *App) spacePicker(k *colors, wide bool) {
+	c := ui.Current()
 	name := shownSpace()
 	label := locales.SpacePickerLabel(spaceLabel(name))
-	chip := ui.Row(c.Key("space-picker")).Height(28).Gap(8).Padding(0, 8, 0, 8).Radius(pillRadius(k, 28, k.radius(radiusM))).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	// TODO(mygo 1.0): .Radius(pillRadius(k, 28, k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	chip := ui.Row().Key("space-picker").Style(ui.Style{Height: 28, Gap: 8, Padding: style.Pad(0, 8, 0, 8), Radius: pillRadius(k, 28, k.radius(radiusM)), Align: style.Center, Cursor: style.CursorPointer}).
 		Role(ui.RoleButton).Label(label).Tooltip(label)
 	if wide {
+		// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		chip.Grow(1).MinWidth(0)
 	} else {
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .MaxWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		chip.MaxWidth(180).Shrink(0)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if chip.Hovered() || a.spaces.open {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		chip.Background(hoverFace(k))
 	}
-	if chip.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.spaces.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	chip.OnClick(func() {
 		a.spaces.open = !a.spaces.open
-	}
+	})
 	chip.Children(func() {
-		spaceSwatchMark(c, k, spaceColor(name), 10)
-		t := ui.Text(c, spaceLabel(name)).FontSize(fontBody).FontWeight(600).TextColor(k.text.Alpha(0.85)).SingleLine().Ellipsis("…").MinWidth(0)
+		spaceSwatchMark(k, spaceColor(name), 10)
+		// TODO(mygo 1.0): .TextColor(k.text.Alpha(0.85)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		t := ui.Text(spaceLabel(name)).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 		if wide {
+			// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			t.Grow(1)
 		}
-		glyphIcon(c, "chevron-down", 13, k.textFaint).Shrink(0)
+		glyphIcon("chevron-down", 13, k.textFaint).Style(ui.Style{NoShrink: true})
 	})
-	popoverBase(c, chip, &a.spaces.open, func(panel ui.Element, entering bool) {
+	popoverBase(chip, &a.spaces.open, func(panel ui.Element, entering bool) {
 		k := k.window() // the menu lies on the window's panel, not on the chip's face
 		m := menuStyleOf(k, c.Theme().Dark)
 		m.Panel(panel.Margin(6, 0, 0, 0).Width(260), 0)
 		// The menu's parts come in one after another, a step apart.
 		i := 0
-		ui.Column(c).Children(func() {
-			menuReveal(c, a.spaceMenuHead(c, k), entering, i)
+		ui.Column().Children(func() {
+			menuReveal(a.spaceMenuHead(k), entering, i)
 			i++
 			for _, n := range a.st.spaceNames() {
-				menuReveal(c, a.spaceMenuRow(c, k, m, n, n == name), entering, i)
+				menuReveal(a.spaceMenuRow(k, m, n, n == name), entering, i)
 				i++
 			}
-			menuReveal(c, ui.Box(c).Height(1).Margin(4, 6).Background(k.panelBorder), entering, i)
+			// TODO(mygo 1.0): .Background(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			menuReveal(ui.Box().Style(ui.Style{Height: 1, Margin: style.Pad(4, 6), Background: k.panelBorder}), entering, i)
 			i++
-			menuReveal(c, a.spaceMenuNew(c, k, m), entering, i)
+			menuReveal(a.spaceMenuNew(k, m), entering, i)
 		})
 	})
 }
@@ -611,91 +624,107 @@ func (a *App) spacePicker(c *ui.Context, k *colors, wide bool) {
 // spaceMenuHead is the head of the space picker's menu: its title and
 // the Edit button that opens Edit Spaces…, as the iOS picker's panel
 // has them.
-func (a *App) spaceMenuHead(c *ui.Context, k *colors) ui.Element {
-	head := ui.Row(c.Key("space-head")).Height(28).Padding(0, 10).Gap(8).AlignItems(ui.Center)
+func (a *App) spaceMenuHead(k *colors) ui.Element {
+	head := ui.Row().Key("space-head").Style(ui.Style{Height: 28, Padding: style.Pad(0, 10), Gap: 8, Align: style.Center})
 	head.Children(func() {
-		ui.Text(c, locales.SpacesTitle()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted).SingleLine()
-		ui.Box(c).Grow(1)
-		if linkButton(c.Key("space-edit"), k, locales.MenuEdit()).Label(locales.SpaceEdit()).Clicked() {
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(locales.SpacesTitle()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
+		ui.Box().Style(ui.Style{Grow: 1})
+		// TODO(mygo 1.0): linkButton no longer takes a context: give the key to the element it makes with .Key
+		linkButton(k, locales.MenuEdit()).Label(locales.SpaceEdit()).OnClick(func() {
 			a.closeMenus()
-			a.later(c, func() {
+			a.later(func() {
 				a.spaces.dialog, a.spaces.names = "edit", map[string]string{}
 				a.spaces.editHostsOpen = false
 			})
-		}
+		})
 	})
 	return head
 }
 
+// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // spaceMenuRow is the menu's row of the space n: a swatch of its color,
 // its name above how many projects it has, and a check in its color when
 // it is the space shown, whose name is semibold and row washed in it
 // then. A click shows the space.
-func (a *App) spaceMenuRow(c *ui.Context, k *colors, m *ui.MenuStyle, n string, on bool) ui.Element {
-	row := ui.Row(c.Key("space-"+n)).Height(44).Padding(0, m.RowPadding).Gap(8).Radius(m.RowRadius).AlignItems(ui.Center).
-		Role(ui.RoleMenuItem).Label(spaceLabel(n)).AccessSelected(on).Cursor(ui.CursorPointer)
+func (a *App) spaceMenuRow(k *colors, m *ui.MenuStyle, n string, on bool) ui.Element {
+	// TODO(mygo 1.0): .Padding(m.RowPadding) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(m.RowRadius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("space-" + n).Style(ui.Style{Height: 44, Padding: style.Pad(0, m.RowPadding), Gap: 8, Radius: m.RowRadius, Align: style.Center, Cursor: style.CursorPointer}).Role(ui.RoleMenuItem).Label(spaceLabel(n)).AccessSelected(on)
 	ink, muted := k.text, k.textMuted
 	tint := k.textMuted
 	if hex, ok := spaceColorHex(spaceColor(n)); ok {
-		tint = ui.Hex(hex)
+		tint = style.Hex(hex)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hot := row.Hovered()
 	if hot {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(m.Highlight)
 		ink, muted = m.HighlightText, m.HighlightText
 	} else if on {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(tint.Alpha(0.12))
 	}
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.closeMenus()
-		a.later(c, func() { a.showSpaceNamed(n) })
-	}
+		a.later(func() { a.showSpaceNamed(n) })
+	})
 	row.Children(func() {
-		dot := spaceSwatchMark(c, k, spaceColor(n), 12)
+		dot := spaceSwatchMark(k, spaceColor(n), 12)
 		if hot {
 			// On the highlight a ring in its ink keeps the dot, whose
 			// color may be the highlight's, in sight.
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			dot.Border(1, ink)
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
 			weight := 400
 			if on {
 				weight = 600
 			}
-			ui.Text(c, spaceLabel(n)).FontSize(fontBody).FontWeight(weight).TextColor(ink).SingleLine().Ellipsis("…")
+			// TODO(mygo 1.0): .TextColor(ink) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(spaceLabel(n)).Style(ui.Style{FontSize: fontBody, FontWeight: style.Weight(weight), TextColor: ink, MaxLines: 1, Ellipsis: "…"})
 			projs, _ := a.spaceProjects(n)
-			ui.Text(c, locales.SpaceProjects(projs)).FontSize(fontFootnote).TextColor(muted).SingleLine().Ellipsis("…")
+			// TODO(mygo 1.0): .TextColor(muted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.SpaceProjects(projs)).Style(ui.Style{FontSize: fontFootnote, TextColor: muted, MaxLines: 1, Ellipsis: "…"})
 		})
 		if on {
 			mark := tint
 			if hot {
 				mark = ink
 			}
-			glyphIcon(c, "check", 14, mark).Shrink(0)
+			glyphIcon("check", 14, mark).Style(ui.Style{NoShrink: true})
 		}
 	})
 	return row
 }
 
+// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // spaceMenuNew is the menu's last row, New Space…, in the accent with a
 // plus as the iOS picker shows it.
-func (a *App) spaceMenuNew(c *ui.Context, k *colors, m *ui.MenuStyle) ui.Element {
-	row := ui.Row(c.Key("space-new")).Height(m.RowHeight).Padding(0, m.RowPadding).Gap(8).Radius(m.RowRadius).AlignItems(ui.Center).
-		Role(ui.RoleMenuItem).Label(locales.SpaceNew()).Cursor(ui.CursorPointer)
+func (a *App) spaceMenuNew(k *colors, m *ui.MenuStyle) ui.Element {
+	// TODO(mygo 1.0): .Height(m.RowHeight) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Padding(m.RowPadding) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(m.RowRadius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("space-new").Style(ui.Style{Height: style.Px(m.RowHeight), Padding: style.Pad(0, m.RowPadding), Gap: 8, Radius: m.RowRadius, Align: style.Center, Cursor: style.CursorPointer}).Role(ui.RoleMenuItem).Label(locales.SpaceNew())
 	ink := k.accent
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(m.Highlight)
 		ink = m.HighlightText
 	}
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.closeMenus()
-		a.later(c, func() {
+		a.later(func() {
 			a.spaces.dialog, a.spaces.name, a.spaces.newHidden = "new", "", map[string]bool{}
 		})
-	}
+	})
 	row.Children(func() {
-		ui.Box(c).Size(12, 12).Shrink(0).Children(func() { glyphIcon(c, "plus", 11, ink) })
-		ui.Text(c, locales.SpaceNew()).FontSize(fontBody).TextColor(ink).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		ui.Box().Style(ui.Style{Width: 12, Height: 12, NoShrink: true}).Children(func() { glyphIcon("plus", 11, ink) })
+		// TODO(mygo 1.0): .TextColor(ink) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(locales.SpaceNew()).Style(ui.Style{FontSize: fontBody, TextColor: ink, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
 	})
 	return row
 }
@@ -707,37 +736,48 @@ func (a *App) spaceMenuNew(c *ui.Context, k *colors, m *ui.MenuStyle) ui.Element
 // padding and radius, and under the pointer their highlight, everything
 // on it in its text color. With run nil the row is inert, as a drawn
 // menu's disabled item: no highlight, no click; the caller dims it.
-func (a *App) menuRow(c *ui.Context, k *colors, key string, chosen bool, label, detail string, mark func(ink ui.Color, hot bool), run func()) ui.Element {
+func (a *App) menuRow(k *colors, key string, chosen bool, label, detail string, mark func(ink style.Color, hot bool), run func()) ui.Element {
+	c := ui.Current()
 	m := menuStyleOf(k, c.Theme().Dark)
-	row := ui.Row(c.Key(key)).Height(m.RowHeight).Padding(0, m.RowPadding).Gap(8).Radius(m.RowRadius).AlignItems(ui.Center).
+	// TODO(mygo 1.0): .Height(m.RowHeight) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Padding(m.RowPadding) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(m.RowRadius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key(key).Style(ui.Style{Height: style.Px(m.RowHeight), Padding: style.Pad(0, m.RowPadding), Gap: 8, Radius: m.RowRadius, Align: style.Center}).
 		Role(ui.RoleMenuItem).Label(label)
 	if run == nil {
 		row.AccessDisabled(true)
 	} else {
-		row.Cursor(ui.CursorPointer)
+		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Cursor(style.CursorPointer)
 	}
 	ink, muted := k.text, k.textMuted
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hot := run != nil && row.Hovered()
 	if hot {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(m.Highlight)
 		ink, muted = m.HighlightText, m.HighlightText
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if run != nil && row.Clicked() {
 		a.closeMenus()
-		a.later(c, run)
+		a.later(run)
 	}
 	row.Children(func() {
-		ui.Box(c).Size(14, 14).Shrink(0).Children(func() {
+		ui.Box().Style(ui.Style{Width: 14, Height: 14, NoShrink: true}).Children(func() {
 			if chosen {
-				glyphIcon(c, "check", 14, ink)
+				glyphIcon("check", 14, ink)
 			}
 		})
 		if mark != nil {
 			mark(muted, hot)
 		}
-		ui.Text(c, label).FontSize(fontBody).TextColor(ink).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		// TODO(mygo 1.0): .TextColor(ink) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(label).Style(ui.Style{FontSize: fontBody, TextColor: ink, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if detail != "" {
-			ui.Text(c, detail).FontSize(fontFootnote).TextColor(muted).SingleLine().Shrink(0)
+			// TODO(mygo 1.0): .TextColor(muted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(detail).Style(ui.Style{FontSize: fontFootnote, TextColor: muted, MaxLines: 1, NoShrink: true})
 		}
 	})
 	return row
@@ -749,17 +789,20 @@ func (a *App) closeMenus() {
 }
 
 // spaceSwatchMark is a space's color: a dot of it, or an outline for none.
-func spaceSwatchMark(c *ui.Context, k *colors, color string, size float32) ui.Element {
-	dot := ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0)
+func spaceSwatchMark(k *colors, color string, size float32) ui.Element {
+	dot := ui.Box().Style(ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: size / 2, NoShrink: true})
 	if hex, ok := spaceColorHex(color); ok {
-		return dot.Background(ui.Hex(hex))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		return dot.Background(style.Hex(hex))
 	}
+	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	return dot.Border(1, k.textMuted)
 }
 
 // spaceDialog is the dialog of New Space… or Edit Spaces…, while one
 // shows.
-func (a *App) spaceDialog(c *ui.Context, k *colors) {
+func (a *App) spaceDialog(k *colors) {
+	c := ui.Current()
 	s := &a.spaces
 	if s.dialog == "" || a.st == nil {
 		return
@@ -772,37 +815,47 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 	case "delete":
 		title = locales.SpaceDeleteTitle(s.name)
 	}
-	ui.DialogBase(c.Key("space-dialog"), &open, func(backdrop, panel ui.Element) {
-		dialogEnter(c, backdrop, panel)
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		dialogEnter(backdrop, panel)
 		backdrop.Background(k.backdrop)
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		_, winH := c.Size()
-		dialogPanel(panel, k, 400).MaxHeight(winH - 24).Role(ui.RoleDialog).Label(title)
-		ui.Text(c, title).FontSize(fontTitle).FontWeight(700).TextColor(k.text).Margin(0, 0, 10, 0)
+		// TODO(mygo 1.0): .MaxHeight(winH - 24) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		dialogPanel(panel, k, 400).Style(ui.Style{MaxHeight: style.Px(winH - 24)}).Role(ui.RoleDialog).Label(title)
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Margin: style.Pad(0, 0, 10, 0)})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if s.dialog == "new" {
-			in := textField(c.Key("space-name"), k, &s.name, fieldRegular).Label(locales.SpaceNameLabel()).Placeholder(locales.SpaceNameHint()).AutoFocus()
+			// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
+			in := textField(k, &s.name, fieldRegular).Label(locales.SpaceNameLabel()).Placeholder(locales.SpaceNameHint()).AutoFocus()
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			done := in.Submitted()
 			if hosts := a.allHosts(); len(hosts) > 1 {
 				if s.newHidden == nil {
 					s.newHidden = map[string]bool{}
 				}
-				ui.Text(c, locales.SpaceHosts()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted).Margin(12, 0, 6, 0)
-				ui.Column(c.Key("space-new-hosts")).Gap(4).Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.SpaceHosts()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted, Margin: style.Pad(12, 0, 6, 0)})
+				ui.Column().Key("space-new-hosts").Style(ui.Style{Gap: 4}).Children(func() {
 					for _, h := range hosts {
 						key := hostVisibilityKey(h)
 						checked := !s.newHidden[key]
-						if a.spaceHostCheckRow(c, k, "new-host-"+hostKey(h), a.hostName(h), checked, 0) {
+						if a.spaceHostCheckRow(k, "new-host-"+hostKey(h), a.hostName(h), checked, 0) {
 							s.newHidden[key] = checked
 						}
 					}
 				})
 			}
-			ui.Row(c).Gap(8).Justify(ui.End).Margin(14, 0, 0, 0).Children(func() {
-				if ui.Button(c, locales.SessionCancel()).Clicked() {
+			ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.SessionCancel()).OnClick(func() {
 					open = false
-				}
-				if ui.PrimaryButton(c, locales.SpaceCreate()).Disabled(strings.TrimSpace(s.name) == "").Clicked() {
+				})
+				// TODO(mygo 1.0): this handler changes done, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.PrimaryButton(locales.SpaceCreate()).Disabled(strings.TrimSpace(s.name) == "").OnClick(func() {
 					done = true
-				}
+				})
 			})
 			if done && strings.TrimSpace(s.name) != "" {
 				name := s.name
@@ -811,47 +864,52 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 					hidden[k] = v
 				}
 				open = false
-				a.later(c, func() { a.newSpaceWithHosts(name, hidden) })
+				a.later(func() { a.newSpaceWithHosts(name, hidden) })
 			}
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if s.dialog == "delete" {
 			n, away := a.spaceProjects(s.name)
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, locales.SpaceDeleteBody(n)).FontSize(fontBody).TextColor(k.textMuted).LineHeight(1.35)
+			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.SpaceDeleteBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
 				if away {
-					ui.Text(c, locales.SpaceDeleteOffline()).FontSize(fontBody).TextColor(k.textMuted).LineHeight(1.35)
+					// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(locales.SpaceDeleteOffline()).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
 				}
 			})
-			ui.Row(c).Gap(8).Justify(ui.End).Margin(14, 0, 0, 0).Children(func() {
-				if cancelButton(c, locales.SessionCancel()).Clicked() {
+			ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+				cancelButton(locales.SessionCancel()).OnClick(func() {
 					open = false
-				}
-				if dangerButton(c, k, locales.SpaceDeleteConfirm()).Clicked() {
+				})
+				dangerButton(k, locales.SpaceDeleteConfirm()).OnClick(func() {
 					name := s.name
 					open = false
-					a.later(c, func() { a.deleteSpace(name) })
-				}
+					a.later(func() { a.deleteSpace(name) })
+				})
 			})
 			return
 		}
-		ui.Scroll(c.Key("space-list")).MinHeight(0).Shrink(1).Children(func() {
-			ui.Column(c).Gap(6).Children(func() {
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.ScrollView().Key("space-list").Style(ui.Style{MinHeight: style.Px(0)}).Shrink(1).Children(func() {
+			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
 				for i, n := range a.st.spaceNames() {
-					a.spaceEditRow(c, k, i, n)
+					a.spaceEditRow(k, i, n)
 				}
 			})
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(14, 0, 0, 0).Children(func() {
-			if ui.PrimaryButton(c, locales.SpaceDone()).Clicked() {
+		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+			ui.PrimaryButton(locales.SpaceDone()).OnClick(func() {
 				open = false
-				a.later(c, a.applySpaceNames)
-			}
+				a.later(a.applySpaceNames)
+			})
 		})
-	})
+	}).Key("space-dialog")
+
 	if !open {
 		if s.dialog == "edit" {
-			a.later(c, a.applySpaceNames)
+			a.later(a.applySpaceNames)
 		}
 		s.dialog = ""
 	}
@@ -860,32 +918,37 @@ func (a *App) spaceDialog(c *ui.Context, k *colors) {
 // spaceEditRow is a space's row of Edit Spaces…: its colors, its name in
 // a field (Default's is not renamed), its host filter toggle, and its moves
 // up and down.
-func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
+func (a *App) spaceEditRow(k *colors, i int, name string) {
 	s := &a.spaces
 	hosts := a.allHosts()
 	expanded := s.editHostsOpen && s.editHosts == name
-	ui.Column(c.Key("edit-wrap-" + name)).Gap(4).Children(func() {
-		ui.Row(c.Key("edit-" + name)).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column().Key("edit-wrap-" + name).Style(ui.Style{Gap: 4}).Children(func() {
+		ui.Row().Key("edit-" + name).Style(ui.Style{Gap: 6, Align: style.Center}).Children(func() {
 			// A click opens the colors below the dot, as a right click does. The
 			// two menus are on two elements: one element cannot have both.
-			ui.Box(c.Key("color")).Size(22, 22).Shrink(0).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
-				mark := ui.Box(c).Size(22, 22).Center().Radius(k.capsule(22)).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
-				mark.Children(func() { spaceSwatchMark(c, k, spaceColor(name), 12) })
+			ui.Box().Key("color").Style(ui.Style{Width: 22, Height: 22, NoShrink: true}).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
+				// TODO(mygo 1.0): .Radius(k.capsule(22)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				mark := ui.Box().Style(ui.Style{Width: 22, Height: 22, Align: style.Center, Justify: style.Center, Radius: k.capsule(22), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
+				mark.Children(func() { spaceSwatchMark(k, spaceColor(name), 12) })
 				mark.Menu(func(m *ui.Menu) { spaceColorMenu(m, name) })
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if name == "" {
-				ui.Text(c, spaceLabel(name)).FontSize(fontBody).TextColor(k.text).Grow(1).Padding(0, 6)
+				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(spaceLabel(name)).Style(ui.Style{FontSize: fontBody, TextColor: k.text, Grow: 1, Padding: style.Pad(0, 6)})
 			} else {
 				if _, ok := s.names[name]; !ok {
 					s.names[name] = name
 				}
 				v := s.names[name]
-				in := textField(c.Key("field"), k, &v, fieldCompact).Grow(1).MinWidth(0).Label(locales.SpaceNameLabel())
+				// TODO(mygo 1.0): textField no longer takes a context: give the key to the element it makes with .Key
+				in := textField(k, &v, fieldCompact).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Label(locales.SpaceNameLabel())
 				s.names[name] = v
-				if in.Submitted() {
-					a.later(c, a.applySpaceNames)
-				}
+				in.OnSubmit(func() {
+					a.later(a.applySpaceNames)
+				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(hosts) > 1 {
 				shownCount := 0
 				for _, h := range hosts {
@@ -897,48 +960,58 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 				if shownCount < len(hosts) {
 					chipLabel = locales.SpaceHostsCount(shownCount, len(hosts))
 				}
-				chip := ui.Row(c.Key("hosts-btn")).Height(24).Padding(0, 8).Gap(4).Radius(k.radius(radiusS)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Shrink(0).
+				// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				chip := ui.Row().Key("hosts-btn").Style(ui.Style{Height: 24, Padding: style.Pad(0, 8), Gap: 4, Radius: k.radius(radiusS), Align: style.Center, Cursor: style.CursorPointer, NoShrink: true}).
 					Role(ui.RoleButton).Label(locales.SpaceHosts() + ": " + chipLabel)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if expanded || chip.Hovered() {
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					chip.Background(hoverFace(k))
 				} else {
+					// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					chip.Border(1, k.panelBorder)
 				}
-				if chip.Clicked() {
+				// TODO(mygo 1.0): this handler changes s.editHostsOpen, s.editHosts, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				chip.OnClick(func() {
 					if expanded {
 						s.editHostsOpen = false
 					} else {
 						s.editHosts, s.editHostsOpen = name, true
 					}
-				}
+				})
 				chip.Children(func() {
-					ui.Text(c, chipLabel).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine()
+					// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(chipLabel).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1})
 					chev := "chevron-down"
 					if expanded {
 						chev = "chevron-up"
 					}
-					glyphIcon(c, chev, 11, k.textMuted).Shrink(0)
+					glyphIcon(chev, 11, k.textMuted).Style(ui.Style{NoShrink: true})
 				})
 			}
-			up := iconButton(c, k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
+			up := iconButton(k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if i <= 1 {
 				up.Disabled(true)
 				dimmed(up, 0.4)
 			} else if up.Clicked() {
 				a.st.moveSpace(name, -1)
 			}
-			down := iconButton(c, k, "chevron-down", locales.SpaceMoveDown(), 24, 13).Tooltip(locales.SpaceMoveDown())
+			down := iconButton(k, "chevron-down", locales.SpaceMoveDown(), 24, 13).Tooltip(locales.SpaceMoveDown())
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if i == 0 || i >= len(a.st.spaceNames())-1 {
 				down.Disabled(true)
 				dimmed(down, 0.4)
 			} else if down.Clicked() {
 				a.st.moveSpace(name, 1)
 			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if name == "" {
 				// Default is not deleted: a box keeps the rows' columns.
-				ui.Box(c).Size(24, 24).Shrink(0)
-			} else if del := iconButton(c, k, "trash-2", locales.SpaceDelete(), 24, 13).Tooltip(locales.SpaceDelete()); del.Clicked() {
-				a.later(c, func() {
+				ui.Box().Style(ui.Style{Width: 24, Height: 24, NoShrink: true})
+			} else if del := iconButton(k, "trash-2", locales.SpaceDelete(), 24, 13).Tooltip(locales.SpaceDelete()); del.Clicked() {
+				a.later(func() {
 					// The other fields' renames go first; this one's is dropped.
 					delete(s.names, name)
 					a.applySpaceNames()
@@ -946,15 +1019,18 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 				})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if expanded && len(hosts) > 1 {
-			ui.Column(c.Key("hosts-list-"+name)).Gap(4).Padding(6, 8, 6, 24).Radius(k.radius(radiusM)).Background(hoverFace(k).Alpha(0.5)).Children(func() {
+			// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			// TODO(mygo 1.0): .Background(hoverFace(k).Alpha(0.5)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Column().Key("hosts-list-" + name).Style(ui.Style{Gap: 4, Padding: style.Pad(6, 8, 6, 24), Radius: k.radius(radiusM), Background: hoverFace(k).Alpha(0.5)}).Children(func() {
 				for _, h := range hosts {
 					hidden := a.st.hostHiddenInSpace(h, name)
 					projs := a.hostSpaceProjectCount(h, name)
-					if a.spaceHostCheckRow(c, k, "edit-host-"+name+"-"+hostKey(h), a.hostName(h), !hidden, projs) {
+					if a.spaceHostCheckRow(k, "edit-host-"+name+"-"+hostKey(h), a.hostName(h), !hidden, projs) {
 						nextHidden := !hidden
 						hh := h
-						a.later(c, func() {
+						a.later(func() {
 							a.st.setHostSpaceHidden(hh, name, nextHidden, false)
 							if nextHidden && name == shownSpace() {
 								for _, o := range a.peers() {
@@ -974,25 +1050,35 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 }
 
 // spaceHostCheckRow renders one toggleable host row for New Space… / Edit Spaces….
-func (a *App) spaceHostCheckRow(c *ui.Context, k *colors, key, label string, checked bool, projects int) bool {
-	row := ui.Row(c.Key(key)).Height(28).Padding(0, 8).Gap(8).Radius(k.radius(radiusS)).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+func (a *App) spaceHostCheckRow(k *colors, key, label string, checked bool, projects int) bool {
+	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key(key).Style(ui.Style{Height: 28, Padding: style.Pad(0, 8), Gap: 8, Radius: k.radius(radiusS), Align: style.Center, Cursor: style.CursorPointer}).
 		Role(ui.RoleCheckBox).Label(label).AccessSelected(checked)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(hoverFace(k))
 	}
 	row.Children(func() {
-		box := ui.Box(c).Size(15, 15).Radius(k.radius(radiusXS)).Center().Shrink(0)
+		// TODO(mygo 1.0): .Radius(k.radius(radiusXS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		box := ui.Box().Style(ui.Style{Width: 15, Height: 15, Radius: k.radius(radiusXS), Align: style.Center, Justify: style.Center, NoShrink: true})
 		if checked {
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			box.Background(k.accent)
-			box.Children(func() { glyphIcon(c, "check", 11, k.accentText) })
+			box.Children(func() { glyphIcon("check", 11, k.accentText) })
 		} else {
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			box.Border(1.2, k.textMuted)
 		}
-		ui.Text(c, label).FontSize(fontBody).TextColor(k.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(label).Style(ui.Style{FontSize: fontBody, TextColor: k.text, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !checked && projects > 0 {
-			ui.Text(c, locales.SpaceHostsHiddenHint(projects)).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Shrink(0)
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.SpaceHostsHiddenHint(projects)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1, NoShrink: true})
 		}
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	return row.Clicked()
 }
 
@@ -1044,7 +1130,7 @@ func colorDot(id string, ticked bool) *mygo.MenuIcon {
 		shape, template = `<circle cx="8" cy="8" r="6" fill="`+hex+`"/>`, false
 		if ticked {
 			ink := "#fff"
-			if c := ui.Hex(hex); contrast(c, ui.RGB(0, 0, 0)) > contrast(c, ui.RGB(255, 255, 255)) {
+			if c := style.Hex(hex); contrast(c, style.RGB(0, 0, 0)) > contrast(c, style.RGB(255, 255, 255)) {
 				ink = "#000"
 			}
 			shape += tick + ink + `"/>`

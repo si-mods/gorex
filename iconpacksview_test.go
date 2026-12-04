@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/iconpack"
@@ -156,7 +157,7 @@ func TestIconPacksSettingsView(t *testing.T) {
 	}
 
 	click(locales.SettingsThemeUse() + " Slate")
-	if prefs.Theme != "slate" || paletteOf(true).accent != ui.Hex("#7fa7d9") || paletteOf(false).accent != ui.Hex("#3b6ea8") {
+	if prefs.Theme != "slate" || paletteOf(true).accent != s.Hex("#7fa7d9") || paletteOf(false).accent != s.Hex("#3b6ea8") {
 		t.Fatalf("Use: appearance.theme %q, dark accent %v", prefs.Theme, paletteOf(true).accent)
 	}
 	if string(settingsOnDisk(t)["appearance.theme"]) != `"slate"` {
@@ -366,7 +367,7 @@ func TestExtensionsUpdate(t *testing.T) {
 	}
 	click(updateTheme)
 	wait("the theme updates", func() bool { return !inProgress() && !tt.HasText(updateTheme) })
-	if prefs.Theme != "harbor-whale" || paletteOf(true).accent != ui.Hex("#2a9d8f") {
+	if prefs.Theme != "harbor-whale" || paletteOf(true).accent != s.Hex("#2a9d8f") {
 		t.Errorf("after the update: theme %q, dark accent %v", prefs.Theme, paletteOf(true).accent)
 	}
 	if !tt.HasText(extensionKind(iconpack.KindTheme) + " · harbor-whale · 0.2.0") {

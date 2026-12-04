@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -214,12 +215,12 @@ func TestCloseAskOutOfView(t *testing.T) {
 // theme radius is not dangerButton's radiusM unless cancelButton sets it.
 func TestConfirmButtonsMatch(t *testing.T) {
 	k := lightColors
-	bg := ui.Hex("#00ff00")
+	bg := s.Hex("#00ff00")
 	// corner counts the pixels of the button's top left 14 by 14 corner
 	// that show the background alone, untouched by the button's edge.
 	corner := func(button func(c *ui.Context)) int {
-		img := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Size(200, 60).Background(bg).AlignItems(ui.Start).Children(func() { button(c) })
+		img := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 200, Height: 60, Background: bg, Align: s.Start}).Children(func() { button() })
 		}, 200, 60).Image()
 		n := 0
 		for y := range 14 {
@@ -232,8 +233,8 @@ func TestConfirmButtonsMatch(t *testing.T) {
 		}
 		return n
 	}
-	cancel := corner(func(c *ui.Context) { cancelButton(c, "Cancel") })
-	danger := corner(func(c *ui.Context) { dangerButton(c, &k, "End Session") })
+	cancel := corner(func() { cancelButton("Cancel") })
+	danger := corner(func() { dangerButton(&k, "End Session") })
 	if d := cancel - danger; d < -2 || d > 2 {
 		t.Errorf("Cancel's corner leaves %d pixels of the background, the red button's %d; want the same radius", cancel, danger)
 	}

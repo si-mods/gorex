@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/config"
@@ -195,7 +196,7 @@ func (a *App) installIconPack(rp iconpack.RegistryPack, update bool) {
 
 // iconPacksSettings is the Extensions page: the window theme, the icon
 // packs and the community registry of both kinds.
-func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
+func (a *App) iconPacksSettings(k *colors) {
 	iconPacksUI.mu.Lock()
 	installedLoaded := iconPacksUI.installedLoaded
 	regLoaded := iconPacksUI.regLoaded
@@ -226,15 +227,18 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 		a.fetchIconPackRegistry()
 	}
 
-	a.themesGroup(c, k, themes)
+	a.themesGroup(k, themes)
 
 	prio := 0
 	if prefs.IconPackPriority == "osc" {
 		prio = 1
 	}
-	settingsGroup(c, k, locales.SettingsIconPacksInstalled(), "", actionErr, func() {
-		settingRow(c, k, locales.SettingsIconPackPriority(), "", func() {
-			if ui.Segmented(c, &prio, locales.SettingsIconPackPriorityPack(), locales.SettingsIconPackPriorityOSC()).Label(locales.SettingsIconPackPriority()).Changed() {
+	settingsGroup(k, locales.SettingsIconPacksInstalled(), "", actionErr, func() {
+		settingRow(k, locales.SettingsIconPackPriority(), "", func() {
+			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep prio in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Segmented(&prio, locales.SettingsIconPackPriorityPack(), locales.SettingsIconPackPriorityOSC()).Label(locales.SettingsIconPackPriority()).Changed() {
 				next := "pack"
 				if prio == 1 {
 					next = "osc"
@@ -244,17 +248,21 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 			}
 		})
 		if len(installed) == 0 {
-			groupRow(c, k, "installed-empty").Children(func() {
-				rowHint(c, k, locales.SettingsIconPacksEmpty())
+			groupRow(k, "installed-empty").Children(func() {
+				rowHint(k, locales.SettingsIconPacksEmpty())
 			})
 			return
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, s := range installed {
-			groupRow(c, k, "installed-"+s.ID).Children(func() {
+			groupRow(k, "installed-"+s.ID).Children(func() {
 				title := cmp.Or(s.Name, s.ID)
-				rowLine(c, k, title, func() {
+				rowLine(k, title, func() {
 					enabled := slices.Contains(prefs.IconPacks, s.ID)
-					if ui.Switch(c, &enabled).Label(title).Changed() {
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+					if ui.Switch(&enabled).Label(title).Changed() {
 						a.setPref(func(st *settings) {
 							if enabled {
 								if !slices.Contains(st.IconPacks, s.ID) {
@@ -266,7 +274,8 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 						})
 						reloadIconPacks(a.luaConfig)
 					}
-					if ui.Button(c, locales.SettingsIconPacksRemove()).Clicked() {
+					// TODO(mygo 1.0): this handler changes iconPacksUI.actionErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.SettingsIconPacksRemove()).OnClick(func() {
 						if err := iconpack.Remove(iconpack.Dir(), s.ID); err != nil {
 							iconPacksUI.mu.Lock()
 							iconPacksUI.actionErr = err.Error()
@@ -277,7 +286,7 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 							})
 							a.refreshInstalledIconPacks()
 						}
-					}
+					})
 				})
 				sub := s.ID
 				if s.Version != "" {
@@ -288,12 +297,12 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 				} else {
 					sub += " · " + locales.SettingsIconPacksCount(s.Entries)
 				}
-				rowHint(c, k, sub)
+				rowHint(k, sub)
 			})
 		}
 	})
 
-	a.extensionsGroup(c, k, exts)
+	a.extensionsGroup(k, exts)
 
 	installedSet := map[string]bool{}
 	packVersion := map[string]string{} // manifest's own version, by registryKey
@@ -312,40 +321,44 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 		packVersion[key] = s.Version
 	}
 
-	settingsGroup(c, k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
-		groupRow(c, k, "registry-toolbar").Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				box, in := searchField(c, k, &iconPacksUI.query, fieldRegular, nil)
+	settingsGroup(k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
+		groupRow(k, "registry-toolbar").Children(func() {
+			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+				box, in := searchField(k, &iconPacksUI.query, fieldRegular, nil)
 				box.Grow(1).MinWidth(0)
 				in.Placeholder(locales.SettingsIconPacksSearch()).Label(locales.SettingsIconPacksSearch())
-				if ui.Button(c, locales.SettingsIconPacksRefresh()).Clicked() {
+				ui.Button(locales.SettingsIconPacksRefresh()).OnClick(func() {
 					a.fetchIconPackRegistry()
-				}
+				})
 			})
 		})
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, rp := range registryEntries(reg, iconPacksUI.query) {
 			key := registryKey(rp)
 			// An installed entry whose registry ref or version differs from
 			// its install record, or that has no record, has an update.
 			update := installedSet[key] && iconpack.HasUpdate(records[key], rp)
-			groupRow(c, k, "reg-"+key).Children(func() {
+			groupRow(k, "reg-"+key).Children(func() {
 				title := cmp.Or(rp.Name, rp.ID)
-				rowLine(c, k, title, func() {
+				rowLine(k, title, func() {
 					switch {
 					case installing[key] && installedSet[key]:
-						ui.Text(c, locales.SettingsIconPacksUpdating()).FontSize(fontFootnote).TextColor(k.textMuted)
+						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(locales.SettingsIconPacksUpdating()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
 					case installing[key]:
-						ui.Text(c, locales.SettingsIconPacksInstalling()).FontSize(fontFootnote).TextColor(k.textMuted)
+						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(locales.SettingsIconPacksInstalling()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
 					case update:
-						if ui.Button(c, locales.SettingsIconPacksUpdate()).Label(locales.SettingsIconPacksUpdate() + " " + title).Clicked() {
+						ui.Button(locales.SettingsIconPacksUpdate()).Label(locales.SettingsIconPacksUpdate() + " " + title).OnClick(func() {
 							a.installIconPack(rp, true)
-						}
+						})
 					case installedSet[key]:
-						ui.Text(c, locales.SettingsIconPacksInstalledBadge()).FontSize(fontFootnote).FontWeight(600).TextColor(k.accent)
+						// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(locales.SettingsIconPacksInstalledBadge()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.accent})
 					default:
-						if ui.Button(c, locales.SettingsIconPacksInstall()).Label(locales.SettingsIconPacksInstall() + " " + title).Clicked() {
+						ui.Button(locales.SettingsIconPacksInstall()).Label(locales.SettingsIconPacksInstall() + " " + title).OnClick(func() {
 							a.installIconPack(rp, false)
-						}
+						})
 					}
 				})
 				meta := extensionKind(rp.Kind) + " · " + rp.ID
@@ -358,9 +371,9 @@ func (a *App) iconPacksSettings(c *ui.Context, k *colors) {
 				if rp.Description != "" {
 					meta += " — " + rp.Description
 				}
-				rowHint(c, k, meta)
+				rowHint(k, meta)
 				if update {
-					rowHint(c, k, installedVersion(records[key], packVersion[key]))
+					rowHint(k, installedVersion(records[key], packVersion[key]))
 				}
 			})
 		}
@@ -414,20 +427,24 @@ func extensionKind(kind string) string {
 
 // extensionsGroup is the Extension Packs group: each installed pack with
 // its switch and Remove, whose pane kinds the pack's manifest names.
-func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
-	settingsGroup(c, k, locales.SettingsExtPacksInstalled(), "", "", func() {
+func (a *App) extensionsGroup(k *colors, exts []ext.Installed) {
+	settingsGroup(k, locales.SettingsExtPacksInstalled(), "", "", func() {
 		if len(exts) == 0 {
-			groupRow(c, k, "exts-empty").Children(func() {
-				rowHint(c, k, locales.SettingsExtPacksEmpty())
+			groupRow(k, "exts-empty").Children(func() {
+				rowHint(k, locales.SettingsExtPacksEmpty())
 			})
 			return
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, s := range exts {
-			groupRow(c, k, "ext-"+s.ID).Children(func() {
+			groupRow(k, "ext-"+s.ID).Children(func() {
 				title := cmp.Or(s.Name, s.ID)
-				rowLine(c, k, title, func() {
+				rowLine(k, title, func() {
 					enabled := !slices.Contains(prefs.DisabledExts, s.ID)
-					if ui.Switch(c, &enabled).Label(title).Changed() {
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+					if ui.Switch(&enabled).Label(title).Changed() {
 						a.setPref(func(st *settings) {
 							if enabled {
 								st.DisabledExts = slices.DeleteFunc(st.DisabledExts, func(x string) bool { return x == s.ID })
@@ -437,7 +454,8 @@ func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
 						})
 						a.reloadExtPacks()
 					}
-					if ui.Button(c, locales.SettingsIconPacksRemove()).Label(locales.SettingsIconPacksRemove() + " " + title).Clicked() {
+					// TODO(mygo 1.0): this handler changes iconPacksUI.actionErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.SettingsIconPacksRemove()).Label(locales.SettingsIconPacksRemove() + " " + title).OnClick(func() {
 						if err := ext.Remove(ext.Dir(config.Dir()), s.ID); err != nil {
 							iconPacksUI.mu.Lock()
 							iconPacksUI.actionErr = err.Error()
@@ -449,7 +467,7 @@ func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
 							a.reloadExtPacks()
 							a.refreshInstalledIconPacks()
 						}
-					}
+					})
 				})
 				sub := extensionKind(iconpack.KindExtension) + " · " + s.ID
 				if s.Version != "" {
@@ -458,7 +476,7 @@ func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
 				if s.Error != "" {
 					sub += " · " + s.Error
 				}
-				rowHint(c, k, sub)
+				rowHint(k, sub)
 				// The pane kinds the pack serves, which its panes name in
 				// a layout.
 				var kinds []string
@@ -470,7 +488,7 @@ func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
 					}
 				}
 				if len(kinds) > 0 {
-					rowHint(c, k, locales.SettingsExtPacksKindHint(strings.Join(kinds, ", ")))
+					rowHint(k, locales.SettingsExtPacksKindHint(strings.Join(kinds, ", ")))
 				}
 			})
 		}
@@ -480,38 +498,40 @@ func (a *App) extensionsGroup(c *ui.Context, k *colors, exts []ext.Installed) {
 // themesGroup is the Window Theme group: the built-in palette and each
 // installed theme, the one in use marked and the others with Use, and
 // Remove for an installed theme.
-func (a *App) themesGroup(c *ui.Context, k *colors, themes []theme.Summary) {
+func (a *App) themesGroup(k *colors, themes []theme.Summary) {
 	iconPacksUI.mu.Lock()
 	themeErr := iconPacksUI.themeErr
 	iconPacksUI.mu.Unlock()
 	choice := func(id, title string) {
 		if prefs.Theme == id {
-			ui.Text(c, locales.SettingsThemeInUse()).FontSize(fontFootnote).FontWeight(600).TextColor(k.accent)
+			// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.SettingsThemeInUse()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.accent})
 			return
 		}
-		if ui.Button(c, locales.SettingsThemeUse()).Label(locales.SettingsThemeUse() + " " + title).Clicked() {
+		ui.Button(locales.SettingsThemeUse()).Label(locales.SettingsThemeUse() + " " + title).OnClick(func() {
 			a.useTheme(id)
-		}
-	}
-	settingsGroup(c, k, locales.SettingsWindowTheme(), "", themeErr, func() {
-		groupRow(c, k, "theme-builtin").Children(func() {
-			rowLine(c, k, locales.SettingsThemeBuiltIn(), func() { choice("", locales.SettingsThemeBuiltIn()) })
-			rowHint(c, k, locales.SettingsThemeBuiltInHint())
 		})
+	}
+	settingsGroup(k, locales.SettingsWindowTheme(), "", themeErr, func() {
+		groupRow(k, "theme-builtin").Children(func() {
+			rowLine(k, locales.SettingsThemeBuiltIn(), func() { choice("", locales.SettingsThemeBuiltIn()) })
+			rowHint(k, locales.SettingsThemeBuiltInHint())
+		})
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, s := range themes {
-			groupRow(c, k, "theme-"+s.ID).Children(func() {
+			groupRow(k, "theme-"+s.ID).Children(func() {
 				title := cmp.Or(s.Name, s.ID)
-				rowLine(c, k, title, func() {
+				rowLine(k, title, func() {
 					if s.Error == "" {
 						choice(s.ID, title)
 					}
-					if ui.Button(c, locales.SettingsIconPacksRemove()).Label(locales.SettingsIconPacksRemove() + " " + title).Clicked() {
+					ui.Button(locales.SettingsIconPacksRemove()).Label(locales.SettingsIconPacksRemove() + " " + title).OnClick(func() {
 						a.removeTheme(s.ID)
-					}
+					})
 				})
 				// The theme's own line about itself, under its name.
 				if s.Description != "" {
-					rowHint(c, k, s.Description)
+					rowHint(k, s.Description)
 				}
 				hint := extensionKind(iconpack.KindTheme) + " · " + s.ID
 				if s.Version != "" {
@@ -520,12 +540,12 @@ func (a *App) themesGroup(c *ui.Context, k *colors, themes []theme.Summary) {
 				if s.Error != "" {
 					hint += " · " + s.Error
 				}
-				rowHint(c, k, hint)
+				rowHint(k, hint)
 				if s.ID == prefs.Theme {
 					// The theme's shaders that failed a check at load, and
 					// why (docs/DSK-012-theme-shaders.md, Checks at load).
 					for _, w := range themeShaderWarnings() {
-						rowHint(c, k, w)
+						rowHint(k, w)
 					}
 				}
 			})

@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -27,7 +28,7 @@ func TestSpaceColorsReadable(t *testing.T) {
 			k := spaceColors(base, id, dark)
 			bgs := []struct {
 				name string
-				c    ui.Color
+				c    style.Color
 			}{
 				{"bgTop", k.bgTop}, {"bgMid", k.bgMid}, {"bgLow", k.bgLow}, {"bgBottom", k.bgBottom},
 			}
@@ -135,7 +136,7 @@ func TestSettingsTakesWindowColor(t *testing.T) {
 // most 85%, light between 35% and 65%.
 func TestSpaceTint(t *testing.T) {
 	for _, hex := range []string{"#ffff00", "#000000", "#ffffff", "#808080", "#0090ff"} {
-		_, s, l := hslOf(spaceTint(ui.Hex(hex)))
+		_, s, l := hslOf(spaceTint(style.Hex(hex)))
 		// An 8-bit channel rounds the clamped values by up to a step.
 		if s > 0.85+1.0/255 || l < 0.35-1.0/255 || l > 0.65+1.0/255 {
 			t.Errorf("%s tints with saturation %.2f, lightness %.2f", hex, s, l)
@@ -154,8 +155,8 @@ func TestThemeSpaceTint(t *testing.T) {
 	t.Cleanup(func() { prefs = old })
 	prefs.Space, prefs.Spaces = "My Space", []clientSpace{{Name: "My Space", Color: "rose"}}
 
-	themeBgTop := ui.Hex("#e8f0fe")
-	themeAccent := ui.Hex("#2876c8")
+	themeBgTop := style.Hex("#e8f0fe")
+	themeAccent := style.Hex("#2876c8")
 
 	apply := func(manifest string) {
 		t.Helper()
@@ -174,12 +175,12 @@ func TestThemeSpaceTint(t *testing.T) {
 	}`)
 	var gotColors *colors
 	var gotBase *colors
-	var settingsAccent ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		gotColors = a.colors(c)
-		gotBase = colorsOf(c)
-		a.settingsView(c)
-		settingsAccent = c.Theme().Accent
+	var settingsAccent style.Color
+	tt := ui.NewTester(func() {
+		gotColors = a.colors()
+		gotBase = colorsOf()
+		a.settingsView()
+		settingsAccent = style.Palette.Accent
 	}, 780, 540)
 	tt.Frame()
 	if gotColors != gotBase || gotColors.bgTop != themeBgTop || gotColors.accent != themeAccent {
@@ -204,9 +205,10 @@ func TestThemeSpaceTint(t *testing.T) {
 	} {
 		apply(tc.manifest)
 		var got, want *colors
-		tt := ui.NewTester(func(c *ui.Context) {
-			got = a.colors(c)
-			want = spaceColors(colorsOf(c), "rose", c.Theme().Dark)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			got = a.colors()
+			want = spaceColors(colorsOf(), "rose", c.Theme().Dark)
 		}, 100, 100)
 		tt.Frame()
 		if got != want {

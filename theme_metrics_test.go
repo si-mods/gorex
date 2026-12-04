@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/theme"
@@ -97,7 +98,7 @@ func TestThemeGlass(t *testing.T) {
 		t.Error("the theme's glass went to settings.json")
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { a.appearanceGlass(c, colorsOf(c)) }, 600, 300)
+	tt := ui.NewTester(func() { a.appearanceGlass(colorsOf()) }, 600, 300)
 	tt.Frame()
 	if !tt.HasText("Set by the theme Flat.") {
 		t.Errorf("the switch does not say what sets it: %q", tt.Texts())
@@ -169,7 +170,7 @@ func TestThemedFacePopover(t *testing.T) {
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for x := r.X; x < r.X+r.W; x++ {
 			p := img.RGBAAt(int(x*scale), int(y*scale))
-			best = max(best, contrast(ui.RGB(p.R, p.G, p.B), k.panel))
+			best = max(best, contrast(s.RGB(p.R, p.G, p.B), k.panel))
 		}
 	}
 	if best < 4.5 {

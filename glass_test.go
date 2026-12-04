@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,13 +57,13 @@ func TestGlassPersisted(t *testing.T) {
 // the frame is not drawn on a GPU, as in tests, the setting on or off.
 func TestGlassPanelFlat(t *testing.T) {
 	isolateSettings(t, "")
-	face := ui.Hex("#3366cc")
+	face := style.Hex("#3366cc")
 	k := lightColors
 	k.panel = face
 	px := func(glassy bool) [4]uint8 {
 		prefs.NoGlass = !glassy
-		img := ui.NewTester(func(c *ui.Context) {
-			glassPanel(ui.Box(c).Size(40, 40).Radius(8), &k)
+		img := ui.NewTester(func() {
+			glassPanel(ui.Box().Style(ui.Style{Width: 40, Height: 40, Radius: 8}), &k)
 		}, 60, 60).Image()
 		o := img.PixOffset(20, 20)
 		return [4]uint8(img.Pix[o : o+4])
@@ -147,7 +148,7 @@ func TestGlassPanelReads(t *testing.T) {
 			bg := over(g.face, behind*255)
 			for _, ink := range []struct {
 				name string
-				c    ui.Color
+				c    style.Color
 			}{{"text", tc.k.text}, {"textMuted", tc.k.textMuted}} {
 				if r := contrast(ink.c, bg); r < 4.5 {
 					t.Errorf("%s: %s on the glass at %.0f%% reads %.2f:1, want 4.5:1", tc.name, ink.name, behind*100, r)
@@ -158,8 +159,8 @@ func TestGlassPanelReads(t *testing.T) {
 }
 
 // over is c laid over a grey of level v, from 0 to 255.
-func over(c ui.Color, v float64) ui.Color {
+func over(c style.Color, v float64) style.Color {
 	a := float64(c.A) / 255
 	mix := func(x uint8) uint8 { return uint8(math.Round(float64(x)*a + v*(1-a))) }
-	return ui.RGBA(mix(c.R), mix(c.G), mix(c.B), 1)
+	return style.RGBA(mix(c.R), mix(c.G), mix(c.B), 1)
 }

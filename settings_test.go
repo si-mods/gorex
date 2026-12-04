@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -46,7 +47,7 @@ func isolateSettings(t *testing.T, config string) (write func(string)) {
 }
 
 func TestWithPrefsPrecedence(t *testing.T) {
-	bg := ui.Hex("#102030")
+	bg := style.Hex("#102030")
 	raw := ghosttyConfig{
 		Families: []string{"Fira Code"}, Theme: "Dracula", Background: &bg,
 		Cursor: terminal.CursorBar, NoBlink: true, CopyOnSelect: terminal.CopyOnSelectClipboard,
@@ -257,11 +258,14 @@ func TestSegmentedStyleContrast(t *testing.T) {
 	}{{"light", false}, {"dark", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			sel := 1
-			tt := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				k := colorsOf()
 				c.SetTheme(widgetTheme(c.Theme(), k))
-				ui.Column(c).Fill().Background(k.panel).Padding(16).Children(func() {
-					ui.Segmented(c, &sel, "Above", "Left", "Right").Label("Tab placement")
+				// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: k.panel, Padding: style.Pad(16)}).Children(func() {
+					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
+					ui.Segmented(&sel, "Above", "Left", "Right").Label("Tab placement")
 				})
 			}, 360, 100)
 			tt.SetDark(tc.dark)
@@ -294,11 +298,13 @@ func TestToolbarLayoutIconSegmented(t *testing.T) {
 	defer func() { prefs = settings{} }()
 	prefs = settings{TabPlacement: placementLeft, Animation: "off"}
 	a := &App{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		k := colorsOf(c)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		k := colorsOf()
 		c.SetTheme(settingsTheme(c.Theme(), k))
-		ui.Column(c).Fill().Background(k.panel).Padding(16).Children(func() {
-			a.appearanceToolbar(c, k)
+		// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: k.panel, Padding: style.Pad(16)}).Children(func() {
+			a.appearanceToolbar(k)
 		})
 	}, 640, 200)
 	tt.Frame()
@@ -338,7 +344,7 @@ func TestUserThemeWinsOverGhosttyColors(t *testing.T) {
 	isolateSettings(t, "theme = Dracula\nbackground = #123456\n")
 	loadGhostty()
 	applyGhostty()
-	if termLight.Background != ui.Hex("#123456") {
+	if termLight.Background != style.Hex("#123456") {
 		t.Fatal("Ghostty's background was not taken")
 	}
 	prefs.TermTheme = "Nord"
@@ -656,8 +662,8 @@ func TestMigrateSidebarTokens(t *testing.T) {
 		t.Fatalf("loaded %v", prefs.SidebarColors)
 	}
 	d := sidebarPalette(&darkColors, true)
-	if d.groupFace != ui.Hex("#2a2a3d") || d.tabActive != ui.Hex("#e8e8ee") || d.pillLift != ui.Hex("#3a3a52") ||
-		d.liftShadow != ui.Hex("#00000033") || d.track != ui.Hex("#00000011") || d.tabSep != ui.Hex("#ffffff22") || d.tabHover != ui.Hex("#ffffff1a") {
+	if d.groupFace != style.Hex("#2a2a3d") || d.tabActive != style.Hex("#e8e8ee") || d.pillLift != style.Hex("#3a3a52") ||
+		d.liftShadow != style.Hex("#00000033") || d.track != style.Hex("#00000011") || d.tabSep != style.Hex("#ffffff22") || d.tabHover != style.Hex("#ffffff1a") {
 		t.Errorf("the palette lost an old token: %+v", d)
 	}
 	disk := colorsOnDisk(t)
@@ -699,7 +705,7 @@ func TestMigrateTokenBothNames(t *testing.T) {
 	if len(disk) != 1 || string(disk["sideBar.tabActiveBackground"]) != `"#222222"` {
 		t.Errorf("file has %v", disk)
 	}
-	if got := sidebarPalette(&darkColors, true).tabActive; got != ui.Hex("#222222") {
+	if got := sidebarPalette(&darkColors, true).tabActive; got != style.Hex("#222222") {
 		t.Errorf("tabActive %v, want the role name's", got)
 	}
 }
@@ -724,7 +730,7 @@ func TestMigrateTerminalAndTokens(t *testing.T) {
 	if b, err := os.ReadFile(settingsPath() + ".bak"); err != nil || string(b) != both {
 		t.Errorf("backup %q (%v), want the original bytes", b, err)
 	}
-	if prefs.TermTheme != "Nord" || sidebarPalette(&darkColors, true).tabActive != ui.Hex("#e8e8ee") {
+	if prefs.TermTheme != "Nord" || sidebarPalette(&darkColors, true).tabActive != style.Hex("#e8e8ee") {
 		t.Error("migrated values not loaded")
 	}
 }
@@ -855,7 +861,7 @@ func TestSidebarColorHalfPair(t *testing.T) {
 	if _, ok := prefs.SidebarColors["sideBar.tabActiveBackground"]; !ok {
 		t.Error("a {dark}-only value was dropped at load")
 	}
-	if got := sidebarPalette(&darkColors, true).tabActive; got != ui.Hex("#222222") {
+	if got := sidebarPalette(&darkColors, true).tabActive; got != style.Hex("#222222") {
 		t.Errorf("tabActive %v, want the dark side's", got)
 	}
 }

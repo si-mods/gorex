@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -194,7 +195,7 @@ func (a *App) toggleInbox() {
 // count badge: danger when any item failed, else attention, with foreground
 // derived from the fill via inkOnFill so themes with darker or lighter
 // semantic colors stay readable.
-func inboxBadgeColors(k *colors, hasError bool) (bg, fg ui.Color) {
+func inboxBadgeColors(k *colors, hasError bool) (bg, fg style.Color) {
 	bg = k.attention
 	if hasError {
 		bg = k.danger
@@ -203,16 +204,16 @@ func inboxBadgeColors(k *colors, hasError bool) (bg, fg ui.Color) {
 }
 
 // inboxButton renders the badged Inbox toggle button, scanning items on demand.
-func (a *App) inboxButton(c *ui.Context, k *colors, popover bool) {
+func (a *App) inboxButton(k *colors, popover bool) {
 	items := a.inboxItems()
-	a.inboxButtonWith(c, k, popover, items, summarizeInbox(items))
+	a.inboxButtonWith(k, popover, items, summarizeInbox(items))
 }
 
 // inboxButtonWith renders the badged Inbox toggle button using precomputed
 // items and summary. When popover is false it toggles sidebar Inbox mode and
 // clears any lingering popover state; when popover is true it opens the Inbox
 // popover.
-func (a *App) inboxButtonWith(c *ui.Context, k *colors, popover bool, items []inboxItem, sum inboxSummary) {
+func (a *App) inboxButtonWith(k *colors, popover bool, items []inboxItem, sum inboxSummary) {
 	if !popover && a.inboxOpen {
 		a.inboxOpen = false
 	}
@@ -225,25 +226,28 @@ func (a *App) inboxButtonWith(c *ui.Context, k *colors, popover bool, items []in
 		label = locales.InboxShowAllTabs()
 	}
 	badge := inboxBadgeText(sum.attentionCount)
-	b := iconButtonWith(c, k, "inbox", label, 30, 16, active, func() {
+	b := iconButtonWith(k, "inbox", label, 30, 16, active, func() {
 		if badge == "" {
 			return
 		}
 		bg, fg := inboxBadgeColors(k, sum.hasError)
-		ui.Row(c).Absolute().Top(0).Right(0).Height(14).MinWidth(14).Padding(0, 4).
-			Radius(k.capsule(14)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, badge).FontSize(fontCaption).FontWeight(700).TextColor(fg).SingleLine()
+		// TODO(mygo 1.0): .Radius(k.capsule(14)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		// TODO(mygo 1.0): .Background(bg) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Row().Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Height: 14, MinWidth: 14, Padding: style.Pad(0, 4), Radius: k.capsule(14), Background: bg, Align: style.Center, Justify: style.Center}).Children(func() {
+			// TODO(mygo 1.0): .TextColor(fg) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(badge).Style(ui.Style{FontSize: fontCaption, FontWeight: 700, TextColor: fg, MaxLines: 1})
 		})
 	}).Tooltip(tip(label, &cmdInbox))
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.inboxOpen, a.inboxMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		if popover {
 			a.inboxOpen = !a.inboxOpen
 		} else {
 			a.inboxMode = !a.inboxMode
 		}
-	}
+	})
 	if popover {
-		a.inboxPopover(c, k, b, items, sum)
+		a.inboxPopover(k, b, items, sum)
 	}
 }
 
@@ -277,17 +281,20 @@ var popoverInboxSurface = inboxSurface{
 }
 
 // inboxPopover opens the Inbox list as a glass popover anchored to anchor.
-func (a *App) inboxPopover(c *ui.Context, k *colors, anchor ui.Element, items []inboxItem, sum inboxSummary) {
-	popoverBase(c, anchor, &a.inboxOpen, func(panel ui.Element, _ bool) {
+func (a *App) inboxPopover(k *colors, anchor ui.Element, items []inboxItem, sum inboxSummary) {
+	c := ui.Current()
+	popoverBase(anchor, &a.inboxOpen, func(panel ui.Element, _ bool) {
 		k := k.window()
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		_, winH := c.Size()
 		room := winH - 24
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(14).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
-		ui.Scroll(c).MinHeight(0).Children(func() {
-			a.inboxList(c, k, items, sum, popoverInboxSurface)
+		// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).MaxHeight(room).Width(340).Padding(14).Radius(k.radius(radiusXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		ui.ScrollView().Style(ui.Style{MinHeight: style.Px(0)}).Children(func() {
+			a.inboxList(k, items, sum, popoverInboxSurface)
 		})
 	})
 }
@@ -305,9 +312,9 @@ func (a *App) toggleInboxSection(state string) {
 
 // inboxStatusLabel returns the compact semantic status label and color for the
 // top-right slot of an Inbox row, matching T3 Code's thread status pills.
-func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, ui.Color) {
+func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, style.Color) {
 	if s == nil {
-		return "", ui.Color{}
+		return "", style.Color{}
 	}
 	switch s.State {
 	case "blocked":
@@ -315,35 +322,40 @@ func inboxStatusLabel(k *colors, s *rex.ProgramStatus) (string, ui.Color) {
 	case "error":
 		return locales.StatusError(), k.danger
 	}
-	return "", ui.Color{}
+	return "", style.Color{}
 }
 
 // inboxShelfHeader renders a quiet collapsible shelf header (T3 Code style):
 // muted label, hairline rule, trailing count, and disclosure chevron.
-func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, count int, surf inboxSurface) bool {
+func (a *App) inboxShelfHeader(k *colors, key, title string, count int, surf inboxSurface) bool {
 	collapsed := a.inboxSectionCollapsed(key)
-	hdr := ui.Row(c.Key("inbox-sec-"+key)).Height(28).Padding(0, 8).Gap(6).Radius(k.radius(radiusS)).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
+	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	hdr := ui.Row().Key("inbox-sec-" + key).Style(ui.Style{Height: 28, Padding: style.Pad(0, 8), Gap: 6, Radius: k.radius(radiusS), Align: style.Center, Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(!collapsed).Label(title)
 	hk := k
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if hdr.Hovered() && surf.hover != nil {
 		hk = surf.hover(hdr, k)
 	}
-	if motion(c) != nil {
+	if motion() != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 		hdr.Transition(hoverFade)
 	}
 	hdr.Children(func() {
-		ui.Text(c, title).FontSize(fontCaption).FontWeight(500).TextColor(hk.textMuted).SingleLine()
-		ui.Box(c).Height(1).Grow(1).MinWidth(8).Background(hk.panelBorder.Alpha(0.7))
-		ui.Text(c, fmt.Sprint(count)).FontSize(fontCaption).TextColor(hk.textMuted).SingleLine()
+		// TODO(mygo 1.0): .TextColor(hk.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(title).Style(ui.Style{FontSize: fontCaption, FontWeight: 500, TextColor: hk.textMuted, MaxLines: 1})
+		// TODO(mygo 1.0): .Background(hk.panelBorder.Alpha(0.7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Box().Style(ui.Style{Height: 1, Grow: 1, MinWidth: 8, Background: hk.panelBorder.Alpha(0.7)})
+		// TODO(mygo 1.0): .TextColor(hk.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(fmt.Sprint(count)).Style(ui.Style{FontSize: fontCaption, TextColor: hk.textMuted, MaxLines: 1})
 		chev := "chevron-down"
 		if collapsed {
 			chev = "chevron-right"
 		}
-		glyphIcon(c, chev, 12, hk.textMuted).Shrink(0)
+		glyphIcon(chev, 12, hk.textMuted).Style(ui.Style{NoShrink: true})
 	})
-	if hdr.Clicked() {
+	hdr.OnClick(func() {
 		a.toggleInboxSection(key)
-	}
+	})
 	return collapsed
 }
 
@@ -351,7 +363,7 @@ func (a *App) inboxShelfHeader(c *ui.Context, k *colors, key, title string, coun
 // by T3 Code's inbox sidebar: a flat active queue of actionable items (blocked,
 // error, unseen done) at the top, followed by collapsible Working and Away
 // shelves below.
-func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSummary, surf inboxSurface) {
+func (a *App) inboxList(k *colors, items []inboxItem, sum inboxSummary, surf inboxSurface) {
 	attention, working := groupInbox(items)
 	away := a.awayHosts()
 	multiHost := len(a.hosts) > 0
@@ -361,58 +373,70 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 		actionable = append(actionable, g.items...)
 	}
 
-	ui.Column(c).Gap(4).Children(func() {
+	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
 		// Quiet header row with title and muted count.
-		ui.Row(c).Height(24).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.InboxTitle()).FontSize(fontCaption).FontWeight(600).TextColor(k.textMuted).SingleLine()
+		ui.Row().Style(ui.Style{Height: 24, Padding: style.Pad(0, 8), Gap: 6, Align: style.Center}).Children(func() {
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.InboxTitle()).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if sum.attentionCount > 0 {
-				ui.Text(c, fmt.Sprint(sum.attentionCount)).FontSize(fontCaption).TextColor(k.textMuted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(fmt.Sprint(sum.attentionCount)).Style(ui.Style{FontSize: fontCaption, TextColor: k.textMuted, MaxLines: 1})
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 		})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(actionable) == 0 && len(working) == 0 && len(away) == 0 {
-			ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				glyphIcon(c, "circle-check", 20, k.textMuted)
-				ui.Text(c, locales.NeedsNothing()).FontSize(fontSubhead).FontWeight(500).TextColor(k.textMuted).SingleLine()
+			ui.Column().Style(ui.Style{Padding: style.Pad(24, 12), Gap: 8, Align: style.Center}).Children(func() {
+				glyphIcon("circle-check", 20, k.textMuted)
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.NeedsNothing()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: k.textMuted, MaxLines: 1})
 			})
 			return
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(actionable) == 0 && len(working) > 0 {
-			ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-				glyphIcon(c, "circle-check", 14, k.textMuted).Shrink(0)
-				ui.Text(c, locales.NeedsNothing()).FontSize(fontSubhead).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			ui.Row().Style(ui.Style{Padding: style.Pad(6, 8), Gap: 6, Align: style.Center}).Children(func() {
+				glyphIcon("circle-check", 14, k.textMuted).Style(ui.Style{NoShrink: true})
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.NeedsNothing()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
 			})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(actionable) > 0 {
-			ui.Column(c).Gap(2).Children(func() {
+			ui.Column().Style(ui.Style{Gap: 2}).Children(func() {
 				for _, it := range actionable {
-					a.inboxRow(c, k, it, multiHost, false, surf)
+					a.inboxRow(k, it, multiHost, false, surf)
 				}
 			})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(working) > 0 {
-			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
-				if !a.inboxShelfHeader(c, k, "working", locales.StatusWorking(), len(working), surf) {
+			ui.Column().Style(ui.Style{Margin: style.Pad(6, 0, 0, 0), Gap: 2}).Children(func() {
+				if !a.inboxShelfHeader(k, "working", locales.StatusWorking(), len(working), surf) {
 					for _, it := range working {
-						a.inboxRow(c, k, it, multiHost, true, surf)
+						a.inboxRow(k, it, multiHost, true, surf)
 					}
 				}
 			})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(away) > 0 {
-			ui.Column(c).Margin(6, 0, 0, 0).Gap(2).Children(func() {
-				if !a.inboxShelfHeader(c, k, "away", locales.InboxAwayHosts(), len(away), surf) {
+			ui.Column().Style(ui.Style{Margin: style.Pad(6, 0, 0, 0), Gap: 2}).Children(func() {
+				if !a.inboxShelfHeader(k, "away", locales.InboxAwayHosts(), len(away), surf) {
 					for _, h := range away {
 						status, _, _ := hostStatus(h)
-						ui.Row(c.Key("inbox-away-"+h.ID)).Height(28).Padding(0, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-							glyphIcon(c, h.remoteGlyph(), 13, k.textMuted).Shrink(0)
-							ui.Text(c, a.hostName(h)).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-							ui.Text(c, status).FontSize(fontCaption).TextColor(k.textMuted).SingleLine().Shrink(0)
+						ui.Row().Key("inbox-away-" + h.ID).Style(ui.Style{Height: 28, Padding: style.Pad(0, 8), Gap: 8, Align: style.Center}).Children(func() {
+							glyphIcon(h.remoteGlyph(), 13, k.textMuted).Style(ui.Style{NoShrink: true})
+							// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+							ui.Text(a.hostName(h)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+							// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+							ui.Text(status).Style(ui.Style{FontSize: fontCaption, TextColor: k.textMuted, MaxLines: 1, NoShrink: true})
 						})
 					}
 				}
@@ -421,26 +445,31 @@ func (a *App) inboxList(c *ui.Context, k *colors, items []inboxItem, sum inboxSu
 	})
 }
 
-func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet bool, surf inboxSurface) {
+func (a *App) inboxRow(k *colors, it inboxItem, multiHost, quiet bool, surf inboxSurface) {
+	c := ui.Current()
 	active := !surf.closePopover && it.target.app == a && it.target.tab != nil && it.target.tab == a.tab() &&
 		(it.target.pane == nil || it.target.pane == it.target.tab.Focus)
-	row := ui.Column(c.Key("inbox-row-"+it.id)).Padding(6, 8).Gap(2).Radius(k.radius(radiusM)).
-		Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.heading)
+	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Column().Key("inbox-row-" + it.id).Style(ui.Style{Padding: style.Pad(6, 8), Gap: 2, Radius: k.radius(radiusM), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(it.heading)
 	ck := k
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if active && surf.active != nil {
 		ck = surf.active(row, k)
 	} else if !active && row.Hovered() && surf.hover != nil {
 		ck = surf.hover(row, k)
 	}
-	if motion(c) != nil {
+	if motion() != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 		row.Transition(hoverFade)
 	}
 
-	bounces := motion(c) != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	bounces := motion() != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
 	done := it.state == "done"
 	var age string
 	if !it.updated.IsZero() {
 		text, next := ago(it.updated, c.Now())
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(next)
 		age = text
 	}
@@ -463,8 +492,8 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 
 	row.Children(func() {
 		// Line 1: program tile + title + right-aligned status pill / working dots / relative time.
-		ui.Row(c).Height(20).Gap(8).AlignItems(ui.Center).Children(func() {
-			tile := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
+		ui.Row().Style(ui.Style{Height: 20, Gap: 8, Align: style.Center}).Children(func() {
+			tile := ui.Box().Style(ui.Style{Width: style.Px(tileSlot), Height: style.Px(tileH + 4), NoShrink: true})
 			tile.Draw(func(p *ui.Painter, r ui.Rect) {
 				fr := ui.Rect{X: r.X + 1, Y: r.Y + 2, W: tileW, H: tileH}
 				paintFront := func() {
@@ -473,12 +502,13 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 						drawDoneDotOffset(p, fr, ck, 0)
 					}
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !bounces {
 					paintFront()
 				} else {
 					p.AnimationFrameRate(ambientFPS(30))
 					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
-					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
+					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)).Around(fr.X+fr.W/2, fr.Y+fr.H), paintFront)
 				}
 			})
 			headCol := ck.text
@@ -487,34 +517,41 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 				headCol = ck.textMuted
 				headWeight = 400
 			}
-			ui.Text(c, it.heading).FontSize(fontBody).FontWeight(headWeight).TextColor(headCol).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			// TODO(mygo 1.0): .TextColor(headCol) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(it.heading).Style(ui.Style{FontSize: fontBody, FontWeight: style.Weight(headWeight), TextColor: headCol, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case it.state == "working":
-				workingDots(c, ck.accent).Tooltip(statusTip(it.status))
+				workingDots(ck.accent).Tooltip(statusTip(it.status))
 			case statusText != "":
-				ui.Text(c, statusText).FontSize(fontCaption).FontWeight(500).TextColor(statusCol).SingleLine().Shrink(0)
+				// TODO(mygo 1.0): .TextColor(statusCol) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(statusText).Style(ui.Style{FontSize: fontCaption, FontWeight: 500, TextColor: statusCol, MaxLines: 1, NoShrink: true})
 			case age != "":
-				ui.Text(c, age).FontSize(fontCaption).TextColor(ck.textMuted).SingleLine().Shrink(0)
+				// TODO(mygo 1.0): .TextColor(ck.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(age).Style(ui.Style{FontSize: fontCaption, TextColor: ck.textMuted, MaxLines: 1, NoShrink: true})
 			}
 		})
 		// Line 2: subtle subtitle/detail + right-aligned relative time, aligned under title.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasLine2 {
-			ui.Row(c).Height(16).Padding(0, 0, 0, tileSlot+8).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(ui.Style{Height: 16, Padding: style.Pad(0, 0, 0, tileSlot+8), Gap: 8, Align: style.Center}).Children(func() {
 				if subLeft != "" {
-					ui.Text(c, subLeft).FontSize(fontFootnote).TextColor(ck.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+					// TODO(mygo 1.0): .TextColor(ck.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(subLeft).Style(ui.Style{FontSize: fontFootnote, TextColor: ck.textMuted, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
 				} else {
-					ui.Spacer(c)
+					ui.Spacer()
 				}
 				if subRight != "" {
-					ui.Text(c, subRight).FontSize(fontCaption).TextColor(ck.textMuted).SingleLine().Shrink(0)
+					// TODO(mygo 1.0): .TextColor(ck.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(subRight).Style(ui.Style{FontSize: fontCaption, TextColor: ck.textMuted, MaxLines: 1, NoShrink: true})
 				}
 			})
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		target := it.target
 		closePopover := surf.closePopover
-		a.later(c, func() {
+		a.later(func() {
 			if closePopover {
 				a.inboxOpen = false
 			}
@@ -522,5 +559,5 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 				a.syncBadge()
 			}
 		})
-	}
+	})
 }

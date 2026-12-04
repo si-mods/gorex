@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -42,7 +43,7 @@ type paletteItem struct {
 	status *rex.ProgramStatus
 	// dot is the color of the space a row stands for, drawn before its
 	// title, when hasDot.
-	dot    ui.Color
+	dot    style.Color
 	hasDot bool
 	// disabled rows show, dimmed, what cannot run now, detail saying why.
 	disabled bool
@@ -202,11 +203,13 @@ func fuzzy(s, q string) bool {
 	return i == len(want)
 }
 
+// TODO(mygo 1.0): style.Pose has no Fade: fade with the Style's Opacity, s.Frac(1 - fade) (Fade 1 was left out)
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with Style's Enter and Exit, *ui.Style values, animated by its Transition (see docs/ui/migration.md#animation)
 // Where the palette comes in from: its panel, its rows, the first
 // paletteStagger one after another, and the dimmed window behind it.
 var (
-	paletteFrom    = ui.Pose{Y: -6, Scale: 0.96, Fade: 1}
-	paletteRowFrom = ui.Pose{Y: -4, Fade: 1}
+	paletteFrom    = style.Pose{Y: -6, Scale: 0.96}
+	paletteRowFrom = style.Pose{Y: -4}
 	paletteFade    = &ui.Motion{Opacity: 0}
 )
 
@@ -219,7 +222,8 @@ const paletteR, palettePad = radiusXXL, 6
 const paletteDrop = 78
 
 // palette draws the command palette, over the window.
-func (a *App) palette(c *ui.Context, k *colors) {
+func (a *App) palette(k *colors) {
+	c := ui.Current()
 	if !a.paletteOpen {
 		return
 	}
@@ -250,29 +254,32 @@ func (a *App) palette(c *ui.Context, k *colors) {
 	// first rows after it, one after another; the dimmed window behind
 	// fades in, and all of it out as it closes. The rows come in on the
 	// palette's opening only, not as the query changes them.
-	anim := motion(c)
+	anim := motion()
 	fresh := a.paletteFresh
 	a.paletteFresh = false
 	if fresh && anim != nil {
 		// The frame after this one starts them moving.
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame()
 	}
 	// Keyed, the palette is the same element whatever shows before it over
 	// the window, as the error banner coming and going.
-	ui.DialogBase(c.Key("palette"), &a.paletteOpen, func(backdrop, panel ui.Element) {
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.paletteOpen in a *ui.Signal and pass it
+	ui.DialogBase(&a.paletteOpen, func(backdrop, panel ui.Element) {
 		// The backdrop dims the window; the glass is the panel's, which
 		// blurs only what it covers.
-		backdrop.Justify(ui.Start).Padding(paletteDrop, 0, 0, 0).Background(k.backdrop)
+		backdrop.Justify(style.Start).Padding(paletteDrop, 0, 0, 0).Background(k.backdrop)
 		// Under the glass setting the panel is Liquid Glass over the
 		// dimmed window, as the other floating layers are.
 		panel.Width(560).MaxHeight(440).Radius(k.radius(paletteR))
 		frostPanel(panel, k, k.radius(paletteR))
-		dialogShadow(panel, k).Clip()
+		dialogShadow(panel, k).Style(ui.Style{Overflow: style.Clip})
 		if anim != nil {
-			dialogMotion(c, backdrop, panel, fresh)
+			dialogMotion(backdrop, panel, fresh)
 		}
-		ui.Row(c).Padding(12, 16).Gap(10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(k.panelBorder).Children(func() {
-			glyphIcon(c, "search", 17, k.textMuted)
+		// TODO(mygo 1.0): .BorderColor(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Row().Style(ui.Style{Padding: style.Pad(12, 16), Gap: 10, Align: style.Center, Borders: style.Pad(0, 0, 1, 0), BorderColor: k.panelBorder}).Children(func() {
+			glyphIcon("search", 17, k.textMuted)
 			placeholder := locales.PalettePlaceholder()
 			switch a.paletteList {
 			case listSessions:
@@ -280,10 +287,13 @@ func (a *App) palette(c *ui.Context, k *colors) {
 			case listNeeds:
 				placeholder = locales.NeedsPlaceholder()
 			}
-			in := borderlessField(c, k, &a.paletteQuery).Grow(1).FontSize(fontTitle).Placeholder(placeholder).PlaceholderColor(k.textMuted).AutoFocus()
+			// TODO(mygo 1.0): .PlaceholderColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			in := borderlessField(k, &a.paletteQuery).Style(ui.Style{Grow: 1, FontSize: fontTitle, PlaceholderColor: k.textMuted}).Placeholder(placeholder).AutoFocus()
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 			if in.Changed() {
 				a.paletteSel, a.paletteSelID, reveal = 0, nil, true
 			}
+			// TODO(mygo 1.0): an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 			if in.Shortcut(0, ui.KeyDown) {
 				sel(paletteStep(items, a.paletteSel, 1))
 				reveal = true
@@ -292,6 +302,7 @@ func (a *App) palette(c *ui.Context, k *colors) {
 				sel(paletteStep(items, a.paletteSel, -1))
 				reveal = true
 			}
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			if in.Submitted() && len(items) > 0 && items[a.paletteSel].chosen() {
 				a.paletteOpen = false
 				items[a.paletteSel].run()
@@ -312,7 +323,7 @@ func (a *App) palette(c *ui.Context, k *colors) {
 				listH -= 6
 			}
 		}
-		ui.Scroll(c).Height(float32(min(listH+12, 384))).Padding(palettePad).Children(func() {
+		ui.ScrollView().Style(ui.Style{Height: style.Px(float32(min(listH+12, 384))), Padding: style.Pad(palettePad)}).Children(func() {
 			if empty {
 				q := strings.TrimSpace(a.paletteQuery)
 				text := locales.PaletteNoMatchesFor(q)
@@ -322,34 +333,43 @@ func (a *App) palette(c *ui.Context, k *colors) {
 				case q == "":
 					text = locales.PaletteNoMatches()
 				}
-				emptyMenu(c, k, "palette-empty", text)
+				emptyMenu(k, "palette-empty", text)
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, it := range items {
 				if it.header {
-					ui.Row(c.Key(i)).Height(28).Padding(8, 10, 0, 10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, it.title).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted)
+					ui.Row().Key(i).Style(ui.Style{Height: 28, Padding: style.Pad(8, 10, 0, 10), Align: style.Center}).Children(func() {
+						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(it.title).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
 					})
 					continue
 				}
-				row := ui.Row(c.Key(i)).Height(34).Padding(0, 10).Gap(10).Radius(concentric(k.radius(paletteR), 1+palettePad)).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+				// TODO(mygo 1.0): .Radius(concentric(k.radius(paletteR), 1+palettePad)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				row := ui.Row().Key(i).Style(ui.Style{Height: 34, Padding: style.Pad(0, 10), Gap: 10, Radius: concentric(k.radius(paletteR), 1+palettePad), Align: style.Center, Cursor: style.CursorPointer})
 				if anim != nil {
-					pose := ui.Pose{}
+					pose := style.Pose{}
 					if fresh {
 						pose = paletteRowFrom
 					}
 					// The rows past the first paletteStagger come in with
 					// the last of those, not before them.
 					delay := time.Duration(min(i, paletteStagger-1)) * 15 * time.Millisecond
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					row.AnimatePose(pose, ui.Animation{Spring: anim.Spring, Delay: delay})
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if i == a.paletteSel {
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					row.Background(k.panelSel)
 					if reveal {
+						// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 						row.ScrollIntoView()
 					}
 				} else if row.Hovered() {
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					row.Background(k.hover)
 				}
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if it.disabled {
 					dimmed(row, 0.5)
 				} else if row.Clicked() {
@@ -357,19 +377,23 @@ func (a *App) palette(c *ui.Context, k *colors) {
 					it.run()
 				}
 				row.Children(func() {
-					programIconEl(c, it.icon, it.glyph, 15, k.textMuted)
+					programIconEl(it.icon, it.glyph, 15, k.textMuted)
 					if it.hasDot {
-						ui.Box(c).Size(8, 8).Radius(k.capsule(8)).Background(it.dot).Shrink(0)
+						// TODO(mygo 1.0): .Radius(k.capsule(8)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						// TODO(mygo 1.0): .Background(it.dot) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Box().Style(ui.Style{Width: 8, Height: 8, Radius: k.capsule(8), Background: it.dot, NoShrink: true})
 					}
 					// The title takes its width, the detail what is left.
-					ui.RichText(c, titleSpans(it.title, 13.5, 500, k.text)...).Label(it.title).SingleLine().Ellipsis("…").Shrink(0).MaxWidthPercent(70)
+					ui.Spans(titleSpans(it.title, 13.5, 500, k.text)).Label(it.title).Style(ui.Style{MaxLines: 1, Ellipsis: "…", NoShrink: true, MaxWidth: style.Percent(70)})
 					if it.detail != "" {
-						ui.RichText(c, titleSpans(it.detail, 13, 400, k.textMuted)...).Label(it.detail).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Spans(titleSpans(it.detail, 13, 400, k.textMuted)).Label(it.detail).Style(ui.Style{MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 					}
-					ui.Spacer(c)
+					ui.Spacer()
 					aside := it.aside
 					if s := it.status; a.paletteList == listNeeds && needsUser(s) && !s.Updated.IsZero() {
 						when, next := ago(s.Updated, c.Now())
+						// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 						c.After(next)
 						if aside != "" {
 							aside += " · "
@@ -377,18 +401,24 @@ func (a *App) palette(c *ui.Context, k *colors) {
 						aside += when
 					}
 					if aside != "" {
-						ui.Text(c, aside).FontSize(fontSubhead).TextColor(k.textMuted).SingleLine().Shrink(0)
+						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(aside).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, MaxLines: 1, NoShrink: true})
 					}
 					if s := it.status; s != nil && s.State != "idle" {
-						inboxStatusDot(c, k, s)
+						inboxStatusDot(k, s)
 					}
 					if it.keys != "" {
-						ui.Text(c, it.keys).FontSize(fontSubhead).TextColor(k.textMuted).Padding(2, 8).Radius(k.radius(radiusS)).Background(k.panel).Border(k.borderW(), k.panelBorder).Shrink(0)
+						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+						ui.Text(it.keys).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, Padding: style.Pad(2, 8), Radius: k.radius(radiusS), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder, NoShrink: true})
 					}
 				})
 			}
 		})
-	})
+	}).Key("palette")
+
 	if was && !a.paletteOpen {
 		if t := a.tab(); t != nil && a.focusReq == nil {
 			a.focusReq = t.Focus

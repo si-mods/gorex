@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -44,29 +45,29 @@ func spaceColors(base *colors, color string, dark bool) *colors {
 	if cached {
 		return k
 	}
-	h := spaceTint(ui.Hex(hex))
+	h := spaceTint(style.Hex(hex))
 	k = new(colors)
 	*k = *base
 	if dark {
-		k.bgTop = ui.Hex("#1c1c1f").Mix(h, 0.24)
-		k.bgMid = ui.Hex("#1a1a1d").Mix(h, 0.14)
-		k.bgLow = ui.Hex("#19191b").Mix(h, 0.09)
-		k.bgBottom = ui.Hex("#1c1c1f").Mix(h, 0.16)
+		k.bgTop = style.Hex("#1c1c1f").Mix(h, 0.24)
+		k.bgMid = style.Hex("#1a1a1d").Mix(h, 0.14)
+		k.bgLow = style.Hex("#19191b").Mix(h, 0.09)
+		k.bgBottom = style.Hex("#1c1c1f").Mix(h, 0.16)
 		k.bgTint = h.Alpha(0.12)
-		k.tabActive = ui.Hex("#ffffff").Mix(h, 0.55).Alpha(0.16)
+		k.tabActive = style.Hex("#ffffff").Mix(h, 0.55).Alpha(0.16)
 	} else {
-		k.bgTop = ui.Hex("#ffffff").Mix(h, 0.20)
-		k.bgMid = ui.Hex("#fbfbfb").Mix(h, 0.13)
-		k.bgLow = ui.Hex("#f7f7f7").Mix(h, 0.09)
-		k.bgBottom = ui.Hex("#f2f2f2").Mix(h, 0.15)
+		k.bgTop = style.Hex("#ffffff").Mix(h, 0.20)
+		k.bgMid = style.Hex("#fbfbfb").Mix(h, 0.13)
+		k.bgLow = style.Hex("#f7f7f7").Mix(h, 0.09)
+		k.bgBottom = style.Hex("#f2f2f2").Mix(h, 0.15)
 		k.bgTint = h.Alpha(0.10)
-		k.tabActive = ui.Hex("#ffffff").Mix(h, 0.06).Alpha(0.97)
+		k.tabActive = style.Hex("#ffffff").Mix(h, 0.06).Alpha(0.97)
 	}
 	// accent stands out from the face of controls, step by step, so that
 	// even a pale custom color is legible on them.
-	to := ui.Hex("#000000")
+	to := style.Hex("#000000")
 	if dark {
-		to = ui.Hex("#ffffff")
+		to = style.Hex("#ffffff")
 	}
 	k.accent = h
 	for range 20 {
@@ -109,8 +110,9 @@ var (
 
 // colors are the window's: of the theme it shows in, tinted by the color
 // of the space it shows unless the active theme sets spaceTint to false.
-func (a *App) colors(c *ui.Context) *colors {
-	base := colorsOf(c)
+func (a *App) colors() *colors {
+	c := ui.Current()
+	base := colorsOf()
 	if !themeSpaceTint() {
 		return base
 	}
@@ -120,13 +122,13 @@ func (a *App) colors(c *ui.Context) *colors {
 // spaceTint is h made usable as a tint: its saturation at most 85% and
 // its lightness between 35% and 65%, so that custom colors as #ffff00,
 // #000000 and #ffffff still tint the window and leave its text readable.
-func spaceTint(h ui.Color) ui.Color {
+func spaceTint(h style.Color) style.Color {
 	hue, s, l := hslOf(h)
 	return hslColor(hue, min(s, 0.85), min(max(l, 0.35), 0.65))
 }
 
 // hslOf returns the hue of c in degrees, its saturation and lightness.
-func hslOf(c ui.Color) (h, s, l float64) {
+func hslOf(c style.Color) (h, s, l float64) {
 	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
 	hi, lo := max(r, g, b), min(r, g, b)
 	l = (hi + lo) / 2
@@ -155,7 +157,7 @@ func hslOf(c ui.Color) (h, s, l float64) {
 
 // hslColor returns the opaque color of hue h in degrees, saturation s and
 // lightness l.
-func hslColor(h, s, l float64) ui.Color {
+func hslColor(h, s, l float64) style.Color {
 	c := (1 - math.Abs(2*l-1)) * s
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
 	var r, g, b float64
@@ -175,12 +177,12 @@ func hslColor(h, s, l float64) ui.Color {
 	}
 	m := l - c/2
 	channel := func(v float64) uint8 { return uint8(math.Round(min(max(v+m, 0), 1) * 255)) }
-	return ui.RGB(channel(r), channel(g), channel(b))
+	return style.RGB(channel(r), channel(g), channel(b))
 }
 
 // luminance is the relative luminance of c, as WCAG defines it: 0 for
 // black, 1 for white, on linearized channels.
-func luminance(c ui.Color) float64 {
+func luminance(c style.Color) float64 {
 	linear := func(v uint8) float64 {
 		x := float64(v) / 255
 		if x <= 0.04045 {
@@ -193,7 +195,7 @@ func luminance(c ui.Color) float64 {
 
 // contrast is the contrast ratio of a and b, 1 for the same color and up
 // to 21 for black and white: 4.5 and 7 are the levels WCAG asks of text.
-func contrast(a, b ui.Color) float64 {
+func contrast(a, b style.Color) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {
 		la, lb = lb, la

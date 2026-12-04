@@ -948,22 +948,24 @@ func (a *App) quitAndEnd() {
 // and on Windows those of the commands that have no menu item. The keys of
 // menu items run there before the view sees them. The window's shortcuts
 // come before the terminal's keys.
-func (a *App) shortcuts(c *ui.Context) {
-	a.canvasSpace(c)
-	if c.Shortcut(ui.Ctrl, ui.KeyTab) {
+func (a *App) shortcuts() {
+	c := ui.Current()
+	a.canvasSpace()
+	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() {
 		a.cycleTab(1)
-	}
-	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab) {
+	})
+	ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() {
 		a.cycleTab(-1)
-	}
+	})
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := 1; i <= 9; i++ {
 		k := showSpaceKey(i)
 		if a.st != nil && a.st.noAccel[keyChord(k).String()] {
 			continue
 		}
-		if c.Shortcut(k.Mods, k.Key) {
-			a.later(c, func() { a.showSpace(i) })
-		}
+		ui.Shortcut(k.Mods, k.Key, func() {
+			a.later(func() { a.showSpace(i) })
+		})
 	}
 	if runtime.GOOS != "windows" {
 		return
@@ -975,17 +977,19 @@ func (a *App) shortcuts(c *ui.Context) {
 		if cmd.Passthrough && cmd.Available != nil && !cmd.Available(a) {
 			continue
 		}
+		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 		if cmd.Other != (shortcut{}) && c.Shortcut(cmd.Other.Mods, cmd.Other.Key) {
-			a.later(c, func() { a.invokeCommand(cmd, nil) })
+			a.later(func() { a.invokeCommand(cmd, nil) })
 		}
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := 1; i <= 9; i++ {
 		k := showTabKey(i)
 		if a.st != nil && a.st.noAccel[keyChord(k).String()] {
 			continue
 		}
-		if c.Shortcut(k.Mods, k.Key) {
-			a.later(c, func() { a.showTab(i) })
-		}
+		ui.Shortcut(k.Mods, k.Key, func() {
+			a.later(func() { a.showTab(i) })
+		})
 	}
 }

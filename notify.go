@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -171,11 +172,12 @@ func drawTileImage(prog program) (out []byte) {
 			out = nil
 		}
 	}()
-	img := ui.Render(func(c *ui.Context) {
+	img := ui.Render(func() {
+		c := ui.Current()
 		t := *c.Theme()
-		t.Background = ui.RGBA(0, 0, 0, 0)
+		t.Background = style.RGBA(0, 0, 0, 0)
 		c.SetTheme(&t)
-		ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(ui.Style{Width: 24, Height: 24}).Draw(func(p *ui.Painter, r ui.Rect) {
 			drawTile(p, &lightColors, ui.Rect{X: r.X + (r.W-tileW)/2, Y: r.Y + (r.H-tileH)/2, W: tileW, H: tileH}, prog, true)
 		})
 	}, 24, 24, 3)
@@ -189,7 +191,7 @@ func drawTileImage(prog program) (out []byte) {
 // tileKey is what a tile shows: its glyphs and colors.
 type tileKey struct {
 	glyph, tileGlyph string
-	bg, fg           ui.Color
+	bg, fg           style.Color
 	bgGrad           *ui.LinearGradient
 	border           bool
 	iconHash         string

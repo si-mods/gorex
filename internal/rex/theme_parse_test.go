@@ -3,7 +3,7 @@ package rex
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // A hex color reads in both forms a Ghostty theme uses: the app accepted
@@ -21,7 +21,7 @@ func TestParseHexColorTakesBothForms(t *testing.T) {
 	if short != long {
 		t.Errorf("#fff = %v, #ffffff = %v", short, long)
 	}
-	if want := ui.Hex("#ffffff"); short != want {
+	if want := s.Hex("#ffffff"); short != want {
 		t.Errorf("#fff = %v, want %v", short, want)
 	}
 	for _, bad := range []string{"", "#", "#ff", "#ffff", "#fffff", "#ggg", "#fffffff", "0xffffff"} {
@@ -36,10 +36,10 @@ func TestThemeTakesShortHex(t *testing.T) {
 	if th == nil {
 		t.Fatal("toTerminalTheme refused a theme of short hex colors")
 	}
-	if want := ui.Hex("#aabbcc"); th.Foreground != want {
+	if want := s.Hex("#aabbcc"); th.Foreground != want {
 		t.Errorf("foreground = %v, want %v", th.Foreground, want)
 	}
-	if want := ui.Hex("#ddeeff"); th.Background != want {
+	if want := s.Hex("#ddeeff"); th.Background != want {
 		t.Errorf("background = %v, want %v", th.Background, want)
 	}
 }

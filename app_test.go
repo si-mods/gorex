@@ -466,7 +466,7 @@ func TestPaletteScrolls(t *testing.T) {
 		}
 	}
 	a.tabs = []*Tab{tab}
-	tt := ui.NewTester(func(c *ui.Context) { a.palette(c, colorsOf(c)) }, 1000, 620)
+	tt := ui.NewTester(func() { a.palette(colorsOf()) }, 1000, 620)
 	a.openPalette()
 	tt.Frame()
 	// A row out of sight finds an empty box.

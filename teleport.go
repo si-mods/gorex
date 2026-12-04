@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -209,7 +210,7 @@ func (a *App) teleported(p *Pane, h *hostConn, in rex.SessionInfo) {
 
 // teleportOverlay frosts pane p while its teleport runs: where it goes,
 // the step it is at, and a Cancel button.
-func (a *App) teleportOverlay(c *ui.Context, k *colors, p *Pane) {
+func (a *App) teleportOverlay(k *colors, p *Pane) {
 	run := p.teleport
 	if run == nil {
 		return
@@ -222,14 +223,16 @@ func (a *App) teleportOverlay(c *ui.Context, k *colors, p *Pane) {
 		step = locales.TeleportStartingStep(run.host.label())
 	}
 	title := locales.TeleportTitle(run.host.label())
-	ui.Column(c.Key("teleport")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).Gap(8).
+	ui.Column().Key("teleport").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center, Gap: 8}).
 		Draw(func(pt *ui.Painter, r ui.Rect) { paintFrost(pt, r, 16, 0, k.panelGlass, k.panel) }).Label(title).Children(func() {
-		ui.Text(c, title).FontSize(fontTitle).FontWeight(600).TextColor(k.text)
-		ui.Text(c, step).FontSize(fontCallout).TextColor(k.textMuted)
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 600, TextColor: k.text})
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(step).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted})
 		// A cancel stops the target before it starts the session.
-		if ui.Button(c.Key("cancel"), locales.TeleportCancel()).Clicked() {
+		ui.Button(locales.TeleportCancel()).Key("cancel").OnClick(func() {
 			run.cancel()
-		}
+		})
 	})
 }
 
@@ -272,7 +275,7 @@ func (a *App) tabTeleportBlocked(t *Tab, h *hostConn) string {
 
 // teleportConfirm asks before a tab dropped on another host's place
 // teleports there, or tells why it cannot.
-func (a *App) teleportConfirm(c *ui.Context, k *colors) {
+func (a *App) teleportConfirm(k *colors) {
 	ask := &a.teleportAsk
 	if !ask.open || !slices.Contains(a.tabs, ask.tab) || ask.host != nil && !slices.Contains(a.hosts, ask.host) {
 		*ask = teleportAsk{}
@@ -281,27 +284,33 @@ func (a *App) teleportConfirm(c *ui.Context, k *colors) {
 	name, _ := ask.tab.label()
 	title := locales.TeleportAskTitle(name, a.hostName(ask.host))
 	reason := a.tabTeleportBlocked(ask.tab, ask.host)
-	ui.DialogBase(c, &ask.open, func(backdrop, panel ui.Element) {
-		dialogEnter(c, backdrop, panel)
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep ask.open in a *ui.Signal and pass it
+	ui.DialogBase(&ask.open, func(backdrop, panel ui.Element) {
+		dialogEnter(backdrop, panel)
 		backdrop.Background(k.backdrop)
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(title)
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, title).FontSize(fontTitle).FontWeight(700).TextColor(k.text)
+		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
+			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
 			body := reason
 			if body == "" {
 				body = locales.TeleportAskBody(a.hostName(ask.host))
 			}
-			ui.Text(c, body).FontSize(fontBody).TextColor(k.textMuted).LineHeight(1.35)
-			ui.Row(c).Gap(8).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-				if ui.Button(c, locales.TeleportCancel()).Clicked() {
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(body).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
+				// TODO(mygo 1.0): this handler changes ask.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.TeleportCancel()).OnClick(func() {
 					ask.open = false
-				}
-				if reason == "" && ui.PrimaryButton(c, locales.TeleportAskConfirm()).Clicked() {
+				})
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if reason == "" && ui.PrimaryButton(locales.TeleportAskConfirm()).Clicked() {
 					// The tab comes to the front, so that its overlay
 					// shows the step and its Cancel.
 					t, p, h := ask.tab, ask.tab.allPanes()[0], ask.host
 					ask.open = false
-					a.later(c, func() {
+					a.later(func() {
 						if i := slices.Index(a.tabs, t); i >= 0 {
 							a.selectTab(i)
 						}

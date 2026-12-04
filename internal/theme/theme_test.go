@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // TestParseDrops: a manifest with a bad hex, an unknown seed, an unknown
@@ -35,16 +35,16 @@ func TestParseDrops(t *testing.T) {
 	if m.Name != "slate" {
 		t.Errorf("name %q", m.Name)
 	}
-	if got := m.Seeds[0]; len(got) != 2 || got[BgTop] != ui.Hex("#f5f6f8") || got[Text] != ui.Hex("#1a1d21") {
+	if got := m.Seeds[0]; len(got) != 2 || got[BgTop] != style.Hex("#f5f6f8") || got[Text] != style.Hex("#1a1d21") {
 		t.Errorf("light seeds %v", got)
 	}
-	if got := m.Seeds[1]; len(got) != 1 || got[Panel] != ui.Hex("#16181d") {
+	if got := m.Seeds[1]; len(got) != 1 || got[Panel] != style.Hex("#16181d") {
 		t.Errorf("dark seeds %v", got)
 	}
-	if m.Roles[0][TabActiveBackground] != ui.Hex("#5b8def33") || m.Roles[1][TabActiveBackground] != ui.Hex("#5b8def33") {
+	if m.Roles[0][TabActiveBackground] != style.Hex("#5b8def33") || m.Roles[1][TabActiveBackground] != style.Hex("#5b8def33") {
 		t.Errorf("a plain role value is not the same in both: %v", m.Roles)
 	}
-	if m.Roles[0][TrackBackground] != ui.Hex("#ffffff80") || m.Roles[1][TrackBackground] != ui.Hex("#00000080") {
+	if m.Roles[0][TrackBackground] != style.Hex("#ffffff80") || m.Roles[1][TrackBackground] != style.Hex("#00000080") {
 		t.Errorf("a light/dark pair: %v", m.Roles)
 	}
 	if _, ok := m.Roles[0][TabSeparator]; ok {
@@ -76,7 +76,7 @@ func TestParseDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Seeds[0][Accent] != ui.Hex("#2876c8") || m.Roles[0][TitleBarBackground] != ui.Hex("#2876c8") || m.Roles[1][PaneBorder] != ui.Hex("#2876c880") {
+	if m.Seeds[0][Accent] != style.Hex("#2876c8") || m.Roles[0][TitleBarBackground] != style.Hex("#2876c8") || m.Roles[1][PaneBorder] != style.Hex("#2876c880") {
 		t.Errorf("colors of a later manifest: %v %v", m.Seeds, m.Roles)
 	}
 	if m.Metrics == nil || m.Metrics.Radius != 0.2 || m.Glass == nil || *m.Glass {
@@ -193,7 +193,7 @@ func TestParseTerminal(t *testing.T) {
 	if err != nil || len(warn) != 0 {
 		t.Fatalf("Parse: %v, warnings %q", err, warn)
 	}
-	if m.Terminal != [2]string{"Ayu Light", "Ayu"} || m.Seeds[1][Accent] != ui.Hex("#e6b450") {
+	if m.Terminal != [2]string{"Ayu Light", "Ayu"} || m.Seeds[1][Accent] != style.Hex("#e6b450") {
 		t.Errorf("terminal %q, seeds %v", m.Terminal, m.Seeds)
 	}
 	for _, tc := range []struct{ in, warn string }{
@@ -276,7 +276,7 @@ func TestInstall(t *testing.T) {
 		t.Errorf("warnings %q", warn)
 	}
 	m, _, err := Load(filepath.Join(dir, "slate.json"))
-	if err != nil || m.Seeds[1][Accent] != ui.Hex("#5b8def") {
+	if err != nil || m.Seeds[1][Accent] != style.Hex("#5b8def") {
 		t.Fatalf("installed theme %+v, %v", m, err)
 	}
 	if err := os.WriteFile(filepath.Join(src, PackFile), []byte(`not json`), 0o644); err != nil {

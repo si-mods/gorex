@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -531,7 +532,7 @@ func TestWorkingDotsAnimate(t *testing.T) {
 	for _, tc := range styles {
 		t.Run(tc.name, func(t *testing.T) {
 			prefs = settings{Animation: tc.style}
-			tt := ui.NewTester(func(c *ui.Context) { workingDots(c, ui.RGBA(120, 120, 128, 1)) }, 40, 40)
+			tt := ui.NewTester(func() { workingDots(s.RGBA(120, 120, 128, 1)) }, 40, 40)
 			tt.Frame()
 			before := slices.Clone(tt.Image().Pix)
 			tt.Advance(300 * time.Millisecond)
@@ -547,7 +548,7 @@ func TestWorkingDotsAnimate(t *testing.T) {
 		prefs = settings{}
 		unfocusedBreathing.Store(true)
 		t.Cleanup(func() { unfocusedBreathing.Store(false) })
-		tt := ui.NewTester(func(c *ui.Context) { workingDots(c, ui.RGBA(120, 120, 128, 1)) }, 40, 40)
+		tt := ui.NewTester(func() { workingDots(s.RGBA(120, 120, 128, 1)) }, 40, 40)
 		tt.Frame()
 		before := slices.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
@@ -721,9 +722,9 @@ func TestTileBounce(t *testing.T) {
 			a := &App{}
 			p := &Pane{attention: true}
 			tab := &Tab{Root: &Node{Pane: p}, Focus: p}
-			tt := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
-				a.tiles(c, k, tab)
+			tt := ui.NewTester(func() {
+				k := colorsOf()
+				a.tiles(k, tab)
 			}, 40, 40)
 			tt.Frame()
 			before := slices.Clone(tt.Image().Pix)
@@ -747,9 +748,9 @@ func TestTileBounce(t *testing.T) {
 		a := &App{}
 		p := &Pane{}
 		tab := &Tab{Root: &Node{Pane: p}, Focus: p}
-		tt := ui.NewTester(func(c *ui.Context) {
-			k := colorsOf(c)
-			a.tiles(c, k, tab)
+		tt := ui.NewTester(func() {
+			k := colorsOf()
+			a.tiles(k, tab)
 		}, 40, 40)
 		tt.Frame()
 		before := slices.Clone(tt.Image().Pix)
@@ -810,9 +811,9 @@ func TestTileBounce(t *testing.T) {
 		prefs = settings{}
 		a := &App{}
 		draw := func(tab *Tab) ([]byte, bool) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				k := colorsOf(c)
-				a.tiles(c, k, tab)
+			tt := ui.NewTester(func() {
+				k := colorsOf()
+				a.tiles(k, tab)
 			}, 40, 40)
 			tt.Frame()
 			pix := slices.Clone(tt.Image().Pix)
@@ -855,20 +856,21 @@ func TestOverlaysAnimate(t *testing.T) {
 			t.Run(tc.name+"/"+kind, func(t *testing.T) {
 				prefs = settings{Animation: tc.style}
 				open := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					anchor := ui.Box(c.Key("anchor")).Size(80, 30).Margin(20).Background(ui.Hex("#888888"))
+				tt := ui.NewTester(func() {
+					anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
 					body := func(e ui.Element) {
-						e.Width(200).Height(120).Background(ui.Hex("#d02020"))
+						e.Width(200).Height(120).Background(s.Hex("#d02020"))
 					}
 					if kind == "popover" {
-						popoverBase(c, anchor, &open, func(panel ui.Element, entering bool) {
+						popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
 							body(panel)
 						})
 						return
 					}
-					ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-						dialogEnter(c, backdrop, panel)
-						backdrop.Background(ui.RGBA(0, 0, 0, 0.4))
+					// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+					ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+						dialogEnter(backdrop, panel)
+						backdrop.Background(s.RGBA(0, 0, 0, 0.4))
 						body(panel)
 					})
 				}, 400, 300)
@@ -966,10 +968,11 @@ func TestPopoverKeyStaysOwn(t *testing.T) {
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{}
 	open, fresh := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c.Key("anchor")).Size(80, 30).Margin(20).Background(ui.Hex("#888888"))
-		popoverBase(c, anchor, &open, func(panel ui.Element, entering bool) { panel.Width(200).Height(120) })
-		next := ui.Box(c).Size(40, 40)
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+		popoverBase(anchor, &open, func(panel ui.Element, entering bool) { panel.Width(200).Height(120) })
+		next := ui.Box().Style(ui.Style{Width: 40, Height: 40})
+		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 		ui.Local(next, "probe", func() bool { fresh++; return true })
 	}, 400, 300)
 	for _, o := range []bool{false, true, false, true, false} {
@@ -989,14 +992,14 @@ func TestPopoverGatedReopenAnimates(t *testing.T) {
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{}
 	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c.Key("anchor")).Size(80, 30).Margin(20).Background(ui.Hex("#888888"))
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
 		if !open {
-			popoverIdle(c, anchor)
+			popoverIdle(anchor)
 			return
 		}
-		popoverBase(c, anchor, &open, func(panel ui.Element, entering bool) {
-			panel.Width(200).Height(120).Background(ui.Hex("#d02020"))
+		popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
+			panel.Width(200).Height(120).Background(s.Hex("#d02020"))
 		})
 	}, 400, 300)
 	shot := func() []byte { return slices.Clone(tt.Image().Pix) }
@@ -1025,16 +1028,17 @@ func TestMenuRevealStaggers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			prefs = settings{Animation: tc.style}
 			open, hit := false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				anchor := ui.Box(c.Key("anchor")).Size(80, 30).Margin(20).Background(ui.Hex("#888888"))
-				popoverBase(c, anchor, &open, func(panel ui.Element, entering bool) {
-					ui.Column(c).Children(func() {
-						menuReveal(c, ui.Box(c.Key("r0")).Size(60, 20).Background(ui.Hex("#ff0000")).Label("r0"), entering, 0)
-						b3 := ui.Box(c.Key("r3")).Size(60, 20).Background(ui.Hex("#0000ff")).Label("r3").Cursor(ui.CursorPointer)
-						if b3.Clicked() {
+			tt := ui.NewTester(func() {
+				anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+				popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
+					ui.Column().Children(func() {
+						menuReveal(ui.Box().Key("r0").Style(ui.Style{Width: 60, Height: 20, Background: s.Hex("#ff0000")}).Label("r0"), entering, 0)
+						b3 := ui.Box().Key("r3").Style(ui.Style{Width: 60, Height: 20, Background: s.Hex("#0000ff"), Cursor: s.CursorPointer}).Label("r3")
+						// TODO(mygo 1.0): this handler changes hit, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						b3.OnClick(func() {
 							hit = true
-						}
-						menuReveal(c, b3, entering, 3)
+						})
+						menuReveal(b3, entering, 3)
 					})
 				})
 			}, 400, 300)

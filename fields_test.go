@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/locales"
@@ -22,8 +23,8 @@ func TestTextFieldFocusAccent(t *testing.T) {
 		k := spaceColors(base, "green", dark)
 		want := rgba(k.accent)
 		var value string
-		tt := ui.NewTester(func(c *ui.Context) {
-			textField(c, k, &value, fieldRegular).Width(180).AutoFocus()
+		tt := ui.NewTester(func() {
+			textField(k, &value, fieldRegular).Style(ui.Style{Width: 180}).AutoFocus()
 		}, 240, 60)
 		tt.SetDark(dark)
 		for range 2 {
@@ -60,7 +61,7 @@ func TestTextFieldFocusAccent(t *testing.T) {
 }
 
 // rgba returns c as an image color.
-func rgba(c ui.Color) color.RGBA {
+func rgba(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
@@ -71,9 +72,10 @@ func TestTextFieldFocusRing(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		k := paletteOf(dark)
 		var value string
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Padding(12).Background(k.panel).Children(func() {
-				textField(c, k, &value, fieldRegular).Width(180).AutoFocus()
+		tt := ui.NewTester(func() {
+			// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Box().Style(ui.Style{Padding: s.Pad(12), Background: k.panel}).Children(func() {
+				textField(k, &value, fieldRegular).Style(ui.Style{Width: 180}).AutoFocus()
 			})
 		}, 240, 64)
 		tt.SetDark(dark)
@@ -102,9 +104,11 @@ func TestSearchFieldClear(t *testing.T) {
 	query := "nord"
 	cleared := 0
 	var focused bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Padding(8).Background(k.panel).Children(func() {
-			box, in := searchField(c.Key("s"), k, &query, fieldRegular, func() { cleared++ })
+	tt := ui.NewTester(func() {
+		// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Box().Style(ui.Style{Padding: s.Pad(8), Background: k.panel}).Children(func() {
+			// TODO(mygo 1.0): searchField no longer takes a context: give the key to the element it makes with .Key
+			box, in := searchField(k, &query, fieldRegular, func() { cleared++ })
 			box.Width(200)
 			in.Placeholder("Search")
 			focused = in.Focused()

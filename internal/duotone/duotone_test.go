@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 func TestEmbeddedIconsParseCleanly(t *testing.T) {
@@ -14,7 +14,7 @@ func TestEmbeddedIconsParseCleanly(t *testing.T) {
 	if len(names) < 8 {
 		t.Fatalf("expected at least 8 embedded icons, got %d", len(names))
 	}
-	primary := ui.Hex("#007AFF")
+	primary := style.Hex("#007AFF")
 	for _, dark := range []bool{false, true} {
 		secondary := Secondary(primary, dark)
 		for _, name := range names {
@@ -46,13 +46,13 @@ func TestEmbeddedIconsParseCleanly(t *testing.T) {
 
 func TestSecondaryColorDerivation(t *testing.T) {
 	// Upstream Kubai default: #5A76F2 at 40% over white = #BDC8FA.
-	got := Secondary(ui.Hex("#5A76F2"), false)
-	want := ui.Hex("#BDC8FA")
+	got := Secondary(style.Hex("#5A76F2"), false)
+	want := style.Hex("#BDC8FA")
 	if got != want {
 		t.Fatalf("light Secondary(#5A76F2) = %v, want %v", got, want)
 	}
 
-	dark := Secondary(ui.Hex("#3B9EFF"), true)
+	dark := Secondary(style.Hex("#3B9EFF"), true)
 	if dark.R != 0x3B || dark.G != 0x9E || dark.B != 0xFF {
 		t.Fatalf("dark Secondary RGB changed: %v", dark)
 	}
@@ -64,25 +64,25 @@ func TestSecondaryColorDerivation(t *testing.T) {
 func TestMotionInterpolation(t *testing.T) {
 	// monitor has hover-only layer a0 with rest.a = 0 and a = 1.
 	mon := Must("monitor")
-	restSVG := mon.RenderSVG(ui.Hex("#28A745"), Secondary(ui.Hex("#28A745"), false), 0, true)
+	restSVG := mon.RenderSVG(style.Hex("#28A745"), Secondary(style.Hex("#28A745"), false), 0, true)
 	if !strings.Contains(restSVG, `opacity="0"`) {
 		t.Errorf("monitor rest SVG should hide hover-only layer a0, got:\n%s", restSVG)
 	}
-	hoverSVG := mon.RenderSVG(ui.Hex("#28A745"), Secondary(ui.Hex("#28A745"), false), 1, true)
+	hoverSVG := mon.RenderSVG(style.Hex("#28A745"), Secondary(style.Hex("#28A745"), false), 1, true)
 	if strings.Contains(hoverSVG, `opacity="0"`) {
 		t.Errorf("monitor hovered SVG should reveal layer a0, got:\n%s", hoverSVG)
 	}
 
 	// sun rotates rays 45 degrees on hover.
 	sun := Must("sun")
-	sunHover := sun.RenderSVG(ui.Hex("#007AFF"), Secondary(ui.Hex("#007AFF"), false), 1, true)
+	sunHover := sun.RenderSVG(style.Hex("#007AFF"), Secondary(style.Hex("#007AFF"), false), 1, true)
 	if !strings.Contains(sunHover, "rotate(45)") {
 		t.Errorf("sun hovered SVG should rotate rays by 45 deg, got:\n%s", sunHover)
 	}
 
 	// sparkles is a square icon and applies FIT scaling (13/12).
 	sp := Must("sparkles")
-	spRest := sp.RenderSVG(ui.Hex("#AF52DE"), Secondary(ui.Hex("#AF52DE"), false), 0, true)
+	spRest := sp.RenderSVG(style.Hex("#AF52DE"), Secondary(style.Hex("#AF52DE"), false), 0, true)
 	if !strings.Contains(spRest, "scale(1.083)") {
 		t.Errorf("square icon sparkles should apply 13/12 FIT scale, got:\n%s", spRest)
 	}

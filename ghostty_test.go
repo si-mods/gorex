@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,7 +53,7 @@ palette = 3=rgb(1,2,3)
 	if c.Cursor != terminal.CursorBar || !c.NoBlink || c.Scrollback != 1000 || !c.OptionAsAlt {
 		t.Errorf("config = %+v", c)
 	}
-	if len(c.Palette) != 2 || c.Palette[1] != ui.Hex("#ff0000") || c.Palette[2] != ui.Hex("#00ff00") {
+	if len(c.Palette) != 2 || c.Palette[1] != s.Hex("#ff0000") || c.Palette[2] != s.Hex("#00ff00") {
 		t.Errorf("palette = %v", c.Palette)
 	}
 	f := c.font(12)
@@ -82,7 +83,7 @@ func TestGhosttyIncludes(t *testing.T) {
 	if len(c.Families) != 2 || c.Families[0] != "M" || c.Families[1] != "X" {
 		t.Errorf("families = %q", c.Families)
 	}
-	if c.Background == nil || *c.Background != ui.Hex("#101010") {
+	if c.Background == nil || *c.Background != s.Hex("#101010") {
 		t.Errorf("background = %v", c.Background)
 	}
 }
@@ -111,26 +112,26 @@ func TestGhosttyThemes(t *testing.T) {
 	}
 
 	l, d, opaque = parseGhostty(writeConf(t, dir, "c1", "theme = light:"+other+",dark:"+mine+"\n")).themes()
-	if !opaque || l.Background != ui.Hex("#fafafa") || d.Background != ui.Hex("#111111") {
+	if !opaque || l.Background != s.Hex("#fafafa") || d.Background != s.Hex("#111111") {
 		t.Errorf("split theme: light %v dark %v opaque %v", l.Background, d.Background, opaque)
 	}
 	l, d, _ = parseGhostty(writeConf(t, dir, "c2", "theme = "+mine+"\n")).themes()
-	if l.Background != ui.Hex("#111111") || d.Background != ui.Hex("#111111") {
+	if l.Background != s.Hex("#111111") || d.Background != s.Hex("#111111") {
 		t.Error("plain theme should set both sides")
 	}
 	// A failing theme keeps GoRex's own on that side.
 	l, d, _ = parseGhostty(writeConf(t, dir, "c3", "theme = light:"+other+",dark:no-such-theme-x\n")).themes()
-	if l.Background != ui.Hex("#fafafa") || *d != *darkTerm {
+	if l.Background != s.Hex("#fafafa") || *d != *darkTerm {
 		t.Error("failed dark theme should keep darkTerm")
 	}
 
 	// Colors go over the theme, and never change lightTerm or darkTerm.
 	before := *lightTerm
 	l, _, opaque = parseGhostty(writeConf(t, dir, "c4", "theme = "+mine+"\nbackground = #123456\ncursor-color = abc\nselection-background = #000000\nsearch-background = #010101\nsearch-foreground = #020202\nsearch-selected-background = #030303\nsearch-selected-foreground = #040404\npalette = 0=#010203\n")).themes()
-	if !opaque || l.Background != ui.Hex("#123456") || l.Foreground != ui.Hex("#eeeeee") ||
-		l.Cursor != ui.Hex("#aabbcc") || l.Selection != ui.Hex("#000000") ||
-		l.Search != ui.Hex("#010101") || l.SearchText != ui.Hex("#020202") ||
-		l.SearchSelected != ui.Hex("#030303") || l.SearchSelectedText != ui.Hex("#040404") || l.Palette[0] != ui.Hex("#010203") {
+	if !opaque || l.Background != s.Hex("#123456") || l.Foreground != s.Hex("#eeeeee") ||
+		l.Cursor != s.Hex("#aabbcc") || l.Selection != s.Hex("#000000") ||
+		l.Search != s.Hex("#010101") || l.SearchText != s.Hex("#020202") ||
+		l.SearchSelected != s.Hex("#030303") || l.SearchSelectedText != s.Hex("#040404") || l.Palette[0] != s.Hex("#010203") {
 		t.Errorf("overrides: %+v", l)
 	}
 	if *lightTerm != before {

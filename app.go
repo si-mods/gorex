@@ -13,6 +13,7 @@ import (
 	"gorex/locales"
 )
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // App is the state of a window of GoRex's, which shows a workspace.
 type App struct {
 	win *mygo.Window
@@ -227,8 +228,10 @@ func (a *App) updater() func(func()) {
 
 // later changes the tree of tabs and panes once the frame building now
 // is built, as closing what it is building would pull it from under it.
-func (a *App) later(c *ui.Context, fn func()) {
+func (a *App) later(fn func()) {
+	c := ui.Current()
 	a.post(fn)
+	// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 	c.Invalidate()
 }
 

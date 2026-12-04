@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/theme"
@@ -42,7 +43,7 @@ func TestThemeNoneKeepsPalettes(t *testing.T) {
 // theme with none leaves the built-in ink.
 func TestThemeAccentText(t *testing.T) {
 	keepTheme(t)
-	if lightColors.accentText != ui.Hex("#ffffff") || darkColors.accentText != ui.Hex("#10151c") {
+	if lightColors.accentText != style.Hex("#ffffff") || darkColors.accentText != style.Hex("#10151c") {
 		t.Fatal("the built-in accentText is not what GoRex drew before")
 	}
 	m, _, err := theme.Parse([]byte(`{"seeds":{"light":{"accent":"#f29718","accentText":"#5e3801"}}}`))
@@ -51,7 +52,7 @@ func TestThemeAccentText(t *testing.T) {
 	}
 	applyTheme(m)
 	k := paletteOf(false)
-	want := ui.Hex("#5e3801")
+	want := style.Hex("#5e3801")
 	if k.accentText != want {
 		t.Fatalf("accentText %v, want %v", k.accentText, want)
 	}
@@ -98,25 +99,25 @@ func TestThemeLayers(t *testing.T) {
 		t.Error("an unset seed lost its built-in value")
 	}
 	// 2. The theme's seeds, and the ink derive makes from them.
-	if lightTheme.panel != ui.Hex("#f5f6f8") || lightTheme.text != ui.Hex("#1a1d21") || darkTheme.accent != ui.Hex("#5b8def") {
+	if lightTheme.panel != style.Hex("#f5f6f8") || lightTheme.text != style.Hex("#1a1d21") || darkTheme.accent != style.Hex("#5b8def") {
 		t.Error("a theme seed did not apply")
 	}
-	if lightTheme.panelGlass != ink(ui.Hex("#f5f6f8"), lightInk.panelGlass) || darkTheme.panelSel != ink(ui.Hex("#5b8def"), darkInk.panelSel) {
+	if lightTheme.panelGlass != ink(style.Hex("#f5f6f8"), lightInk.panelGlass) || darkTheme.panelSel != ink(style.Hex("#5b8def"), darkInk.panelSel) {
 		t.Error("the ink did not follow the theme's seeds")
 	}
 	// 3. The theme's roles win over what derive makes.
-	if darkTheme.tabActive != ui.Hex("#5b8def33") || lightTheme.track != ui.Hex("#123456") {
+	if darkTheme.tabActive != style.Hex("#5b8def33") || lightTheme.track != style.Hex("#123456") {
 		t.Errorf("theme roles: tabActive %v, track %v", darkTheme.tabActive, lightTheme.track)
 	}
 	// 4. The user's override wins over the theme's role, and only there.
 	prefs = settings{SidebarColors: map[string]json.RawMessage{"sideBar.tabActiveBackground": json.RawMessage(`"#e8e8ee"`)}}
 	k := sidebarPalette(&darkTheme, true)
-	if k.tabActive != ui.Hex("#e8e8ee") || k.track != ui.Hex("#123456") || k.accent != ui.Hex("#5b8def") {
+	if k.tabActive != style.Hex("#e8e8ee") || k.track != style.Hex("#123456") || k.accent != style.Hex("#5b8def") {
 		t.Errorf("user layer: tabActive %v, track %v, accent %v", k.tabActive, k.track, k.accent)
 	}
 	// The pairing reads the themed palettes: a light face in the dark
 	// window gets the theme's light text.
-	if s := surface(k, roleTabActiveBackground); s.text != ui.Hex("#1a1d21") {
+	if s := surface(k, roleTabActiveBackground); s.text != style.Hex("#1a1d21") {
 		t.Errorf("a light face took text %v, want the theme's light text", s.text)
 	}
 
@@ -143,19 +144,19 @@ func TestThemeLayers(t *testing.T) {
 	applyTheme(m)
 	dk, lk := paletteOf(true), paletteOf(false)
 	for _, r := range []faceRole{roleTitleBarBackground, roleSideBarBackground} {
-		if fk, face, ok := themedFace(dk, r); !ok || face != *roleField(dk, r) || fk.text != ui.Hex("#1a1d21") {
+		if fk, face, ok := themedFace(dk, r); !ok || face != *roleField(dk, r) || fk.text != style.Hex("#1a1d21") {
 			t.Errorf("%s: a light face in the dark window: %v, text %v", r, ok, fk.text)
 		}
 	}
 	if fk, _, _ := themedFace(lk, rolePaneHeaderBackground); fk.text != darkColors.text {
 		t.Errorf("a dark header in the light window took text %v", fk.text)
 	}
-	if fk, _, _ := themedFace(dk, rolePaneHeaderBackground); fk.text != ui.Hex("#1a1d21") {
+	if fk, _, _ := themedFace(dk, rolePaneHeaderBackground); fk.text != style.Hex("#1a1d21") {
 		t.Errorf("a light header in the dark window took text %v", fk.text)
 	}
 	// Over a dark terminal in the dark window the header's palette has the
 	// dark ladder; a light header face takes the light one back.
-	if fk, _, _ := themedFace(headerColors(dk, ui.Hex("#101010")), rolePaneHeaderBackground); fk.text != ui.Hex("#1a1d21") {
+	if fk, _, _ := themedFace(headerColors(dk, style.Hex("#101010")), rolePaneHeaderBackground); fk.text != style.Hex("#1a1d21") {
 		t.Errorf("a light header over a dark terminal took text %v", fk.text)
 	}
 	// And in the light window over a dark terminal, the header's palette
@@ -163,21 +164,21 @@ func TestThemeLayers(t *testing.T) {
 	m2, _, _ := theme.Parse([]byte(`{"roles":{"paneHeader.background":"#dbe7f6"}}`))
 	applyTheme(m2)
 	lk2 := paletteOf(false)
-	if fk, _, _ := themedFace(headerColors(lk2, ui.Hex("#101010")), rolePaneHeaderBackground); fk.text != lightColors.text {
+	if fk, _, _ := themedFace(headerColors(lk2, style.Hex("#101010")), rolePaneHeaderBackground); fk.text != lightColors.text {
 		t.Errorf("a light header in the light window over a dark terminal took text %v", fk.text)
 	}
 	applyTheme(m)
-	if dk.paneBorder != ui.Hex("#2876c880") {
+	if dk.paneBorder != style.Hex("#2876c880") {
 		t.Errorf("pane.border %v", dk.paneBorder)
 	}
-	if wt := widgetTheme(&ui.Theme{}, dk); wt.Accent != ui.Hex("#f2d28a") || wt.AccentText != ui.Hex("#1a1d21") {
+	if wt := widgetTheme(&ui.Theme{}, dk); wt.Accent != style.Hex("#f2d28a") || wt.AccentText != style.Hex("#1a1d21") {
 		t.Errorf("button face %v with text %v, want the light ladder's", wt.Accent, wt.AccentText)
 	}
-	if mt := menuTheme(&ui.Theme{Accent: ui.Hex("#000001")}, dk); mt.Accent != ui.Hex("#f2d28a") {
+	if mt := menuTheme(&ui.Theme{Accent: style.Hex("#000001")}, dk); mt.Accent != style.Hex("#f2d28a") {
 		t.Errorf("the window's button face %v", mt.Accent)
 	}
 	applyTheme(nil)
-	if mt := menuTheme(&ui.Theme{Accent: ui.Hex("#000001")}, paletteOf(true)); mt.Accent != ui.Hex("#000001") {
+	if mt := menuTheme(&ui.Theme{Accent: style.Hex("#000001")}, paletteOf(true)); mt.Accent != style.Hex("#000001") {
 		t.Error("with no button.background the window's accent changed")
 	}
 }
@@ -186,7 +187,7 @@ func TestThemeLayers(t *testing.T) {
 // own field, and no two names share one.
 func TestSeedAndRoleFields(t *testing.T) {
 	var s seeds
-	seen := map[*ui.Color]bool{}
+	seen := map[*style.Color]bool{}
 	for id := range theme.NumSeeds {
 		f := seedField(&s, id)
 		if f == nil || seen[f] {
@@ -195,7 +196,7 @@ func TestSeedAndRoleFields(t *testing.T) {
 		seen[f] = true
 	}
 	var k colors
-	seenR := map[*ui.Color]bool{}
+	seenR := map[*style.Color]bool{}
 	for r := range theme.NumRoles {
 		f := roleField(&k, r)
 		if f == nil || seenR[f] {
@@ -222,7 +223,7 @@ func TestReduceTransparency(t *testing.T) {
 			saved := *want
 			for _, reduce := range []bool{false, true} {
 				var got *colors
-				tt := ui.NewTester(func(c *ui.Context) { got = colorsOf(c) }, 200, 100)
+				tt := ui.NewTester(func() { got = colorsOf() }, 200, 100)
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: reduce})
 				tt.Frame()
@@ -257,7 +258,7 @@ func TestSettingsTerminalAndAppearanceTheme(t *testing.T) {
 	if prefs.TermTheme != "Nord" || prefs.Theme != "slate" {
 		t.Fatalf("loaded terminal.theme %q, appearance.theme %q", prefs.TermTheme, prefs.Theme)
 	}
-	if paletteOf(true).accent != ui.Hex("#5b8def") || paletteOf(false).text != lightColors.text {
+	if paletteOf(true).accent != style.Hex("#5b8def") || paletteOf(false).text != lightColors.text {
 		t.Errorf("theme: dark accent %v, light text %v", paletteOf(true).accent, paletteOf(false).text)
 	}
 	saveSettings()
@@ -342,7 +343,7 @@ func TestThemeTerminal(t *testing.T) {
 	writeSettings(t, `{"appearance.theme": "ayu", "terminal.theme": "Dracula"}`)
 	prefs = settings{}
 	loadSettings()
-	if paletteOf(true).accent != ui.Hex("#e6b450") {
+	if paletteOf(true).accent != style.Hex("#e6b450") {
 		t.Error("the chrome theme did not apply")
 	}
 	if termDark.Background != ghosttyThemeOf(t, "Dracula").Background || termLight.Background != ghosttyThemeOf(t, "Dracula").Background {
@@ -353,7 +354,7 @@ func TestThemeTerminal(t *testing.T) {
 	writeSettings(t, `{}`)
 	prefs = settings{}
 	loadSettings()
-	if themeTerm != [2]string{} || ghostty.Theme != "Nord" || termDark.Background != ui.Hex("#102030") {
+	if themeTerm != [2]string{} || ghostty.Theme != "Nord" || termDark.Background != style.Hex("#102030") {
 		t.Errorf("no theme: themeTerm %q, Ghostty theme %q, background %v", themeTerm, ghostty.Theme, termDark.Background)
 	}
 }

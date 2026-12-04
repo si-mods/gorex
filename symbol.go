@@ -5,6 +5,7 @@ package main
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,21 +72,22 @@ var sfSymbols = map[string]string{
 
 // glyphIcon draws the icon named name, size DIPs square, in col: an SF
 // Symbol on macOS where one is known and present, else the embedded SVG.
-func glyphIcon(c *ui.Context, name string, size float32, col ui.Color) ui.Element {
-	return glyphIconWith(c, name, size, col, false)
+func glyphIcon(name string, size float32, col s.Color) ui.Element {
+	return glyphIconWith(name, size, col, false)
 }
 
 // glyphIconWith is glyphIcon; with natural, SF Symbols keep the relative
 // sizes they have beside each other rather than each filling its box.
-func glyphIconWith(c *ui.Context, name string, size float32, col ui.Color, natural bool) ui.Element {
+func glyphIconWith(name string, size float32, col s.Color, natural bool) ui.Element {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if src, ok := symbolFor(name, size, col, natural); ok {
-		return ui.Image(c, src).Size(size, size)
+		return ui.Image(src).Style(ui.Style{Width: s.Px(size), Height: s.Px(size)})
 	}
-	return ui.Icon(c, icon(name)).Size(size, size).TextColor(col)
+	return ui.Icon(icon(name)).Style(ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: col})
 }
 
 // glyphIn draws the icon named name in r, in col, as glyphIcon draws it.
-func glyphIn(p *ui.Painter, name string, r ui.Rect, col ui.Color) {
+func glyphIn(p *ui.Painter, name string, r ui.Rect, col s.Color) {
 	if src, ok := symbolFor(name, max(r.W, r.H), col, false); ok {
 		p.Image(src, r, ui.Contain)
 		return
@@ -96,7 +98,7 @@ func glyphIn(p *ui.Painter, name string, r ui.Rect, col ui.Color) {
 // symbolFor returns the bitmap of name's SF Symbol at size DIPs, in col,
 // or false when name has no symbol or the system does not have it. It is
 // drawn at three times that size, so that it stays sharp on any display.
-func symbolFor(name string, size float32, col ui.Color, natural bool) (ui.ImageSource, bool) {
+func symbolFor(name string, size float32, col s.Color, natural bool) (ui.ImageSource, bool) {
 	sf, ok := sfSymbols[name]
 	if !ok {
 		return nil, false

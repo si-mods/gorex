@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -160,33 +161,42 @@ func (a *App) runResume(p *Pane, cmd string) {
 
 // resumeBar is the strip over a restored pane's terminal: what the pane ran
 // before its session was lost, and the button that runs it again.
-func (a *App) resumeBar(c *ui.Context, k *colors, p *Pane) ui.Element {
+func (a *App) resumeBar(k *colors, p *Pane) ui.Element {
 	h := p.resume
-	row := ui.Row(c.Key("resume")).Height(30).Shrink(0).Padding(0, 8).Gap(8).AlignItems(ui.Center).
-		Background(k.hover).Radius(k.radius(radiusS))
+	// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("resume").Style(ui.Style{Height: 30, NoShrink: true, Padding: style.Pad(0, 8), Gap: 8, Align: style.Center, Background: k.hover, Radius: k.radius(radiusS)})
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.failed != "" {
 			msg := "did not resume: " + h.failed
-			ui.Text(c.Key("failed"), msg).FontSize(fontFootnote).TextColor(k.danger).
-				Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(msg)
+			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(msg).Key("failed").Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, Grow: 1, MinWidth: style.Px(
+				0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).Tooltip(msg)
 		} else {
-			ui.Text(c.Key("what"), locales.ResumeLastRun()).FontSize(fontSubhead).TextColor(k.textMuted).
-				Shrink(0).SingleLine()
-			ui.Text(c.Key("cmd"), h.cmd).Font(monoFamily()).FontSize(fontFootnote).TextColor(k.text.Alpha(0.8)).
-				Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(h.cmd)
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.ResumeLastRun()).Key("what").Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, NoShrink: true, MaxLines: 1})
+			// TODO(mygo 1.0): .TextColor(k.text.Alpha(0.8)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(h.cmd).Key("cmd").Style(ui.Style{Font: monoFamily(), FontSize: fontFootnote, TextColor: k.text.Alpha(0.8), Grow: 1, MinWidth: style.Px(
+				0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).Tooltip(h.cmd)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.cont != "" {
-			if ui.Button(c.Key("continue"), locales.ResumeContinue()).Tooltip(locales.ResumeContinueTip()).Clicked() {
+			ui.Button(locales.ResumeContinue()).Key("continue").Tooltip(locales.ResumeContinueTip()).OnClick(func() {
 				a.runResume(p, h.cont)
-			}
+			})
 		}
-		if ui.Button(c.Key("run"), locales.ResumeRun()).Tooltip(locales.ResumeRunTip()).Clicked() {
+		ui.Button(locales.ResumeRun()).Key("run").Tooltip(locales.ResumeRunTip()).OnClick(func() {
 			a.runResume(p, h.cmd)
-		}
-		if iconButton(c.Key("close"), k, "x", locales.ResumeDismiss(), 22, 13).Tooltip(locales.ResumeDismiss()).Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes p.resume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
+		iconButton(k, "x", locales.ResumeDismiss(), 22, 13).Tooltip(locales.ResumeDismiss()).OnClick(func() {
 			p.resume = nil
 			a.changed()
-		}
+		})
 	})
 	return row
 }

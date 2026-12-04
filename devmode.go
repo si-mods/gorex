@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/procmem"
@@ -203,7 +204,7 @@ func (a *App) devUnits() []devUnit {
 
 // devPanel draws the panel over the panes of the window, and sees to its
 // samples. Call it on the main thread, in the panes' column.
-func (a *App) devPanel(c *ui.Context, k *colors) {
+func (a *App) devPanel(k *colors) {
 	syncDevMode()
 	d := &a.dev
 	if !prefs.DeveloperMode {
@@ -225,11 +226,11 @@ func (a *App) devPanel(c *ui.Context, k *colors) {
 		}
 	}
 	m := a.devModel(time.Now())
-	ui.Row(c.Key("dev-panel")).Absolute().Top(8).Left(0).Right(0).Justify(ui.Center).AlignItems(ui.Start).PassThrough().Children(func() {
+	ui.Row().Key("dev-panel").Style(ui.Style{Position: style.Absolute, Top: 8, Left: style.Px(0), Right: style.Px(0), Justify: style.Center, Align: style.Start}).PassThrough().Children(func() {
 		if d.expanded {
-			a.devCard(c, k, m)
+			a.devCard(k, m)
 		} else {
-			a.devPill(c, k, m)
+			a.devPill(k, m)
 		}
 	})
 }
@@ -536,7 +537,7 @@ func uiMsgs() locales.Messages { return locales.In(i18n.Locale()) }
 
 // devPill is the collapsed panel: the app's memory and the slowest host's
 // ping. A click opens the card.
-func (a *App) devPill(c *ui.Context, k *colors, m devModel) {
+func (a *App) devPill(k *colors, m devModel) {
 	size := "—"
 	if m.appOK {
 		size = byteSize(int64(m.appRSS))
@@ -545,59 +546,71 @@ func (a *App) devPill(c *ui.Context, k *colors, m devModel) {
 	if m.slowestPing >= 0 {
 		text = locales.DevPill(size, m.slowestPing)
 	}
-	pill := frostPanel(chipButton(c.Key("dev-pill"), k, text, k.capsule(26), ui.Transparent).Padding(6, 12).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
+	// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
+	pill := frostPanel(chipButton(k, text, k.capsule(26), style.Transparent).Style(ui.Style{Padding: style.Pad(6, 12)}).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
 	toastShadow(pill, k)
-	if pill.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.dev.expanded, a.dev.focusCard, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	pill.OnClick(func() {
 		a.dev.expanded, a.dev.focusCard = true, true
 		a.devWake(devEveryExpanded)
-	}
+	})
 	pill.Children(func() {
-		ui.Text(c, text).FontSize(fontFootnote).FontWeight(500).TextColor(k.text).SingleLine()
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(text).Style(ui.Style{FontSize: fontFootnote, FontWeight: 500, TextColor: k.text, MaxLines: 1})
 	})
 }
 
 // devCard is the expanded panel: the three groups, the app's own process,
 // and the buttons that copy the report and fold the card.
-func (a *App) devCard(c *ui.Context, k *colors, m devModel) {
+func (a *App) devCard(k *colors, m devModel) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, h := c.Size()
 	radius := k.radius(radiusL)
-	card := frostPanel(ui.Column(c.Key("dev-card")).Width(380).MaxHeight(max(160, min(520, h-110))).Padding(10, 12).Gap(8).
-		Radius(radius).Role(ui.RoleGroup).Label(locales.DevPanelLabel()), k, radius)
+	// TODO(mygo 1.0): .MaxHeight(max(160, min(520, h-110))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(radius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	card := frostPanel(ui.Column().Key("dev-card").Style(ui.Style{Width: 380, MaxHeight: style.Px(max(160, min(520, h-110))), Padding: style.Pad(10, 12), Gap: 8, Radius: radius}).Role(ui.RoleGroup).Label(locales.DevPanelLabel()), k, radius)
 	toastShadow(card, k)
 	// The card takes the focus as it opens, so that Escape folds it.
 	card.Focusable().FocusRing(false)
 	if a.dev.focusCard {
 		a.dev.focusCard = false
+		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
 		card.Focus()
 	}
+	// TODO(mygo 1.0): an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 	card.OnShortcut(0, ui.KeyEscape, a.devFold)
 	card.Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, locales.SettingsDeveloperMode()).FontSize(fontCallout).FontWeight(600).TextColor(k.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-			if iconButton(c.Key("copy"), k, "copy", locales.DevCopy(), 22, 14).Tooltip(locales.DevCopy()).Clicked() {
+		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, NoShrink: true}).Children(func() {
+			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.SettingsDeveloperMode()).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
+			iconButton(k, "copy", locales.DevCopy(), 22, 14).Tooltip(locales.DevCopy()).OnClick(func() {
 				c.WriteClipboard(a.devReport(m, time.Now()))
 				a.toast.show(&toastMsg{kind: toastStatus, text: locales.DevCopied()})
-			}
-			if iconButton(c.Key("collapse"), k, "x", locales.DevCollapse(), 22, 14).Tooltip(locales.DevCollapse()).Clicked() {
+			})
+			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
+			iconButton(k, "x", locales.DevCollapse(), 22, 14).Tooltip(locales.DevCollapse()).OnClick(func() {
 				a.devFold()
-			}
+			})
 		})
-		ui.Text(c, devSelfText(uiMsgs(), m)).FontSize(fontFootnote).TextColor(k.textMuted).Shrink(0)
-		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Gap(10).Children(func() {
-				a.devGroup(c, k, locales.DevTabs(), len(m.tabs), func() {
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(devSelfText(uiMsgs(), m)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, NoShrink: true})
+		ui.ScrollView().Style(ui.Style{Grow: 1, MinHeight: style.Px(0)}).Children(func() {
+			ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
+				a.devGroup(k, locales.DevTabs(), len(m.tabs), func() {
 					for _, r := range m.tabs {
-						a.devTabView(c, k, r)
+						a.devTabView(k, r)
 					}
 				})
-				a.devGroup(c, k, locales.DevHosts(), len(m.hosts), func() {
+				a.devGroup(k, locales.DevHosts(), len(m.hosts), func() {
 					for _, r := range m.hosts {
-						devLine(c, k, r.name, devHostText(uiMsgs(), r, true), false)
+						devLine(k, r.name, devHostText(uiMsgs(), r, true), false)
 					}
 				})
-				a.devGroup(c, k, locales.DevPanes(), len(m.panes), func() {
+				a.devGroup(k, locales.DevPanes(), len(m.panes), func() {
 					for _, r := range m.panes {
-						devLine(c, k, r.name, devPaneText(uiMsgs(), r), false)
+						devLine(k, r.name, devPaneText(uiMsgs(), r), false)
 					}
 				})
 			})
@@ -616,11 +629,14 @@ func (a *App) devFold() {
 }
 
 // devGroup is a group of the card: its title, and its rows, or None.
-func (a *App) devGroup(c *ui.Context, k *colors, title string, n int, rows func()) {
-	ui.Column(c.Key("group-" + title)).Gap(2).Children(func() {
-		ui.Text(c, title).FontSize(fontSubhead).FontWeight(600).TextColor(k.text)
+func (a *App) devGroup(k *colors, title string, n int, rows func()) {
+	ui.Column().Key("group-" + title).Style(ui.Style{Gap: 2}).Children(func() {
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(title).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.text})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if n == 0 {
-			ui.Text(c, locales.DevNone()).FontSize(fontFootnote).TextColor(k.textMuted)
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.DevNone()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
 			return
 		}
 		rows()
@@ -628,48 +644,56 @@ func (a *App) devGroup(c *ui.Context, k *colors, title string, n int, rows func(
 }
 
 // devLine is a row of the card: a name, and a value at its end.
-func devLine(c *ui.Context, k *colors, name, value string, dim bool) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).FontSize(fontFootnote).TextColor(k.textMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+func devLine(k *colors, name, value string, dim bool) {
+	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(name).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 		col := k.text
 		if dim {
 			col = k.textMuted
 		}
-		ui.Text(c, value).FontSize(fontFootnote).TextColor(col).SingleLine().Shrink(0)
+		// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(value).Style(ui.Style{FontSize: fontFootnote, TextColor: col, MaxLines: 1, NoShrink: true})
 	})
 }
 
 // devTabView is a tab's row: its name and total, which a click opens to
 // the two parts.
-func (a *App) devTabView(c *ui.Context, k *colors, r devTabRow) {
+func (a *App) devTabView(k *colors, r devTabRow) {
 	open := a.dev.open[r.key]
-	ui.Column(c.Key("tab-" + r.key)).Gap(2).Children(func() {
+	ui.Column().Key("tab-" + r.key).Style(ui.Style{Gap: 2}).Children(func() {
 		name := r.name
 		if r.parked {
 			name += " (" + locales.DevParked() + ")"
 		}
-		row := chipButton(c.Key("head"), k, name+", "+r.total().text(), k.radius(radiusS), ui.Transparent).Border(0, ui.Transparent).Gap(6).Padding(2, 0).Expanded(open)
-		if row.Clicked() {
+		// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
+		// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
+		row := chipButton(k, name+", "+r.total().text(), k.radius(radiusS), style.Transparent).Style(ui.Style{BorderColor: style.Transparent, Gap: 6, Padding: style.Pad(2, 0)}).Expanded(open)
+		// TODO(mygo 1.0): this handler changes a.dev.open, a.dev.open[r.key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		row.OnClick(func() {
 			if a.dev.open == nil {
 				a.dev.open = map[string]bool{}
 			}
 			a.dev.open[r.key] = !open
-		}
+		})
 		row.Children(func() {
-			glyphIcon(c, map[bool]string{false: "chevron-right", true: "chevron-down"}[open], 11, k.textMuted).Shrink(0)
-			ui.Text(c, name).FontSize(fontFootnote).TextColor(k.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-			ui.Text(c, r.total().text()).FontSize(fontFootnote).TextColor(k.text).SingleLine().Shrink(0)
+			glyphIcon(map[bool]string{false: "chevron-right", true: "chevron-down"}[open], 11, k.textMuted).Style(ui.Style{NoShrink: true})
+			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(name).Style(ui.Style{FontSize: fontFootnote, TextColor: k.text, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(r.total().text()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.text, MaxLines: 1, NoShrink: true})
 		})
 		if !open {
 			return
 		}
 		msgs := uiMsgs()
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, part := range []struct {
 			label string
 			v     devVal
 		}{{msgs.DevSession(), r.session}, {msgs.DevProgram(), r.program}} {
-			ui.Box(c).Padding(0, 0, 0, 16).Children(func() {
-				devLine(c, k, part.label, devValText(msgs, part.label == msgs.DevProgram(), part.v), part.v.age > 0)
+			ui.Box().Style(ui.Style{Padding: style.Pad(0, 0, 0, 16)}).Children(func() {
+				devLine(k, part.label, devValText(msgs, part.label == msgs.DevProgram(), part.v), part.v.age > 0)
 			})
 		}
 	})

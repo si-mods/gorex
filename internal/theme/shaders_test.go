@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // TestParseShaders: the shaders key parses with its caps: a slot with a
@@ -56,7 +56,7 @@ func TestParseShaders(t *testing.T) {
 	if p := bg.Params["Tint"]; !slices.Equal(p.Nums, []float32{1, 2, 3}) {
 		t.Errorf("a list param %+v", p)
 	}
-	if p := bg.Params["Ink"]; p.Color == nil || p.Color[0] != ui.Hex("#000") || p.Color[1] != ui.Hex("#fff") {
+	if p := bg.Params["Ink"]; p.Color == nil || p.Color[0] != style.Hex("#000") || p.Color[1] != style.Hex("#fff") {
 		t.Errorf("a color param %+v", p)
 	}
 	for _, name := range []string{"Time", "bad name", "Odd"} {
@@ -124,7 +124,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		t.Errorf("source %+v", src)
 	}
 	slot := &ShaderLayer{Params: map[string]Param{
-		"Top":     {Color: &[2]ui.Color{}},
+		"Top":     {Color: &[2]style.Color{}},
 		"Pair":    {Nums: []float32{1, 2}},
 		"Weights": {Nums: []float32{1, 2, 3}},
 		"Extra":   {Nums: []float32{1}},
@@ -199,7 +199,7 @@ func TestShaderDeclarations(t *testing.T) {
 	if g := d["Grain"]; g.Kind != ParamNumber || !slices.Equal(g.Default.Nums, []float32{0.3}) || g.Min != 0 || g.Max != 1 || g.About != "Grain strength. It rises to one." {
 		t.Errorf("Grain %+v", g)
 	}
-	if c := d["Top"]; c.Kind != ParamColor || c.Default.Color == nil || c.Default.Color[0] != ui.Hex("#73b9ed") || c.Default.Color[1] != ui.Hex("#2a5d8f") {
+	if c := d["Top"]; c.Kind != ParamColor || c.Default.Color == nil || c.Default.Color[0] != style.Hex("#73b9ed") || c.Default.Color[1] != style.Hex("#2a5d8f") {
 		t.Errorf("Top %+v", c)
 	}
 	if c := d["Ink"]; c.Kind != ParamColor || c.Default.Bind == nil || c.Default.Bind.Seed != Accent || c.Default.Bind.IsRole {
@@ -293,11 +293,11 @@ func TestParseShadersV2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	color := func(b Binding, dark int) ui.Color {
+	color := func(b Binding, dark int) style.Color {
 		if b.IsRole {
-			return [2]ui.Color{ui.Hex("#010101"), ui.Hex("#020202")}[dark]
+			return [2]style.Color{style.Hex("#010101"), style.Hex("#020202")}[dark]
 		}
-		return [2]ui.Color{ui.Hex("#030303"), ui.Hex("#040404")}[dark]
+		return [2]style.Color{style.Hex("#030303"), style.Hex("#040404")}[dark]
 	}
 	got, rwarn := ResolveParams(src, &m.Shaders.Background.Layers[0], color)
 	wantResolve := []string{
@@ -328,17 +328,17 @@ func TestParseShadersV2(t *testing.T) {
 			t.Errorf("%s: no value", c.name)
 		case c.nums != nil && !slices.Equal(p.Nums, c.nums):
 			t.Errorf("%s: %v, want %v", c.name, p.Nums, c.nums)
-		case c.nums == nil && (p.Color == nil || p.Color[0] != ui.Hex(c.col[0]) || p.Color[1] != ui.Hex(c.col[1])):
+		case c.nums == nil && (p.Color == nil || p.Color[0] != style.Hex(c.col[0]) || p.Color[1] != style.Hex(c.col[1])):
 			t.Errorf("%s: %+v, want %v", c.name, p, c.col)
 		}
 	}
 	// A default bound to a seed resolves in each appearance.
 	slot := &ShaderLayer{}
 	got, _ = ResolveParams(src, slot, color)
-	if p := got["Ink"]; p.Color == nil || p.Color[0] != ui.Hex("#030303") || p.Color[1] != ui.Hex("#040404") {
+	if p := got["Ink"]; p.Color == nil || p.Color[0] != style.Hex("#030303") || p.Color[1] != style.Hex("#040404") {
 		t.Errorf("a seed default %+v", p)
 	}
-	if p := got["Top"]; p.Color == nil || p.Color[0] != ui.Hex("#73b9ed") || p.Color[1] != ui.Hex("#2a5d8f") {
+	if p := got["Top"]; p.Color == nil || p.Color[0] != style.Hex("#73b9ed") || p.Color[1] != style.Hex("#2a5d8f") {
 		t.Errorf("a light/dark default %+v", p)
 	}
 }

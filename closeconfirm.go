@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/locales"
@@ -121,23 +122,24 @@ func (a *App) endAsked() {
 
 // closeConfirm draws the popconfirm from anchor, the close button of t,
 // or of p when p is set, while it asks about closing it.
-func (a *App) closeConfirm(c *ui.Context, k *colors, anchor ui.Element, t *Tab, p *Pane) {
+func (a *App) closeConfirm(k *colors, anchor ui.Element, t *Tab, p *Pane) {
 	if !a.asking(t, p) {
-		popoverIdle(c, anchor)
+		popoverIdle(anchor)
 		return
 	}
 	// A tab's row scrolled out of the sidebar's list leaves the question
 	// to the dialog: its button is clipped.
 	if r, list := anchor.Bounds(), a.sideList; p == nil && isSidebarPlacement(tabPlacement()) && r.H > 0 && list.H > 0 &&
 		(r.Y+r.H/2 < list.Y || r.Y+r.H/2 > list.Y+list.H) {
-		popoverIdle(c, anchor)
+		popoverIdle(anchor)
 		return
 	}
 	a.closeAsk.shown = true
-	popoverBase(c, anchor, &a.closeAsk.open, func(panel ui.Element, _ bool) {
+	popoverBase(anchor, &a.closeAsk.open, func(panel ui.Element, _ bool) {
 		k := k.window() // the panel is the window's, not the tab row's face
-		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).Width(280).Padding(14).Radius(k.radius(radiusXL)), k).Border(k.borderW(), k.panelBorder), k)
-		a.closeAskBody(c, k, panel)
+		// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		popoverShadow(glassPanel(panel.Margin(8, 0, 0, 0).Width(280).Padding(14).Radius(k.radius(radiusXL)), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		a.closeAskBody(k, panel)
 	})
 	a.closeAskDone()
 }
@@ -145,7 +147,7 @@ func (a *App) closeConfirm(c *ui.Context, k *colors, anchor ui.Element, t *Tab, 
 // closeAskFallback shows the question as a dialog while no close button
 // drew it, as for the close shortcut on a pane without a header, and
 // lets it go once what it asks about is gone.
-func (a *App) closeAskFallback(c *ui.Context, k *colors) {
+func (a *App) closeAskFallback(k *colors) {
 	ask := &a.closeAsk
 	shown := ask.shown
 	ask.shown = false
@@ -156,11 +158,12 @@ func (a *App) closeAskFallback(c *ui.Context, k *colors) {
 		*ask = closeAsk{}
 		return
 	}
-	ui.DialogBase(c, &ask.open, func(backdrop, panel ui.Element) {
-		dialogEnter(c, backdrop, panel)
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep ask.open in a *ui.Signal and pass it
+	ui.DialogBase(&ask.open, func(backdrop, panel ui.Element) {
+		dialogEnter(backdrop, panel)
 		backdrop.Background(k.backdrop)
 		dialogPanel(panel, k, 320)
-		a.closeAskBody(c, k, panel)
+		a.closeAskBody(k, panel)
 	})
 	a.closeAskDone()
 }
@@ -169,7 +172,7 @@ func (a *App) closeAskFallback(c *ui.Context, k *colors) {
 // buttons. Cancel has the focus, so that keys typed on for the terminal
 // keep the session: Enter or Space cancel, and so does Escape; End
 // Session takes a click, or Tab then Enter.
-func (a *App) closeAskBody(c *ui.Context, k *colors, panel ui.Element) {
+func (a *App) closeAskBody(k *colors, panel ui.Element) {
 	ask := a.closeAsk
 	p := ask.pane
 	if p == nil {
@@ -187,17 +190,20 @@ func (a *App) closeAskBody(c *ui.Context, k *colors, panel ui.Element) {
 		body = locales.CloseRunningTab(n)
 	}
 	panel.Role(ui.RoleDialog).Label(locales.CloseRunningTitle(name))
-	ui.Column(c).Gap(8).Children(func() {
-		ui.Text(c, locales.CloseRunningTitle(name)).FontSize(fontTitle).FontWeight(700).TextColor(k.text).SingleLine().Ellipsis("…")
-		ui.Text(c, body).FontSize(fontBody).TextColor(k.textMuted).LineHeight(1.35)
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(6, 0, 0, 0).Children(func() {
-			if cancelButton(c, locales.SessionCancel()).AutoFocus().Clicked() {
+	ui.Column().Style(ui.Style{Gap: 8}).Children(func() {
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(locales.CloseRunningTitle(name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(body).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
+		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(6, 0, 0, 0)}).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.closeAsk.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			cancelButton(locales.SessionCancel()).AutoFocus().OnClick(func() {
 				a.closeAsk.open = false
-			}
-			if dangerButton(c, k, locales.CloseEndSession()).Focusable().Clicked() {
+			})
+			dangerButton(k, locales.CloseEndSession()).Focusable().OnClick(func() {
 				a.closeAsk.open = false
-				a.later(c, a.endAsked)
-			}
+				a.later(a.endAsked)
+			})
 		})
 	})
 }

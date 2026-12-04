@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gorex/internal/config"
 	"gorex/internal/iconpack"
@@ -56,7 +57,7 @@ func TestPaneProgramWithCustomIcon(t *testing.T) {
 	if got.Shell {
 		t.Fatalf("program().Shell = true, want false when custom icon is active")
 	}
-	if got.TileBg != ui.Hex("#f7f7f7") || got.TileFg != ui.Hex("#1a1a1a") {
+	if got.TileBg != style.Hex("#f7f7f7") || got.TileFg != style.Hex("#1a1a1a") {
 		t.Fatalf("tile colors = (%v, %v), want (#f7f7f7, #1a1a1a)", got.TileBg, got.TileFg)
 	}
 	if !got.TileBorder {
@@ -105,7 +106,7 @@ func TestPaneProgramWithIconPack(t *testing.T) {
 		},
 	}
 	got := p.program()
-	if got.Icon == nil || got.TileBg != ui.Hex("#7b42bc") {
+	if got.Icon == nil || got.TileBg != style.Hex("#7b42bc") {
 		t.Fatalf("expected pack icon (#7b42bc) to override OSC 7502 by default, got %+v", got)
 	}
 }
@@ -189,7 +190,7 @@ func TestOmpGradientTile(t *testing.T) {
 	if omp.TileBgGradient == nil {
 		t.Fatal("omp has no TileBgGradient")
 	}
-	if omp.TileFg != ui.Hex("#ffffff") {
+	if omp.TileFg != style.Hex("#ffffff") {
 		t.Fatalf("omp TileFg = %v, want #ffffff", omp.TileFg)
 	}
 	raw := tileImage(omp)
@@ -278,7 +279,7 @@ func TestAllBrandTilesParseAndRender(t *testing.T) {
 		}
 	}
 	hermes := programOf("hermes")
-	if hermes.TileBg != ui.Hex("#ffffff") || hermes.TileFg != ui.Hex("#000000") || !hermes.TileBorder {
+	if hermes.TileBg != style.Hex("#ffffff") || hermes.TileFg != style.Hex("#000000") || !hermes.TileBorder {
 		t.Errorf("hermes tile = (bg=%v, fg=%v, border=%v), want (#ffffff, #000000, true)", hermes.TileBg, hermes.TileFg, hermes.TileBorder)
 	}
 	hermesImg, err := png.Decode(bytes.NewReader(tileImage(hermes)))

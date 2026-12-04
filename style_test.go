@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // TestHeaderColors checks that a pane header takes the palette of its
@@ -12,18 +12,18 @@ import (
 // hovered button does not turn black on a dark header, and keeps its own
 // when the two match.
 func TestHeaderColors(t *testing.T) {
-	dark := headerColors(&lightColors, ui.Hex("#262626"))
+	dark := headerColors(&lightColors, style.Hex("#262626"))
 	if dark.text != darkColors.text || dark.iconMuted != darkColors.iconMuted || dark.hover != darkColors.hover || dark.pressed != darkColors.pressed {
 		t.Fatalf("a dark header kept the light palette: text %v, hover %v", dark.text, dark.hover)
 	}
 	if dark.accent != lightColors.accent || dark.card != lightColors.card {
 		t.Fatal("headerColors changed colors that do not read on the header")
 	}
-	light := headerColors(&darkColors, ui.Hex("#fbfbfb"))
+	light := headerColors(&darkColors, style.Hex("#fbfbfb"))
 	if light.text != lightColors.text || light.hover != lightColors.hover {
 		t.Fatalf("a light header kept the dark palette: text %v, hover %v", light.text, light.hover)
 	}
-	if got := headerColors(&lightColors, ui.Hex("#fbfbfb")); got != &lightColors {
+	if got := headerColors(&lightColors, style.Hex("#fbfbfb")); got != &lightColors {
 		t.Fatal("a header on the window's own background took another palette")
 	}
 }
@@ -31,11 +31,11 @@ func TestHeaderColors(t *testing.T) {
 // TestHeaderColorsCardBorder checks that a light window over a dark terminal
 // face draws the dark palette's card edge, not a white ring, and the reverse.
 func TestHeaderColorsCardBorder(t *testing.T) {
-	dark := headerColors(&lightColors, ui.Hex("#262626"))
+	dark := headerColors(&lightColors, style.Hex("#262626"))
 	if dark.cardBorder != darkColors.cardBorder || dark.cardBorderFocused != darkColors.cardBorderFocused {
 		t.Fatalf("a dark face kept the light card edge: %v, focused %v", dark.cardBorder, dark.cardBorderFocused)
 	}
-	light := headerColors(&darkColors, ui.Hex("#fbfbfb"))
+	light := headerColors(&darkColors, style.Hex("#fbfbfb"))
 	if light.cardBorder != lightColors.cardBorder || light.cardBorderFocused != lightColors.cardBorderFocused {
 		t.Fatalf("a light face kept the dark card edge: %v, focused %v", light.cardBorder, light.cardBorderFocused)
 	}
@@ -47,9 +47,9 @@ func TestHeaderColorsCardBorder(t *testing.T) {
 // dark palette's; the built-in faces keep their own palette's.
 func TestSurfacePairing(t *testing.T) {
 	light := darkColors
-	light.tabActive = ui.Hex("#e8e8ee")
+	light.tabActive = style.Hex("#e8e8ee")
 	s := surface(&light, roleTabActiveBackground)
-	if s.face != ui.Hex("#e8e8ee") || s.text != lightColors.text || s.textMuted != lightColors.textMuted ||
+	if s.face != style.Hex("#e8e8ee") || s.text != lightColors.text || s.textMuted != lightColors.textMuted ||
 		s.textFaint != lightColors.textFaint || s.iconMuted != lightColors.iconMuted {
 		t.Errorf("a light face in the dark palette resolved %+v, want the light ladder", s)
 	}
@@ -57,13 +57,13 @@ func TestSurfacePairing(t *testing.T) {
 		t.Errorf("on(): text %v accent %v", got.text, got.accent)
 	}
 	dark := darkColors
-	dark.tabActive = ui.Hex("#2a2a3d")
+	dark.tabActive = style.Hex("#2a2a3d")
 	if s := surface(&dark, roleTabActiveBackground); s.text != darkColors.text || s.on(&dark) != &dark {
 		t.Errorf("a dark face in the dark palette changed the ladder: %+v", s)
 	}
 	// A translucent face counts as laid over the panel.
 	wash := lightColors
-	wash.groupFace = ui.RGBA(0, 0, 0, 0.9)
+	wash.groupFace = style.RGBA(0, 0, 0, 0.9)
 	if s := surface(&wash, roleActiveGroupBackground); s.text != darkColors.text {
 		t.Errorf("a dense dark wash in the light palette kept text %v", s.text)
 	}

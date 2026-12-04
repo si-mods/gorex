@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 
 	"gorex/internal/layout"
 )
@@ -534,10 +534,10 @@ func toTerminalTheme(t *Theme) *terminal.Theme {
 
 // ParseHexColor reads "#rgb" and "#rrggbb", with or without the #, and
 // false for other forms.
-func ParseHexColor(s string) (ui.Color, bool) {
+func ParseHexColor(s string) (style.Color, bool) {
 	r, g, b, ok := layout.ParseHexRGB(s)
 	if !ok {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
-	return ui.RGB(r, g, b), true
+	return style.RGB(r, g, b), true
 }

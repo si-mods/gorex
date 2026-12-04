@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/cli"
@@ -55,7 +56,7 @@ var integrationAgents = []integrationAgentDisplay{
 	{id: "devin", name: "Devin"},
 }
 
-func (a *App) integrationsSettings(c *ui.Context, k *colors) {
+func (a *App) integrationsSettings(k *colors) {
 	if !integrationsUI.loaded {
 		refreshIntegrationsStatus()
 	}
@@ -69,50 +70,61 @@ func (a *App) integrationsSettings(c *ui.Context, k *colors) {
 		}
 	}
 
-	settingsGroup(c, k, locales.SettingsCodingAgents(), "", locales.SettingsIntegrateAgentsFoot(), func() {
+	settingsGroup(k, locales.SettingsCodingAgents(), "", locales.SettingsIntegrateAgentsFoot(), func() {
 		// Row 1: Agent brand glyph row + primary Integrate toggle, matching Rex's
 		// Coding Agents card.
-		groupRow(c, k, "integrate-agents").Gap(8).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		groupRow(k, "integrate-agents").Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Row().Style(ui.Style{Gap: 10, Align: s.Center}).Children(func() {
 				for _, ag := range integrationAgents {
 					tint := k.textMuted
 					if anyDetected && !detected[ag.id] {
 						tint = k.textFaint
 					}
-					glyphIcon(c.Key(ag.id), programOf(ag.id).Glyph, 18, tint).Tooltip(ag.name)
+					// TODO(mygo 1.0): glyphIcon no longer takes a context: give the key to the element it makes with .Key
+					glyphIcon(programOf(ag.id).Glyph, 18, tint).Tooltip(ag.name)
 				}
 			})
 			integrated := st.Integrated
-			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, locales.SettingsIntegrateAgents()).FontSize(fontBody).FontWeight(500).TextColor(k.text)
-					rowHint(c, k, locales.SettingsIntegrateAgentsHint())
+			ui.Row().Style(ui.Style{Gap: 16, Align: s.Center}).Children(func() {
+				ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Gap: 4}).Children(func() {
+					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(locales.SettingsIntegrateAgents()).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text})
+					rowHint(k, locales.SettingsIntegrateAgentsHint())
 				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if ui.Switch(c, &integrated).Label(locales.SettingsIntegrateAgents()).Changed() {
+				ui.Row().Style(ui.Style{Gap: 8, Align: s.Center, NoShrink: true}).Children(func() {
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep integrated in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+					if ui.Switch(&integrated).Label(locales.SettingsIntegrateAgents()).Changed() {
 						a.setAgentIntegration(integrated)
 					}
 				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if integrationsUI.err != "" {
-				ui.Text(c, integrationsUI.err).FontSize(fontFootnote).TextColor(k.danger).LineHeight(1.4).MaxWidth(settingsHintW)
+				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(integrationsUI.err).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.4, MaxWidth: s.Px(settingsHintW)})
 			}
 		})
 
 		// Row 2: Auto-name panes toggle for SessionStart hooks.
 		paneNaming := st.PaneNaming
-		row := groupRow(c, k, "auto-name-panes")
+		row := groupRow(k, "auto-name-panes")
 		if !st.Integrated {
 			dimmed(row, 0.55)
 		}
 		row.Children(func() {
-			rowLine(c, k, locales.SettingsAutoNamePanes(), func() {
-				sw := ui.Switch(c, &paneNaming).Label(locales.SettingsAutoNamePanes()).Disabled(!st.Integrated)
+			rowLine(k, locales.SettingsAutoNamePanes(), func() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep paneNaming in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				sw := ui.Switch(&paneNaming).Label(locales.SettingsAutoNamePanes()).Disabled(!st.Integrated)
+				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 				if sw.Changed() {
 					a.setAgentPaneNaming(paneNaming)
 				}
 			})
-			rowHint(c, k, locales.SettingsAutoNamePanesHint())
+			rowHint(k, locales.SettingsAutoNamePanesHint())
 		})
 	})
 }

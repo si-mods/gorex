@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/config"
@@ -193,7 +194,7 @@ func packProgram(pd *ext.PaneDef) program {
 	if glyph == "" {
 		glyph = "app-window"
 	}
-	return program{Name: pd.Title, Glyph: glyph, TileGlyph: glyph, TileBg: ui.Hex("#8a919c"), TileFg: ui.Hex("#ffffff")}
+	return program{Name: pd.Title, Glyph: glyph, TileGlyph: glyph, TileBg: style.Hex("#8a919c"), TileFg: style.Hex("#ffffff")}
 }
 
 // extCallers resolves the page that called a bound method to the pane it
@@ -484,18 +485,18 @@ func (e *extPane) opaqueTiled() bool {
 	return e.def.OpaqueTiled == nil || *e.def.OpaqueTiled
 }
 func (e *extPane) badge() bool { return false }
-func (e *extPane) headerActions(*App, *ui.Context, *colors, *Tab, *Pane) {
+func (e *extPane) headerActions(*App, *colors, *Tab, *Pane) {
 }
-func (e *extPane) header(*App, *ui.Context, *colors, *Tab, *Pane, bool, bool) bool {
+func (e *extPane) header(*App, *colors, *Tab, *Pane, bool, bool) bool {
 	return false
 }
 
 // body shows the pack's page, and its web slot under it when the
 // manifest declares one, or a word about why it shows none.
-func (e *extPane) body(a *App, c *ui.Context, k *colors, t *Tab, p *Pane) {
+func (e *extPane) body(a *App, k *colors, t *Tab, p *Pane) {
 	e.captureEnv(k)
 	if e.web == nil {
-		emptyPage(c, k, func(p *ui.Painter, r ui.Rect, k *colors) {
+		emptyPage(k, func(p *ui.Painter, r ui.Rect, k *colors) {
 			glyphIn(p, "app-window", ui.Rect{X: r.X + r.W/2 - 12, Y: r.Y + r.H/2 - 12, W: 24, H: 24}, k.textFaint)
 		}, e.def.Title, locales.PaneExtMissingHint(), emptyAction{}, emptyAction{})
 		return
@@ -517,19 +518,23 @@ func (e *extPane) body(a *App, c *ui.Context, k *colors, t *Tab, p *Pane) {
 			a.pageHover = p
 		}
 	}
-	wv := ui.WebView(c, e.web)
+	wv := ui.WebView(e.web)
 	if e.slot == nil {
+		// TODO(mygo 1.0): .MinHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		wv.Grow(1).MinHeight(0)
 	} else {
 		h := e.def.ChromeHeight
 		if h <= 0 {
 			h = headerH
 		}
+		// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		wv.Height(h)
 	}
 	focus(wv, e.web)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if e.slot != nil {
-		sv := ui.WebView(c, e.slot).Grow(1).MinHeight(0)
+		sv := ui.WebView(e.slot).Style(ui.Style{Grow: 1, MinHeight: style.Px(0)})
 		focus(sv, e.slot)
 	}
 }
@@ -548,14 +553,14 @@ func (e *extPane) captureEnv(k *colors) {
 }
 
 // uiHex is c as "#rrggbb".
-func uiHex(c ui.Color) string {
+func uiHex(c style.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
 // cIsDark reads a dark palette off the colors: a surface darker than its
 // text is a dark chrome's.
 func cIsDark(k *colors) bool {
-	lum := func(c ui.Color) float64 {
+	lum := func(c style.Color) float64 {
 		return 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
 	}
 	return lum(k.surface) < lum(k.text)

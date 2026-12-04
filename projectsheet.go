@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -634,7 +635,8 @@ func resolvePastedPath(prev, next string) string {
 // projectSheetView draws the sheet while it is open: the command
 // palette's shell — the window dimmed, a glass panel dropped from the
 // top — over T3 Code's add-project browser.
-func (a *App) projectSheetView(c *ui.Context, k *colors) {
+func (a *App) projectSheetView(k *colors) {
+	c := ui.Current()
 	s := &a.sheet
 	if !s.open {
 		return
@@ -648,29 +650,34 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 	a.listSheet()
 	title := locales.ProjectSheetTitleOn(a.hostName(s.host))
 	was := s.open
-	anim := motion(c)
+	anim := motion()
 	fresh := s.fresh
 	s.fresh = false
 	if fresh && anim != nil {
 		// The frame after this one starts them moving.
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame()
 	}
-	ui.DialogBase(c.Key("project-sheet"), &s.open, func(backdrop, panel ui.Element) {
-		backdrop.Justify(ui.Start).Padding(paletteDrop, 0, 0, 0).Background(k.backdrop)
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep s.open in a *ui.Signal and pass it
+	ui.DialogBase(&s.open, func(backdrop, panel ui.Element) {
+		backdrop.Justify(style.Start).Padding(paletteDrop, 0, 0, 0).Background(k.backdrop)
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		winW, winH := c.Size()
 		panel.Width(min(560, winW-24)).MaxHeight(min(440, winH-24)).Radius(k.radius(paletteR))
 		frostPanel(panel, k, k.radius(paletteR))
-		dialogShadow(panel, k).Clip().Role(ui.RoleDialog).Label(title)
+		dialogShadow(panel, k).Style(ui.Style{Overflow: style.Clip}).Role(ui.RoleDialog).Label(title)
 		if anim != nil {
-			dialogMotion(c, backdrop, panel, fresh)
+			dialogMotion(backdrop, panel, fresh)
 		}
 		// The field the browser is: the folder's glyph, the text, and
 		// the Add button at its end.
-		ui.Row(c).Padding(12, 16).Gap(10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(k.panelBorder).Children(func() {
-			glyphIcon(c, "folder-plus", 17, k.textMuted)
+		// TODO(mygo 1.0): .BorderColor(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Row().Style(ui.Style{Padding: style.Pad(12, 16), Gap: 10, Align: style.Center, Borders: style.Pad(0, 0, 1, 0), BorderColor: k.panelBorder}).Children(func() {
+			glyphIcon("folder-plus", 17, k.textMuted)
 			// The cell the field and its path overlay share.
-			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				in := borderlessField(c.Key("project-path"), k, &s.path).Grow(1).MinWidth(0).FontSize(fontTitle).Padding(0, 4).
+			ui.Row().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center}).Children(func() {
+				// TODO(mygo 1.0): borderlessField no longer takes a context: give the key to the element it makes with .Key
+				in := borderlessField(k, &s.path).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), FontSize: fontTitle, Padding: style.Pad(0, 4)}).
 					Label(locales.ProjectSheetPath()).Placeholder(locales.ProjectSheetPathHint()).AutoFocus()
 				focused := in.Focused()
 				if focused && (!s.pathFocused || s.caretEnd) {
@@ -680,6 +687,7 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 				}
 				s.pathFocused, s.caretEnd = focused, false
 				if s.focusPath && !focused {
+					// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
 					in.Focus()
 				}
 				s.focusPath = false
@@ -688,7 +696,7 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 					case k.Key == ui.KeyEnter:
 						if k.Mods&(ui.Cmd|ui.Ctrl) != 0 || !s.openSel() {
 							// ⌘/Ctrl+Enter submits over a highlighted row.
-							a.later(c, a.sheetSubmit)
+							a.later(a.sheetSubmit)
 						}
 						return true
 					case k.Key == ui.KeyTab && k.Mods == 0:
@@ -706,17 +714,20 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 				if focused || s.path == "" {
 					return
 				}
-				in.TextColor(ui.Transparent)
+				// TODO(mygo 1.0): .TextColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				in.TextColor(style.Transparent)
 				// Over the field, where its text is: its padding and border.
-				ui.Row(c).Absolute().Left(4).Right(4).Top(0).Bottom(0).AlignItems(ui.Center).PassThrough().Children(func() {
-					ui.Text(c, s.path).FontSize(fontTitle).TextColor(k.text).SingleLine().TruncateStart().MinWidth(0)
+				ui.Row().Style(ui.Style{Position: style.Absolute, Left: 4, Right: 4, Top: style.Px(0), Bottom: style.Px(0), Align: style.Center}).PassThrough().Children(func() {
+					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+					ui.Text(s.path).Style(ui.Style{FontSize: fontTitle, TextColor: k.text, MaxLines: 1, MinWidth: style.Px(0)}).TruncateStart()
 				})
 			})
-			a.sheetAddButton(c, k)
+			a.sheetAddButton(k)
 		})
-		a.sheetList(c, k, anim, fresh)
-		a.sheetFoot(c, k)
-	})
+		a.sheetList(k, anim, fresh)
+		a.sheetFoot(k)
+	}).Key("project-sheet")
+
 	if was && !s.open {
 		if t := a.tab(); t != nil && a.focusReq == nil {
 			a.focusReq = t.Focus
@@ -728,25 +739,29 @@ func (a *App) projectSheetView(c *ui.Context, k *colors) {
 // something: the hosts to pick among when there is more than one — this
 // machine's name else — and the system's folder panel on the right, as
 // the palette's "Open in Finder" action.
-func (a *App) sheetFoot(c *ui.Context, k *colors) {
+func (a *App) sheetFoot(k *colors) {
 	s := &a.sheet
 	choose := s.host == nil && a.win != nil
 	if len(a.allHosts()) <= 1 && !choose {
 		return
 	}
-	ui.Row(c).Padding(6, 10).Gap(6).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(k.panelBorder).Children(func() {
+	// TODO(mygo 1.0): .BorderColor(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	ui.Row().Style(ui.Style{Padding: style.Pad(6, 10), Gap: 6, Align: style.Center, Borders: style.Pad(1, 0, 0, 0), BorderColor: k.panelBorder}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.allHosts()) > 1 {
-			a.sheetHosts(c, k)
+			a.sheetHosts(k)
 		} else {
 			name, _, glyph := a.hostIdentity()
-			glyphIcon(c, glyph, 13, k.textMuted)
-			ui.Text(c, name).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine()
+			glyphIcon(glyph, 13, k.textMuted)
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(name).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1})
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if choose {
-			if ui.Button(c, locales.ProjectSheetChoose()).Clicked() {
+			ui.Button(locales.ProjectSheetChoose()).OnClick(func() {
 				a.chooseFolder()
-			}
+			})
 		}
 	})
 }
@@ -754,8 +769,9 @@ func (a *App) sheetFoot(c *ui.Context, k *colors) {
 // sheetHosts are the hosts the sheet can browse: this machine and the
 // saved hosts, one chosen. One that is offline shows, dimmed, and cannot
 // be chosen.
-func (a *App) sheetHosts(c *ui.Context, k *colors) {
-	ui.Row(c).Gap(6).Wrap().Role(ui.RoleRadioGroup).Label(locales.ProjectSheetHost()).Children(func() {
+func (a *App) sheetHosts(k *colors) {
+	ui.Row().Style(ui.Style{Gap: 6, Wrap: true}).Role(ui.RoleRadioGroup).Label(locales.ProjectSheetHost()).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, h := range a.allHosts() {
 			name, on := a.hostName(h), pickable(h)
 			glyph := ""
@@ -765,29 +781,38 @@ func (a *App) sheetHosts(c *ui.Context, k *colors) {
 				glyph = h.remoteGlyph()
 			}
 			chosen := a.sheet.host == h
-			b := ui.Row(c.Key("sheet-host-"+hostKey(h))).Height(28).Padding(0, 10).Gap(6).Radius(k.capsule(28)).AlignItems(ui.Center).
-				Role(ui.RoleRadio).Checked(chosen).Label(name).Border(k.borderW(), k.panelBorder).Focusable()
+			// TODO(mygo 1.0): .Radius(k.capsule(28)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			b := ui.Row().Key("sheet-host-" + hostKey(h)).Style(ui.Style{Height: 28, Padding: style.Pad(0, 10), Gap: 6, Radius: k.capsule(28), Align: style.Center, BorderWidth: k.borderW(), BorderColor: k.panelBorder}).Role(ui.RoleRadio).Checked(chosen).Label(name).Focusable()
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			switch {
 			case chosen:
+				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				b.Background(k.hover).Border(1, k.accent)
 			case on && b.Pressed():
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				b.Background(k.pressed)
 			case on && b.Hovered():
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				b.Background(k.hover)
 			}
 			if on {
-				b.Cursor(ui.CursorPointer)
-				if b.Clicked() {
+				// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				b.Cursor(style.CursorPointer)
+				b.OnClick(func() {
 					a.pickHost(h)
-				}
+				})
 			} else {
 				label, _, _ := hostStatus(h)
 				b.Disabled(true).Tooltip(label)
 				dimmed(b, 0.45)
 			}
 			b.Children(func() {
-				glyphIcon(c, glyph, 14, k.textMuted).Shrink(0)
-				ui.Text(c, name).FontSize(fontCallout).TextColor(k.text).SingleLine()
+				glyphIcon(glyph, 14, k.textMuted).Style(ui.Style{NoShrink: true})
+				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(name).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxLines: 1})
 			})
 		}
 	})
@@ -797,7 +822,8 @@ func (a *App) sheetHosts(c *ui.Context, k *colors) {
 // palette's rows: ".." for the parent first, then the folders the leaf
 // keeps under "Directories". A click opens a folder, Enter takes the
 // field's path, and a leaf that names no folder creates it.
-func (a *App) sheetList(c *ui.Context, k *colors, anim *ui.Animation, fresh bool) {
+func (a *App) sheetList(k *colors, anim *ui.Animation, fresh bool) {
+	c := ui.Current()
 	s := &a.sheet
 	r, win := s.res, s.windows()
 	say := ""
@@ -832,16 +858,19 @@ func (a *App) sheetList(c *ui.Context, k *colors, anim *ui.Animation, fresh bool
 			listH += 22
 		}
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, winH := c.Size()
-	ui.Scroll(c.Key("folder-list")).Height(min(float32(listH+12), min(384, max(120, winH-160)))).Padding(palettePad).
+	// TODO(mygo 1.0): .Height(min(float32(listH+12), min(384, max(120, winH-160)))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	ui.ScrollView().Key("folder-list").Style(ui.Style{Height: style.Px(min(float32(listH+12), min(384, max(120, winH-160)))), Padding: style.Pad(palettePad)}).
 		Label(locales.ProjectSheetDirectories()).Children(func() {
 		if say != "" {
-			emptyMenu(c, k, "sheet-empty", say)
+			emptyMenu(k, "sheet-empty", say)
 			return
 		}
-		ui.Column(c).Role(ui.RoleList).Label(locales.ProjectSheetDirectories()).Children(func() {
-			ui.Row(c).Height(28).Padding(8, 10, 0, 10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.ProjectSheetDirectories()).FontSize(fontFootnote).FontWeight(600).TextColor(k.textMuted)
+		ui.Column().Role(ui.RoleList).Label(locales.ProjectSheetDirectories()).Children(func() {
+			ui.Row().Style(ui.Style{Height: 28, Padding: style.Pad(8, 10, 0, 10), Align: style.Center}).Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.ProjectSheetDirectories()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
 			})
 			reveal := s.reveal
 			s.reveal = false
@@ -849,50 +878,62 @@ func (a *App) sheetList(c *ui.Context, k *colors, anim *ui.Animation, fresh bool
 			if win && r.Path == rex.DirTop {
 				glyph = "hard-drive"
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, e := range es {
 				sel := i == s.sel
 				key, icon, name, label := "dir-"+e.name, glyph, e.name, e.name
 				if e.up {
 					key, icon, name, label = "dir-up", "corner-left-up", "..", locales.ProjectSheetUp()
 				}
-				row := ui.Row(c.Key(key)).Height(34).Padding(0, 10).Gap(10).Radius(concentric(k.radius(paletteR), 1+palettePad)).AlignItems(ui.Center).
-					Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(label).AccessSelected(sel)
+				// TODO(mygo 1.0): .Radius(concentric(k.radius(paletteR), 1+palettePad)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				row := ui.Row().Key(key).Style(ui.Style{Height: 34, Padding: style.Pad(0, 10), Gap: 10, Radius: concentric(k.radius(paletteR), 1+palettePad), Align: style.Center, Cursor: style.CursorPointer}).Role(ui.RoleListItem).Label(label).AccessSelected(sel)
 				if anim != nil {
-					pose := ui.Pose{}
+					pose := style.Pose{}
 					if fresh {
 						pose = paletteRowFrom
 					}
 					// The rows past the first paletteStagger come in
 					// with the last of those, not before them.
 					delay := time.Duration(min(i, paletteStagger-1)) * 15 * time.Millisecond
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					row.AnimatePose(pose, ui.Animation{Spring: anim.Spring, Delay: delay})
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				switch {
 				case sel:
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					row.Background(k.panelSel)
 					if reveal {
+						// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 						row.ScrollIntoView()
 					}
 				case row.Hovered():
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					row.Background(k.hover)
 				}
-				if row.Clicked() {
+				row.OnClick(func() {
 					s.activate(e)
-				}
+				})
 				row.Children(func() {
-					glyphIcon(c, icon, 15, k.textMuted).Shrink(0)
-					ui.RichText(c, titleSpans(name, 13.5, 500, k.text)...).Label(label).SingleLine().Ellipsis("…").MinWidth(0)
+					glyphIcon(icon, 15, k.textMuted).Style(ui.Style{NoShrink: true})
+					ui.Spans(titleSpans(name, 13.5, 500, k.text)).Label(label).Style(ui.Style{MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 				})
 			}
 			// A leaf that names no folder creates it on Enter.
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if s.willCreate() {
-				ui.Text(c, locales.ProjectSheetCreateHint()).FontSize(fontFootnote).TextColor(k.textMuted).Padding(6, 10, 2, 10)
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.ProjectSheetCreateHint()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Padding: style.Pad(6, 10, 2, 10)})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if s.makeErr != "" {
-				ui.Text(c, s.makeErr).FontSize(fontFootnote).TextColor(k.textMuted).Padding(0, 10, 2, 10)
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(s.makeErr).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Padding: style.Pad(0, 10, 2, 10)})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if r.More {
-				ui.Text(c, locales.ProjectSheetMore(rex.DirListMax)).FontSize(fontFootnote).TextColor(k.textMuted).Padding(6, 10)
+				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.ProjectSheetMore(rex.DirListMax)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Padding: style.Pad(6, 10)})
 			}
 		})
 	})
@@ -902,7 +943,7 @@ func (a *App) sheetList(c *ui.Context, k *colors, anim *ui.Animation, fresh bool
 // Code's CommandPaletteSubmitButton: "Add" for the folder the path
 // names, "Create & Add" for one it creates, and the key that submits —
 // Enter, or ⌘/Ctrl+Enter while a row is highlighted.
-func (a *App) sheetAddButton(c *ui.Context, k *colors) {
+func (a *App) sheetAddButton(k *colors) {
 	s := &a.sheet
 	label := locales.ProjectSheetAdd()
 	if s.making {
@@ -918,17 +959,23 @@ func (a *App) sheetAddButton(c *ui.Context, k *colors) {
 	if s.sel >= 0 {
 		kbd = mod + "↩"
 	}
-	b := chipButton(c.Key("add"), k, label, concentric(k.radius(radiusM), 3), ui.Transparent).
-		Shrink(0).Margin(0, 6, 0, 0).Height(22).Padding(0, 8).Gap(4)
+	// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
+	b := chipButton(k, label, concentric(k.radius(radiusM), 3), style.Transparent).
+		Style(ui.Style{NoShrink: true, Margin: style.Pad(0, 6, 0, 0), Height: 22, Padding: style.Pad(0, 8), Gap: 4})
 	if !s.canSubmit() {
-		b.Background(ui.Transparent).Cursor(ui.CursorDefault).Disabled(true)
+		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		b.Background(style.Transparent).Cursor(style.CursorDefault).Disabled(true)
 		dimmed(b, 0.45)
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if s.canSubmit() && b.Clicked() {
-		a.later(c, a.sheetSubmit)
+		a.later(a.sheetSubmit)
 	}
 	b.Children(func() {
-		ui.Text(c, label).FontSize(fontCallout).FontWeight(500).TextColor(k.text).SingleLine()
-		ui.Text(c, kbd).FontSize(fontFootnote).TextColor(k.textMuted).SingleLine()
+		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(label).Style(ui.Style{FontSize: fontCallout, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(kbd).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1})
 	})
 }

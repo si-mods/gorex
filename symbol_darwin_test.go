@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ import (
 // says so rather than drawing nothing.
 func TestSFSymbolsOfTheIcons(t *testing.T) {
 	for _, name := range []string{"xmark", "gearshape", "sidebar.leading", "rectangle.split.2x1", "terminal"} {
-		src, ok := sfGlyphAt(name, 48, ui.Hex("#ffffff"), false)
+		src, ok := sfGlyphAt(name, 48, s.Hex("#ffffff"), false)
 		if !ok {
 			t.Fatalf("%s: the system draws no such symbol", name)
 		}
@@ -23,7 +24,7 @@ func TestSFSymbolsOfTheIcons(t *testing.T) {
 			t.Fatalf("%s: %dx%d pixels, want 48x48", name, w, h)
 		}
 	}
-	if _, ok := sfGlyphAt("no.symbol.of.that.name", 48, ui.Hex("#ffffff"), false); ok {
+	if _, ok := sfGlyphAt("no.symbol.of.that.name", 48, s.Hex("#ffffff"), false); ok {
 		t.Fatal("a name the system has not drew as a symbol")
 	}
 }
@@ -44,7 +45,7 @@ func TestSFSymbolCoverage(t *testing.T) {
 	if lit == 0 || lit == 64*64 {
 		t.Fatalf("%d of %d pixels lit", lit, 64*64)
 	}
-	col := ui.RGBA(0xff, 0x40, 0x20, 0.5)
+	col := s.RGBA(0xff, 0x40, 0x20, 0.5)
 	tinted := tint(coverage, col)
 	for i := range 64 * 64 {
 		a, r := tinted.Pix[i*4+3], tinted.Pix[i*4+0]
@@ -124,11 +125,11 @@ func resetSFCaches(t *testing.T) {
 func TestSFSymbolMaskCacheReusedAcrossColors(t *testing.T) {
 	resetSFCaches(t)
 
-	colors := []ui.Color{
-		ui.Hex("#ffffff"),
-		ui.Hex("#ff4020"),
-		ui.Hex("#20a0ff"),
-		ui.RGBA(0x40, 0xc0, 0x80, 0.5),
+	colors := []s.Color{
+		s.Hex("#ffffff"),
+		s.Hex("#ff4020"),
+		s.Hex("#20a0ff"),
+		s.RGBA(0x40, 0xc0, 0x80, 0.5),
 	}
 	before := sfRasterCalls.Load()
 	var first ui.ImageSource
@@ -186,7 +187,7 @@ func TestSFSymbolCacheBounded(t *testing.T) {
 
 	// 10 distinct colors for one mask: tinted cache stays <= 4, mask cache stays 1.
 	for i := range 10 {
-		col := ui.RGBA(uint8(i*25), 0x80, 0xff, 1)
+		col := s.RGBA(uint8(i*25), 0x80, 0xff, 1)
 		if _, ok := sfGlyphAt("xmark", 48, col, false); !ok {
 			t.Fatalf("color %d: sfGlyphAt returned false", i)
 		}
@@ -204,7 +205,7 @@ func TestSFSymbolCacheBounded(t *testing.T) {
 	// 6 distinct sizes: mask cache stays <= 3 and tinted cache stays <= 4.
 	for i := range 6 {
 		px := 16 + i*4
-		if _, ok := sfGlyphAt("xmark", px, ui.Hex("#ffffff"), false); !ok {
+		if _, ok := sfGlyphAt("xmark", px, s.Hex("#ffffff"), false); !ok {
 			t.Fatalf("px=%d: sfGlyphAt returned false", px)
 		}
 		sfMu.Lock()

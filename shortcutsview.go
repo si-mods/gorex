@@ -103,10 +103,14 @@ func (a *App) stopRecording() {
 }
 
 // recordShortcut takes the next key press for the command being recorded.
-func (a *App) recordShortcut(c *ui.Context) {
+func (a *App) recordShortcut() {
+	c := ui.Current()
 	if shortcutsUI.recording == nil {
 		return
 	}
+	// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+	// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if c.Shortcut(0, ui.KeyEscape) {
 		a.stopRecording()
 		return
@@ -357,8 +361,8 @@ func otherKeyLabel(k ui.Key) string {
 }
 
 // resetAllButton is the keyboard section's reset.
-func resetAllButton(a *App, c *ui.Context, enabled bool) {
-	if ui.Button(c, locales.SettingsResetAll()).Disabled(!enabled).Clicked() {
+func resetAllButton(a *App, enabled bool) {
+	ui.Button(locales.SettingsResetAll()).Disabled(!enabled).OnClick(func() {
 		a.resetAllShortcuts()
-	}
+	})
 }

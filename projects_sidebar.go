@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -97,18 +98,19 @@ func (a *App) projectsOf(h *hostConn, space string) (recent, older []*Workspace)
 // host shown, as a section header, then its projects of the space, flush
 // with it, those not used for olderAfter under Older, the adoptions that
 // wait for it, and its tabs with no project, as a group like a project.
-func (a *App) projectsList(c *ui.Context, k *colors) {
+func (a *App) projectsList(k *colors) {
 	if a.st == nil {
 		tabs := slices.Clone(a.tabs)
 		reserve := tilesReserve(tabs)
 		for i, t := range tabs {
-			a.sidebarTab(c, k, i, t, reserve, false)
+			a.sidebarTab(k, i, t, reserve, false)
 		}
 		return
 	}
 	space := shownSpace()
 	reserve := tilesReserve(a.tabs)
 	shown := 0
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, h := range a.allHosts() {
 		if !a.hostShown(h, space) {
 			continue
@@ -119,27 +121,27 @@ func (a *App) projectsList(c *ui.Context, k *colors) {
 			np := a.st.noProjectOf(h)
 			npShown := np != nil && (np.tabCount() > 0 || np == a.ws)
 			for _, w := range recent {
-				a.projectGroup(c, k, w, reserve)
+				a.projectGroup(k, w, reserve)
 			}
 			if len(older) > 0 {
 				key := openKey(h, "older")
 				open := rowOpen(key, false)
-				if a.foldRow(c, k, key, locales.ProjectsOlder(), fmt.Sprint(len(older)), open, reserve) {
+				if a.foldRow(k, key, locales.ProjectsOlder(), fmt.Sprint(len(older)), open, reserve) {
 					setRowOpen(key, !open)
 				}
 				if open {
 					for _, w := range older {
-						a.projectGroup(c, k, w, reserve)
+						a.projectGroup(k, w, reserve)
 					}
 				}
 			}
 			for _, ad := range a.st.waitingOn(h) {
-				a.waitingRow(c, k, h, ad, reserve)
+				a.waitingRow(k, h, ad, reserve)
 			}
 			// Tabs with no project shows while it has a tab, or the
 			// window shows it.
 			if npShown {
-				a.projectGroup(c, k, np, reserve)
+				a.projectGroup(k, np, reserve)
 			}
 		}
 		// sidebar.groupBy "flat" lists every host's items without the
@@ -148,20 +150,23 @@ func (a *App) projectsList(c *ui.Context, k *colors) {
 			items()
 			continue
 		}
-		ui.Column(c.Key("host-body-"+hostKey(h))).Gap(rowGap).Padding(0, 0, 10, 0).Children(func() {
-			a.hostHeader(c, k, h)
+		ui.Column().Key("host-body-" + hostKey(h)).Style(ui.Style{Gap: rowGap, Padding: style.Pad(0, 0, 10, 0)}).Children(func() {
+			a.hostHeader(k, h)
 			items()
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if shown == 0 {
-		ui.Column(c.Key("space-no-hosts")).Gap(8).Padding(20, 12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.SpaceNoHosts()).FontSize(fontFootnote).TextColor(k.textMuted)
-			if linkButton(c.Key("space-no-hosts-edit"), k, locales.SpaceEdit()).Clicked() {
-				a.later(c, func() {
+		ui.Column().Key("space-no-hosts").Style(ui.Style{Gap: 8, Padding: style.Pad(20, 12), Align: style.Center}).Children(func() {
+			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.SpaceNoHosts()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+			// TODO(mygo 1.0): linkButton no longer takes a context: give the key to the element it makes with .Key
+			linkButton(k, locales.SpaceEdit()).OnClick(func() {
+				a.later(func() {
 					a.spaces.dialog, a.spaces.names = "edit", map[string]string{}
 					a.spaces.editHosts, a.spaces.editHostsOpen = space, true
 				})
-			}
+			})
 		})
 	}
 }
@@ -174,49 +179,66 @@ const hostHeaderH = 24
 // state's dot, "offline" while it is away, and the + that makes a project
 // there (the folder sheet on that host). Its menu renames it (its alias)
 // and opens a tab with no project there. A host away is greyed.
-func (a *App) hostHeader(c *ui.Context, k *colors, h *hostConn) {
+func (a *App) hostHeader(k *colors, h *hostConn) {
 	name, key := a.hostName(h), hostKey(h)
 	away := h != nil && h.current() == nil
-	row := ui.Row(c.Key("host-"+key)).Height(hostHeaderH).Shrink(0).Padding(4, 4, 0, 8).Gap(6).AlignItems(ui.Center).
+	row := ui.Row().Key("host-" + key).Style(ui.Style{Height: style.Px(hostHeaderH), NoShrink: true, Padding: style.Pad(4, 4, 0, 8), Gap: 6, Align: style.Center}).
 		Role(ui.RoleHeading).Label(name)
-	if anim := motion(c); anim != nil {
+	if anim := motion(); anim != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		row.Transition(ui.ElementTransition{Animation: anim, Position: true})
 	}
 	// A tab of another host's dropped on it asks to teleport there.
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, ok := ui.Drop[*Tab](row); ok && teleportsTo(dragged, h) {
 		a.askTeleport(dragged, h)
 	}
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, over := ui.DragOver[*Tab](row); over && teleportsTo(dragged, h) {
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Radius(pillRadius(k, hostHeaderH, k.radius(radiusM))).Border(1.5, k.busy.Alpha(0.6))
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.hostMenu(m, h) })
 	row.Children(func() {
-		ui.Text(c, strings.ToUpper(name)).FontSize(sidebarFont(fontCaption)).FontWeight(700).TextColor(k.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
-		dot := ui.Box(c).Size(6, 6).Radius(k.capsule(6)).Shrink(0)
+		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(strings.ToUpper(name)).Style(ui.Style{FontSize: sidebarFont(fontCaption), FontWeight: 700, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+		// TODO(mygo 1.0): .Radius(k.capsule(6)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		dot := ui.Box().Style(ui.Style{Width: 6, Height: 6, Radius: k.capsule(6), NoShrink: true})
 		switch {
 		case !away:
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			dot.Background(k.textFaint)
 		case h.state == hostConnecting:
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			dot.Border(1, k.textFaint)
 		default:
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			dot.Border(1, hostDot(k, h))
 		}
 		if h != nil {
 			label, _, _ := hostStatus(h)
 			dot.Role(ui.RoleImage).Label(label).Tooltip(label)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if away {
-			ui.Text(c, locales.ProjectsOfflineLabel()).FontSize(sidebarFont(fontCaption)).TextColor(k.textFaint).SingleLine().Shrink(0)
+			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(locales.ProjectsOfflineLabel()).Style(ui.Style{FontSize: sidebarFont(fontCaption), TextColor: k.textFaint, MaxLines: 1, NoShrink: true})
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if away {
-			ui.Box(c).Size(20, 20).Shrink(0)
+			ui.Box().Style(ui.Style{Width: 20, Height: 20, NoShrink: true})
 			return
 		}
 		label := locales.ProjectsNewOn(name)
-		if iconButton(c, k, "plus", label, 20, 13).Tooltip(label).Clicked() {
-			a.later(c, func() { a.openNewProjectOn(h) })
-		}
+		iconButton(k, "plus", label, 20, 13).Tooltip(label).OnClick(func() {
+			a.later(func() { a.openNewProjectOn(h) })
+		})
 	})
 	if away {
 		dimmed(row, 0.55)
@@ -260,7 +282,7 @@ func (a *App) newNoProjectTab(h *hostConn) {
 // opens a tab in it, after the chevron. Its folder shows in the title bar
 // while it is shown. A click shows it, and on the project shown opens or
 // closes its rows. A host's offline copy shows greyed, and opens nothing.
-func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32) {
+func (a *App) projectRow(k *colors, w *Workspace, reserve float32) {
 	key := openKey(w.host, w.ID)
 	shown := w == a.ws
 	open := rowOpen(key, shown || w.Dir == "")
@@ -269,9 +291,12 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	offline := w.offline()
 	agents := a.projectLaunchers(w)
 	hasChildren := n > 0 || len(agents) > 0
-	row := ui.Row(c.Key("project-"+key)).Height(projectRowH()).Shrink(0).Padding(0, 4, 0, sidebarLead()).Gap(sideGap).AlignItems(ui.Center).
-		Radius(pillRadius(k, projectRowH(), k.radius(radiusM))).Cursor(ui.CursorPointer).Role(ui.RoleButton).Expanded(open).Label(name + spacedComma(workspaceDetail(w, a, n)))
-	if anim := motion(c); anim != nil {
+	// TODO(mygo 1.0): .Height(projectRowH()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	// TODO(mygo 1.0): .Radius(pillRadius(k, projectRowH(), k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("project-" + key).Style(ui.Style{Height: style.Px(projectRowH()), NoShrink: true, Padding: style.Pad(0, 4, 0, sidebarLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, projectRowH(), k.radius(radiusM)), Cursor: style.CursorPointer}).Role(ui.RoleButton).Expanded(open).Label(name + spacedComma(workspaceDetail(w, a, n)))
+	if anim := motion(); anim != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		row.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: tabMotion, Exit: tabMotion}, durExitMove))
 	}
 	// One row is filled, as chosen: the active tab, under the project that
@@ -279,6 +304,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	// project's own row while its tabs are closed or it has none. Hover is
 	// the lighter face (DESIGN.md).
 	ck := k // the palette of the row's content, paired with its face
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case shown && (!open || n == 0):
 		sidebarChosen(row, k, projectRowH(), open && hasChildren && sidebarGroupFaced())
@@ -289,32 +315,40 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	}
 	// A tab of the window's dropped on a project of its host moves there,
 	// with its panes and their processes.
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, ok := ui.Drop[*Tab](row); ok && a.canMoveTab(dragged, w) {
-		a.later(c, func() { a.moveTabToSpace(dragged, w) })
+		a.later(func() { a.moveTabToSpace(dragged, w) })
 	}
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, over := ui.DragOver[*Tab](row); over && a.canMoveTab(dragged, w) {
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Border(1.5, k.busy.Alpha(0.6))
 	}
 	if !offline {
 		row.ContextMenu(func(m *ui.Menu) { a.projectMenu(m, w) })
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hovered := row.Hovered()
 	toggled := false
 	row.Children(func() {
 		// The project's folder tile stands over its tabs' tiles, and its name
 		// over their titles.
-		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, ck, w.Color, w.Icon) })
+		leadRoom(reserve, projectRowH()).Children(func() { projectFolderTile(ck, w.Color, w.Icon) })
 		renaming := shown && a.wsRenaming && w.Dir != ""
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if renaming {
-			a.workspaceRenameField(c, ck, w.Name)
+			a.workspaceRenameField(ck, w.Name)
 		} else {
 			weight := 500
 			if shown {
 				weight = 600
 			}
-			ui.Text(c, name).FontSize(sidebarFont(fontBody)).FontWeight(weight).TextColor(ck.text.Alpha(0.85)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			// TODO(mygo 1.0): .TextColor(ck.text.Alpha(0.85)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			ui.Text(name).Style(ui.Style{FontSize: sidebarFont(fontBody), FontWeight: style.Weight(weight), TextColor: ck.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
 			if s := a.st.status(w); s != nil && s.State == "error" {
-				statusDot(c, ck, s, 7).Label(statusTip(s))
+				statusDot(ck, s, 7).Label(statusTip(s))
 			}
 		}
 		// The chevron, at the end of the row before the +, opens and closes
@@ -322,8 +356,10 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 		// does. A project with no tabs and no quick-launcher row has none:
 		// there is nothing to open.
 		if hasChildren {
-			fold := disclosureChevron(c.Key("fold"), ck, open, projectRowH()).
-				Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(open).Label(locales.ProjectsTabsOf(name))
+			// TODO(mygo 1.0): disclosureChevron no longer takes a context: give the key to the element it makes with .Key
+			fold := disclosureChevron(ck, open, projectRowH()).
+				Style(ui.Style{Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(open).Label(locales.ProjectsTabsOf(name))
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			toggled = fold.Clicked()
 		}
 		if renaming {
@@ -332,21 +368,23 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 		homeActive := a.homeProject == w && w.Dir != ""
 		if !offline && w.Dir != "" && (hovered || shown || homeActive) {
 			homeLabel := locales.ProjectHome()
-			if drawIconButton(c.Key("home"), ck, "house", homeLabel, 20, 12, homeActive, false, nil).Tooltip(homeLabel).Clicked() {
-				a.later(c, func() { a.openProjectHome(w) })
-			}
+			// TODO(mygo 1.0): drawIconButton no longer takes a context: give the key to the element it makes with .Key
+			drawIconButton(ck, "house", homeLabel, 20, 12, homeActive, false, nil).Tooltip(homeLabel).OnClick(func() {
+				a.later(func() { a.openProjectHome(w) })
+			})
 		}
 		if !offline && (hovered || shown) {
 			label := locales.ProjectsNewTabIn(name)
-			if iconButton(c, ck, "plus", label, 20, 13).Tooltip(tip(label, &cmdNewTab)).Clicked() {
-				a.later(c, func() { a.newTabIn(w) })
-			}
+			iconButton(ck, "plus", label, 20, 13).Tooltip(tip(label, &cmdNewTab)).OnClick(func() {
+				a.later(func() { a.newTabIn(w) })
+			})
 		}
 	})
 	if offline {
 		dimmed(row, 0.5)
 		row.Tooltip(locales.ProjectsOffline(a.hostName(w.host)))
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	switch {
 	case toggled:
 		setRowOpen(key, !open)
@@ -354,7 +392,7 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 		// The click opens the project's tabs, and no other project's
 		// closes.
 		setRowOpen(key, true)
-		a.later(c, func() { a.showWorkspace(w) })
+		a.later(func() { a.showWorkspace(w) })
 	case row.Clicked() && shown:
 		setRowOpen(key, !open)
 	}
@@ -364,8 +402,8 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	// The tabs come under their project with their tiles where its folder
 	// is, not one step in. The list folds open and shut as a whole, as a
 	// tab does: its rows' own motion runs only in a list that stays.
-	list := ui.Column(c.Key("project-tabs-" + key)).Gap(rowGap)
-	if anim := motion(c); anim != nil {
+	list := ui.Column().Key("project-tabs-" + key).Style(ui.Style{Gap: rowGap})
+	if anim := motion(); anim != nil {
 		list.Transition(exitIn(ui.ElementTransition{Animation: anim, Position: true, Enter: tabMotion, Exit: tabMotion}, durExitMove))
 	}
 	if offline {
@@ -374,15 +412,15 @@ func (a *App) projectRow(c *ui.Context, k *colors, w *Workspace, reserve float32
 	list.Children(func() {
 		if shown {
 			for i, t := range slices.Clone(a.tabs) {
-				a.sidebarTab(c, k, i, t, reserve, true)
+				a.sidebarTab(k, i, t, reserve, true)
 			}
 		} else {
-			a.workspaceTabs(c, k, w, reserve, offline)
+			a.workspaceTabs(k, w, reserve, offline)
 		}
 		// The New Tab row only under the shown project's rows; the others'
 		// new tabs come from the + of their rows.
 		if len(agents) > 0 {
-			a.projectNewTabRow(c, k, w, agents, reserve)
+			a.projectNewTabRow(k, w, agents, reserve)
 		}
 	})
 }
@@ -413,21 +451,25 @@ func (a *App) projectLaunchers(w *Workspace) []rex.AgentInfo {
 // side, so nothing in it moves as it comes and goes, and its corners are the pills' plus that
 // pad, so that both share one centre. With Animation off the face comes and
 // goes at once.
-func (a *App) projectGroup(c *ui.Context, k *colors, w *Workspace, reserve float32) {
+func (a *App) projectGroup(k *colors, w *Workspace, reserve float32) {
 	// Every project has the room of the face, so that choosing another moves
 	// nothing: only the face's color comes and goes, fading.
-	g := ui.Column(c.Key("group-"+openKey(w.host, w.ID))).Gap(rowGap).Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))+sidebarGroupPad()).Padding(sidebarGroupPad()).Margin(-sidebarGroupEdge(), -sidebarGroupPad(), -sidebarGroupEdge(), -sidebarGroupPad())
+	// TODO(mygo 1.0): .Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM)) + sidebarGroupPad()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	g := ui.Column().Key("group-" + openKey(w.host, w.ID)).Style(ui.Style{Gap: rowGap, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM)) + sidebarGroupPad(), Padding: style.Pad(sidebarGroupPad()), Margin: style.Pad(-sidebarGroupEdge(), -sidebarGroupPad(), -sidebarGroupEdge(), -sidebarGroupPad())})
 	if w == a.ws && rowOpen(openKey(w.host, w.ID), true) && (w.tabCount() > 0 || len(a.projectLaunchers(w)) > 0) && sidebarGroupFaced() {
 		paintFace(g, k, roleActiveGroupBackground, k.groupFace)
 		k = surface(k, roleActiveGroupBackground).on(k) // what the group holds reads on its face
 	} else {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		g.Background(k.groupFace.Alpha(0))
 	}
 	// With Animation off the face changes at once.
-	if anim := motion(c); anim != nil {
+	if anim := motion(); anim != nil {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		g.Transition(ui.ElementTransition{Animation: anim, Colors: true})
 	}
-	g.Children(func() { a.projectRow(c, k, w, reserve) })
+	g.Children(func() { a.projectRow(k, w, reserve) })
 }
 
 // groupPad is the room between the current project's face and its rows,
@@ -475,30 +517,31 @@ func paintFolderTile(p *ui.Painter, k *colors, r ui.Rect, rad float32) {
 		To:    k.folderTileBottom,
 		Angle: 180,
 	}, rad)
-	p.Stroke(r, k.folderTileBorder, rad, 1)
+	p.Border(r, k.folderTileBorder, 1, rad)
 }
 
 // projectFolderTile is a project's mark: a tile of a tab's size and corners
 // (drawTile), in a raised neutral gradient face, with a folder in it in the
 // project's color (muted with none), so that a project and its tabs are marks
 // of one kind, told apart by the folder and the colors of the programs.
-func projectFolderTile(c *ui.Context, k *colors, color, iconName string) {
+func projectFolderTile(k *colors, color, iconName string) {
 	col := k.textMuted
 	if hex, ok := spaceColorHex(color); ok {
-		col = ui.Hex(hex)
+		col = style.Hex(hex)
 	}
 	glyph := projectIconGlyph(iconName)
-	ui.Row(c).Width(tileSlot).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+	ui.Row().Style(ui.Style{Width: style.Px(tileSlot), Align: style.Center, Justify: style.Center, NoShrink: true}).Children(func() {
 		// sidebar.icons "text" draws the glyph alone, no tile face.
 		if sidebarIconsText() {
-			glyphIcon(c, glyph, 11, col).Shrink(0)
+			glyphIcon(glyph, 11, col).Style(ui.Style{NoShrink: true})
 			return
 		}
 		rad := k.radius(radiusTile)
-		ui.Row(c).Size(tileW, tileH).Radius(rad).Draw(func(p *ui.Painter, r ui.Rect) {
+		// TODO(mygo 1.0): .Radius(rad) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Row().Style(ui.Style{Width: style.Px(tileW), Height: style.Px(tileH), Radius: rad, Align: style.Center, Justify: style.Center}).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintFolderTile(p, k, r, rad)
-		}).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			glyphIcon(c, glyph, 11, col).Shrink(0)
+		}).Children(func() {
+			glyphIcon(glyph, 11, col).Style(ui.Style{NoShrink: true})
 		})
 	})
 }
@@ -506,41 +549,44 @@ func projectFolderTile(c *ui.Context, k *colors, color, iconName string) {
 // disclosureChevron is the chevron of a row that opens and closes what is
 // under it, near the row's end: down while open, right while closed,
 // turning with the sidebar's motion. h is the row's height.
-func disclosureChevron(c *ui.Context, k *colors, open bool, h float32) ui.Element {
-	room := ui.Row(c).Width(chevronRoom).Height(h).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
+func disclosureChevron(k *colors, open bool, h float32) ui.Element {
+	room := ui.Row().Style(ui.Style{Width: style.Px(chevronRoom), Height: style.Px(h), Align: style.Center, Justify: style.Center, NoShrink: true})
 	room.Children(func() {
-		chevron := glyphIcon(c.Key("chevron"), "chevron-down", 11, k.textFaint).Shrink(0)
+		// TODO(mygo 1.0): glyphIcon no longer takes a context: give the key to the element it makes with .Key
+		chevron := glyphIcon("chevron-down", 11, k.textFaint).Style(ui.Style{NoShrink: true})
 		turn := float32(-90)
 		if open {
 			turn = 0
 		}
-		chevron.Rotate(animated(c, chevron, "fold", turn))
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+		chevron.Rotate(animated(chevron, "fold", turn))
 	})
 	return room
 }
 
 // leadRoom is the room before a row's name: as wide as the tabs' tiles,
 // what it holds at its start.
-func leadRoom(c *ui.Context, reserve, h float32) ui.Element {
-	return ui.Row(c).Width(reserve).Height(h).AlignItems(ui.Center).Shrink(0)
+func leadRoom(reserve, h float32) ui.Element {
+	return ui.Row().Style(ui.Style{Width: style.Px(reserve), Height: style.Px(h), Align: style.Center, NoShrink: true})
 }
 
 // workspaceTabs lists the tabs of workspace w no window here shows, from
 // the window that shows it, else its layout: a click shows w on that tab;
 // none of an offline host's copy opens.
-func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve float32, offline bool) {
+func (a *App) workspaceTabs(k *colors, w *Workspace, reserve float32, offline bool) {
+	c := ui.Current()
 	pick := func(i int) {
 		if offline {
 			return
 		}
-		a.later(c, func() { a.showWorkspaceTab(w, i) })
+		a.later(func() { a.showWorkspaceTab(w, i) })
 	}
 	if o := w.app; o != nil {
 		now := c.Now()
 		for i, t := range o.tabs {
 			name, detail := t.label()
 			ag, _, rem, _ := t.agentBadgeAt(now)
-			if spaceTabWithAgent(c, k, t.UID, name, detail, ag, rem, t.status(), reserve, func() { a.tiles(c, k, t) }) {
+			if spaceTabWithAgent(k, t.UID, name, detail, ag, rem, t.status(), reserve, func() { a.tiles(k, t) }) {
 				pick(i)
 			}
 		}
@@ -550,13 +596,15 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 	// of its session, as a window's tab does; no pane attaches for it.
 	infos, id, _ := a.st.listOf(w.host)
 	now := c.Now()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, t := range w.layout.Tabs {
 		name, detail, prog := savedTabFace(t, infos)
 		s := a.st.savedTabStatus(t, id, infos)
 		ag, _, rem, agOK := savedTabAgentBadgeAt(now, t, id, infos)
-		bounces := motion(c) != nil && !c.WindowHidden() && s != nil && (s.State == "blocked" || s.State == "error")
-		if spaceTabWithAgent(c, k, cmp.Or(t.ID, fmt.Sprint(i)), name, detail, ag, rem, s, reserve, func() {
-			box := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
+		// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+		bounces := motion() != nil && !c.WindowHidden() && s != nil && (s.State == "blocked" || s.State == "error")
+		if spaceTabWithAgent(k, cmp.Or(t.ID, fmt.Sprint(i)), name, detail, ag, rem, s, reserve, func() {
+			box := ui.Box().Style(ui.Style{Width: style.Px(tileSlot), Height: style.Px(tileH + 4), NoShrink: true})
 			if agOK {
 				box.Tooltip(locales.TabAgentTooltip(ag))
 			}
@@ -581,7 +629,7 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 				} else {
 					p.AnimationFrameRate(ambientFPS(30))
 					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
-					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
+					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)).Around(fr.X+fr.W/2, fr.Y+fr.H), paintFront)
 				}
 			})
 		}) {
@@ -613,20 +661,24 @@ func (a *App) showWorkspaceTab(w *Workspace, i int) {
 // foldRow is a row at the projects' level that opens and closes what is
 // under it, as Older: its chevron, its label and a count. It reports
 // whether it was clicked.
-func (a *App) foldRow(c *ui.Context, k *colors, key, label, count string, open bool, reserve float32) bool {
-	row := ui.Row(c.Key("fold-"+key)).Height(foldRowH).Shrink(0).Padding(0, 10, 0, sidebarLead()).Gap(sideGap).AlignItems(ui.Center).
-		Radius(pillRadius(k, foldRowH, k.radius(radiusM))).Cursor(ui.CursorPointer).Role(ui.RoleDisclosure).Expanded(open).Label(label)
+func (a *App) foldRow(k *colors, key, label, count string, open bool, reserve float32) bool {
+	// TODO(mygo 1.0): .Radius(pillRadius(k, foldRowH, k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("fold-" + key).Style(ui.Style{Height: style.Px(foldRowH), NoShrink: true, Padding: style.Pad(0, 10, 0, sidebarLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, foldRowH, k.radius(radiusM)), Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(open).Label(label)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hovered := row.Hovered()
 	if hovered {
 		paintFace(row, k, roleTabHoverBackground, hoverFace(k))
 		k = sidebarHoverColors(k)
 	}
 	row.Children(func() {
-		leadRoom(c, reserve, foldRowH)
-		ui.Text(c, label).FontSize(sidebarFont(fontCallout)).TextColor(k.textMuted).SingleLine().Grow(1).MinWidth(0)
-		disclosureChevron(c, k, open, foldRowH)
-		ui.Text(c, count).FontSize(sidebarFont(fontFootnote)).TextColor(k.textFaint).Shrink(0)
+		leadRoom(reserve, foldRowH)
+		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(label).Style(ui.Style{FontSize: sidebarFont(fontCallout), TextColor: k.textMuted, MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
+		disclosureChevron(k, open, foldRowH)
+		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(count).Style(ui.Style{FontSize: sidebarFont(fontFootnote), TextColor: k.textFaint, NoShrink: true})
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	return row.Clicked()
 }
 
@@ -634,7 +686,7 @@ func (a *App) foldRow(c *ui.Context, k *colors, key, label, count string, open b
 // until it connects (docs/MOD-002-projects.md, Migration): at the projects'
 // level, greyed, with a project's folder tile and name, and "Waiting for
 // <host>".
-func (a *App) waitingRow(c *ui.Context, k *colors, h *hostConn, ad layout.Adoption, reserve float32) {
+func (a *App) waitingRow(k *colors, h *hostConn, ad layout.Adoption, reserve float32) {
 	name, detail := locales.ProjectsNoProject(), ""
 	if p := ad.Project; p != nil {
 		name, detail = p.Name, a.tildeOn(h, p.Dir)
@@ -644,13 +696,17 @@ func (a *App) waitingRow(c *ui.Context, k *colors, h *hostConn, ad layout.Adopti
 	if detail != "" {
 		tipText = detail + " · " + note
 	}
-	row := ui.Row(c.Key("waiting-"+ad.ID)).Height(projectRowH()).Shrink(0).Padding(0, 10, 0, sidebarLead()).Gap(sideGap).AlignItems(ui.Center).
+	// TODO(mygo 1.0): .Height(projectRowH()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+	row := ui.Row().Key("waiting-" + ad.ID).Style(ui.Style{Height: style.Px(projectRowH()), NoShrink: true, Padding: style.Pad(0, 10, 0, sidebarLead()), Gap: sideGap, Align: style.Center}).
 		Role(ui.RoleText).Label(name + ", " + note).Tooltip(tipText)
 	row.Children(func() {
 		// A project or No Project, the folder tile and name of a project's row.
-		leadRoom(c, reserve, projectRowH()).Children(func() { projectFolderTile(c, k, "", "") })
-		ui.Text(c, name).FontSize(sidebarFont(fontBody)).TextColor(k.text.Alpha(0.85)).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
-		ui.Text(c, note).FontSize(sidebarFont(fontCaption)).TextColor(k.textFaint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Padding(0, 0, 0, 6)
+		leadRoom(reserve, projectRowH()).Children(func() { projectFolderTile(k, "", "") })
+		// TODO(mygo 1.0): .TextColor(k.text.Alpha(0.85)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(name).Style(ui.Style{FontSize: sidebarFont(fontBody), TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		ui.Text(note).Style(ui.Style{FontSize: sidebarFont(fontCaption), TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(0, 0, 0, 6)})
 	})
 	dimmed(row, 0.5)
 }
@@ -885,12 +941,12 @@ func (a *App) projectLaunchersMenu(m *ui.Menu, w *Workspace, agents []rex.AgentI
 // the installed agent CLIs not already shown as glyph buttons on the row —
 // chosen, one opens a tab that runs it — then the project's pin toggles,
 // the project menu's own (omitting the separator when no agent remains).
-func (a *App) projectAgentMenu(c *ui.Context, m *ui.Menu, w *Workspace, agents []rex.AgentInfo) {
+func (a *App) projectAgentMenu(m *ui.Menu, w *Workspace, agents []rex.AgentInfo) {
 	remaining := a.launcherMenuAgents(w, agents)
 	for _, ag := range remaining {
 		agent := ag
 		if m.Item(agent.Name).Icon(menuIcon(programOf(agent.ID).Glyph)).Chosen() {
-			a.later(c, func() { a.newTabInWithCommand(w, agent.Command) })
+			a.later(func() { a.newTabInWithCommand(w, agent.Command) })
 		}
 	}
 	if len(remaining) > 0 {
@@ -908,16 +964,17 @@ func (a *App) projectAgentMenu(c *ui.Context, m *ui.Menu, w *Workspace, agents [
 // chevron's weight — the tiles' colors stay the tabs' — each opening a tab
 // that runs it, and the chevron of the menu of the remaining installed ones.
 // With none pinned the cluster is the chevron alone.
-func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []rex.AgentInfo, reserve float32) {
-	row := ui.Row(c.Key("new-tab-"+openKey(w.host, w.ID))).Height(sidebarRowH()).Shrink(0).Padding(0, 4, 0, 0).Gap(sideGap).AlignItems(ui.Center)
+func (a *App) projectNewTabRow(k *colors, w *Workspace, agents []rex.AgentInfo, reserve float32) {
+	row := ui.Row().Key("new-tab-" + openKey(w.host, w.ID)).Style(ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 4, 0, 0), Gap: sideGap, Align: style.Center})
 	row.Children(func() {
 		// The shell's part starts at the row's leading edge so its hover
 		// capsule lines up with the tabs above and stays concentric with
 		// the project group, while the cluster's buttons keep their own
 		// hovers at its end.
 		label := locales.ProjectsNewTabIn(projectDisplayName(w))
-		add := ui.Row(c.Key("add")).Grow(1).MinWidth(0).Height(sidebarRowH()).Padding(0, 6, 0, sidebarTabLead()).Gap(sideGap).AlignItems(ui.Center).
-			Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label)
+		// TODO(mygo 1.0): .Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+		add := ui.Row().Key("add").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Px(sidebarRowH()), Padding: style.Pad(0, 6, 0, sidebarTabLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM)), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(label).Tooltip(label)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		hovered := add.Hovered()
 		ck := k
 		if hovered {
@@ -925,6 +982,7 @@ func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []
 			ck = sidebarHoverColors(k)
 		}
 		if fadeColorsEnabled() {
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 			add.Transition(hoverFade)
 		}
 		col := ck.textMuted
@@ -932,25 +990,28 @@ func (a *App) projectNewTabRow(c *ui.Context, k *colors, w *Workspace, agents []
 			col = ck.text
 		}
 		add.Children(func() {
-			leadRoom(c, reserve, sidebarRowH()).Children(func() {
-				ui.Row(c).Width(tileSlot).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					glyphIcon(c, "plus", 13, col).Shrink(0)
+			leadRoom(reserve, sidebarRowH()).Children(func() {
+				ui.Row().Style(ui.Style{Width: style.Px(tileSlot), Align: style.Center, Justify: style.Center}).Children(func() {
+					glyphIcon("plus", 13, col).Style(ui.Style{NoShrink: true})
 				})
 			})
-			ui.Text(c, locales.CmdNewTab()).FontSize(sidebarFont(fontBody)).TextColor(col).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+			// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(locales.CmdNewTab()).Style(ui.Style{FontSize: sidebarFont(fontBody), TextColor: col, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 		})
-		if add.Clicked() {
-			a.later(c, func() { a.newTabIn(w) })
-		}
-		ui.Row(c.Key("cluster")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
+		add.OnClick(func() {
+			a.later(func() { a.newTabIn(w) })
+		})
+		ui.Row().Key("cluster").Style(ui.Style{Gap: 2, Align: style.Center, NoShrink: true}).Children(func() {
 			for _, ag := range a.launcherGlyphs(w) {
 				agent := ag
-				if svgIconButton(c.Key("agent-"+agent.ID), k, icon(programOf(agent.ID).Glyph), agent.Name, 20, 13).Tooltip(agent.Name).Clicked() {
-					a.later(c, func() { a.newTabInWithCommand(w, agent.Command) })
-				}
+				// TODO(mygo 1.0): svgIconButton no longer takes a context: give the key to the element it makes with .Key
+				svgIconButton(k, icon(programOf(agent.ID).Glyph), agent.Name, 20, 13).Tooltip(agent.Name).OnClick(func() {
+					a.later(func() { a.newTabInWithCommand(w, agent.Command) })
+				})
 			}
-			more := iconButton(c, k, "chevron-down", locales.ProjectQuickLaunchers(), 20, 11).Tooltip(locales.ProjectQuickLaunchers())
-			more.Menu(func(m *ui.Menu) { a.projectAgentMenu(c, m, w, agents) })
+			more := iconButton(k, "chevron-down", locales.ProjectQuickLaunchers(), 20, 11).Tooltip(locales.ProjectQuickLaunchers())
+			more.Menu(func(m *ui.Menu) { a.projectAgentMenu(m, w, agents) })
 		})
 	})
 }

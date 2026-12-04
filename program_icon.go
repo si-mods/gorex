@@ -8,6 +8,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gorex/internal/config"
 	"gorex/internal/iconpack"
@@ -71,19 +72,19 @@ func programWithIcon(base program, ic *rex.ProgramIcon) program {
 	base.Icon = ic
 	base.Shell = false
 	if ic.Bg != "" {
-		base.TileBg = ui.Hex(ic.Bg)
+		base.TileBg = style.Hex(ic.Bg)
 		base.TileBgGradient = nil
 		base.TileBorder = isLightColor(base.TileBg)
 	}
 	if ic.Fg != "" {
-		base.TileFg = ui.Hex(ic.Fg)
-	} else if base.TileFg == (ui.Color{}) {
-		base.TileFg = ui.Hex("#ffffff")
+		base.TileFg = style.Hex(ic.Fg)
+	} else if base.TileFg == (style.Color{}) {
+		base.TileFg = style.Hex("#ffffff")
 	}
 	return base
 }
 
-func isLightColor(c ui.Color) bool {
+func isLightColor(c style.Color) bool {
 	luma := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
 	return luma > 210
 }
@@ -154,24 +155,25 @@ func customIconBitmap(ic *rex.ProgramIcon) ui.ImageSource {
 }
 
 // programIconEl draws ic when present and valid, else falls back to glyphIcon.
-func programIconEl(c *ui.Context, ic *rex.ProgramIcon, fallback string, size float32, col ui.Color) ui.Element {
+func programIconEl(ic *rex.ProgramIcon, fallback string, size float32, col style.Color) ui.Element {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ic != nil {
 		switch ic.Format {
 		case "svg":
 			if s := customIconSVG(ic); s != nil {
-				return ui.Icon(c, s).Size(size, size).TextColor(col)
+				return ui.Icon(s).Style(ui.Style{Width: style.Px(size), Height: style.Px(size), TextColor: col})
 			}
 		case "png":
 			if src := customIconBitmap(ic); src != nil {
-				return ui.Image(c, src).Size(size, size)
+				return ui.Image(src).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
 			}
 		}
 	}
-	return glyphIcon(c, fallback, size, col)
+	return glyphIcon(fallback, size, col)
 }
 
 // programIconIn draws ic in r when present and valid, else falls back to glyphIn.
-func programIconIn(p *ui.Painter, ic *rex.ProgramIcon, fallback string, r ui.Rect, col ui.Color) {
+func programIconIn(p *ui.Painter, ic *rex.ProgramIcon, fallback string, r ui.Rect, col style.Color) {
 	if ic != nil {
 		switch ic.Format {
 		case "svg":

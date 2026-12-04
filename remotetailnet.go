@@ -22,7 +22,8 @@ const (
 // remoteTailnet draws what follows the Tailscale switch: on the built-in
 // side, a line for the node's state, with Sign in while it needs one;
 // on the system side, the broker's error while it does not run.
-func (a *App) remoteTailnet(c *ui.Context, k *colors, tn *rex.TailnetStatus) {
+func (a *App) remoteTailnet(k *colors, tn *rex.TailnetStatus) {
+	c := ui.Current()
 	if !tn.Enabled {
 		return
 	}
@@ -32,57 +33,60 @@ func (a *App) remoteTailnet(c *ui.Context, k *colors, tn *rex.TailnetStatus) {
 			if tn.Error != "" {
 				hint = tn.Error
 			}
-			groupRow(c, k, nil).Children(func() { rowHint(c, k, hint) })
+			groupRow(k, nil).Children(func() { rowHint(k, hint) })
 		}
 		return
 	}
 	page := &remoteUI
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch tn.Node {
 	case rex.NodeNeedsLogin:
-		groupRow(c, k, "ts-login").Children(func() {
-			rowLine(c, k, locales.TailnetSignInHint(), func() {
-				if ui.Button(c.Key("ts-signin"), locales.TailnetSignIn()).Disabled(page.signing).Clicked() {
+		groupRow(k, "ts-login").Children(func() {
+			rowLine(k, locales.TailnetSignInHint(), func() {
+				ui.Button(locales.TailnetSignIn()).Key("ts-signin").Disabled(page.signing).OnClick(func() {
+					// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 					a.tailnetSignIn(c.Services())
-				}
+				})
 			})
 			if page.signErr != "" {
-				rowError(c, k, page.signErr)
+				rowError(k, page.signErr)
 			}
 		})
 	case rex.NodeNeedsApproval:
-		groupRow(c, k, nil).Children(func() { rowHint(c, k, locales.TailnetApproval()) })
+		groupRow(k, nil).Children(func() { rowHint(k, locales.TailnetApproval()) })
 	case rex.NodeStarting:
-		groupRow(c, k, nil).Children(func() { rowHint(c, k, locales.TailnetStarting()) })
+		groupRow(k, nil).Children(func() { rowHint(k, locales.TailnetStarting()) })
 	case rex.NodeOff:
 		// Off until the user turns it on, as after an upgrade with the
 		// mode on from before, or after a sign-out or gorex rexapi
 		// tailscale off: Turn on starts it, as the switch does. Error is
 		// why turning it on failed.
-		groupRow(c, k, "ts-off").Children(func() {
-			rowLine(c, k, locales.TailnetOff(), func() {
-				if ui.Button(c.Key("ts-on"), locales.TailnetTurnOn()).Disabled(page.unreachable || page.busy).Clicked() {
+		groupRow(k, "ts-off").Children(func() {
+			rowLine(k, locales.TailnetOff(), func() {
+				ui.Button(locales.TailnetTurnOn()).Key("ts-on").Disabled(page.unreachable || page.busy).OnClick(func() {
 					a.remoteDo(func(srv *rex.Client) error { return srv.SetTailnet(true) }, nil)
-				}
+				})
 			})
 			if tn.Error != "" {
-				rowError(c, k, tn.Error)
+				rowError(k, tn.Error)
 			}
 		})
 	case rex.NodeRunning:
 		// A tagged node has no account; one that runs may still not
 		// carry discovery, and Error says why.
-		groupRow(c, k, nil).Children(func() {
+		groupRow(k, nil).Children(func() {
 			if tn.Account != "" {
-				ui.Text(c, locales.TailnetSignedIn(tn.Account)).FontSize(fontBody).FontWeight(500).TextColor(k.text)
+				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
+				ui.Text(locales.TailnetSignedIn(tn.Account)).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text})
 			}
-			rowHint(c, k, tn.Device)
+			rowHint(k, tn.Device)
 			if !tn.Running && tn.Error != "" {
-				rowError(c, k, tailnetReason(tn))
+				rowError(k, tailnetReason(tn))
 			}
 		})
 	default:
 		if tn.Error != "" {
-			groupRow(c, k, nil).Children(func() { rowHint(c, k, tn.Error) })
+			groupRow(k, nil).Children(func() { rowHint(k, tn.Error) })
 		}
 	}
 }
@@ -99,6 +103,7 @@ func tailnetReason(tn *rex.TailnetStatus) string {
 	return tn.Error
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // tailnetSignIn asks the built-in node for a sign-in, off the UI thread,
 // waits a little for its link and opens it in the browser. The link binds
 // the device to whoever opens it first: it is never drawn or logged.

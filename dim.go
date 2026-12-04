@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -56,5 +57,5 @@ func (d dimEffect) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, i
 	}
 	s := p.Scale()
 	p.ImageRegion(content, ui.Rect{X: inset.X, Y: inset.Y, W: box.W * s, H: box.H * s}, box,
-		ui.ImageOptions{Tint: ui.RGBA(255, 255, 255, d.plain)})
+		ui.ImageOptions{Tint: style.RGBA(255, 255, 255, d.plain)})
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gorex/locales"
 )
@@ -26,6 +27,7 @@ func TestDrawMenusOn(t *testing.T) {
 	}
 }
 
+// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 // windowMenu runs the app's view in a dark or light window, with the
 // space of color, and gives the menu style it left in the theme.
 func windowMenu(t *testing.T, color string, dark bool) *ui.MenuStyle {
@@ -33,8 +35,9 @@ func windowMenu(t *testing.T, color string, dark bool) *ui.MenuStyle {
 	a, _ := newTestApp(t)
 	a.ws.Color = color
 	var m *ui.MenuStyle
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		a.view()
 		m = c.Theme().Menu
 	}, 400, 300)
 	tt.SetDark(dark)
@@ -51,12 +54,12 @@ func TestMenuStyleHasWindowPalette(t *testing.T) {
 		color string
 		dark  bool
 		base  *colors
-		text  ui.Color
+		text  s.Color
 	}{
-		{"dark space", "teal", true, paletteOf(true), ui.Hex("#10151c")},
-		{"light space", "teal", false, paletteOf(false), ui.Hex("#ffffff")},
-		{"dark plain", "", true, paletteOf(true), ui.Hex("#10151c")},
-		{"light plain", "", false, paletteOf(false), ui.Hex("#ffffff")},
+		{"dark space", "teal", true, paletteOf(true), s.Hex("#10151c")},
+		{"light space", "teal", false, paletteOf(false), s.Hex("#ffffff")},
+		{"dark plain", "", true, paletteOf(true), s.Hex("#10151c")},
+		{"light plain", "", false, paletteOf(false), s.Hex("#ffffff")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			k := spaceColors(c.base, c.color, c.dark)
@@ -89,12 +92,14 @@ func TestMenuStyleHoldsStill(t *testing.T) {
 	if menuStyleOf(k, true) == menuStyleOf(&darkColors, true) {
 		t.Error("two palettes share a style")
 	}
+	// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
 	var first, second *ui.MenuStyle
 	a, _ := newTestApp(t)
 	a.ws.Color = "teal"
 	n := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		a.view()
 		if n == 0 {
 			first = c.Theme().Menu
 		} else {
@@ -203,10 +208,11 @@ func TestMenuRowInert(t *testing.T) {
 		if !inert {
 			run = func() { ran = true }
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.Root().Background(lightColors.panel)
-			ui.Column(c).Width(200).Padding(6).Children(func() {
-				a.menuRow(c, &lightColors, "row", false, "acme-api", "", nil, run)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.Root().Style(ui.Style{Background: lightColors.panel})
+			ui.Column().Style(ui.Style{Width: 200, Padding: s.Pad(6)}).Children(func() {
+				a.menuRow(&lightColors, "row", false, "acme-api", "", nil, run)
 			})
 		}, 220, 40)
 		tt.Frame()

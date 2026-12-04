@@ -30,7 +30,7 @@ func askPick(t *testing.T, a *App, tt *ui.Tester, multiple, allowOther bool) *re
 }
 
 // roles counts the elements of the last frame that have role r.
-func roles(tt *ui.Tester, r ui.Role) int {
+func roles(tt *ui.Tester, r ui.AccessRole) int {
 	n := 0
 	for _, info := range tt.AccessAll() {
 		if info.Role == r {
@@ -102,7 +102,7 @@ func TestPromptPickOneShowsRadios(t *testing.T) {
 
 // checkChosen checks that the row named name is the only one of role r that
 // is on.
-func checkChosen(t *testing.T, tt *ui.Tester, r ui.Role, name string) {
+func checkChosen(t *testing.T, tt *ui.Tester, r ui.AccessRole, name string) {
 	t.Helper()
 	for _, other := range []string{"alpha", "bravo", "charlie"} {
 		info, ok := tt.AccessByRole(r, other)

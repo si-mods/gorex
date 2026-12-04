@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,15 +17,16 @@ func TestFadeTextFitsWidth(t *testing.T) {
 	const width = 171
 	// The draw must run: a test that lays nothing out fails, not passes.
 	spill := float32(1e9)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		// Measure with the font registerFonts registers, not the
 		// system's: the metrics, and so the test, stay the same
 		// wherever it runs.
+		c := ui.Current()
 		theme := *c.Theme()
 		theme.Font = "JetBrains Mono"
 		c.SetTheme(&theme)
-		ui.Box(c).Width(width).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-			ink := ui.RGBA(255, 255, 255, 255)
+		ui.Box().Style(ui.Style{Width: s.Px(width), Height: 18}).Draw(func(p *ui.Painter, r ui.Rect) {
+			ink := s.RGBA(255, 255, 255, 255)
 			f := layoutFade(p, r.W, tabLabel("SYNC: Fix panel sync from remote worktree branches", "", ink, ink))
 			w, _ := p.MeasureText(0, f.spans...)
 			spill = w - r.W
@@ -43,30 +45,30 @@ func TestTitleSpans(t *testing.T) {
 	oldFont := termFont
 	t.Cleanup(func() { termFont = oldFont })
 	termFont.Family = "Maple Mono NF CN, monospace"
-	col := ui.Hex("#e6e6e6")
-	ghost := ui.Span{Text: "\U000f0379 ", Size: 13.5, Weight: 500, Color: col, Font: termFont.Family}
+	col := s.Hex("#e6e6e6")
+	ghost := ui.Span{Text: "\U000f0379 ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col, Font: termFont.Family}}
 	cases := []struct {
 		name, text string
 		want       []ui.Span
 	}{
 		{"no glyph", "Gorex", []ui.Span{
-			{Text: "Gorex", Size: 13.5, Weight: 500, Color: col},
+			{Text: "Gorex", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 		}},
 		{"no text", "", []ui.Span{
-			{Text: "", Size: 13.5, Weight: 500, Color: col},
+			{Text: "", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 		}},
 		{"headed by a glyph", "\U000f0379 SYNC: fix", []ui.Span{
 			ghost,
-			{Text: "SYNC: fix", Size: 13.5, Weight: 500, Color: col},
+			{Text: "SYNC: fix", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 		}},
 		{"a glyph within", "π \U000f0379 fix", []ui.Span{
-			{Text: "π ", Size: 13.5, Weight: 500, Color: col},
+			{Text: "π ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 			ghost,
-			{Text: "fix", Size: 13.5, Weight: 500, Color: col},
+			{Text: "fix", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 		}},
 		{"glyphs together", "\uf179\U000f0379 x", []ui.Span{
-			{Text: "\uf179\U000f0379 ", Size: 13.5, Weight: 500, Color: col, Font: termFont.Family},
-			{Text: "x", Size: 13.5, Weight: 500, Color: col},
+			{Text: "\uf179\U000f0379 ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col, Font: termFont.Family}},
+			{Text: "x", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
 		}},
 	}
 	for _, c := range cases {
@@ -125,7 +127,7 @@ func TestActiveTabPaintsNoAccent(t *testing.T) {
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{TabPlacement: placementAbove}
 	a, tt := newTestApp(t)
-	accent := ui.RGB(255, 0, 255)
+	accent := s.RGB(255, 0, 255)
 	tt.SetPreferences(ui.Preferences{Accent: accent})
 	tt.SetWindowActive(true)
 	// The row's colors fade to the accent over 160 ms: advance past

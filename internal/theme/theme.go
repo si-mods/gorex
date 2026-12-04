@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // Seed names a seed of the palette (DSK-008, Model).
@@ -152,27 +152,27 @@ func isHexDigit(c byte) bool {
 }
 
 // Hex parses "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa" without panicking.
-func Hex(s string) (ui.Color, bool) {
+func Hex(s string) (style.Color, bool) {
 	if len(s) == 0 || s[0] != '#' {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	h := s[1:]
 	switch len(h) {
 	case 3, 4, 6, 8:
 		for i := 0; i < len(h); i++ {
 			if !isHexDigit(h[i]) {
-				return ui.Color{}, false
+				return style.Color{}, false
 			}
 		}
-		return ui.Hex(s), true
+		return style.Hex(s), true
 	default:
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 }
 
 // ColorFor resolves a role value for one appearance: a hex string, or an
 // object {"light","dark"} with a value for each.
-func ColorFor(raw json.RawMessage, dark bool) (ui.Color, bool) {
+func ColorFor(raw json.RawMessage, dark bool) (style.Color, bool) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return Hex(s)
@@ -182,7 +182,7 @@ func ColorFor(raw json.RawMessage, dark bool) (ui.Color, bool) {
 		Dark  string `json:"dark"`
 	}
 	if json.Unmarshal(raw, &pair) != nil {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	s = pair.Light
 	if dark {
@@ -206,8 +206,8 @@ type Manifest struct {
 	// Description is a line about the theme that the Extensions page shows
 	// under its name, "" for none (docs/DSK-012-theme-shaders.md).
 	Description string
-	Seeds       [2]map[Seed]ui.Color
-	Roles       [2]map[Role]ui.Color
+	Seeds       [2]map[Seed]style.Color
+	Roles       [2]map[Role]style.Color
 	Terminal    [2]string
 	Sidebar     Sidebar
 	Assets      map[string]Asset
@@ -292,8 +292,8 @@ func Parse(b []byte) (*Manifest, []string, error) {
 	}
 	m := &Manifest{Name: raw.Name}
 	for i, app := range [2]string{"light", "dark"} {
-		m.Seeds[i] = map[Seed]ui.Color{}
-		m.Roles[i] = map[Role]ui.Color{}
+		m.Seeds[i] = map[Seed]style.Color{}
+		m.Roles[i] = map[Role]style.Color{}
 		for name, v := range raw.Seeds[app] {
 			id, ok := SeedByName(name)
 			if !ok {
@@ -301,7 +301,7 @@ func Parse(b []byte) (*Manifest, []string, error) {
 				continue
 			}
 			var s string
-			col, ok := ui.Color{}, json.Unmarshal(v, &s) == nil
+			col, ok := style.Color{}, json.Unmarshal(v, &s) == nil
 			if ok {
 				col, ok = Hex(s)
 			}

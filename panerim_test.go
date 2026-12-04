@@ -4,11 +4,11 @@ import (
 	"image"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 func TestHeaderColorsCopiesPaneRimForDarkTerminalInLightWindow(t *testing.T) {
-	darkTermBG := ui.Hex("#1e1e20")
+	darkTermBG := s.Hex("#1e1e20")
 	hk := headerColors(&lightColors, darkTermBG)
 	if hk.paneRimInnerFocused != darkColors.paneRimInnerFocused {
 		t.Errorf("dark terminal in light window got inner rim %v, want darkColors %v",

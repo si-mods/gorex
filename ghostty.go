@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -22,17 +23,17 @@ type ghosttyConfig struct {
 	Thicken       bool
 	LineHeight    float32
 	Theme         string
-	Background    *ui.Color
-	Foreground    *ui.Color
-	CursorColor   *ui.Color
-	CursorText    *ui.Color
-	SelectionBg   *ui.Color
-	SelectionFg   *ui.Color
-	Search        *ui.Color
-	SearchText    *ui.Color
-	SearchSel     *ui.Color
-	SearchSelText *ui.Color
-	Palette       map[int]ui.Color
+	Background    *style.Color
+	Foreground    *style.Color
+	CursorColor   *style.Color
+	CursorText    *style.Color
+	SelectionBg   *style.Color
+	SelectionFg   *style.Color
+	Search        *style.Color
+	SearchText    *style.Color
+	SearchSel     *style.Color
+	SearchSelText *style.Color
+	Palette       map[int]style.Color
 	Cursor        terminal.CursorStyle
 	NoBlink       bool
 	Scrollback    int
@@ -202,7 +203,7 @@ func parseBool(s string) bool {
 
 // parseColor reads "#rgb" and "#rrggbb", with or without the #, and nil for
 // other forms.
-func parseColor(s string) *ui.Color {
+func parseColor(s string) *style.Color {
 	if c, ok := rex.ParseHexColor(s); ok {
 		return &c
 	}
@@ -261,7 +262,7 @@ func (c *ghosttyConfig) set(key, val string) {
 		i, err := strconv.Atoi(strings.TrimSpace(n))
 		if pc := parseColor(strings.TrimSpace(col)); ok && err == nil && i >= 0 && i < 16 && pc != nil {
 			if c.Palette == nil {
-				c.Palette = map[int]ui.Color{}
+				c.Palette = map[int]style.Color{}
 			}
 			c.Palette[i] = *pc
 		}

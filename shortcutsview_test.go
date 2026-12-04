@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,12 +67,13 @@ func TestKeyboardSettingsPillUI(t *testing.T) {
 		a.st.recording = false
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		k := colorsOf(c)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		k := colorsOf()
 		c.SetTheme(settingsTheme(c.Theme(), k))
-		ui.Scroll(c).Fill().Padding(16, 28, 28, 28).Children(func() {
-			ui.Column(c).Gap(settingsGroupGap).MaxWidth(settingsMaxW).Children(func() {
-				a.keyboardSettings(c, k)
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16, 28, 28, 28)}).Children(func() {
+			ui.Column().Style(ui.Style{Gap: settingsGroupGap, MaxWidth: s.Px(settingsMaxW)}).Children(func() {
+				a.keyboardSettings(k)
 			})
 		})
 	}, 780, 1400)

@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,6 +39,7 @@ const (
 	durHover = 120 * time.Millisecond
 )
 
+// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // exitIn makes the Exit of t ease in over d, in place of its entry's
 // spring or curve.
 func exitIn(t ui.ElementTransition, d time.Duration) ui.ElementTransition {
@@ -45,14 +47,17 @@ func exitIn(t ui.ElementTransition, d time.Duration) ui.ElementTransition {
 	return t
 }
 
+// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // hoverFade is the transition of a color that follows the pointer.
 var hoverFade = ui.ElementTransition{Colors: true, Duration: durHover, Ease: ui.EaseOut}
 
+// TODO(mygo 1.0): style.Pose has no Fade: fade with the Style's Opacity, s.Frac(1 - fade) (Fade 1 was left out)
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with Style's Enter and Exit, *ui.Style values, animated by its Transition (see docs/ui/migration.md#animation)
 // popFrom is where a popover goes as it closes, and popPose where it grows
 // from as it opens: a little smaller, and faded.
 var (
 	popFrom = &ui.Motion{Scale: 0.96, Opacity: 0}
-	popPose = ui.Pose{Scale: 0.96, Fade: 1}
+	popPose = s.Pose{Scale: 0.96}
 )
 
 // popoverRec is what popoverBase keeps of a popover from frame to frame:
@@ -80,27 +85,34 @@ const (
 // touch meant for what it covers. Nothing while the desktop asks for
 // less motion, nor past the opening frames: e then rests where the
 // layout puts it.
-func menuReveal(c *ui.Context, e ui.Element, entering bool, i int) ui.Element {
-	if motion(c) == nil {
+func menuReveal(e ui.Element, entering bool, i int) ui.Element {
+	c := ui.Current()
+	if motion() == nil {
 		return e
 	}
 	delay := menuLead
 	if i > 0 {
 		delay = menuRows + time.Duration(i-1)*menuStep
 	}
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	opened := ui.Local(e, "menu-opened", func() time.Time { return c.Now() })
 	if entering {
 		// Dark for the opening frame; from the next the pose heads for
 		// its place, held until the part's delay and fading in over
 		// durEnter. Posed on every frame, as popoverBase's panel is.
 		*opened = c.Now()
-		e = e.AnimatePose(ui.Pose{Fade: 1}, ui.Animation{})
+		// TODO(mygo 1.0): style.Pose has no Fade: fade with the Style's Opacity, s.Frac(1 - fade) (Fade 1 was left out)
+		e = e.AnimatePose(s.Pose{}, ui.Animation{})
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame()
 	} else {
-		e = e.AnimatePose(ui.Pose{}, ui.Animation{Duration: durEnter, Ease: ui.EaseIn, Delay: delay})
+		e = e.AnimatePose(s.Pose{}, ui.Animation{Duration: durEnter, Ease: ui.EaseIn, Delay: delay})
 	}
+	// TODO(mygo 1.0): .Sub is not in 1.0: see docs/ui/migration.md
+	// TODO(mygo 1.0): .Add is not in 1.0: see docs/ui/migration.md
 	if left := opened.Add(delay + durEnter).Sub(c.Now()); left > 0 {
 		e.Disabled(true).DimDisabled(false)
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(left)
 	}
 	return e
@@ -121,13 +133,17 @@ func menuReveal(c *ui.Context, e ui.Element, entering bool, i int) ui.Element {
 // not; a caller that skips it while closed calls popoverIdle instead.
 // fn gets entering, the panel's first frame, for the parts it builds to
 // come in one after another (menuReveal).
-func popoverBase(c *ui.Context, anchor ui.Element, open *bool, fn func(panel ui.Element, entering bool)) {
-	if motion(c) == nil {
-		ui.PopoverBase(c, anchor, open, func(panel ui.Element) { fn(panel, false) })
+func popoverBase(anchor ui.Element, open *bool, fn func(panel ui.Element, entering bool)) {
+	c := ui.Current()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if motion() == nil {
+		ui.PopoverBase(anchor, open, func(panel ui.Element) { fn(panel, false) })
 		return
 	}
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	rec := ui.Local(anchor, "popover-motion", func() popoverRec { return popoverRec{} })
 	if *open && !rec.open {
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		w, h := c.Size()
 		rec.key, rec.entered = fmt.Sprint("popover ", w, h, anchor.Bounds()), false
 	}
@@ -136,17 +152,20 @@ func popoverBase(c *ui.Context, anchor ui.Element, open *bool, fn func(panel ui.
 	// would go to whatever the caller builds next.
 	pc := c
 	if *open {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		pc = c.Key(rec.key)
 	}
 	ui.PopoverBase(pc, anchor, open, func(panel ui.Element) {
 		fn(panel, !rec.entered)
-		pose, anim := ui.Pose{}, ui.Animation{Duration: durEnter, Ease: ui.EaseOut}
+		pose, anim := s.Pose{}, ui.Animation{Duration: durEnter, Ease: ui.EaseOut}
 		if !rec.entered {
 			// Posed small for a frame, then at rest on the way.
 			pose, rec.entered = popPose, true
+			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 			c.AnimationFrame()
 		}
-		panel.TransformOrigin(popoverOrigin(c, anchor, panel)).AnimatePose(pose, anim)
+		panel.TransformOrigin(popoverOrigin(anchor, panel)).AnimatePose(pose, anim)
+		// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 		panel.Transition(exitIn(ui.ElementTransition{Colors: true, Exit: popFrom}, durExit))
 	})
 }
@@ -154,10 +173,11 @@ func popoverBase(c *ui.Context, anchor ui.Element, open *bool, fn func(panel ui.
 // popoverIdle tells popoverBase that the popover of anchor is closed in a
 // frame its caller does not call popoverBase, so that its next opening
 // grows again, with a key of its own.
-func popoverIdle(c *ui.Context, anchor ui.Element) {
-	if motion(c) == nil {
+func popoverIdle(anchor ui.Element) {
+	if motion() == nil {
 		return
 	}
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	ui.Local(anchor, "popover-motion", func() popoverRec { return popoverRec{} }).open = false
 }
 
@@ -165,8 +185,10 @@ func popoverIdle(c *ui.Context, anchor ui.Element) {
 // fractions of the panel: the top where it opens below the anchor, the
 // bottom above it. Its first frame has no bounds yet, and opens below the
 // anchor in the window's upper half, above in its lower.
-func popoverOrigin(c *ui.Context, anchor, panel ui.Element) (x, y float32) {
+func popoverOrigin(anchor, panel ui.Element) (x, y float32) {
+	c := ui.Current()
 	ab, pb := anchor.Bounds(), panel.Bounds()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, winH := c.Size()
 	switch {
 	case pb.W > 0 && pb.H > 0:
@@ -185,13 +207,14 @@ func popoverOrigin(c *ui.Context, anchor, panel ui.Element) (x, y float32) {
 // both go out fading, nothing while the desktop asks for less motion.
 // Call it in the dialog's function; fresh tells that the dialog opens in
 // this frame, as dialogFresh does.
-func dialogMotion(c *ui.Context, backdrop, panel ui.Element, fresh bool) {
-	anim := motion(c)
+func dialogMotion(backdrop, panel ui.Element, fresh bool) {
+	anim := motion()
 	if anim == nil {
 		return
 	}
+	// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 	backdrop.Transition(exitIn(ui.ElementTransition{Duration: durEnter, Ease: ui.EaseOut, Colors: true, Enter: paletteFade, Exit: paletteFade}, durExit))
-	pose := ui.Pose{}
+	pose := s.Pose{}
 	if fresh {
 		pose = paletteFrom
 	}
@@ -200,28 +223,32 @@ func dialogMotion(c *ui.Context, backdrop, panel ui.Element, fresh bool) {
 
 // dialogFresh tells whether the dialog whose panel it is opens in this
 // frame, and asks for the frame after, which starts the panel moving.
-func dialogFresh(c *ui.Context, panel ui.Element) bool {
+func dialogFresh(panel ui.Element) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	shown := ui.Local(panel, "dialog-shown", func() bool { return false })
 	if *shown {
 		return false
 	}
 	*shown = true
+	// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	c.AnimationFrame()
 	return true
 }
 
 // dialogEnter is dialogMotion for a dialog that has no state of its own
 // to tell it opens.
-func dialogEnter(c *ui.Context, backdrop, panel ui.Element) {
-	if motion(c) == nil {
+func dialogEnter(backdrop, panel ui.Element) {
+	if motion() == nil {
 		return
 	}
-	dialogMotion(c, backdrop, panel, dialogFresh(c, panel))
+	dialogMotion(backdrop, panel, dialogFresh(panel))
 }
 
 // motion is the spring that moves the panes and the sidebar: the user's
 // style, nil for none, as while the desktop asks for less motion.
-func motion(c *ui.Context) *ui.Animation {
+func motion() *ui.Animation {
+	c := ui.Current()
 	if c.Preferences().ReduceMotion {
 		return nil
 	}
@@ -234,6 +261,7 @@ func motion(c *ui.Context) *ui.Animation {
 	return &snappy
 }
 
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with Style's Enter and Exit, *ui.Style values, animated by its Transition (see docs/ui/migration.md#animation)
 // pop is where a pane comes from as it opens, and goes as it closes.
 var pop = &ui.Motion{Scale: 0.92, Opacity: 0}
 
@@ -242,10 +270,12 @@ var pop = &ui.Motion{Scale: 0.92, Opacity: 0}
 // room they have at once, as the window or the sidebar resizes it.
 const layoutSettle = 1200 * time.Millisecond
 
+// TODO(mygo 1.0): an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)
 // paneTransition is how the panes of tab t move, open and close, nil for
 // not at all: a change of their layout that is not a divider's drag moves
 // them to their new places.
-func (a *App) paneTransition(c *ui.Context, t *Tab) *ui.ElementTransition {
+func (a *App) paneTransition(t *Tab) *ui.ElementTransition {
+	c := ui.Current()
 	drag := a.dividerDrag
 	a.dividerDrag = false
 	now := c.Now()
@@ -255,7 +285,7 @@ func (a *App) paneTransition(c *ui.Context, t *Tab) *ui.ElementTransition {
 		}
 		t.laid = l
 	}
-	anim := motion(c)
+	anim := motion()
 	if anim == nil {
 		return nil
 	}
@@ -301,8 +331,8 @@ func (t *Tab) layout() string {
 
 // animated is the value under key of e going to target as the panes move,
 // or target at once when they do not.
-func animated(c *ui.Context, e ui.Element, key string, target float32) float32 {
-	if anim := motion(c); anim != nil {
+func animated(e ui.Element, key string, target float32) float32 {
+	if anim := motion(); anim != nil {
 		return e.AnimateTo(key, target, *anim)
 	}
 	return e.Jump(key, target)
