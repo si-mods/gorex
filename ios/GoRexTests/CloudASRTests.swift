@@ -243,6 +243,18 @@ nonisolated final class CloudASRTests: XCTestCase {
         XCTAssertFalse(Dictation.present(.volcengine))
         XCTAssertFalse(Dictation.present(.openAI))
     }
+
+    func testConsoleURLsMatchProviders() {
+        XCTAssertEqual(CloudASR.consoleURL(for: .volcengine)?.absoluteString, "https://console.volcengine.com/speech/app")
+        XCTAssertEqual(CloudASR.consoleURL(for: .openAI)?.absoluteString, "https://platform.openai.com/api-keys")
+        XCTAssertEqual(CloudASR.consoleURL(for: .openAI, openAIBase: "https://api.groq.com/openai/v1")?.absoluteString, "https://console.groq.com/keys")
+        XCTAssertEqual(CloudASR.consoleURL(for: .openAI, openAIBase: "https://api.siliconflow.cn/v1")?.absoluteString, "https://cloud.siliconflow.cn/account/ak")
+        XCTAssertEqual(CloudASR.consoleURL(for: .openAI, openAIBase: "https://dashscope.aliyuncs.com/compatible-mode/v1")?.absoluteString, "https://bailian.console.aliyun.com/?apiKey=1#/api-key")
+        XCTAssertNil(CloudASR.consoleURL(for: .senseVoice))
+        XCTAssertEqual(Polish.consoleURL().absoluteString, "https://platform.deepseek.com/api_keys")
+        XCTAssertEqual(Polish.consoleURL(for: "https://openrouter.ai/api/v1").absoluteString, "https://openrouter.ai/keys")
+        XCTAssertEqual(Polish.consoleURL(for: "https://api.openai.com/v1").absoluteString, "https://platform.openai.com/api-keys")
+    }
 }
 
 private nonisolated final class ASRStub: URLProtocol {

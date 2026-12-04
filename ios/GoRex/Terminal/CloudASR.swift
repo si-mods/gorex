@@ -46,6 +46,30 @@ nonisolated enum CloudASR {
     static let defaultOpenAIBase = "https://api.openai.com/v1"
     static let defaultOpenAIModel = "whisper-1"
 
+    /// Direct console URL where the user can create or copy an API key for the
+    /// selected cloud ASR provider.
+    static func consoleURL(for model: Dictation.Model, openAIBase: String = "") -> URL? {
+        switch model {
+        case .volcengine:
+            return URL(string: "https://console.volcengine.com/speech/app")
+        case .openAI:
+            let host = URL(string: openAIBase.trimmingCharacters(in: .whitespacesAndNewlines))?.host()?.lowercased() ?? ""
+            if host == "groq.com" || host.hasSuffix(".groq.com") {
+                return URL(string: "https://console.groq.com/keys")
+            }
+            if host == "siliconflow.cn" || host.hasSuffix(".siliconflow.cn")
+                || host == "siliconflow.com" || host.hasSuffix(".siliconflow.com") {
+                return URL(string: "https://cloud.siliconflow.cn/account/ak")
+            }
+            if host.hasSuffix(".aliyuncs.com") || host == "aliyuncs.com" {
+                return URL(string: "https://bailian.console.aliyun.com/?apiKey=1#/api-key")
+            }
+            return URL(string: "https://platform.openai.com/api-keys")
+        case .senseVoice, .funASRNano:
+            return nil
+        }
+    }
+
     /// Whether Volcengine uses the new unified `X-Api-Key` header (default true)
     /// rather than legacy `X-Api-App-Key` + `X-Api-Access-Key`.
     static var volcUseNewKey: Bool {
