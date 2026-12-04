@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"gorex/internal/cli"
 )
 
 func isolateAgentHome(t *testing.T) string {
@@ -107,5 +110,11 @@ func TestIntegrationsSettingsView(t *testing.T) {
 	clickSwitch("Integrate with available agents")
 	if integrationsUI.status.Integrated || integrationsUI.status.PaneNaming {
 		t.Fatalf("after disabling integration: status = %+v", integrationsUI.status)
+	}
+
+	// A hard error from a mutation must remain visible inline after status refresh.
+	a.applyIntegrationResult(cli.IntegrationResult{}, errors.New("permission denied"), true, false)
+	if integrationsUI.err != "permission denied" {
+		t.Fatalf("hard error was cleared after refresh: got %q", integrationsUI.err)
 	}
 }

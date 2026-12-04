@@ -107,7 +107,8 @@ func (a *App) integrationsSettings(c *ui.Context, k *colors) {
 		}
 		row.Children(func() {
 			rowLine(c, k, locales.SettingsAutoNamePanes(), func() {
-				if ui.Switch(c, &paneNaming).Label(locales.SettingsAutoNamePanes()).Changed() {
+				sw := ui.Switch(c, &paneNaming).Label(locales.SettingsAutoNamePanes()).Disabled(!st.Integrated)
+				if sw.Changed() {
 					a.setAgentPaneNaming(paneNaming)
 				}
 			})
@@ -142,9 +143,9 @@ func (a *App) setAgentPaneNaming(enable bool) {
 
 func (a *App) applyIntegrationResult(res cli.IntegrationResult, err error, enabled, updated bool) {
 	if err != nil {
+		refreshIntegrationsStatus()
 		integrationsUI.err = err.Error()
 		settingsToastError(err.Error())
-		refreshIntegrationsStatus()
 		return
 	}
 	integrationsUI.loaded = true

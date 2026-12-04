@@ -43,7 +43,7 @@ Add a thin exported facade over the existing user-scope functions in `internal/c
 - When the user opens `"integrations"`, refresh the cached `IntegrationStatus` from disk.
 - Render a `Coding Agents` `settingsGroup` whose footnote reads `Teach Claude Code, Codex, Antigravity CLI, OpenCode, Pi and Devin how to use GoRex.`:
   - **Row 1 (Primary toggle)**: A row of 18px brand glyphs (`claude`, `codex`, `agy`, `opencode`, `pi`, `devin`) above `Integrate with available agents`, hint `Installs a GoRex skill and session hooks for supported agents.`, and a `ui.Switch`. Turning it on calls `cli.SetupAgentIntegrations(true)` (preserving `PaneNaming` if already on, defaulting to `true` when turning on from off). Turning it off calls `cli.RemoveAgentIntegrations()`.
-  - **Row 2 (Pane naming toggle)**: `Auto-name panes` with hint `Ask agents to label their pane after the task on the first prompt.` and a `ui.Switch`. When integration is off, the row is dimmed (`dimmed`) and toggling it turns integration on with the chosen pane-naming value; when integration is on, toggling it updates installed hooks immediately via `cli.SetupAgentIntegrations(on)`.
+  - **Row 2 (Pane naming toggle)**: `Auto-name panes` with hint `Ask agents to label their pane after the task on the first prompt.` and a `ui.Switch`. When integration is off, the row is dimmed (`dimmed`) and its switch is disabled; when integration is on, toggling it updates installed hooks immediately via `cli.SetupAgentIntegrations(on)`.
   - **Conflict or error feedback**: If any step returns `conflict` or `failed`, display a concise inline error message in `k.danger` and a settings toast with the details without overwriting invalid user JSON files.
 
 ## Failure modes
@@ -59,6 +59,6 @@ Add a thin exported facade over the existing user-scope functions in `internal/c
 
 ## Tests
 
-- `internal/cli/skill_test.go`: unit tests for `AgentIntegrationStatus`, `SetupAgentIntegrations(true/false)`, and `RemoveAgentIntegrations`, covering detected agents (`agy`, `claude`, `codex`), pane-naming toggling, and conflict preservation.
+- `internal/cli/skill_api_test.go`: unit tests for `AgentIntegrationStatus`, `SetupAgentIntegrations(true/false)`, and `RemoveAgentIntegrations`, covering detected agents (`agy`, `claude`, `codex`), pane-naming toggling, and conflict preservation.
 - `integrationsview_test.go`: `ui.NewTester` tests verifying the Integrations sidebar tab, Coding Agents group rendering, toggling integration on/off against an isolated temp home directory, and toggling Auto-name panes.
 - Visual verification via `GOREX_DEBUG` screenshots in light and dark mode on desktop.
