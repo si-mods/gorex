@@ -37,6 +37,9 @@ struct SettingsView: View {
              Item(title: "App Icon", icon: AnyView(appIcon.image(size: 30)), value: String(localized: appIcon.title),
                   page: { AnyView(AppIconView(current: $appIcon)) })],
             [Item(title: "Terminal", icon: tile("apple.terminal.fill", .gray), page: { AnyView(TerminalSettings()) }),
+             Item(title: "Speech Recognition", icon: tile("waveform", .indigo),
+                  value: Dictation.shared.model.name,
+                  page: { AnyView(SpeechRecognitionSettings()) }),
              Item(title: "Remote Hosts", icon: tile("globe", .orange), page: { AnyView(RemoteHostsView()) }),
              Item(title: "SSH Keys", icon: tile("key.fill", .teal),
                   value: SSHKeyStore.shared.keys.isEmpty ? nil : "\(SSHKeyStore.shared.keys.count)",
@@ -418,39 +421,15 @@ private struct GeneralSettings: View {
     }
 }
 
-/// The terminal's options: its font, font size, dictation and minimum
+/// The terminal's options: its font, font size, composer mode and minimum
 /// contrast.
 private struct TerminalSettings: View {
     @AppStorage("fontSize") private var fontSize = 12.0
     @AppStorage("fontFamily") private var family = ""
     @AppStorage("fontLigatures") private var ligatures = true
     @AppStorage("minimumContrast") private var contrast = 0.0
-    /// Polish's service; empty is the default.
-    @AppStorage(Polish.baseKey) private var base = ""
-    @AppStorage(Polish.modelKey) private var model = ""
-    /// Cloud ASR non-secret settings; empty uses provider defaults.
-    @AppStorage(CloudASR.volcURLKey) private var volcURL = ""
-    @AppStorage(CloudASR.volcAppIDKey) private var volcAppID = ""
-    @AppStorage(CloudASR.volcResourceIDKey) private var volcResourceID = ""
-    @AppStorage(CloudASR.openAIBaseKey) private var openAIBase = ""
-    @AppStorage(CloudASR.openAIModelKey) private var openAIModel = ""
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
     @AppStorage(ComposerQuickKey.storageKey) private var quickKeysRaw = ComposerQuickKey.defaultRaw
-    /// Polish's key, as the Keychain keeps it; empty, polish is off.
-    @State private var key = ""
-    /// The key as last read or saved, and whether the field was typed in
-    /// since: only then is it written, as iCloud may have brought a newer one.
-    /// Read from the Keychain on appear, once, not when the view is made.
-    @State private var loaded = ""
-    @State private var edited = false
-    /// Cloud ASR keys, loaded from Keychain on appear and written only when edited.
-    @State private var volcKey = ""
-    @State private var volcKeyLoaded = ""
-    @State private var volcKeyEdited = false
-    @State private var openAIKey = ""
-    @State private var openAIKeyLoaded = ""
-    @State private var openAIKeyEdited = false
-    @Environment(\.scenePhase) private var phase
 
     /// The minimum contrasts offered, 0 the default, off; a stored one not
     /// among them, by its number.
@@ -472,7 +451,6 @@ private struct TerminalSettings: View {
     }
     private let maple = Maple.shared
     private let dictation = Dictation.shared
-    @State private var stopping = false
 
     var body: some View {
         List {
@@ -499,72 +477,12 @@ private struct TerminalSettings: View {
                 Text("Draws pairs like != and => as one glyph, in fonts that have the shapes.")
             }
             Section {
-                ForEach(Dictation.Model.allCases, id: \.self, content: speech)
-                if dictation.model == .volcengine {
-                    Group {
-                        LabeledContent("Access Token / Key") {
-                            SecureField("Required", text: $volcKey)
-                                .onChange(of: volcKey) { if volcKey != volcKeyLoaded { volcKeyEdited = true } }
-                                .onSubmit(saveKeys)
-                        }
-                        LabeledContent("App ID") {
-                            TextField("Optional (X-Api-Key)", text: $volcAppID)
-                        }
-                        LabeledContent("Resource ID") {
-                            TextField(CloudASR.defaultVolcResourceID, text: $volcResourceID)
-                        }
-                        LabeledContent("Endpoint") {
-                            TextField(CloudASR.defaultVolcURL, text: $volcURL).keyboardType(.URL)
-                        }
-                    }
-                    .multilineTextAlignment(.trailing)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .listRowBackground(Color.card)
-                } else if dictation.model == .openAI {
-                    Group {
-                        LabeledContent("API Key") {
-                            SecureField("Required", text: $openAIKey)
-                                .onChange(of: openAIKey) { if openAIKey != openAIKeyLoaded { openAIKeyEdited = true } }
-                                .onSubmit(saveKeys)
-                        }
-                        LabeledContent("Base URL") {
-                            TextField(CloudASR.defaultOpenAIBase, text: $openAIBase).keyboardType(.URL)
-                        }
-                        LabeledContent("Model") {
-                            TextField(CloudASR.defaultOpenAIModel, text: $openAIModel)
-                        }
-                    }
-                    .multilineTextAlignment(.trailing)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .listRowBackground(Color.card)
+                NavigationLink {
+                    SpeechRecognitionSettings()
+                } label: {
+                    LabeledContent("Speech Recognition", value: dictation.model.name)
                 }
-            } header: {
-                Text("Dictation")
-            } footer: {
-                Text("The mic types what you say into the terminal, without pressing Return. On-device models run locally and swipe to delete. Cloud models stream or upload audio directly to the provider you configure, with no local model download; keys and settings sync through iCloud.")
-            }
-            Section {
-                Group {
-                    LabeledContent("API Key") {
-                        SecureField("Off", text: $key).onChange(of: key) { if key != loaded { edited = true } }.onSubmit(saveKeys)
-                    }
-                    LabeledContent("Base URL") {
-                        TextField(Polish.defaultBase, text: $base).keyboardType(.URL)
-                    }
-                    LabeledContent("Model") {
-                        TextField(Polish.defaultModel, text: $model)
-                    }
-                }
-                .multilineTextAlignment(.trailing)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 .listRowBackground(Color.card)
-            } header: {
-                Text("Polish")
-            } footer: {
-                Text("With an API key, the text you dictate and words from the terminal screen go to the service you set here, which corrects misheard terms and punctuation. Without a key, nothing is sent for polishing. The key and these settings sync through iCloud to your other devices.")
             }
             Section {
                 Toggle("Composer Mode", isOn: $composerMode)
@@ -606,44 +524,8 @@ private struct TerminalSettings: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.page)
-        .stopsDownload($stopping)
-        // Saved when done, not per keystroke: it syncs to other devices.
-        .onDisappear(perform: saveKeys)
-        .onAppear {
-            if !edited {
-                loaded = Polish.savedKey ?? ""
-                key = loaded
-            }
-            if !volcKeyEdited {
-                volcKeyLoaded = CloudASR.volcKey ?? ""
-                volcKey = volcKeyLoaded
-            }
-            if !openAIKeyEdited {
-                openAIKeyLoaded = CloudASR.openAIKey ?? ""
-                openAIKey = openAIKeyLoaded
-            }
-        }
-        .onChange(of: phase) { if phase != .active { saveKeys() } }
         .navigationTitle("Terminal")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func saveKeys() {
-        if edited {
-            edited = false
-            loaded = key
-            Polish.savedKey = key
-        }
-        if volcKeyEdited {
-            volcKeyEdited = false
-            volcKeyLoaded = volcKey
-            CloudASR.volcKey = volcKey
-        }
-        if openAIKeyEdited {
-            openAIKeyEdited = false
-            openAIKeyLoaded = openAIKey
-            CloudASR.openAIKey = openAIKey
-        }
     }
 
     private func row(_ f: String, _ name: String) -> some View {
@@ -678,17 +560,326 @@ private struct TerminalSettings: View {
         }
         .listRowBackground(Color.card)
     }
+}
 
-    /// A speech model: a tap chooses it, and downloads on-device models unless
-    /// already present; cloud models need no download.
-    private func speech(_ m: Dictation.Model) -> some View {
+/// Speech Recognition (ASR) and Polish settings: toggles between private
+/// on-device Core ML models and BYOK cloud providers (Volcengine Doubao
+/// streaming WebSocket or OpenAI-compatible HTTP) with live connection check.
+private struct SpeechRecognitionSettings: View {
+    @AppStorage(Polish.baseKey) private var polishBase = ""
+    @AppStorage(Polish.modelKey) private var polishModel = ""
+    @AppStorage(CloudASR.volcURLKey) private var volcURL = ""
+    @AppStorage(CloudASR.volcAppIDKey) private var volcAppID = ""
+    @AppStorage(CloudASR.volcResourceIDKey) private var volcResourceID = ""
+    @AppStorage(CloudASR.volcUseNewKeyKey) private var volcUseNewKey = true
+    @AppStorage(CloudASR.openAIBaseKey) private var openAIBase = ""
+    @AppStorage(CloudASR.openAIModelKey) private var openAIModel = ""
+    @AppStorage("dictationLastLocal") private var lastLocalRaw = Dictation.Model.senseVoice.rawValue
+    @AppStorage("dictationLastCloud") private var lastCloudRaw = Dictation.Model.volcengine.rawValue
+
+    @State private var polishKey = ""
+    @State private var polishKeyLoaded = ""
+    @State private var polishKeyEdited = false
+    @State private var volcKey = ""
+    @State private var volcKeyLoaded = ""
+    @State private var volcKeyEdited = false
+    @State private var openAIKey = ""
+    @State private var openAIKeyLoaded = ""
+    @State private var openAIKeyEdited = false
+
+    @State private var showSecret = false
+    @State private var showAdvanced = false
+    @State private var stopping = false
+    @State private var verifying = false
+    @State private var verifyResult: VerifyResult?
+    @Environment(\.scenePhase) private var phase
+    private let dictation = Dictation.shared
+
+    private enum VerifyResult: Equatable {
+        case ok
+        case failed(String)
+    }
+
+    private var onDevice: Binding<Bool> {
+        Binding {
+            !dictation.model.isCloud
+        } set: { isLocal in
+            verifyResult = nil
+            if isLocal {
+                let target = Dictation.Model(rawValue: lastLocalRaw).flatMap { $0.isCloud ? nil : $0 } ?? .senseVoice
+                dictation.model = target
+            } else {
+                let target = Dictation.Model(rawValue: lastCloudRaw).flatMap { $0.isCloud ? $0 : nil } ?? .volcengine
+                dictation.model = target
+            }
+        }
+    }
+
+    private var isVolcengine: Bool { dictation.model == .volcengine }
+
+    private var secretBinding: Binding<String> {
+        if isVolcengine {
+            Binding { volcKey } set: {
+                volcKey = $0
+                if volcKey != volcKeyLoaded { volcKeyEdited = true }
+                verifyResult = nil
+            }
+        } else {
+            Binding { openAIKey } set: {
+                openAIKey = $0
+                if openAIKey != openAIKeyLoaded { openAIKeyEdited = true }
+                verifyResult = nil
+            }
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: onDevice) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("On-Device Recognition")
+                        Text("Private transcription on this device, no ASR API Key needed.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("settings.asr.onDevice")
+                .listRowBackground(Color.card)
+
+                if !dictation.model.isCloud {
+                    ForEach(Dictation.Model.allCases.filter { !$0.isCloud }, id: \.self, content: localModelRow)
+                } else {
+                    providerRow
+                    if isVolcengine {
+                        Toggle(isOn: $volcUseNewKey) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Use New API Key")
+                                Text("New console uses API Key; turn off for legacy APP ID + Token.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .onChange(of: volcUseNewKey) { verifyResult = nil }
+                        .accessibilityIdentifier("settings.asr.volcUseNewKey")
+                        .listRowBackground(Color.card)
+
+                        if !volcUseNewKey {
+                            labeledInputRow("APP ID", placeholder: "APP ID", text: $volcAppID)
+                        }
+                        secretInputRow(title: volcUseNewKey ? "API Key" : "Access Token")
+                    } else {
+                        secretInputRow(title: "API Key")
+                        labeledInputRow("Base URL", placeholder: CloudASR.defaultOpenAIBase, text: $openAIBase, url: true)
+                        labeledInputRow("Model", placeholder: CloudASR.defaultOpenAIModel, text: $openAIModel)
+                    }
+                    verifyRow
+                }
+            } header: {
+                Text("Speech Transcription (ASR)")
+                    .textCase(nil)
+            }
+
+            if dictation.model == .volcengine {
+                Section {
+                    DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                        LabeledContent("Resource ID") {
+                            TextField(CloudASR.defaultVolcResourceID, text: $volcResourceID)
+                        }
+                        LabeledContent("Endpoint") {
+                            TextField(CloudASR.defaultVolcURL, text: $volcURL).keyboardType(.URL)
+                        }
+                    }
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .listRowBackground(Color.card)
+                }
+            }
+
+            Section {
+                Group {
+                    LabeledContent("API Key") {
+                        SecureField("Off", text: $polishKey)
+                            .onChange(of: polishKey) { if polishKey != polishKeyLoaded { polishKeyEdited = true } }
+                            .onSubmit(saveKeys)
+                    }
+                    LabeledContent("Base URL") {
+                        TextField(Polish.defaultBase, text: $polishBase).keyboardType(.URL)
+                    }
+                    LabeledContent("Model") {
+                        TextField(Polish.defaultModel, text: $polishModel)
+                    }
+                }
+                .multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .listRowBackground(Color.card)
+            } header: {
+                Text("Polish")
+                    .textCase(nil)
+            } footer: {
+                Text("With an API key, the text you dictate and words from the terminal screen go to the service you set here, which corrects misheard terms and punctuation. Without a key, nothing is sent for polishing. The key and these settings sync through iCloud to your other devices.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
+        .stopsDownload($stopping)
+        .onDisappear(perform: saveKeys)
+        .onAppear {
+            if !polishKeyEdited {
+                polishKeyLoaded = Polish.savedKey ?? ""
+                polishKey = polishKeyLoaded
+            }
+            if !volcKeyEdited {
+                volcKeyLoaded = CloudASR.volcKey ?? ""
+                volcKey = volcKeyLoaded
+            }
+            if !openAIKeyEdited {
+                openAIKeyLoaded = CloudASR.openAIKey ?? ""
+                openAIKey = openAIKeyLoaded
+            }
+        }
+        .onChange(of: phase) { if phase != .active { saveKeys() } }
+        .navigationTitle("Speech Recognition")
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    private var providerRow: some View {
+        HStack(spacing: 10) {
+            Text("Provider")
+            Spacer()
+            Menu {
+                Button { selectCloud(.volcengine) } label: {
+                    if isVolcengine {
+                        Label("Volcengine ASR", systemImage: "checkmark")
+                    } else {
+                        Text("Volcengine ASR")
+                    }
+                }
+                Button { selectCloud(.openAI) } label: {
+                    if !isVolcengine {
+                        Label("OpenAI-Compatible", systemImage: "checkmark")
+                    } else {
+                        Text("OpenAI-Compatible")
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(isVolcengine ? String(localized: "Volcengine ASR") : String(localized: "OpenAI-Compatible"))
+                        .foregroundStyle(.primary)
+                    Text(isVolcengine ? String(localized: "Streaming") : String(localized: "HTTP"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(isVolcengine ? Color.green : Color.blue)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background((isVolcengine ? Color.green : Color.blue).opacity(0.16), in: Capsule())
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.asr.provider")
+        }
+        .listRowBackground(Color.card)
+    }
+
+    private func secretInputRow(title: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+            HStack(spacing: 10) {
+                Group {
+                    if showSecret {
+                        TextField("", text: secretBinding)
+                    } else {
+                        SecureField("", text: secretBinding)
+                    }
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onSubmit(saveKeys)
+
+                Button {
+                    showSecret.toggle()
+                } label: {
+                    Image(systemName: showSecret ? "eye.slash" : "eye")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showSecret ? "Hide API Key" : "Show API Key")
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Color.card)
+    }
+
+    private func labeledInputRow(_ title: LocalizedStringKey, placeholder: String, text: Binding<String>, url: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+            TextField(placeholder, text: text)
+                .keyboardType(url ? .URL : .default)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onChange(of: text.wrappedValue) { verifyResult = nil }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Color.card)
+    }
+
+    private var verifyRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Connection Check")
+                Spacer()
+                Button(action: runVerify) {
+                    Group {
+                        if verifying {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Verify")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    .frame(minWidth: 68, minHeight: 36)
+                    .padding(.horizontal, 10)
+                    .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(verifying)
+                .accessibilityIdentifier("settings.asr.verify")
+            }
+            if let verifyResult {
+                switch verifyResult {
+                case .ok:
+                    Label("Connection verified", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.green)
+                case .failed(let message):
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .listRowBackground(Color.card)
+    }
+
+    private func localModelRow(_ m: Dictation.Model) -> some View {
         let downloading = dictation.downloading == m
         return Button {
             if downloading, dictation.progress != nil { stopping = true; return }
             dictation.model = m
-            guard !m.isCloud else { return }
-            // The scan for the models on disk, quick, ends first: a model
-            // already there is not downloaded again.
+            lastLocalRaw = m.rawValue
             Task {
                 let installed = await dictation.installedModels()
                 if !installed.contains(m), dictation.progress == nil, dictation.model == m { dictation.download(m) }
@@ -698,9 +889,7 @@ private struct TerminalSettings: View {
                 HStack {
                     Text(verbatim: m.name).foregroundStyle(.primary)
                     Spacer()
-                    if m.isCloud {
-                        Image(systemName: "cloud").foregroundStyle(.secondary)
-                    } else if downloading, let p = dictation.progress {
+                    if downloading, let p = dictation.progress {
                         ProgressView(value: p).frame(width: 64)
                         Image(systemName: "stop.circle").accessibilityLabel("Cancel")
                     } else {
@@ -714,12 +903,61 @@ private struct TerminalSettings: View {
                 if downloading, let e = dictation.error { Text(e).font(.footnote).foregroundStyle(.red) }
             }
         }
-        .swipeActions {
-            if !m.isCloud {
-                Button("Delete", role: .destructive) { dictation.delete(m) }
+        .swipeActions { Button("Delete", role: .destructive) { dictation.delete(m) } }
+        .listRowBackground(Color.card)
+    }
+
+    private func selectCloud(_ model: Dictation.Model) {
+        dictation.model = model
+        lastCloudRaw = model.rawValue
+        verifyResult = nil
+    }
+
+    private func runVerify() {
+        saveKeys()
+        verifying = true
+        verifyResult = nil
+        let model = dictation.model
+        Task {
+            defer { verifying = false }
+            do {
+                switch model {
+                case .volcengine:
+                    guard let client = CloudASR.savedVolcengine else {
+                        throw CloudASRError.notConfigured(model.name)
+                    }
+                    try await client.verify()
+                case .openAI:
+                    guard let client = CloudASR.savedOpenAI else {
+                        throw CloudASRError.notConfigured(model.name)
+                    }
+                    try await client.verify()
+                case .senseVoice, .funASRNano:
+                    return
+                }
+                verifyResult = .ok
+            } catch {
+                verifyResult = .failed(error.localizedDescription)
             }
         }
-        .listRowBackground(Color.card)
+    }
+
+    private func saveKeys() {
+        if polishKeyEdited {
+            polishKeyEdited = false
+            polishKeyLoaded = polishKey
+            Polish.savedKey = polishKey
+        }
+        if volcKeyEdited {
+            volcKeyEdited = false
+            volcKeyLoaded = volcKey
+            CloudASR.volcKey = volcKey
+        }
+        if openAIKeyEdited {
+            openAIKeyEdited = false
+            openAIKeyLoaded = openAIKey
+            CloudASR.openAIKey = openAIKey
+        }
     }
 }
 

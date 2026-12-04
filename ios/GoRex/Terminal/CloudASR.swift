@@ -37,6 +37,7 @@ nonisolated enum CloudASR {
     static let volcURLKey = "cloudASRVolcURL"
     static let volcAppIDKey = "cloudASRVolcAppID"
     static let volcResourceIDKey = "cloudASRVolcResourceID"
+    static let volcUseNewKeyKey = "cloudASRVolcUseNewKey"
     static let openAIBaseKey = "cloudASROpenAIBase"
     static let openAIModelKey = "cloudASROpenAIModel"
 
@@ -45,12 +46,25 @@ nonisolated enum CloudASR {
     static let defaultOpenAIBase = "https://api.openai.com/v1"
     static let defaultOpenAIModel = "whisper-1"
 
+    /// Whether Volcengine uses the new unified `X-Api-Key` header (default true)
+    /// rather than legacy `X-Api-App-Key` + `X-Api-Access-Key`.
+    static var volcUseNewKey: Bool {
+        if let v = UserDefaults.standard.object(forKey: volcUseNewKeyKey) as? Bool { return v }
+        return true
+    }
+
     /// Whether a cloud model has the credentials required to start dictation.
     static func isConfigured(_ model: Dictation.Model) -> Bool {
         switch model {
-        case .volcengine: !(volcKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .openAI: !(openAIKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .senseVoice, .funASRNano: false
+        case .volcengine:
+            let hasKey = !(volcKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if volcUseNewKey { return hasKey }
+            let hasAppID = !(UserDefaults.standard.string(forKey: volcAppIDKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return hasKey && hasAppID
+        case .openAI:
+            return !(openAIKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .senseVoice, .funASRNano:
+            return false
         }
     }
 
@@ -58,7 +72,8 @@ nonisolated enum CloudASR {
         guard let key = volcKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return nil }
         let d = UserDefaults.standard
         let url = d.string(forKey: volcURLKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let appID = d.string(forKey: volcAppIDKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let appID = volcUseNewKey ? "" : (d.string(forKey: volcAppIDKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        if !volcUseNewKey, appID.isEmpty { return nil }
         let resourceID = d.string(forKey: volcResourceIDKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return VolcengineASR(
             url: (url?.isEmpty == false ? url! : defaultVolcURL),
@@ -440,6 +455,41 @@ nonisolated struct VolcengineASR: Sendable {
         return .response(sequence: sequence, isFinal: isFinal, text: text, utterances: utterances)
     }
 
+    /// Tests the WebSocket handshake and credentials by sending an initial config
+    /// frame and an empty final audio packet, then checking the server reply.
+    func verify(timeout: Duration = .seconds(10)) async throws {
+        guard let req = handshakeRequest() else { throw CloudASRError.invalidEndpoint(url) }
+        let ws = session.webSocketTask(with: req)
+        ws.resume()
+        defer { ws.cancel(with: .goingAway, reason: nil) }
+
+        let initial = try Self.encodeFullClientRequest(sequence: 1)
+        let emptyLast = try Self.encodeAudioRequest(Data(), sequence: 2, isLast: true)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await ws.send(.data(initial))
+                try await ws.send(.data(emptyLast))
+                let message = try await ws.receive()
+                let data: Data
+                switch message {
+                case .data(let d): data = d
+                case .string(let s): data = Data(s.utf8)
+                @unknown default: throw CloudASRError.malformedFrame
+                }
+                let parsed = try Self.parseServerFrame(data)
+                if case .error(let code, let msg) = parsed {
+                    throw CloudASRError.serverError(code: Int(code), message: msg)
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                throw CloudASRError.timedOut
+            }
+            defer { group.cancelAll() }
+            try await group.next()
+        }
+    }
+
     /// Streams audio from `ring` over WebSocket until `ring.finished`, updating `show` live.
     func run(audio: SampleRing, show: AsyncStream<Dictation.Said>.Continuation) async throws -> String {
         guard let req = handshakeRequest() else { throw CloudASRError.invalidEndpoint(url) }
@@ -617,6 +667,12 @@ nonisolated struct OpenAIASR: Sendable {
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Sends a 0.3 s silent WAV clip to verify endpoint reachability and API key.
+    func verify() async throws {
+        let silentPCM = Data(count: 4_800 * 2)
+        _ = try await transcribe(pcm16: silentPCM)
     }
 
     /// Buffers audio from `ring` until the mic stops, then uploads and yields the result.

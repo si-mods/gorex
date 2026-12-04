@@ -38,12 +38,13 @@ Mic (16 kHz Float PCM) -> SampleRing -> Listening
                                            '-- OpenAI (.openAI): buffer PCM -> 16-bit WAV -> POST /audio/transcriptions -> final text
 ```
 
-### Choose on-device or cloud in Dictation settings
+### Choose on-device or cloud in Speech Recognition settings
 
-- `Dictation.Model` gains `.volcengine` ("Volcengine Doubao") and `.openAI` ("OpenAI-Compatible") alongside `.senseVoice` and `.funASRNano`.
-- Selecting a cloud model never triggers a model download and never requires Silero VAD on disk.
-- When a cloud model is selected in `Settings › Terminal › Dictation`, its credential and endpoint fields appear inline below the model list; `Polish` moves into its own `Polish` section so its `API Key`, `Base URL`, and `Model` fields stay distinct from cloud ASR.
-- Tapping the mic with a cloud model selected and no key configured shows an alert pointing to `Settings › Terminal` instead of the Core ML download prompt.
+- `Settings › Speech Recognition` (also linked from `Settings › Terminal`) presents a dedicated `Speech Transcription (ASR)` card with an `On-Device Recognition` toggle at the top.
+- With `On-Device Recognition` on, the card shows the local Core ML models (`SenseVoice Small` and `Fun-ASR-Nano`) with download and swipe-to-delete controls.
+- With `On-Device Recognition` off, the card reveals the cloud `Provider` menu (`Volcengine ASR` with a green `Streaming` badge, or `OpenAI-Compatible` with a blue `HTTP` badge), the Volcengine `Use New API Key` toggle (`X-Api-Key` vs legacy `APP ID` + `Access Token`), a rounded credential input with an eye show/hide button, a `Connection Check` row with a live `Verify` button, and a collapsed `Advanced` section for custom `Resource ID` and `Endpoint`.
+- `Polish` sits in its own section below `Speech Transcription (ASR)`.
+- Tapping the mic with a cloud model selected and no key configured shows an alert pointing to `Settings › Speech Recognition` instead of the Core ML download prompt.
 
 ### Stream audio to Volcengine Doubao over WebSocket v3
 
