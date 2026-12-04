@@ -68,7 +68,7 @@ nonisolated final class ImageActionsTests: XCTestCase {
         let payload = Data([0x89, 0x50, 0x4E, 0x47])
         let capture = Capture()
 
-        try await PhotoSaver.performPhotoLibrarySave(
+        try await PhotoLibraryWriter.save(
             data: payload,
             perform: { changeBlock in
                 await withCheckedContinuation { continuation in
