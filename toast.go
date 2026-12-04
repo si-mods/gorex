@@ -113,23 +113,32 @@ func (s *toastSlot) build(k *colors, bannerTop float32) {
 	c := ui.Current()
 	if m := s.next; m != nil {
 		s.next = nil
-		if old := s.now; old != nil && old.id != "" {
-			c.CloseToast(old.id)
-		}
-		s.now = m
-		m.id = c.AddToast(ui.Toast{Title: m.text, Timeout: m.lifeOf(), OnClose: func() {
-			if s.now == m {
-				s.now = nil
+		c.Post(func() {
+			if old := s.now; old != nil && old.id != "" {
+				c.CloseToast(old.id)
 			}
-		}})
+			s.now = m
+			m.id = c.AddToast(ui.Toast{Title: m.text, Timeout: m.lifeOf(), OnClose: func() {
+				if s.now == m {
+					s.now = nil
+				}
+			}})
+		})
 	}
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		bottom := float32(bannerBottom)
 		if bannerTop > 0 {
-			h := c.Size().Get().Height
+			h := c.Size().Peek().Height
 			bottom = h - bannerTop + 8
 		}
-		viewport.Style(ui.Style{Padding: style.Pad(0, 0, bottom, 0), Align: style.Center})
+		// Auto top/horizontal margins pin the viewport to the bottom center
+		// and shrink-wrap it to the toast pill so it never intercepts clicks
+		// on the title bar or pane header buttons.
+		viewport.Style(ui.Style{
+			Margin:    style.Pad(style.AutoMargin, style.AutoMargin, bottom, style.AutoMargin),
+			AlignSelf: style.Center,
+			Align:     style.Center,
+		})
 	}, func(tp ui.ToastParts) {
 		if m := s.now; m != nil && m.id == tp.Toast.ID {
 			toastView(k, tp, m)
