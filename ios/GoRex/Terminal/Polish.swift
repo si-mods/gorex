@@ -21,6 +21,29 @@ nonisolated struct Polish: Sendable {
     static let modelKey = "polishModel"
     static let voiceEditKey = "polishVoiceEdit"
 
+    /// Direct console URL where the user can create or copy an API key for the
+    /// configured Polish service (defaults to DeepSeek).
+    static func consoleURL(for base: String = "") -> URL {
+        let host = URL(string: base.trimmingCharacters(in: .whitespacesAndNewlines))?.host()?.lowercased() ?? ""
+        if host == "openai.com" || host.hasSuffix(".openai.com") {
+            return URL(string: "https://platform.openai.com/api-keys")!
+        }
+        if host == "openrouter.ai" || host.hasSuffix(".openrouter.ai") {
+            return URL(string: "https://openrouter.ai/keys")!
+        }
+        if host == "siliconflow.cn" || host.hasSuffix(".siliconflow.cn")
+            || host == "siliconflow.com" || host.hasSuffix(".siliconflow.com") {
+            return URL(string: "https://cloud.siliconflow.cn/account/ak")!
+        }
+        if host == "groq.com" || host.hasSuffix(".groq.com") {
+            return URL(string: "https://console.groq.com/keys")!
+        }
+        if host.hasSuffix(".aliyuncs.com") || host == "aliyuncs.com" {
+            return URL(string: "https://bailian.console.aliyun.com/?apiKey=1#/api-key")!
+        }
+        return URL(string: "https://platform.deepseek.com/api_keys")!
+    }
+
     /// Whether speaking while ComposerBar already has draft text invokes
     /// `revise(draft:utterance:vocabulary:)` (default true).
     static var voiceEditEnabled: Bool {

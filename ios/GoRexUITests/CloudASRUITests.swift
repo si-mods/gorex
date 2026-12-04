@@ -50,6 +50,7 @@ final class CloudASRUITests: XCTestCase {
 
         let provider = app.buttons["settings.asr.provider"].firstMatch
         XCTAssertTrue(provider.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings.asr.getKey"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["settings.asr.verify"].waitForExistence(timeout: 5))
 
         let shot = XCUIScreen.main.screenshot()

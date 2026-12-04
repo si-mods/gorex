@@ -1,4 +1,5 @@
 import ActivityKit
+import SafariServices
 import SwiftUI
 import UserNotifications
 
@@ -593,8 +594,14 @@ private struct SpeechRecognitionSettings: View {
     @State private var stopping = false
     @State private var verifying = false
     @State private var verifyResult: VerifyResult?
+    @State private var consoleSheet: ConsoleSheetItem?
     @Environment(\.scenePhase) private var phase
     private let dictation = Dictation.shared
+
+    private struct ConsoleSheetItem: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     private enum VerifyResult: Equatable {
         case ok
@@ -668,9 +675,11 @@ private struct SpeechRecognitionSettings: View {
                         if !volcUseNewKey {
                             labeledInputRow("APP ID", placeholder: "APP ID", text: $volcAppID)
                         }
-                        secretInputRow(title: volcUseNewKey ? "API Key" : "Access Token")
+                        secretInputRow(title: volcUseNewKey ? "API Key" : "Access Token",
+                                       consoleURL: CloudASR.consoleURL(for: .volcengine))
                     } else {
-                        secretInputRow(title: "API Key")
+                        secretInputRow(title: "API Key",
+                                       consoleURL: CloudASR.consoleURL(for: .openAI, openAIBase: openAIBase))
                         labeledInputRow("Base URL", placeholder: CloudASR.defaultOpenAIBase, text: $openAIBase, url: true)
                         labeledInputRow("Model", placeholder: CloudASR.defaultOpenAIModel, text: $openAIModel)
                     }
@@ -726,8 +735,21 @@ private struct SpeechRecognitionSettings: View {
                 .autocorrectionDisabled()
                 .listRowBackground(Color.card)
             } header: {
-                Text("Polish")
-                    .textCase(nil)
+                HStack {
+                    Text("Polish")
+                        .textCase(nil)
+                    Spacer()
+                    Button {
+                        consoleSheet = ConsoleSheetItem(url: Polish.consoleURL(for: polishBase))
+                    } label: {
+                        Label("Get API Key", systemImage: "arrow.up.right.square")
+                            .font(.footnote)
+                            .textCase(nil)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
+                    .accessibilityIdentifier("settings.polish.getKey")
+                }
             } footer: {
                 Text("With an API key, the text you dictate and words from the terminal screen go to the service you set here, which corrects misheard terms and punctuation. Without a key, nothing is sent for polishing. The key and these settings sync through iCloud to your other devices.")
             }
@@ -751,6 +773,9 @@ private struct SpeechRecognitionSettings: View {
             }
         }
         .onChange(of: phase) { if phase != .active { saveKeys() } }
+        .sheet(item: $consoleSheet) { item in
+            SafariSheet(url: item.url).ignoresSafeArea()
+        }
         .navigationTitle("Speech Recognition")
         .navigationBarTitleDisplayMode(.large)
     }
@@ -794,9 +819,23 @@ private struct SpeechRecognitionSettings: View {
         .listRowBackground(Color.card)
     }
 
-    private func secretInputRow(title: LocalizedStringKey) -> some View {
+    private func secretInputRow(title: LocalizedStringKey, consoleURL: URL?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
+            HStack {
+                Text(title)
+                Spacer()
+                if let consoleURL {
+                    Button {
+                        consoleSheet = ConsoleSheetItem(url: consoleURL)
+                    } label: {
+                        Label("Get API Key", systemImage: "arrow.up.right.square")
+                            .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
+                    .accessibilityIdentifier("settings.asr.getKey")
+                }
+            }
             HStack(spacing: 10) {
                 Group {
                     if showSecret {
@@ -969,6 +1008,18 @@ private struct SpeechRecognitionSettings: View {
             CloudASR.openAIKey = openAIKey
         }
     }
+}
+
+/// Presents a provider console page inside the app so the user can copy their
+/// API key and return directly to the settings field.
+private struct SafariSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
 }
 
 /// Renders a `ComposerQuickKey`'s pure symbol (or optically balanced arrow-stick

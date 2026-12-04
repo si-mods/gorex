@@ -7678,6 +7678,16 @@
           }
         }
       }
+    },
+    "Get API Key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取 API Key"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
