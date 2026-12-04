@@ -545,7 +545,7 @@ func (a *App) devPill(c *ui.Context, k *colors, m devModel) {
 	if m.slowestPing >= 0 {
 		text = locales.DevPill(size, m.slowestPing)
 	}
-	pill := frostPanel(chipButton(c.Key("dev-pill"), k, text, k.capsule(26), ui.Transparent).Padding(5, 12).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
+	pill := frostPanel(chipButton(c.Key("dev-pill"), k, text, k.capsule(26), ui.Transparent).Padding(6, 12).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
 	toastShadow(pill, k)
 	if pill.Clicked() {
 		a.dev.expanded, a.dev.focusCard = true, true
@@ -643,7 +643,7 @@ func devLine(c *ui.Context, k *colors, name, value string, dim bool) {
 // the two parts.
 func (a *App) devTabView(c *ui.Context, k *colors, r devTabRow) {
 	open := a.dev.open[r.key]
-	ui.Column(c.Key("tab-" + r.key)).Gap(1).Children(func() {
+	ui.Column(c.Key("tab-" + r.key)).Gap(2).Children(func() {
 		name := r.name
 		if r.parked {
 			name += " (" + locales.DevParked() + ")"
@@ -668,7 +668,7 @@ func (a *App) devTabView(c *ui.Context, k *colors, r devTabRow) {
 			label string
 			v     devVal
 		}{{msgs.DevSession(), r.session}, {msgs.DevProgram(), r.program}} {
-			ui.Box(c).Padding(0, 0, 0, 17).Children(func() {
+			ui.Box(c).Padding(0, 0, 0, 16).Children(func() {
 				devLine(c, k, part.label, devValText(msgs, part.label == msgs.DevProgram(), part.v), part.v.age > 0)
 			})
 		}

@@ -917,7 +917,7 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 					if expanded {
 						chev = "chevron-up"
 					}
-					glyphIcon(c, chev, 11, k.textFaint).Shrink(0)
+					glyphIcon(c, chev, 11, k.textMuted).Shrink(0)
 				})
 			}
 			up := iconButton(c, k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
@@ -947,7 +947,7 @@ func (a *App) spaceEditRow(c *ui.Context, k *colors, i int, name string) {
 			}
 		})
 		if expanded && len(hosts) > 1 {
-			ui.Column(c.Key("hosts-list-"+name)).Gap(4).Padding(6, 8, 6, 28).Radius(k.radius(radiusM)).Background(hoverFace(k).Alpha(0.5)).Children(func() {
+			ui.Column(c.Key("hosts-list-"+name)).Gap(4).Padding(6, 8, 6, 24).Radius(k.radius(radiusM)).Background(hoverFace(k).Alpha(0.5)).Children(func() {
 				for _, h := range hosts {
 					hidden := a.st.hostHiddenInSpace(h, name)
 					projs := a.hostSpaceProjectCount(h, name)
@@ -981,12 +981,12 @@ func (a *App) spaceHostCheckRow(c *ui.Context, k *colors, key, label string, che
 		row.Background(hoverFace(k))
 	}
 	row.Children(func() {
-		box := ui.Box(c).Size(15, 15).Radius(4).Center().Shrink(0)
+		box := ui.Box(c).Size(15, 15).Radius(k.radius(choiceRadius)).Center().Shrink(0)
 		if checked {
 			box.Background(k.accent)
-			box.Children(func() { glyphIcon(c, "check", 11, ui.RGB(255, 255, 255)) })
+			box.Children(func() { glyphIcon(c, "check", 11, inkOnFill(k.accent)) })
 		} else {
-			box.Border(1.2, k.textFaint)
+			box.Border(1.2, k.textMuted)
 		}
 		ui.Text(c, label).FontSize(fontBody).TextColor(k.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 		if !checked && projects > 0 {
