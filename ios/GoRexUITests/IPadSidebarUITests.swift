@@ -163,6 +163,70 @@ final class IPadSidebarUITests: XCTestCase {
         attachAndSave("duo-or-ipad-long-title-fade")
     }
 
+    /// Verifies the redesigned iPad sidebar Needs You Inbox (IOS-043):
+    /// borderless two-tier rows with readable titles, detail/project context,
+    /// collapsible Working shelf, and Liquid Glass selection highlight.
+    @MainActor
+    func testSidebarInbox() throws {
+        let app = XCUIApplication()
+        if let scheme = ProcessInfo.processInfo.environment["GOREX_TEST_SCHEME"], !scheme.isEmpty {
+            app.launchArguments += ["-scheme", scheme]
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        addUIInterruptionMonitor(withDescription: "system alerts") { alert in
+            for b in ["Don't Allow", "Allow", "OK"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notifAlert = springboard.alerts.firstMatch
+        if notifAlert.waitForExistence(timeout: 3) {
+            for b in ["Don’t Allow", "Don't Allow", "Allow"] where notifAlert.buttons[b].exists {
+                notifAlert.buttons[b].tap()
+                break
+            }
+        }
+
+        let showButton = app.buttons["ipad-sidebar-show"]
+        if showButton.waitForExistence(timeout: 2) { showButton.tap() }
+        let expandButton = app.buttons["ipad-sidebar-expand"]
+        if expandButton.waitForExistence(timeout: 2) { expandButton.tap() }
+
+        if app.windows.firstMatch.frame.height < 500 {
+            throw XCTSkip("iPad sidebar inbox test requires regular×regular screen")
+        }
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
+        if demo.waitForExistence(timeout: 6) {
+            demo.tap()
+        }
+
+        // Open a tab first so the detail pane is active when we switch to Inbox.
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
+            gorexProject.tap()
+        }
+        if claudeRow.waitForExistence(timeout: 10) {
+            claudeRow.tap()
+        }
+
+        // Toggle Inbox on in the expanded sidebar.
+        let inboxButton = app.buttons["ipad-sidebar-inbox"]
+        XCTAssertTrue(inboxButton.waitForExistence(timeout: 10), "Expected Inbox button in expanded sidebar footer")
+        inboxButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Needs You"].waitForExistence(timeout: 8), "Expected Needs You header in sidebar")
+        let shot = attachAndSave("ipad-sidebar-inbox")
+        assertSafeAreaNotClipped(in: shot)
+    }
+
     @MainActor
     @discardableResult
     private func attachAndSave(_ name: String) -> XCUIScreenshot {

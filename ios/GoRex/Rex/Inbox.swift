@@ -30,7 +30,19 @@ struct InboxItem: Identifiable {
     /// a row reads its own (Host.title, Block.program).
     let window: SessionView.Window
     let status: Host.ProgramStatus
+    /// Project label for the item's session when it belongs to a project.
+    var project: String? = nil
     var id: String { "\(host)/\(session)/\(block)" }
+
+    /// Structured text slots for the compact iPad sidebar Inbox row so that
+    /// title, detail message, host/project context, and relative time never
+    /// compete on a single truncated line.
+    struct SidebarContent: Equatable {
+        let heading: String
+        let detail: String?
+        let context: String?
+        let ago: String?
+    }
 
     /// The first line: the record's title, else the window's.
     func heading(title: String) -> String { status.title ?? title }
@@ -43,12 +55,34 @@ struct InboxItem: Identifiable {
         return d == heading(title: title) ? "" : d
     }
 
+    /// Builds non-overlapping text slots for the narrow iPad sidebar Inbox row.
+    func sidebarContent(
+        title: String,
+        hostName: String,
+        multiHost: Bool,
+        now: Date,
+        locale: Locale = .autoupdatingCurrent
+    ) -> SidebarContent {
+        let h = heading(title: title)
+        let rawDetail = detail(title: title)
+        let d = rawDetail.isEmpty ? nil : rawDetail
+        let hostPart: String? = (multiHost && !hostName.isEmpty) ? hostName : nil
+        let projectPart: String? = {
+            guard let project, !project.isEmpty, project != h, project != d else { return nil }
+            return project
+        }()
+        let contextParts = [hostPart, projectPart].compactMap { $0 }
+        let context = contextParts.isEmpty ? nil : contextParts.joined(separator: " · ")
+        let ago = status.updated.map { Inbox.ago($0, now: now, locale: locale) }
+        return SidebarContent(heading: h, detail: d, context: context, ago: ago)
+    }
+
     /// Whether the item waits for the user, failed, or finished unseen.
     var needsAttention: Bool { Inbox.actionableStates.contains(status.state) }
 
     /// Whether a search matches it, by what its row shows.
     func matches(_ query: String, title: String) -> Bool {
-        query.isEmpty || [heading(title: title), detail(title: title), title].contains { $0.localizedCaseInsensitiveContains(query) }
+        query.isEmpty || [heading(title: title), detail(title: title), title, project ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -146,7 +180,8 @@ extension Host {
                     }
                 }
                 guard let pick, Inbox.states.contains(pick.status.state) else { return nil }
-                let item = InboxItem(host: id, session: s.id, block: pick.block, window: w, status: pick.status)
+                let project = (s.project != nil && !s.label.isEmpty) ? s.label : nil
+                let item = InboxItem(host: id, session: s.id, block: pick.block, window: w, status: pick.status, project: project)
                 return query.isEmpty || item.matches(query, title: title(w)) ? item : nil
             }
         }

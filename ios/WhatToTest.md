@@ -22,6 +22,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 `what-to-test` step of the `linux` job of `.github/workflows/ci.yml` fails it.
 
 ## en-US
+- Redesigned the iPad sidebar Needs You inbox into compact, borderless rows so full session titles, status messages, host and project context, and the active selection stay clear.
 - Removed the repository path suffix from the iPad terminal header title capsule so the title stays clean and focused on the tab name.
 - Restored the interactive Liquid Glass capsule background behind the iPad terminal header title so it matches the surrounding top-bar controls.
 - Added a Ctrl+Enter quick key in Settings > Terminal > Layout and the ⋯ More Keys menu so you can pick it for Composer's quick-keys bar or tap it directly.
@@ -291,6 +292,7 @@ bullet that reads like a commit subject is one testers cannot read, and the
 - A computer's ⋯ menu no longer offers New Tab with No Project: open a tab with no project from the New Tab row under No Project instead.
 
 ## zh-Hans
+- 重新设计了 iPad 侧边栏「待我处理」收件箱：采用紧凑无边框行布局，完整显示会话标题、状态详情、主机与项目信息以及当前选中高亮。
 - 移除 iPad 终端顶栏标题胶囊中的仓库路径后缀，只保留简洁的标签标题。
 - 还原 iPad 终端顶栏会话标题的交互式 Liquid Glass 玻璃胶囊背景，与周边顶栏控制按钮保持视觉一致。
 - 在「设置 › 终端 › 布局」的快捷按键与「⋯」更多按键菜单中新增了「Ctrl+Enter」，可在 Composer 快捷栏中勾选并一键发送。
