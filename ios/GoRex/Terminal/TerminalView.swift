@@ -210,6 +210,10 @@ final class TerminalView: UIView, TerminalOutput {
     /// Where a finished dictation lands instead of the terminal: Composer
     /// Mode's pinned bar fills its field with it (Composer.swift).
     var dictationInsert: ((String) -> Void)?
+    /// Returns the unsent compose draft when Composer Mode is active, for voice editing.
+    var dictationDraft: (() -> String)?
+    /// Replaces the unsent compose draft after a voice edit (undoable).
+    var dictationReplace: ((String) -> Void)?
 
     init(session: TerminalSession) {
         self.session = session
@@ -899,7 +903,21 @@ final class TerminalView: UIView, TerminalOutput {
                 await d.told.value
                 if !text.isEmpty, let polish = Polish.saved {
                     d.said(Dictation.Said(phrases: [text], polishing: true))
-                    text = await polish.run(text, vocabulary: Polish.words(in: screen, program: session.host.blocks[session.block]?.program))
+                    let vocab = Polish.words(in: screen, program: session.host.blocks[session.block]?.program)
+                    if Polish.voiceEditEnabled,
+                       let draft = dictationDraft?(), !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       let replace = dictationReplace,
+                       let revision = await polish.revise(draft: draft, utterance: text, vocabulary: vocab) {
+                        try Task.checkCancellation()
+                        switch revision {
+                        case .replace(let revised): replace(revised)
+                        case .clear: replace("")
+                        }
+                        await d.told.value
+                        d.said(nil)
+                        return
+                    }
+                    text = await polish.run(text, vocabulary: vocab)
                 }
                 try Task.checkCancellation()
                 if !text.isEmpty {
@@ -1406,6 +1424,8 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
             let oldComposer = composer
             let wasTyping = oldComposer?.field.isFirstResponder == true
             terminal.dictationInsert = nil
+            terminal.dictationDraft = nil
+            terminal.dictationReplace = nil
             terminal.composerCover = 0
             // Clear `composer` before transferring focus so
             // `terminal.canBecomeFirstResponder` is true and UIKit hands off

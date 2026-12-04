@@ -568,6 +568,7 @@ private struct TerminalSettings: View {
 private struct SpeechRecognitionSettings: View {
     @AppStorage(Polish.baseKey) private var polishBase = ""
     @AppStorage(Polish.modelKey) private var polishModel = ""
+    @AppStorage(Polish.voiceEditKey) private var voiceEdit = true
     @AppStorage(CloudASR.volcURLKey) private var volcURL = ""
     @AppStorage(CloudASR.volcAppIDKey) private var volcAppID = ""
     @AppStorage(CloudASR.volcResourceIDKey) private var volcResourceID = ""
@@ -710,6 +711,15 @@ private struct SpeechRecognitionSettings: View {
                     LabeledContent("Model") {
                         TextField(Polish.defaultModel, text: $polishModel)
                     }
+                    Toggle(isOn: $voiceEdit) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Voice Edit Draft")
+                            Text("When the compose box has text, speak corrections or rewrites to edit it in place.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.polish.voiceEdit")
                 }
                 .multilineTextAlignment(.trailing)
                 .textInputAutocapitalization(.never)
