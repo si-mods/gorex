@@ -13,9 +13,9 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
     }
 
     @MainActor func testDecodePreservesCustomOrderAndDeduplicates() {
-        let decoded = ComposerQuickKey.decode("ctrl_c, shift_tab, alt_m, space, page_up, enter, ctrl_c, bogus, esc")
-        XCTAssertEqual(decoded, [.ctrlC, .shiftTab, .altM, .space, .pageUp, .enter, .esc])
-        XCTAssertEqual(ComposerQuickKey.encode(decoded), "ctrl_c,shift_tab,alt_m,space,page_up,enter,esc")
+        let decoded = ComposerQuickKey.decode("ctrl_c, shift_tab, alt_m, ctrl_enter, space, page_up, enter, ctrl_c, bogus, esc")
+        XCTAssertEqual(decoded, [.ctrlC, .shiftTab, .altM, .ctrlEnter, .space, .pageUp, .enter, .esc])
+        XCTAssertEqual(ComposerQuickKey.encode(decoded), "ctrl_c,shift_tab,alt_m,ctrl_enter,space,page_up,enter,esc")
         XCTAssertEqual(ComposerQuickKey.encode([]), ComposerQuickKey.defaultRaw)
     }
 
@@ -24,6 +24,7 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         XCTAssertEqual(grouped.count, ComposerQuickKey.allCases.count)
         XCTAssertEqual(Set(grouped), Set(ComposerQuickKey.allCases))
         XCTAssertTrue(ComposerQuickKey.Group.primary.keys.contains(.altM))
+        XCTAssertTrue(ComposerQuickKey.Group.primary.keys.contains(.ctrlEnter))
         XCTAssertTrue(ComposerQuickKey.Group.editing.keys.contains(.space))
     }
 
@@ -38,6 +39,24 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
             KeyEvent.typing("m", alt: true),
             [KeyEvent(code: 0x2E, text: "m", mods: .alt, unshifted: "m")]
         )
+    }
+
+    @MainActor func testCtrlEnterKeyEventEncodesControlEnter() {
+        XCTAssertEqual(
+            KeyEvent.named("enter", shift: false, ctrl: true, alt: false),
+            KeyEvent(code: 0x24, text: "", mods: .ctrl)
+        )
+    }
+
+    @MainActor func testCtrlEnterGlyphMatchesRegularSymbolOpticalSize() throws {
+        let glyph = try XCTUnwrap(ComposerQuickKey.ctrlEnter.icon())
+        let esc = try XCTUnwrap(UIImage(
+            systemName: "escape",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large)
+        ))
+        XCTAssertEqual(glyph.size, CGSize(width: 24, height: 24))
+        XCTAssertLessThanOrEqual(abs(glyph.size.width - esc.size.width), 3.0)
+        XCTAssertLessThanOrEqual(abs(glyph.size.height - esc.size.height), 3.0)
     }
 
     @MainActor func testSlotIndexClampsToTrackBounds() {

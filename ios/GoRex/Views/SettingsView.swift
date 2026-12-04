@@ -648,8 +648,8 @@ private struct QuickKeyGlyph: View {
         if let symbol = key.symbolName {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .regular))
-        } else {
-            Image(uiImage: ComposerQuickKey.stickGlyph)
+        } else if let image = key.icon(pointSize: size) {
+            Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * (24.0 / 17.0), height: size * (24.0 / 17.0))

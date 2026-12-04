@@ -1958,6 +1958,22 @@
         }
       }
     },
+    "Ctrl+Enter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ctrl+Enter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ctrl+Enter"
+          }
+        }
+      }
+    },
     "Current": {
       "localizations": {
         "zh-Hans": {
