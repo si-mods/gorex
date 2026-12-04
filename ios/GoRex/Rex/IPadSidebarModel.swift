@@ -192,8 +192,8 @@ enum IPadSafeArea {
 /// Single source of truth for `IPadVerticalSidebar` horizontal grid, icon columns,
 /// trailing action slots, and floating-footer scroll clearance inside the floating glass panel.
 enum IPadSidebarMetrics {
-    /// Outer margin around the floating glass sidebar panel itself.
-    static let panelInset: CGFloat = 8
+    /// Outer margin around the sidebar column (0 for the flush edge-to-edge sidebar).
+    static let panelInset: CGFloat = 0
     /// Outer margin inside the panel for floating chrome, capsules, search bar, demo banner, and tab pills.
     static let outerInset: CGFloat = 10
     /// Inner horizontal padding inside capsules and list rows so all content shares one vertical rail.
@@ -227,7 +227,7 @@ enum IPadSidebarMetrics {
     /// lights in non-fullscreen iPad windows.
     static func headerContentLeadingPadding(headerLeadingInset: CGFloat) -> CGFloat {
         let local = headerLeading(headerLeadingInset: headerLeadingInset)
-        guard local <= outerInset else { return 0 }
+        guard local <= max(outerInset, 12) else { return 0 }
         return max(0, contentInset - local)
     }
 

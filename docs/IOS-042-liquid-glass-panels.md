@@ -8,7 +8,7 @@ metadata:
 
 # IOS-042: Liquid Glass panel surfaces and specular rims
 
-Status: in progress.
+Status: built (#1487; sidebar glass panel reverted and iPad content session title glass capsule removed).
 
 This doc extends [`IOS-040`](IOS-040-ipad-vertical-sidebar.md) and [`IOS-041`](IOS-041-ipad-multiplexer.md) to give Rex Go's panels and cards across iPad and iPhone the crisp, tactile Liquid Glass edge depth of desktop Rex while staying faithful to iOS 26 Human Interface Guidelines and zero-overhead Ghostty Metal rendering.
 
@@ -54,13 +54,10 @@ Replace the flat solid wash behind the iPad tiled canvas and `iPadShell` with `C
 - Subtle top-leading atmospheric sheen (`RadialGradient` at `4–6%` opacity) so both the floating Liquid Glass sidebar and pane rims catch gentle depth.
 - Automatically collapses to a flat recessed fill when `accessibilityReduceTransparency` is enabled.
 
-### 3. Floating Liquid Glass iPad sidebar (`IPadSidebar.swift` + `HostListView.swift`)
+### 3. Flush iPad sidebar & glassless content session title (`IPadSidebar.swift` + `TerminalScreen.swift`)
 
-- `iPadShell` paints `CanvasAmbienceBackground` across the full container behind both the detail column and the sidebar column.
-- `IPadVerticalSidebar` insets its rounded panel (`8 pt` leading/vertical, `2 pt` trailing; `20 pt` continuous corner radius in expanded mode, `24 pt` in compact rail mode) while adjusting internal header/footer padding by the same `8 pt` so header and footer controls keep their exact screen-space alignment with `TerminalScreen`.
-- The panel surface uses native `.glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))` (falling back to a solid theme-tinted surface under Reduce Transparency) plus `.glassPanelRim(..., role: .sidebarPanel, ...)`.
-- Active tab rows inside the glass sidebar use a luminous translucent capsule fill + subtle rim rather than nested `.glassEffect` (following Apple HIG's rule against stacking glass on glass).
-- Adjacent footer controls and iPad `TerminalScreen` top chrome controls are grouped in `GlassEffectContainer` for unified optical edges.
+- `IPadVerticalSidebar` keeps its flush full-height theme-tinted backdrop (`sidebarBackground` + `0.5 pt` hairline divider) so it never collides with the top-left iPad status bar or creates a bright gray slab beside dark terminals; active tab pills inside the sidebar use native `.glassEffect(.regular, ...)` and adjacent footer controls stay grouped in `GlassEffectContainer`.
+- On regular-width iPad (`isIPadRegular`), `TerminalScreen.principalTitlePill` renders directly on the canvas header without a `.glassEffect` capsule backdrop so the session title stays crisp and high-contrast over dark terminal themes (iPhone keeps the interactive glass capsule).
 
 ### 4. iPhone cards (`HostSection.swift`)
 

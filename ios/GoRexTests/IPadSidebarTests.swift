@@ -446,9 +446,9 @@ nonisolated final class IPadSidebarTests: XCTestCase {
     }
 
     @MainActor func testSidebarAlignmentMetrics() {
-        // Unified two-rail horizontal grid inside the floating glass panel:
+        // Unified two-rail horizontal grid inside the flush sidebar column:
         // 10 pt outer capsules/chrome, 18 pt inner content.
-        XCTAssertEqual(IPadSidebarMetrics.panelInset, 8)
+        XCTAssertEqual(IPadSidebarMetrics.panelInset, 0)
         XCTAssertEqual(IPadSidebarMetrics.outerInset, 10)
         XCTAssertEqual(IPadSidebarMetrics.rowInnerPadding, 8)
         XCTAssertEqual(IPadSidebarMetrics.contentInset, 18)

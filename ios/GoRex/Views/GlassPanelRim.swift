@@ -5,8 +5,6 @@ import SwiftUI
 enum GlassPanelRole: Equatable, Sendable {
     /// A tiled terminal pane card on the iPad multiplexer canvas.
     case tiledPane(focused: Bool)
-    /// The floating Liquid Glass iPad vertical sidebar (expanded or compact rail).
-    case sidebarPanel
     /// A project or group card in `HostSection`.
     case card(active: Bool)
 }
@@ -96,37 +94,6 @@ struct GlassPanelRimSpec: Equatable, Sendable {
                 shadowOpacity: isDark ? (focused ? 0.34 : 0.16) : (focused ? 0.14 : 0.06),
                 shadowRadius: focused ? 14 : 7,
                 shadowOffsetY: focused ? 5 : 2
-            )
-
-        case .sidebarPanel:
-            let outerOpacity: Double = if isDark {
-                increaseContrast ? 0.60 : 0.42
-            } else {
-                increaseContrast ? 0.22 : 0.08
-            }
-            let inner: (Double, Double, Double, Double) = if isDark {
-                increaseContrast ? (0.34, 0.14, 0.08, 0.14) : (0.22, 0.08, 0.04, 0.08)
-            } else {
-                increaseContrast ? (0.86, 0.40, 0.18, 0.30) : (0.76, 0.32, 0.14, 0.24)
-            }
-            let bevel: Double = glowAllowed ? (isDark ? 0.14 : 0.36) : 0
-            return GlassPanelRimSpec(
-                outerRimWidth: rimWidth,
-                outerRimOpacity: outerOpacity,
-                outerUsesPlusDarker: !isDark && !increaseContrast,
-                innerRimWidth: rimWidth,
-                innerTopOpacity: inner.0,
-                innerUpperMidOpacity: inner.1,
-                innerLowerMidOpacity: inner.2,
-                innerBottomOpacity: inner.3,
-                innerUsesPlusLighter: isDark && !reduceTransparency,
-                bevelGlowOpacity: bevel,
-                bevelGlowBlur: 1.6,
-                bevelGlowOffsetY: 1.0,
-                contentOpacity: 1.0,
-                shadowOpacity: isDark ? 0.28 : 0.10,
-                shadowRadius: 16,
-                shadowOffsetY: 4
             )
 
         case .card(let active):

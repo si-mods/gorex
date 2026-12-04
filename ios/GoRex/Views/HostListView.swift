@@ -243,11 +243,7 @@ struct HostListView: View {
         let sidebarWidth = state.mode.width(for: containerWidth)
         let pushes = state.mode.pushesDetail
         let pushedOffsetX: CGFloat = pushes ? sidebarWidth : 0
-        let shellBase = ScreenStyle.shared.background ?? Color.page
-        let shellIsLight = (ScreenStyle.shared.terminal ?? windowScheme) == .light
         return ZStack(alignment: .leading) {
-            CanvasAmbienceBackground(base: shellBase, isLight: shellIsLight)
-
             iPadDetailColumn(mode: state.mode, sidebarWidth: sidebarWidth, pushedTrailingOverflow: pushedOffsetX)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.leading, pushes ? 0 : sidebarWidth)
