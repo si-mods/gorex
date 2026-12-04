@@ -41,6 +41,7 @@ struct HostSection: View {
     /// a point is the one the drop goes to.
     var hostDrop: HostDrop?
     @Environment(HostStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SpaceBook.self) private var book
     /// The sessions whose new tab is on its way.
@@ -169,40 +170,44 @@ struct HostSection: View {
             Text(host.config.name).font(.title3.bold()).lineLimit(1)
             if hasProjects { StateDot(online: host.status == .online) }
             Spacer()
-            if host.status == .online, host.hasProjects, host.listsFolders {
-                Button { newProject() } label: {
-                    Image(systemName: "plus").frame(width: 30, height: 30)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    if host.status == .online, host.hasProjects, host.listsFolders {
+                        Button { newProject() } label: {
+                            Image(systemName: "plus").frame(width: 30, height: 30)
+                        }
+                        .font(.body.weight(.semibold))
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("New Project")
+                        .matchedTransitionSource(id: ZoomSource.newProject(host.id), in: zoom)
+                    }
+                    Menu {
+                        Button("Rename…", systemImage: "pencil") {
+                            name = host.config.name
+                            renamingHost = true
+                        }
+                        if !hasProjects {
+                            Button("New Session", systemImage: "plus.rectangle.on.rectangle") { newSession() }
+                                .disabled(creating)
+                        }
+                        if host.canReapproveTailcat {
+                            Button("Approve on Computer", systemImage: "checkmark.shield") { reapproving = true }
+                        }
+                        Button("Reconnect", systemImage: "arrow.clockwise") { host.resume() }
+                        Button("Remove", systemImage: "trash", role: .destructive) { store.remove(host.id) }
+                    } label: {
+                        Group {
+                            if creating { ProgressView() } else { Image(systemName: "ellipsis") }
+                        }
+                        .frame(width: 30, height: 30)
+                    }
+                    .font(.body.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Host Menu")
                 }
-                .font(.body.weight(.semibold))
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("New Project")
-                .matchedTransitionSource(id: ZoomSource.newProject(host.id), in: zoom)
             }
-            Menu {
-                Button("Rename…", systemImage: "pencil") {
-                    name = host.config.name
-                    renamingHost = true
-                }
-                if !hasProjects {
-                    Button("New Session", systemImage: "plus.rectangle.on.rectangle") { newSession() }
-                        .disabled(creating)
-                }
-                if host.canReapproveTailcat {
-                    Button("Approve on Computer", systemImage: "checkmark.shield") { reapproving = true }
-                }
-                Button("Reconnect", systemImage: "arrow.clockwise") { host.resume() }
-                Button("Remove", systemImage: "trash", role: .destructive) { store.remove(host.id) }
-            } label: {
-                Group {
-                    if creating { ProgressView() } else { Image(systemName: "ellipsis") }
-                }
-                .frame(width: 30, height: 30)
-            }
-            .font(.body.weight(.semibold))
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel("Host Menu")
         }
         .foregroundStyle(.primary)
         .contentShape(.rect)
@@ -890,6 +895,7 @@ struct HostSection: View {
             }
             // The rows' highlights keep to the card's corners.
             .clipShape(.rect(cornerRadius: CardShape.radius, style: .continuous))
+            .glassPanelRim(cornerRadius: CardShape.radius, role: .card(active: face), scheme: colorScheme)
     }
 
     /// The rows of a card, each with its tab's menu, and dragged onto
