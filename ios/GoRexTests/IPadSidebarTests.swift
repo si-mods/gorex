@@ -356,7 +356,7 @@ nonisolated final class IPadSidebarTests: XCTestCase {
 
         guard let work = host.sessions.first(where: { $0.id == "s-work" }),
               let windows = work.view?.windows, windows.count == 3,
-              let loose = host.sessions.first(where: { $0.id == "s-shell" }),
+              let loose = host.sessions.first(where: { $0.project == nil }),
               let looseWin = loose.view?.windows?.first,
               let looseBlock = looseWin.block
         else {
