@@ -104,29 +104,13 @@ struct RemoteHostsView: View {
     /// Adds the host of a scanned code, or shows it when it's there
     /// already; a Rex Go code pairs first.
     private func pair(_ code: String) -> String? {
-        if let c = HostConfig(tailcat: code) {
-            if let h = c.tailcat.flatMap({ store.host(tailcat: $0.address) }) {
-                sheet = .details(h.config)
-            } else {
-                sheet = .pair(c)
-            }
-            return nil
-        }
-        guard var c = HostConfig(pairing: code) else {
+        guard let resolution = PairingPresenter.resolve(code, in: store) else {
             return String(localized: "Not a Rex pairing code. Scan the Rex QR code that GoRex or Rex shows.")
         }
-        if let h = store.host(at: c.url) {
-            // A new code of the same computer brings its new token.
-            if let t = c.lanToken, t != h.config.lanToken {
-                var u = h.config
-                u.lanToken = t
-                store.update(u)
-            }
-            sheet = .details(h.config)
-        } else {
-            c.transport = TailnetEngine.shared.transport(of: c.url)
-            store.add(c)
-            sheet = nil
+        switch resolution {
+        case .pair(let c): sheet = .pair(c)
+        case .details(let c): sheet = .details(c)
+        case .added: sheet = nil
         }
         return nil
     }
@@ -213,7 +197,7 @@ private struct ConnectSheet: View {
 
 /// A host's address, icon, name and startup command, as Rex's Edit Host
 /// sheet has them: a new host's, or one's to change or delete.
-private struct HostForm: View {
+struct HostForm: View {
     @Environment(HostStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let config: HostConfig?

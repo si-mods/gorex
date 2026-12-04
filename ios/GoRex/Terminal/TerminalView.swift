@@ -64,6 +64,7 @@ final class TerminalView: UIView, TerminalOutput {
     let handles = (start: SelectionHandle(start: true), end: SelectionHandle(start: false))
     var loupe: UITextLoupeSession?
     lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    lazy var imageMenu = UIContextMenuInteraction(delegate: self)
     var showsSelection = false
     lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(hold))
     /// How far down the status bar and the clear bar reach over the
@@ -222,6 +223,7 @@ final class TerminalView: UIView, TerminalOutput {
         addGestureRecognizer(drag)
         for h in [handles.start, handles.end] { h.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(steer))) }
         addInteraction(editMenu)
+        addInteraction(imageMenu)
         isAccessibilityElement = true
         accessibilityIdentifier = "terminal"
         accessibilityLabel = session.accessibilityTitle
@@ -565,7 +567,10 @@ final class TerminalView: UIView, TerminalOutput {
     /// does nothing.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g.view === self, g !== scroller.panGestureRecognizer, !(g is UIPinchGestureRecognizer) else { return true }
-        return g.location(in: self).y >= inset
+        let p = g.location(in: self)
+        guard p.y >= inset else { return false }
+        if g === longPress, hasKittyImage(at: p) { return false }
+        return true
     }
 
     /// Whether a two-finger swipe may switch panes: not while a selection
