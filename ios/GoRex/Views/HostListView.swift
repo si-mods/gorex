@@ -315,6 +315,7 @@ struct HostListView: View {
             zoom: zoom,
             places: places,
             onSelect: { openRow($0) },
+            onClose: { applyClosedOutcome($0, closing: $1) },
             onHide: toggleIPadSidebarVisibility,
             onToggleCompact: toggleIPadSidebarCompact,
             onOpenSettings: {
@@ -520,6 +521,24 @@ struct HostListView: View {
             withAnimation(.easeInOut(duration: still ? 0.15 : 0.2)) { go(t) }
         } else {
             go(t)
+        }
+    }
+
+    /// Updates the detail pane when a sidebar Close Tab / Close Session action closed the
+    /// currently displayed target, ignoring stale completions if the user already navigated away.
+    private func applyClosedOutcome(_ outcome: ClosedTabOutcome, closing: TerminalTarget?) {
+        guard path.last == closing else { return }
+        switch outcome {
+        case .unchanged:
+            break
+        case .switchTo(let next):
+            openRow(next)
+        case .clear:
+            if width == .regular {
+                withAnimation(.easeInOut(duration: still ? 0.15 : 0.2)) { go(nil) }
+            } else {
+                go(nil)
+            }
         }
     }
 
@@ -853,6 +872,7 @@ struct HostListView: View {
                     query: query, zoom: zoom, places: places,
                     open: { go($0) }, openRow: { openRow($0) }, newProject: { newProject = host },
                     current: width == .regular ? path.last : nil,
+                    onClose: { applyClosedOutcome($0, closing: $1) },
                     liftHost: query.isEmpty && !host.isDemo ? { self.liftHost(host) } : nil,
                     hostDrop: HostDrop(active: { self.hostDrag != nil },
                                        pass: { self.passHost(over: host) },

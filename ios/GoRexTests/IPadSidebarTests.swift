@@ -348,4 +348,73 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertNotEqual(TerminalSession.backgroundKey(for: host), key)
         XCTAssertNotEqual(TerminalSession.initialBackground(for: host), cached)
     }
+
+    @MainActor func testTabCloseOutcomeSwitchesOrClearsActiveTarget() {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let windows = work.view?.windows, windows.count == 3,
+              let loose = host.sessions.first(where: { $0.id == "s-shell" }),
+              let looseWin = loose.view?.windows?.first,
+              let looseBlock = looseWin.block
+        else {
+            XCTFail("Demo host missing expected sessions/windows")
+            return
+        }
+
+        let w0 = windows[0] // w-claude (multi-pane: b-claude, b-logs, b-gpu)
+        let w1 = windows[1] // w-dashboard
+        let w2 = windows[2] // w-tests
+
+        // Closing the first active tab (even when focused on a secondary split pane) switches to the next tab.
+        let activeSplit = TerminalTarget(host: host.id, session: work.id, block: Demo.logs, title: "Logs")
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w0, in: work, on: host, current: activeSplit),
+            .switchTo(TerminalTarget(host: host.id, session: work.id, block: w1.block!, title: host.title(w1)))
+        )
+
+        // Closing the last active tab in a session falls back to the previous tab.
+        let activeLast = TerminalTarget(host: host.id, session: work.id, block: w2.block!, title: host.title(w2))
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w2, in: work, on: host, current: activeLast),
+            .switchTo(TerminalTarget(host: host.id, session: work.id, block: w1.block!, title: host.title(w1)))
+        )
+
+        // Closing the only tab in a session clears the detail view instead of leaving a dead terminal open.
+        let activeLoose = TerminalTarget(host: host.id, session: loose.id, block: looseBlock, title: host.title(looseWin))
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: looseWin, in: loose, on: host, current: activeLoose),
+            .clear
+        )
+
+        // Closing a background tab in the same session, another session, or another host leaves current untouched.
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w1, in: work, on: host, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: looseWin, in: loose, on: host, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingWindow: w0, in: work, on: host, current: nil),
+            .unchanged
+        )
+
+        // Closing an entire session clears the detail view only when it holds the active tab.
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: work.id, on: host.id, current: activeSplit),
+            .clear
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: loose.id, on: host.id, current: activeSplit),
+            .unchanged
+        )
+        XCTAssertEqual(
+            IPadTabClose.outcome(closingSession: work.id, on: UUID(), current: activeSplit),
+            .unchanged
+        )
+    }
 }
