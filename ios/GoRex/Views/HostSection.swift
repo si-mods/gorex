@@ -274,14 +274,14 @@ struct HostSection: View {
             // A card for each project, a gap between them.
             VStack(spacing: 12) {
                 ForEach(recent) { s in
-                    card(face: faced(s)) { project(s, tiles: column, divider: false, grouped: false) }
+                    card(face: faced(s)) { project(s, tiles: column, grouped: false) }
                 }
             }
         }
         if !older.isEmpty {
             group("older", Text("Older"), count: older.count) {
-                ForEach(Array(older.enumerated()), id: \.element.id) { i, s in
-                    project(s, tiles: column, divider: i < older.count - 1 && !faced(older[i + 1]) && !faced(s), grouped: true)
+                ForEach(older) { s in
+                    project(s, tiles: column, grouped: true)
                 }
             }
         }
@@ -298,7 +298,7 @@ struct HostSection: View {
                     withAnimation(reduceMotion ? nil : .snappy) { if collapsed.contains(k) { collapsed.remove(k) } else { collapsed.insert(k) } }
                 } label: {
                     ProjectRow(name: String(localized: "No Project"), color: nil, count: looseTabs.count, open: isOpen,
-                               tiles: column, divider: isOpen)
+                               tiles: column)
                 }
                 .buttonStyle(.plain)
                 .disabled(empty)
@@ -307,7 +307,7 @@ struct HostSection: View {
                 .accessibilityHint(empty ? "" : isOpen ? "Collapse" : "Expand")
                 if isOpen {
                     VStack(spacing: 0) {
-                        rows(looseTabs, more: true, tiles: column, onFace: face, grouped: false)
+                        rows(looseTabs, tiles: column, onFace: face, grouped: false)
                         newTabRow { newLooseTab() }
                     }
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -335,14 +335,14 @@ struct HostSection: View {
     /// one of several in a card (Older), and the window's project has a
     /// face of its own inside it; else it has a card of its own, which is
     /// that face.
-    private func project(_ s: Host.Session, tiles: CGFloat, divider: Bool, grouped: Bool) -> some View {
+    private func project(_ s: Host.Session, tiles: CGFloat, grouped: Bool) -> some View {
         let k = Self.key(host, s.id)
         let isOpen = expanded.contains(k) || !query.isEmpty
         let face = faced(s)
         return VStack(spacing: 0) {
             Button { toggle(k) } label: {
                 ProjectRow(name: s.label, color: s.project?.color, count: s.view?.windows?.count ?? 0, open: isOpen,
-                           busy: opening.contains(s.id), tiles: tiles, divider: (divider || isOpen) && !face)
+                           busy: opening.contains(s.id), tiles: tiles)
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
@@ -351,7 +351,7 @@ struct HostSection: View {
             if isOpen {
                 // One block, so that the tabs come and go as a whole.
                 VStack(spacing: 0) {
-                    rows(entries((s.view?.windows ?? []).map { (s, $0) }), more: true, tiles: tiles, onFace: face, grouped: grouped)
+                    rows(entries((s.view?.windows ?? []).map { (s, $0) }), tiles: tiles, onFace: face, grouped: grouped)
                     projectNewTabRow(s)
                 }
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -434,7 +434,6 @@ struct HostSection: View {
                 .padding(.horizontal, 16)
                 .frame(minHeight: 50)
                 .contentShape(.rect)
-                .overlay(alignment: .bottom) { if isOpen { RowDivider(inset: 16) } }
             }
             .buttonStyle(.plain)
             .accessibilityHint(isOpen ? "Collapse" : "Expand")
@@ -549,11 +548,11 @@ struct HostSection: View {
         return VStack(alignment: .leading, spacing: 12) {
             if case .offline = host.status { offline() } else { Text("Connecting…").foregroundStyle(.secondary) }
             if !recent.isEmpty {
-                VStack(spacing: 12) { ForEach(recent, id: \.id) { p in card { awayProject(p, tiles: tiles, divider: false) } } }
+                VStack(spacing: 12) { ForEach(recent, id: \.id) { p in card { awayProject(p, tiles: tiles) } } }
             }
             if !older.isEmpty {
                 group("older", Text("Older"), count: older.count) {
-                    ForEach(Array(older.enumerated()), id: \.element.id) { i, p in awayProject(p, tiles: tiles, divider: i < older.count - 1) }
+                    ForEach(older, id: \.id) { p in awayProject(p, tiles: tiles) }
                 }
             }
             if !l.loose.isEmpty {
@@ -564,7 +563,7 @@ struct HostSection: View {
                         withAnimation(reduceMotion ? nil : .snappy) { if collapsed.contains(k) { collapsed.remove(k) } else { collapsed.insert(k) } }
                     } label: {
                         ProjectRow(name: String(localized: "No Project"), color: nil, count: l.loose.count, open: isOpen,
-                                   tiles: tiles, divider: isOpen)
+                                   tiles: tiles)
                     }
                     .buttonStyle(.plain)
                     .hoverEffect(.highlight)
@@ -578,11 +577,11 @@ struct HostSection: View {
         .accessibilityHint("Offline")
     }
 
-    @ViewBuilder private func awayProject(_ p: ProjectListing.Project, tiles: CGFloat, divider: Bool) -> some View {
+    @ViewBuilder private func awayProject(_ p: ProjectListing.Project, tiles: CGFloat) -> some View {
         let k = Self.key(host, p.id)
         let isOpen = expanded.contains(k)
         Button { toggle(k) } label: {
-            ProjectRow(name: p.name, color: p.color, count: p.tabs.count, open: isOpen, tiles: tiles, divider: divider || isOpen)
+            ProjectRow(name: p.name, color: p.color, count: p.tabs.count, open: isOpen, tiles: tiles)
         }
         .buttonStyle(.plain)
         if isOpen { awayTabs(p.tabs, tiles: tiles) }
@@ -595,7 +594,7 @@ struct HostSection: View {
     }
 
     private func awayTabs(_ tabs: [ProjectListing.Tab], tiles: CGFloat) -> some View {
-        ForEach(Array(tabs.enumerated()), id: \.element.id) { i, t in
+        ForEach(tabs, id: \.id) { t in
             // A copy written before tiles has no programs: the shell tile
             // stands for them, as for a program not yet read.
             let programs: [String?] = t.programs ?? [nil]
@@ -609,7 +608,6 @@ struct HostSection: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
-            .overlay(alignment: .bottom) { if i < tabs.count - 1 { RowDivider(inset: 16 + tiles + 14) } }
         }
     }
 
@@ -899,8 +897,8 @@ struct HostSection: View {
     }
 
     /// The rows of a card, each with its tab's menu, and dragged onto
-    /// another of its session to move there; more is a row after them.
-    private func rows(_ entries: [Entry], more: Bool = false, tiles column: CGFloat? = nil, onFace: Bool = false, grouped: Bool = true) -> some View {
+    /// another of its session to move there.
+    private func rows(_ entries: [Entry], tiles column: CGFloat? = nil, onFace: Bool = false, grouped: Bool = true) -> some View {
         let windows = arranged(entries)
         // The room of the tiles of the tab with the most, so that the titles line up.
         let tiles = column ?? ProgramTiles.width(behind: windows.map(\.window.back.count).max() ?? 0)
@@ -910,12 +908,12 @@ struct HostSection: View {
         }
         // Each session's rows, in order, made once for the card.
         let shownBy = RowGroups.shown(windows.map { ($0.session.id, $0.window.window_id) })
-        return ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
+        return ForEach(windows, id: \.id) { w in
             let row = Button {
                 openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
             } label: {
                 WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
-                          divider: (more || i < windows.count - 1) && !shownTab(w) && !(i + 1 < windows.count && shownTab(windows[i + 1])),
+                          divider: false,
                           plate: false) {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
                 }
@@ -948,7 +946,6 @@ struct ProjectRow: View {
     var busy = false
     /// The width of the tile column, as the tab rows below have it.
     let tiles: CGFloat
-    var divider = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -964,7 +961,6 @@ struct ProjectRow: View {
         // As a tab's row.
         .frame(minHeight: 50)
         .contentShape(.rect)
-        .overlay(alignment: .bottom) { if divider { RowDivider(inset: 16 + tiles + 14) } }
     }
 }
 
@@ -1066,15 +1062,6 @@ private struct Chevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.gray)
             .rotationEffect(.degrees(open ? 90 : 0))
-    }
-}
-
-/// The hairline between a card's rows, as WindowRow draws it.
-struct RowDivider: View {
-    let inset: CGFloat
-
-    var body: some View {
-        Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1 / 3).padding(.leading, inset)
     }
 }
 
