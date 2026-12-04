@@ -64,12 +64,12 @@ enum ShareExtractor {
 
         do {
             for provider in providers {
-                if let fileType = matchingFileURLType(in: provider) {
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                     guard items.count < ShareStore.maxItems else {
                         throw ShareExtractionError.tooManyItems(ShareStore.maxItems)
                     }
                     let idx = items.count
-                    let staged = try await copyFile(provider: provider, typeID: fileType, into: filesRoot, index: idx, isImageHint: false)
+                    let staged = try await copyFromFileURLProvider(provider, into: filesRoot, index: idx)
                     try enforceBudgets(staged: staged, total: &totalBytes)
                     items.append(staged.item)
                     if staged.item.kind == .image { imageURLs.append(staged.url) }
@@ -147,13 +147,6 @@ enum ShareExtractor {
         }
     }
 
-    private static func matchingFileURLType(in provider: NSItemProvider) -> String? {
-        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            return UTType.fileURL.identifier
-        }
-        return nil
-    }
-
     private static func matchingImageType(in provider: NSItemProvider) -> String? {
         provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }
     }
@@ -161,8 +154,79 @@ enum ShareExtractor {
     private static func matchingDataType(in provider: NSItemProvider) -> String? {
         provider.registeredTypeIdentifiers.first {
             guard let t = UTType($0) else { return false }
-            return t.conforms(to: .data) && !t.conforms(to: .plainText) && !t.conforms(to: .url)
+            return t.conforms(to: .data) && !t.conforms(to: .plainText) && !t.conforms(to: .url) && !t.conforms(to: .fileURL)
         }
+    }
+
+    /// Resolves a `public.file-url` provider to the real file on disk. Calling
+    /// `loadFileRepresentation(forTypeIdentifier: "public.file-url")` on iOS writes
+    /// a 262-byte binary plist containing the URL string instead of the file itself,
+    /// so we load the URL item and copy the referenced file directly (falling back
+    /// to a concrete content UTI if the URL is not directly readable).
+    private static func copyFromFileURLProvider(_ provider: NSItemProvider, into filesRoot: URL, index: Int) async throws -> StagedFile {
+        if let fileURL = try await loadFileURL(provider: provider) {
+            do {
+                return try await copyExistingFileURL(fileURL, suggestedName: provider.suggestedName, into: filesRoot, index: index)
+            } catch {
+                if let imageType = matchingImageType(in: provider) {
+                    return try await copyImage(provider: provider, typeID: imageType, into: filesRoot, index: index)
+                }
+                if let dataType = matchingDataType(in: provider) {
+                    return try await copyFile(provider: provider, typeID: dataType, into: filesRoot, index: index, isImageHint: false)
+                }
+                throw error
+            }
+        }
+        if let imageType = matchingImageType(in: provider) {
+            return try await copyImage(provider: provider, typeID: imageType, into: filesRoot, index: index)
+        }
+        if let dataType = matchingDataType(in: provider) {
+            return try await copyFile(provider: provider, typeID: dataType, into: filesRoot, index: index, isImageHint: false)
+        }
+        throw CocoaError(.fileReadUnknown)
+    }
+
+    private static func loadFileURL(provider: NSItemProvider) async throws -> URL? {
+        try await withCheckedThrowingContinuation { cont in
+            _ = provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { @Sendable item, error in
+                if let url = item as? URL {
+                    cont.resume(returning: url)
+                } else if let data = item as? Data {
+                    if let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL {
+                        cont.resume(returning: url)
+                    } else if let str = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                              let url = URL(string: str), url.isFileURL {
+                        cont.resume(returning: url)
+                    } else if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+                              let url = Self.extractFileURL(fromPlist: plist) {
+                        cont.resume(returning: url)
+                    } else {
+                        cont.resume(returning: nil)
+                    }
+                } else if let str = item as? String, let url = URL(string: str), url.isFileURL {
+                    cont.resume(returning: url)
+                } else if let error {
+                    cont.resume(throwing: error)
+                } else {
+                    cont.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func extractFileURL(fromPlist plist: Any) -> URL? {
+        if let s = plist as? String, let u = URL(string: s), u.isFileURL { return u }
+        if let arr = plist as? [Any] {
+            for elem in arr {
+                if let u = extractFileURL(fromPlist: elem) { return u }
+            }
+        }
+        if let dict = plist as? [String: Any] {
+            for val in dict.values {
+                if let u = extractFileURL(fromPlist: val) { return u }
+            }
+        }
+        return nil
     }
 
     private static func copyFile(provider: NSItemProvider, typeID: String, into filesRoot: URL, index: Int, isImageHint: Bool) async throws -> StagedFile {

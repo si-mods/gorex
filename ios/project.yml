@@ -237,6 +237,7 @@ targets:
       - GoRex/Share/WebClientSync.swift
       - GoRex/Share/ShareCalls.swift
       - GoRex/Share/ShareHosts.swift
+      - GoRexShare/ShareExtractor.swift
       - path: ../internal/rexapi/testdata/rex-terminal-stream.bin
         buildPhase: resources
     dependencies:
