@@ -231,6 +231,10 @@ targets:
       - GoRex/Terminal/Dictation.swift
       - GoRex/Terminal/CloudASR.swift
       - GoRex/Terminal/Polish.swift
+      - path: GoRex/Terminal/polish-prompt.md
+        buildPhase: resources
+      - path: GoRex/Terminal/polish-revise-prompt.md
+        buildPhase: resources
       - GoRex/Tailnet/TailnetSettings.swift
       - GoRex/Views/ProgramTile.swift
       - GoRex/Views/AgentHighlightView.swift

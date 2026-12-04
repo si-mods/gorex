@@ -55,7 +55,7 @@ ComposerBar (draft != "") + Mic utterance
 
 ### Code
 
-- `ios/GoRex/Terminal/Polish.swift`: `voiceEditKey`, `voiceEditEnabled`, `revisePrompt`, `Revision`, `reviseRequest`, `revise`, and `acceptsRevision`.
+- `ios/GoRex/Terminal/Polish.swift`: `voiceEditKey`, `voiceEditEnabled`, `Revision`, `reviseRequest`, `revise`, `allowsClear`, `acceptsRevision`, and resource loading for `polish-prompt.md` / `polish-revise-prompt.md`.
 - `ios/GoRex/Terminal/TerminalView.swift`: `dictationDraft`, `dictationReplace`, and revision branch in `typeDictation()`.
 - `ios/GoRex/Terminal/Composer.swift`: `replaceDraft(_:)` and binding `dictationDraft` / `dictationReplace`.
 - `ios/GoRex/Rex/CloudSettings.swift`: syncs `Polish.voiceEditKey` across devices.
