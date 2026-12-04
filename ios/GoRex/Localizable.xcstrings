@@ -7658,6 +7658,26 @@
           }
         }
       }
+    },
+    "Voice Edit Draft": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音编辑草稿"
+          }
+        }
+      }
+    },
+    "When the compose box has text, speak corrections or rewrites to edit it in place.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入框已有内容时，说出修改或改写指令会自动编辑草稿，而不是直接拼接。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -109,6 +109,44 @@ nonisolated final class PolishTests: XCTestCase {
         XCTAssertEqual(Polish.words(in: ""), [])
     }
 
+    func testReviseRequestAndOutcomes() async throws {
+        let p = Polish(base: Polish.defaultBase, model: Polish.defaultModel, key: "test-key",
+                       session: polish().session, limit: .milliseconds(500), reviseLimit: .milliseconds(500))
+        let req = try XCTUnwrap(p.reviseRequest(draft: "把超时改成五秒。", utterance: "不对，改成十秒", vocabulary: ["timeout"]))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(req.httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertEqual(messages[0]["content"], Polish.revisePrompt)
+        XCTAssertEqual(messages[1]["content"], "<vocabulary>timeout</vocabulary>\n<draft>把超时改成五秒。</draft>\n<utterance>不对，改成十秒</utterance>")
+        XCTAssertEqual((body["thinking"] as? [String: String])?["type"], "disabled")
+
+        // Replace draft
+        Stub.set(.init(status: 200, body: Self.reply("把超时改成十秒。")))
+        let replaced = await p.revise(draft: "把超时改成五秒。", utterance: "不对，改成十秒", vocabulary: [])
+        XCTAssertEqual(replaced, .replace("把超时改成十秒。"))
+
+        // Explicit <CLEAR> sentinel
+        Stub.set(.init(status: 200, body: Self.reply(Polish.clearSentinel)))
+        let cleared = await p.revise(draft: "把超时改成五秒。", utterance: "清空", vocabulary: [])
+        XCTAssertEqual(cleared, .clear)
+
+        // Blank, refusal, non-2xx, or timeout falls back to nil (caller appends safely)
+        for (name, reply) in [
+            ("blank", Stub.Reply(status: 200, body: Self.reply("  \n"))),
+            ("refusal", Stub.Reply(status: 200, body: Self.reply("抱歉，我无法执行该操作。"))),
+            ("error", Stub.Reply(status: 500, body: Data())),
+            ("timeout", Stub.Reply(status: 200, body: Self.reply("ok"), delay: 1.5)),
+        ] {
+            Stub.set(reply)
+            let res = await p.revise(draft: "hello", utterance: "change to hi", vocabulary: [])
+            XCTAssertNil(res, name)
+        }
+    }
+
+    @MainActor func testCloudSettingsRegistersVoiceEditKey() {
+        let keys = Set(CloudSettings.keys.map(\.key))
+        XCTAssertTrue(keys.contains(Polish.voiceEditKey))
+    }
+
     private static func reply(_ content: String) -> Data {
         try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["role": "assistant", "content": content]]]])
     }

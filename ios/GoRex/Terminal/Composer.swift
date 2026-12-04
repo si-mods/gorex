@@ -492,6 +492,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
         // The bar's mic dictates into the field, not the terminal.
         terminal.dictationInsert = { [weak self] text in self?.hear(text) }
+        terminal.dictationDraft = { [weak self] in self?.field.text ?? "" }
+        terminal.dictationReplace = { [weak self] text in self?.replaceDraft(text) }
 
         holdVoice.minimumPressDuration = 0.25
         holdVoice.allowableMovement = .greatestFiniteMagnitude
@@ -1573,6 +1575,19 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             field.text += " "
         }
         field.text += text
+        textViewDidChange(field)
+    }
+
+    /// Replaces the full compose draft after a voice edit, registering an undo
+    /// action so native iOS Undo/Redo restores the previous draft.
+    private func replaceDraft(_ text: String) {
+        let previous = field.text ?? ""
+        guard previous != text else { return }
+        field.undoManager?.registerUndo(withTarget: self) { target in
+            target.replaceDraft(previous)
+        }
+        field.text = text
+        field.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         textViewDidChange(field)
     }
 

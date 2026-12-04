@@ -52,6 +52,7 @@ final class CloudSettings {
         (ComposerQuickKey.storageKey, false, .composerQuickKeys),
         (Polish.baseKey, false, nil),
         (Polish.modelKey, false, nil),
+        (Polish.voiceEditKey, true, nil),
         (CloudASR.volcURLKey, false, nil),
         (CloudASR.volcAppIDKey, false, nil),
         (CloudASR.volcResourceIDKey, false, nil),
