@@ -89,8 +89,10 @@ nonisolated final class ShareTransferTests: XCTestCase {
         try store.write(manifest, id: freshID)
 
         let oldDir = try XCTUnwrap(store.transferDirectory(id: oldID))
+        let freshDir = try XCTUnwrap(store.transferDirectory(id: freshID))
         let expiredDate = now.addingTimeInterval(-(ShareStore.ttl + 60))
         try FileManager.default.setAttributes([.modificationDate: expiredDate], ofItemAtPath: oldDir.path)
+        try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: freshDir.path)
 
         store.sweepExpired(now: now)
         XCTAssertNil(store.read(id: oldID))
