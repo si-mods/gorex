@@ -84,7 +84,7 @@ Target Host Terminal (server types paths + note) -> delete <App Group>/share/<id
 ### Code
 
 - `ios/GoRexShare/ShareViewController.swift`, `ShareSheetView.swift`, `ShareExtractor.swift`, `GoRexShare.entitlements`: extension host, session picker UI, streaming item extractor, and App Group entitlement.
-- `ios/Shared/ShareTransfer.swift`: `ShareManifest`, `ShareLink` (`rexgo://share?id=`), path validation, and `24 h` cleanup.
+- `ios/Shared/ShareTransfer.swift`: `ShareManifest`, `ShareDeepLink` (`rexgo://share?id=`), path validation, and `24 h` cleanup.
 - `ios/Shared/WidgetSnapshot.swift` & `ios/GoRex/WidgetPublisher.swift`: optional `windows`, `canUpload`, `project`, and `lastActive` fields.
 - `ios/GoRex/Views/HostListView.swift` & `ios/GoRex/Views/SharePickerSheet.swift`: `rexgo://share` routing and live session picker fallback.
 - `ios/GoRex/Terminal/Composer.swift` & `ios/GoRex/Terminal/TerminalView+Upload.swift`: external staged-file intake into `ComposerBar` or direct batch send.
@@ -118,7 +118,7 @@ Target Host Terminal (server types paths + note) -> delete <App Group>/share/<id
 
 ## Tests
 
-- **Unit (`GoRexTests`)**: `ShareManifest` round-trip and path-traversal rejection, `ShareLink` parsing and invalid URL rejection, `WidgetPublisher` writing `windows`/`canUpload`/`lastActive`, and `24 h` stale-directory sweep.
+- **Unit (`GoRexTests`)**: `ShareManifest` round-trip and path-traversal rejection, `ShareDeepLink` parsing and invalid URL rejection, `WidgetPublisher` writing `windows`/`canUpload`/`lastActive`, and `24 h` stale-directory sweep.
 - **Simulator (Mac mini)**: share single/multi images from Photos, a `.md` file from Files, a URL from Safari, and plain text; verify preview, handoff, Composer staging, and batch upload against `FakeRex`.
 - **Device (TestFlight)**: verify WeChat file share, screenshot thumbnail share, cold-start handoff, offline host retry, and `codesign -d --entitlements :-` on `GoRexShare.appex` via `DESTINATION=export ios/scripts/upload`.
 

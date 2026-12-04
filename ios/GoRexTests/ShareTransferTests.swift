@@ -9,12 +9,12 @@ nonisolated final class ShareTransferTests: XCTestCase {
         return (ShareStore(root: root), root)
     }
 
-    func testShareLinkRoundTripAndValidation() throws {
+    func testShareDeepLinkRoundTripAndValidation() throws {
         let id = UUID()
-        let link = ShareLink(id: id)
-        XCTAssertEqual(ShareLink(url: link.url), link)
+        let link = ShareDeepLink(id: id)
+        XCTAssertEqual(ShareDeepLink(url: link.url), link)
         XCTAssertEqual(
-            ShareLink(url: try XCTUnwrap(URL(string: "REXGO://share?id=\(id.uuidString.lowercased())"))),
+            ShareDeepLink(url: try XCTUnwrap(URL(string: "REXGO://share?id=\(id.uuidString.lowercased())"))),
             link
         )
         for bad in [
@@ -24,7 +24,7 @@ nonisolated final class ShareTransferTests: XCTestCase {
             "rexgo://open?id=\(id.uuidString)",
             "https://share?id=\(id.uuidString)",
         ] {
-            XCTAssertNil(ShareLink(url: try XCTUnwrap(URL(string: bad))), bad)
+            XCTAssertNil(ShareDeepLink(url: try XCTUnwrap(URL(string: bad))), bad)
         }
     }
 

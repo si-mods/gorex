@@ -2,7 +2,7 @@ import Foundation
 
 /// Deep link that hands a staged share transfer from GoRexShare to Rex Go:
 /// `rexgo://share?id=<UUID>` (docs/IOS-044-share-extension.md).
-nonisolated struct ShareLink: Equatable, Sendable {
+nonisolated struct ShareDeepLink: Equatable, Sendable {
     let id: UUID
 
     init(id: UUID) {

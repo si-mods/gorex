@@ -360,7 +360,7 @@ struct ShareSheetView: View {
             return
         }
 
-        let url = ShareLink(id: payload.id).url
+        let url = ShareDeepLink(id: payload.id).url
         onOpenHostApp(url) { opened in
             if opened {
                 onComplete()

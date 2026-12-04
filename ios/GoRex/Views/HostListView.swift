@@ -149,7 +149,7 @@ struct HostListView: View {
         // inbox; a host gone opens the list. A Rex Go code opened from the
         // camera pairs, once Settings, open over the list, has closed.
         .onOpenURL { url in
-            if let share = ShareLink(url: url) {
+            if let share = ShareDeepLink(url: url) {
                 ShareIntake.shared.handle(id: share.id, hostStore: store)
                 return
             }
