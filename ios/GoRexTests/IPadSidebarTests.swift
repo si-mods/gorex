@@ -444,4 +444,40 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: false, left: 0, right: 59), .horizontal)
         XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: false, row: false, tiled: false, left: 0, right: 59), .top)
     }
+
+    @MainActor func testSidebarAlignmentMetrics() {
+        // Unified two-rail horizontal grid inside the flush sidebar column:
+        // 10 pt outer capsules/chrome, 18 pt inner content.
+        XCTAssertEqual(IPadSidebarMetrics.panelInset, 0)
+        XCTAssertEqual(IPadSidebarMetrics.outerInset, 10)
+        XCTAssertEqual(IPadSidebarMetrics.rowInnerPadding, 8)
+        XCTAssertEqual(IPadSidebarMetrics.contentInset, 18)
+
+        // Fullscreen header content aligns to contentInset (10 + 8 = 18 pt inside panel);
+        // windowed mode stays flush beside iPadOS traffic lights without redundant leading space.
+        let fullscreenLeading = IPadSafeArea.headerLeadingInset(topCornerWidth: 0)
+        XCTAssertEqual(
+            IPadSidebarMetrics.headerLeading(headerLeadingInset: fullscreenLeading)
+                + IPadSidebarMetrics.headerContentLeadingPadding(headerLeadingInset: fullscreenLeading),
+            IPadSidebarMetrics.contentInset
+        )
+        let windowedLeading = IPadSafeArea.headerLeadingInset(topCornerWidth: 76)
+        XCTAssertEqual(IPadSidebarMetrics.headerContentLeadingPadding(headerLeadingInset: windowedLeading), 0)
+
+        // Scroll clearance always exceeds the panel-local floating footer height.
+        let ipadFooterBottom = IPadSafeArea.sidebarFooterBottomInset(bottom: 20, hasKeyBar: false)
+        let ipadPanelFooterBottom = IPadSidebarMetrics.panelFooterBottomInset(footerBottomInset: ipadFooterBottom)
+        let ipadFooterHeight = IPadSidebarMetrics.footerButtonSize + IPadSidebarMetrics.footerTopPadding + ipadPanelFooterBottom
+        XCTAssertEqual(
+            IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: ipadFooterBottom),
+            ipadFooterHeight + IPadSidebarMetrics.scrollFooterGap
+        )
+        XCTAssertGreaterThan(IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: ipadFooterBottom), ipadFooterHeight)
+
+        let flatFooterBottom = IPadSafeArea.sidebarFooterBottomInset(bottom: 0, hasKeyBar: false)
+        let flatFooterHeight = IPadSidebarMetrics.footerButtonSize
+            + IPadSidebarMetrics.footerTopPadding
+            + IPadSidebarMetrics.panelFooterBottomInset(footerBottomInset: flatFooterBottom)
+        XCTAssertGreaterThan(IPadSidebarMetrics.scrollBottomPadding(footerBottomInset: flatFooterBottom), flatFooterHeight)
+    }
 }

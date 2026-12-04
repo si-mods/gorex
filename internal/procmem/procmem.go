@@ -1,6 +1,6 @@
 // Package procmem reads the resident memory of a process and of the
 // processes under it, from the system: the session server reports it for
-// the program in each session (docs/DSK-019-developer-mode.md).
+// the program in each session (docs/DSK-020-developer-mode.md).
 package procmem
 
 import "errors"

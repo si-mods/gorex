@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Input latency (docs/DSK-019-developer-mode.md): the time from the app
+// Input latency (docs/DSK-020-developer-mode.md): the time from the app
 // writing a key press to a pane's next output from its session. A pane's
 // stream stamps its writes only while Developer Mode is on.
 

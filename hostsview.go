@@ -759,7 +759,7 @@ func (a *App) refreshHostPath(h *hostConn) { a.refreshHostPathEvery(h, hostPathF
 
 // refreshHostPathEvery is refreshHostPath for a measure that keeps for
 // fresh: the Developer Mode card asks for a shorter one than the host rows
-// (docs/DSK-019-developer-mode.md).
+// (docs/DSK-020-developer-mode.md).
 func (a *App) refreshHostPathEvery(h *hostConn, fresh time.Duration) {
 	srv := a.client
 	if srv == nil || h.pathAsking || time.Since(h.pathAt) < fresh {

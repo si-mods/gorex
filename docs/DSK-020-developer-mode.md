@@ -1,12 +1,12 @@
 ---
-name: DSK-019
+name: DSK-020
 description: "The desktop app's Developer Mode: a switch in Settings that shows a floating panel with the app's memory, each tab's memory (the session server's copy and the program's processes) and each host's latency. Use when you change the panel, the stats request or the process memory readers."
 metadata:
   created: "2026-12-03"
   updated: "2026-12-04"
 ---
 
-# DSK-019: Developer Mode on the desktop
+# DSK-020: Developer Mode on the desktop
 
 Status: proposal.
 

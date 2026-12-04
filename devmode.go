@@ -18,7 +18,7 @@ import (
 	"gorex/locales"
 )
 
-// Developer Mode (docs/DSK-019-developer-mode.md): a pill over the panes
+// Developer Mode (docs/DSK-020-developer-mode.md): a pill over the panes
 // that opens to a card of each tab's memory, each host's latency and each
 // pane's input latency. While the switch is off nothing here samples, and
 // no request goes to a server.
@@ -501,7 +501,7 @@ func (a *App) devPaneParts(p *Pane, now time.Time) (session, program devVal) {
 	unknown := devVal{set: true, unknown: true}
 	if p.ext != nil {
 		// A web or extension pane has no session memory to show, and the
-		// panel shows no per-pane memory of the app (DSK-019): no part.
+		// panel shows no per-pane memory of the app (DSK-020): no part.
 		return devVal{set: true, none: true}, devVal{set: true, none: true}
 	}
 	key := ""

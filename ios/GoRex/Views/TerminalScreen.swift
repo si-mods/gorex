@@ -53,6 +53,7 @@ struct TerminalScreen: View {
     /// side mode would hide.
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What is said while the mic is on, and whether it is finishing.
     @State private var said: Dictation.Said?
     @State private var busy = false
@@ -202,13 +203,14 @@ struct TerminalScreen: View {
             .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
             .background {
                 // The status bar is the window's inset, read as the page's changes.
-                ZStack {
-                    Color(cgColor: bg.cgColor)
+                Group {
                     if isIPadTiled {
-                        (bg.light ? Color.black.opacity(0.055) : Color.white.opacity(0.045))
+                        CanvasAmbienceBackground(base: Color(cgColor: bg.cgColor), isLight: bg.light)
+                    } else {
+                        Color(cgColor: bg.cgColor)
+                            .ignoresSafeArea()
                     }
                 }
-                    .ignoresSafeArea()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                         statusBar = Self.statusBar
                         let insets = Self.windowInsets
@@ -278,37 +280,39 @@ struct TerminalScreen: View {
             // matching Rex iPad (IMG_0352) and eliminating duplicate `⋯` on the right.
             .overlay(alignment: .topLeading) {
                 if isIPadRegular {
-                    HStack(spacing: 10) {
-                        if let showSidebar {
-                            Button(action: showSidebar) {
-                                Image(systemName: "sidebar.left")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(.circle)
-                                    .glassEffect(.regular.interactive(), in: .circle)
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            if let showSidebar {
+                                Button(action: showSidebar) {
+                                    Image(systemName: "sidebar.left")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(.circle)
+                                        .glassEffect(.regular.interactive(), in: .circle)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(sidebarHidden ? "Show Sidebar" : "Hide Sidebar")
+                                .accessibilityIdentifier(sidebarHidden ? "ipad-sidebar-show" : "ipad-sidebar-hide")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(sidebarHidden ? "Show Sidebar" : "Hide Sidebar")
-                            .accessibilityIdentifier(sidebarHidden ? "ipad-sidebar-show" : "ipad-sidebar-hide")
-                        }
 
-                        OwnBody { principalTitlePill }
-                            .matchedTransitionSource(id: "title", in: zoom)
+                            OwnBody { principalTitlePill }
+                                .matchedTransitionSource(id: "title", in: zoom)
 
-                        OwnBody { iPadWindowMenuButton }
+                            OwnBody { iPadWindowMenuButton }
 
-                        if let ports, !ports.ports.isEmpty {
-                            Button { portsOpen = true } label: {
-                                Image(systemName: "network")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(.circle)
-                                    .glassEffect(.regular.interactive(), in: .circle)
+                            if let ports, !ports.ports.isEmpty {
+                                Button { portsOpen = true } label: {
+                                    Image(systemName: "network")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(.circle)
+                                        .glassEffect(.regular.interactive(), in: .circle)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text("Ports, \(ports.ports.count)"))
                         }
                     }
                     .padding(.leading, IPadSafeArea.detailHeaderLeadingInset(
@@ -612,6 +616,7 @@ struct TerminalScreen: View {
     @ViewBuilder
     private func tiledPaneView(pane: Pane, current: Bool, zoomed: Bool, rect: CGRect, background: Color, scheme: ColorScheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: IPadPaneTile.cornerRadius, style: .continuous)
+        let rimSpec = GlassPanelRimSpec.resolve(role: .tiledPane(focused: current), isDark: scheme == .dark)
         let paneOverflowRight = IPadPaneTile.offscreenTrailing(
             paneRect: rect,
             canvasWidth: pageSize.width,
@@ -648,6 +653,8 @@ struct TerminalScreen: View {
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
                 .padding(.top, IPadPaneTile.innerPaddingVertical)
                 .padding(.bottom, (hasBar || composerMode) ? 4 : IPadPaneTile.innerPaddingVertical)
+                .opacity(rimSpec.contentOpacity)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: current)
 
                 if !current {
                     Color.clear
@@ -662,22 +669,11 @@ struct TerminalScreen: View {
         }
         .background(background)
         .clipShape(shape)
-        .overlay {
-            // Whisper-soft glass-like top specular rim; no harsh white border and no inner padding seam.
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(scheme == .dark ? (current ? 0.14 : 0.08) : (current ? 0.55 : 0.35)),
-                        Color.white.opacity(scheme == .dark ? (current ? 0.05 : 0.03) : 0.12),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 0.5
-            )
-            .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(current ? 0.24 : 0.10), radius: current ? 12 : 6, y: current ? 4 : 2)
+        .glassPanelRim(
+            cornerRadius: IPadPaneTile.cornerRadius,
+            role: .tiledPane(focused: current),
+            scheme: scheme
+        )
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
@@ -1388,15 +1384,19 @@ struct TerminalScreen: View {
             .id(currentTarget.block)
             .transition(.push(from: edge))
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 18)
+        .padding(.leading, isIPadRegular ? 4 : 12)
+        .padding(.trailing, isIPadRegular ? 8 : 18)
         .frame(minWidth: isIPadRegular ? 140 : 180, maxWidth: iPadPillMaxWidth, alignment: .leading)
         .fixedSize(horizontal: isIPadRegular, vertical: false)
         .frame(height: 44)
         .clipped()
-        // Interactive glass swells and lights under the finger, as the
-        // host list's capsules do.
-        .background { Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule) }
+        // Interactive glass swells and lights under the finger on phone; on iPad the
+        // content header title sits directly on the canvas without a glass capsule backdrop.
+        .background {
+            if !isIPadRegular {
+                Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
         .contentShape(.capsule)
         .accessibilityAddTraits(.isButton)
         .offset(x: pillDrag)

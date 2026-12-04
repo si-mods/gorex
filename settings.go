@@ -99,7 +99,7 @@ type settings struct {
 	// (canvas.go), an experiment, off by default.
 	Canvas bool `json:"canvas,omitempty"`
 	// DeveloperMode shows the floating panel of memory and latency numbers
-	// (docs/DSK-019-developer-mode.md). The key is absent unless the user
+	// (docs/DSK-020-developer-mode.md). The key is absent unless the user
 	// sets it, and absent means off; builds before it ignore it.
 	DeveloperMode bool `json:"developer.mode,omitempty"`
 

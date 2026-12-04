@@ -981,10 +981,10 @@ func (a *App) spaceHostCheckRow(c *ui.Context, k *colors, key, label string, che
 		row.Background(hoverFace(k))
 	}
 	row.Children(func() {
-		box := ui.Box(c).Size(15, 15).Radius(k.radius(choiceRadius)).Center().Shrink(0)
+		box := ui.Box(c).Size(15, 15).Radius(k.radius(radiusXS)).Center().Shrink(0)
 		if checked {
 			box.Background(k.accent)
-			box.Children(func() { glyphIcon(c, "check", 11, inkOnFill(k.accent)) })
+			box.Children(func() { glyphIcon(c, "check", 11, k.accentText) })
 		} else {
 			box.Border(1.2, k.textMuted)
 		}

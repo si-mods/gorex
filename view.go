@@ -842,10 +842,13 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane, held bool) ui.
 		card.Material(ui.SystemGlass{Tint: glassTint(c, k, focused), Fallback: faceMaterial{bg}})
 	}
 	// A float has no edge drawn: the shadows of its cell lift it over the
-	// tiled panes.
+	// tiled panes. When a theme sets pane.border, keep that flat border;
+	// otherwise drawPaneGlassRim overlays the three-layer optical rim.
 	if p.float == nil {
-		card.Border(k.borderW(), border).
-			Shadow(0, 1, 2, 0, shadow).
+		if k.paneBorder.A > 0 {
+			card.Border(k.borderW(), border)
+		}
+		card.Shadow(0, 1, 2, 0, shadow).
 			Shadow(0, 6, 22, -2, shadow)
 	}
 	if fadeColorsEnabled() {
@@ -927,6 +930,10 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane, held bool) ui.
 			a.paneDrop = shownDrop{p, z}
 		}
 	} else {
+		if p.float == nil {
+			multiPane := t.Zoom == nil && len(t.panes()) > 1
+			drawPaneGlassRim(card, hk, focused, multiPane, k.paneBorder.A == 0, a.cardR(k))
+		}
 		drawAgentPaneBorder(c, card, k, p, a.cardR(k))
 	}
 	if dragged, ok := ui.Drop[*Pane](card); ok {

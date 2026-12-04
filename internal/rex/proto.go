@@ -184,7 +184,7 @@ const CapabilitySessionLabels = "session.labels"
 const CapabilityRestore = "restore.run"
 
 // CapabilitySessionStats is what a server that answers "stats" says it
-// does (StatsResult, docs/DSK-019-developer-mode.md).
+// does (StatsResult, docs/DSK-020-developer-mode.md).
 const CapabilitySessionStats = "session.stats"
 
 var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore, CapabilitySessionStats}
