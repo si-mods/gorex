@@ -779,25 +779,14 @@ struct TerminalScreen: View {
             .first { $0.activationState == .foregroundActive }?.keyWindow?.safeAreaInsets ?? .zero
     }
 
-    /// The edges the page reaches: the bar's column at the side, so the
-    /// grid fills the window. A phone gives both sides up, its page being the
-    /// window; a wide window gives up the column's own side only, or its page
-    /// would reach under the list.
-    ///
-    /// On the regular×regular tiled canvas (iPad and unfolded iPhone Duo),
-    /// `HostListView.iPadShell` already keeps the detail column inside the
-    /// horizontal safe area and translates it via `.offset(x:)` when the
-    /// sidebar expands. Ignoring `.trailing`/`.leading` here would expand
-    /// `pageSize.width` into the side status bar only while unpushed and
-    /// collapse it back when pushed off-screen, triggering a spurious PTY
-    /// resize on every sidebar toggle. Keeping horizontal safe-area respect
-    /// keeps `pageSize.width` constant while `.background` still fills behind
-    /// the side status bar.
-    static func edges(side: Bool, row: Bool, tiled: Bool = false, insets: UIEdgeInsets) -> Edge.Set {
-        guard !tiled, side else { return .top }
-        if row { return .horizontal }
-        let column: Edge.Set = insets.left > insets.right ? .leading : .trailing
-        return [.top, column]
+    private static func edges(side: Bool, row: Bool, tiled: Bool = false, insets: UIEdgeInsets) -> Edge.Set {
+        IPadSafeArea.terminalIgnoredEdges(
+            side: side,
+            row: row,
+            tiled: tiled,
+            left: insets.left,
+            right: insets.right
+        )
     }
 
     /// Resolved window safe-area insets, preferring `shellSafeArea` forwarded from `HostListView`

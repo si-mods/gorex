@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 /// Display mode of the iPad vertical sidebar (docs/IOS-040-ipad-vertical-sidebar.md).
 enum IPadSidebarMode: String, CaseIterable, Equatable, Sendable {
@@ -48,6 +49,30 @@ enum IPadSafeArea {
 
     static func isDuoPortraitTop(left: CGFloat, right: CGFloat, top: CGFloat) -> Bool {
         !isSideStatusBar(left: left, right: right, top: top) && top > 40
+    }
+
+    /// Container safe-area edges that `TerminalScreen`'s content `ZStack` ignores.
+    ///
+    /// On the regular×regular tiled canvas (iPad and unfolded iPhone Duo),
+    /// `HostListView.iPadShell` already keeps the detail column inside the
+    /// horizontal safe area and translates it via `.offset(x:)` when the
+    /// sidebar expands. Ignoring `.trailing`/`.leading` here would expand
+    /// `pageSize.width` into the side status bar only while unpushed and
+    /// collapse it back when pushed off-screen, triggering a spurious PTY
+    /// resize on every sidebar toggle. Keeping horizontal safe-area respect
+    /// keeps `pageSize.width` constant while `.background` still fills behind
+    /// the side status bar.
+    static func terminalIgnoredEdges(
+        side: Bool,
+        row: Bool,
+        tiled: Bool,
+        left: CGFloat,
+        right: CGFloat
+    ) -> Edge.Set {
+        guard !tiled, side else { return .top }
+        if row { return .horizontal }
+        let column: Edge.Set = left > right ? .leading : .trailing
+        return [.top, column]
     }
 
     /// Extra top padding for views that already respect the top safe area (legacy helper).

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import XCTest
 
 nonisolated final class IPadSidebarTests: XCTestCase {
@@ -432,20 +431,17 @@ nonisolated final class IPadSidebarTests: XCTestCase {
     }
 
     @MainActor func testTiledCanvasKeepsHorizontalSafeAreaOnSideStatusBar() {
-        let rightBar = UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 59)
-        let leftBar = UIEdgeInsets(top: 0, left: 59, bottom: 20, right: 0)
-
         // Regular×regular tiled canvas (iPad & unfolded iPhone Duo) must not ignore horizontal
         // safe area edges, so pushing the detail column right via .offset(x:) never changes
         // pageSize.width or triggers a spurious PTY resize on iPhone Duo landscape.
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: false, tiled: true, insets: rightBar), .top)
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: false, tiled: true, insets: leftBar), .top)
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: true, tiled: true, insets: rightBar), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 0, right: 59), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: true, left: 59, right: 0), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: true, left: 0, right: 59), .top)
 
         // Non-tiled layouts keep existing side status bar expansion behavior.
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: false, tiled: false, insets: rightBar), [.top, .trailing])
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: false, tiled: false, insets: leftBar), [.top, .leading])
-        XCTAssertEqual(TerminalScreen.edges(side: true, row: true, tiled: false, insets: rightBar), .horizontal)
-        XCTAssertEqual(TerminalScreen.edges(side: false, row: false, tiled: false, insets: rightBar), .top)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 0, right: 59), [.top, .trailing])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: false, tiled: false, left: 59, right: 0), [.top, .leading])
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: true, row: true, tiled: false, left: 0, right: 59), .horizontal)
+        XCTAssertEqual(IPadSafeArea.terminalIgnoredEdges(side: false, row: false, tiled: false, left: 0, right: 59), .top)
     }
 }
