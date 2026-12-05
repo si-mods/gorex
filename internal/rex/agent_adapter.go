@@ -88,8 +88,11 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 	"agy": {
 		id:         "agy",
 		transcript: agyTranscript{},
-		launchArgs: func(_, _, _ string) ([]string, []string, error) {
-			return nil, nil, nil
+		launchArgs: func(_, resumeID, _ string) (args []string, env []string, err error) {
+			if resumeID != "" {
+				args = append(args, "--resume", resumeID)
+			}
+			return args, nil, nil
 		},
 	},
 	"devin": {

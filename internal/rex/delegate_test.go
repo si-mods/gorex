@@ -36,6 +36,16 @@ func TestBuildDelegateLaunch(t *testing.T) {
 		t.Fatalf("codex: args=%v err=%v", args, err)
 	}
 
+	args, _, err = buildDelegateLaunch("agy", "full", "", "")
+	if err != nil || len(args) != 0 {
+		t.Fatalf("agy fresh: args=%v err=%v", args, err)
+	}
+
+	args, _, err = buildDelegateLaunch("agy", "full", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "")
+	if err != nil || !slices.Equal(args, []string{"--resume", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}) {
+		t.Fatalf("agy resume: args=%v err=%v", args, err)
+	}
+
 	_, env, err = buildDelegateLaunch("devin", "full", "", "")
 	if err != nil || !slices.Contains(env, "DEVIN_SESSION_STORE=files") {
 		t.Fatalf("devin: env=%v err=%v", env, err)
