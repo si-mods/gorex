@@ -361,3 +361,11 @@ func paneRailTrailingPadding(sideBar: Bool, rightInset: CGFloat, baseMargin: CGF
     guard sideBar, rightInset > PaneBarMetrics.verticalRailWidth else { return baseMargin }
     return max(baseMargin, (rightInset - PaneBarMetrics.verticalRailWidth) / 2)
 }
+
+/// Whether the floating `Heard` dictation preview should be shown at the
+/// bottom of `TerminalScreen`. Only needed when neither the phone `KeyBar`
+/// nor `ComposerBar` is hosting `VoiceCapsule` inline (i.e., iPad or
+/// hardware-keyboard iPhone with Composer Mode off).
+func showsFloatingVoicePreview(hasBar: Bool, composerMode: Bool) -> Bool {
+    !hasBar && !composerMode
+}
