@@ -10,8 +10,28 @@ import (
 	"syscall"
 	"time"
 
+	"gorex/internal/layout"
 	"gorex/internal/rex"
 )
+
+type delegateParams struct {
+	Agent           string
+	Project         string
+	Dir             string
+	Name            string
+	Prompt          string
+	Mode            string
+	SessionID       string
+	Resume          string
+	ResultSID       string
+	Labels          map[string]string
+	Async           bool
+	Keep            bool
+	Timeout         time.Duration
+	CancelOnTimeout bool
+	AsJSON          bool
+	CmdName         string
+}
 
 func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	fs := flagSet("delegate", errOut)
@@ -33,14 +53,6 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return code, true
 	}
 
-	if *timeout < 0 {
-		fmt.Fprintln(errOut, "gorex delegate: --timeout must not be negative")
-		return ExitUsage, true
-	}
-	if *mode != "full" && *mode != "read-only" && *mode != "yolo" {
-		fmt.Fprintf(errOut, "gorex delegate: invalid --mode %q (want full, read-only, or yolo)\n", *mode)
-		return ExitUsage, true
-	}
 	labels, err := parseLabelMap(labelPairs)
 	if err != nil {
 		fmt.Fprintln(errOut, "gorex delegate:", err)
@@ -50,6 +62,47 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	prompt := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	if *resultSID == "" && prompt == "" {
 		fmt.Fprintln(errOut, "gorex delegate: prompt required after -- (or pass --result SESSION)")
+		return ExitUsage, true
+	}
+
+	return runDelegate(delegateParams{
+		Agent:           *agent,
+		Dir:             *dir,
+		Name:            *name,
+		Prompt:          prompt,
+		Mode:            *mode,
+		SessionID:       *sessionID,
+		Resume:          *resume,
+		ResultSID:       *resultSID,
+		Labels:          labels,
+		Async:           *async,
+		Keep:            *keep,
+		Timeout:         *timeout,
+		CancelOnTimeout: *cancelOnTimeout,
+		AsJSON:          *asJSON,
+		CmdName:         "gorex delegate",
+	}, out, errOut)
+}
+
+func runDelegate(p delegateParams, out, errOut io.Writer) (int, bool) {
+	cmdName := p.CmdName
+	if cmdName == "" {
+		cmdName = "gorex delegate"
+	}
+	if p.Timeout < 0 {
+		fmt.Fprintf(errOut, "%s: --timeout must not be negative\n", cmdName)
+		return ExitUsage, true
+	}
+	if p.Mode != "full" && p.Mode != "read-only" && p.Mode != "yolo" {
+		fmt.Fprintf(errOut, "%s: invalid --mode %q (want full, read-only, or yolo)\n", cmdName, p.Mode)
+		return ExitUsage, true
+	}
+	if p.Project != "" && p.Dir != "" {
+		fmt.Fprintf(errOut, "%s: use --project or --dir, not both\n", cmdName)
+		return ExitUsage, true
+	}
+	if p.ResultSID == "" && strings.TrimSpace(p.Prompt) == "" {
+		fmt.Fprintf(errOut, "%s: prompt must not be empty\n", cmdName)
 		return ExitUsage, true
 	}
 	if code, stop := guardEphemeral(errOut); stop {
@@ -68,7 +121,7 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitServer, true
 	}
 	if !h.Can(rex.CapabilityDelegate) {
-		fmt.Fprintln(errOut, "gorex delegate: server does not support delegate; upgrade GoRex on that host")
+		fmt.Fprintf(errOut, "%s: server does not support delegate; upgrade GoRex on that host\n", cmdName)
 		return ExitFailed, true
 	}
 
@@ -78,13 +131,29 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 
 	// Fetch result of an existing delegated session.
-	if *resultSID != "" {
-		res, err := c.DelegateResult(*resultSID)
+	if p.ResultSID != "" {
+		res, err := c.DelegateResult(p.ResultSID)
 		if err != nil {
 			fmt.Fprintln(errOut, err)
 			return ExitFailed, true
 		}
-		return emitDelegateResult(out, errOut, hostLabel, res, *asJSON), true
+		return emitDelegateResult(out, errOut, hostLabel, res, p.AsJSON), true
+	}
+
+	dir := p.Dir
+	if p.Project != "" {
+		raw, err := c.Layout()
+		if err != nil {
+			fmt.Fprintln(errOut, err)
+			return codeFor(err), true
+		}
+		st := layout.Parse(raw)
+		proj, err := resolveProject(&st, p.Project, serverTarget == "")
+		if err != nil {
+			fmt.Fprintf(errOut, "%s: %v\n", cmdName, err)
+			return codeFor(err), true
+		}
+		dir = proj.Dir
 	}
 
 	// Handle Ctrl-C during synchronous waits by cancelling the remote session.
@@ -97,37 +166,37 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 	// session events + periodic DelegateResult checks.
 	var started rex.DelegateResult
 	closeOnComplete := false
-	if *sessionID != "" {
-		sendAgent := *agent
+	if p.SessionID != "" {
+		sendAgent := p.Agent
 		if sendAgent == "auto" {
 			sendAgent = ""
 		}
 		started, err = c.DelegateSend(rex.DelegateSendOptions{
-			SID:    *sessionID,
-			Prompt: prompt,
+			SID:    p.SessionID,
+			Prompt: p.Prompt,
 			Agent:  sendAgent,
 			Async:  true,
 		})
 	} else {
-		closeOnComplete = !*keep && !*async
+		closeOnComplete = !p.Keep && !p.Async
 		started, err = c.Delegate(rex.DelegateOptions{
-			Agent:  *agent,
-			Dir:    *dir,
-			Name:   *name,
-			Prompt: prompt,
-			Mode:   *mode,
-			Resume: *resume,
+			Agent:  p.Agent,
+			Dir:    dir,
+			Name:   p.Name,
+			Prompt: p.Prompt,
+			Mode:   p.Mode,
+			Resume: p.Resume,
 			From:   delegateOrigin(),
-			Labels: labels,
-			Keep:   true, // CLI closes cleanly after observing completion when !*keep
+			Labels: p.Labels,
+			Keep:   true, // CLI closes cleanly after observing completion when !p.Keep
 			Async:  true,
 		})
 	}
 	if err != nil {
-		if *asJSON {
+		if p.AsJSON {
 			WriteJSON(out, map[string]any{
 				"host":      hostLabel,
-				"session":   *sessionID,
+				"session":   p.SessionID,
 				"serverDir": delegateServerDir(),
 				"error":     err.Error(),
 			})
@@ -137,18 +206,18 @@ func delegateCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitFailed, true
 	}
 
-	if *async || started.Status != "running" {
+	if p.Async || started.Status != "running" {
 		if closeOnComplete && started.Status == "completed" {
 			_ = c.Kill(started.Session)
 		}
-		return emitDelegateResult(out, errOut, hostLabel, started, *asJSON), true
+		return emitDelegateResult(out, errOut, hostLabel, started, p.AsJSON), true
 	}
 
-	res, exitCode := waitDelegateSubscribed(ctx, c, hostLabel, started, *timeout, *cancelOnTimeout, closeOnComplete)
+	res, exitCode := waitDelegateSubscribed(ctx, c, hostLabel, started, p.Timeout, p.CancelOnTimeout, closeOnComplete)
 	if exitCode == ExitInterrupted {
 		return ExitInterrupted, true
 	}
-	return emitDelegateResult(out, errOut, hostLabel, res, *asJSON), true
+	return emitDelegateResult(out, errOut, hostLabel, res, p.AsJSON), true
 }
 
 // waitDelegateSubscribed subscribes to the server's OSC 7501 / session

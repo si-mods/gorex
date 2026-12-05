@@ -3,7 +3,7 @@ name: REF-001
 description: "The `gorex` command line: the commands that drive sessions without a window, and the agent hooks. Use when you add or change a CLI command."
 metadata:
   created: "2026-10-28"
-  updated: "2026-12-04"
+  updated: "2026-12-05"
 ---
 
 # REF-001: gorex command line
@@ -59,6 +59,8 @@ gorex run [--json] [--dir DIR] -- COMMAND...
 gorex events
 gorex hosts [ls] [--json]
 gorex [-S HOST] pair [--json]
+gorex prompt ls [--json] | show [--json] NAME
+gorex [-S HOST] prompt run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] NAME [-- EXTRA...]
 gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
 gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY
 gorex server status [--json] | restart | upgrade
@@ -102,6 +104,7 @@ gorex version [--json]
 | `remote` | `status` hides address and prints `key=`; `key` prints local client key; `relay HOST\|gorex` sets relay ([`NET-004`](NET-004-public-relay.md)); `control on\|off` persists across remote-access toggles (destructive actions stay refused); `pending` lists JSON requests (address codes first, then tailcat keys); `approve CODE` works only when one code waits (with two+, `reject CODE` all and retry); keys approve/reject tailcat requests. |
 | `server` & `update` | `server restart` stops the local server so the next launch/command recreates layout shells with the same IDs and directories (old output lost; exits `0` ok, `1` too old, `4` unreachable). `server upgrade` hands off in place on macOS/Linux keeping shells and output (requires newer executable mtime; same build is no-op; older or same-mtime different path refused). `update` installs Linux signed releases in place (warns if dpkg-managed; `/opt` needs owner/`sudo`) and hands off the server; macOS uses Check for Updates. |
 | `pack` | `pack ls` lists installed icon packs and themes (`kind`: `icon-pack` or `theme`; shows recorded version without network). `pack update [--check] [ID]` compares registry `ref` (else `version`) against install record (`pack.json` or `"version unknown"` when missing), keeping pack name so active themes stay active ([`MOD-012`](MOD-012-program-icon-packs.md)). `pack rm ID` deletes the pack or theme and its assets. |
+| `prompt` | Manages built-in and user Markdown prompt templates (`<dataDir>/prompts/<name>.md`, overriding built-ins of the same name; [`MOD-025`](MOD-025-cli-prompts.md)). `prompt ls` (alias `prompts`) lists templates; `prompt show NAME` prints the body; `prompt run [--project PROJECT] NAME [-- EXTRA...]` delegates the resolved prompt via `delegate`. |
 | `omarchy` | Follows Omarchy desktop palette when `appearance.theme` is unset and `appearance.omarchy` is not false ([`DSK-015`](DSK-015-omarchy.md)). `status` exits `0` with/without Omarchy; `bind [--keys KEYS]` writes `SUPER + SHIFT + R` between `-- gorex omarchy: begin` and `-- gorex omarchy: end` in Hyprland's `bindings.lua`; `unbind` removes it. `bind`/`unbind` exit `1` without Omarchy and refuse symlinks and `-S`. |
 | `action`, `float`, `teleport`, `rex-import` | `action run` executes a built-in window action (values stay strings). `float` runs `float.*` window actions (`new`, `dock`, etc.). `teleport PANE HOST` moves a local pane to a host ([`DSK-003`](DSK-003-teleport.md)), printing the new session ID and exiting `1` if the server cannot show it. `rex-import` mirrors a Rex server into spaces/tabs/panes via `rex-mirror` (or `--shell`; `--resize` passes pane size; tracked in `rex-import.json`; same as **Space ▸ Import from Rex**). |
 | `gorex rexapi` | Separate gateway command family ([`REF-005`](REF-005-rex-api.md)): `lan on\|off\|status\|listen\|allow\|deny\|token\|legacy`, `tailscale on\|off\|login\|logout\|rename\|status`, `pair`, and `call METHOD [JSON]`. Runs automatically inside the server when LAN or built-in Tailscale is enabled. |

@@ -112,6 +112,10 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return agentsCmd(args, out, errOut)
 	case "delegate":
 		return delegateCmd(args, out, errOut)
+	case "prompt":
+		return promptCmd(args, out, errOut)
+	case "prompts":
+		return promptListCmd(args, out, errOut)
 	case "pair":
 		return pairCmd(args, out, errOut)
 	case "skill":
@@ -179,6 +183,8 @@ Usage:
   gorex hosts [ls] [--probe] [--timeout D] [--json] | add [--forward-agent] [--json] NAME ADDRESS | rm [--json] NAME|ID
   gorex [-S HOST] agents [--json]
   gorex [-S HOST] delegate [--agent ID] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] -- PROMPT...
+  gorex prompt ls [--json] | show [--json] NAME
+  gorex [-S HOST] prompt run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] NAME [-- EXTRA...]
   gorex [-S HOST] pair [--json]
   gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
   gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|auto|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY

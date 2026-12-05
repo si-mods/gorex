@@ -101,6 +101,8 @@ gorex run [--dir DIR] [--json] -- COMMAND...
 gorex hosts [--probe] [--timeout D] [--json]
 gorex [-S HOST] agents [--json]
 gorex [-S HOST] delegate [--agent auto|claude|omp|codex|agy|devin] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--async] [--keep] [--json] -- PROMPT...
+gorex prompt ls [--json] | show [--json] NAME
+gorex [-S HOST] prompt run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--async] [--keep] [--json] NAME [-- EXTRA...]
 gorex action run [-s SESSION] ACTION [KEY=VALUE...] [--json]
 gorex float [new|toggle|hide-all|raise|lower|cycle|move|resize|dock] [-s SESSION]
 gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
@@ -154,6 +156,10 @@ gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
   projects.
 - ` + "`agents`" + ` lists the coding agent CLIs detected on the local or ` + "`-S HOST`" + `
   server.
+- ` + "`prompt`" + ` manages reusable prompt templates (built-in ` + "`audit-docs`" + ` plus user
+  Markdown files in ` + "`~/.gorex/prompts/<name>.md`" + `): ` + "`prompt ls`" + ` lists them,
+  ` + "`prompt show NAME`" + ` prints the body, and ` + "`prompt run [--project PROJECT] NAME`" + `
+  dispatches the prompt through ` + "`delegate`" + `.
 - ` + "`-S HOST`" + ` before a command uses a saved or Tailscale peer host, by its name
   or alias, instead of this machine's server. Local-only commands do not apply
   remotely.
