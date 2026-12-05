@@ -1019,15 +1019,26 @@ struct TerminalScreen: View {
         .accessibilityLabel(Text(host.paneTitle(pane.block, in: window ?? SessionView.Window(window_id: "")) ?? pane.block))
     }
 
-    /// Per-pane top-right `⋯` action menu on iPad tiled cards (Split Right, Split Down, Zoom, Close).
+    /// Per-pane top-right `⋯` action menu on iPad tiled cards (Split Right, Split Down, Move to Project, Zoom, Close).
     private func tiledPaneMenu(block: String, zoomed: Bool, canZoom: Bool) -> some View {
-        TiledPaneMenu(
+        let moveTargets: [IPadWindowMenuModel.MoveTarget] = host.hasProjects
+            ? host.sessions
+                .filter { $0.project != nil }
+                .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+                .map { IPadWindowMenuModel.MoveTarget(id: $0.id, label: $0.label) }
+            : []
+        let inProject = activeSession?.project != nil
+        return TiledPaneMenu(
             block: block,
             zoomed: zoomed,
             canZoom: canZoom,
             canClose: paneCount > 1,
+            moveTargets: moveTargets,
+            currentSessionID: currentTarget.session,
+            inProject: inProject,
             onSplitRight: { splitPane(block, direction: "horizontal") },
             onSplitDown: { splitPane(block, direction: "vertical") },
+            onMoveToProject: { destination in movePaneToProject(block, to: destination) },
             onToggleZoom: { toggleZoomPane(block) },
             onClose: {
                 if zoomedPane == block { zoomedPane = nil }
@@ -1035,6 +1046,25 @@ struct TerminalScreen: View {
             }
         )
         .equatable()
+    }
+
+    private func movePaneToProject(_ block: String, to destination: String) {
+        guard let w = window else { return }
+        if zoomedPane != nil { zoomedPane = nil }
+        let sid = currentTarget.session
+        let sibling = (w.panes.count > 1 && block == currentTarget.block)
+            ? w.panes.first(where: { $0 != block })
+            : nil
+        Task {
+            do {
+                try await host.movePane(block, in: sid, window: w, to: destination)
+                if let sibling {
+                    focusTiledPane(sibling)
+                }
+            } catch {
+                Toasts.shared.fail("Can't Move the Pane", error)
+            }
+        }
     }
 
     private func splitPane(_ block: String, direction: String) {
@@ -3376,19 +3406,51 @@ private struct TiledPaneMenu: View, Equatable {
     let zoomed: Bool
     let canZoom: Bool
     let canClose: Bool
+    let moveTargets: [IPadWindowMenuModel.MoveTarget]
+    let currentSessionID: String
+    let inProject: Bool
     let onSplitRight: () -> Void
     let onSplitDown: () -> Void
+    let onMoveToProject: (String) -> Void
     let onToggleZoom: () -> Void
     let onClose: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.block == rhs.block && lhs.zoomed == rhs.zoomed && lhs.canZoom == rhs.canZoom && lhs.canClose == rhs.canClose
+        lhs.block == rhs.block
+            && lhs.zoomed == rhs.zoomed
+            && lhs.canZoom == rhs.canZoom
+            && lhs.canClose == rhs.canClose
+            && lhs.moveTargets == rhs.moveTargets
+            && lhs.currentSessionID == rhs.currentSessionID
+            && lhs.inProject == rhs.inProject
     }
 
     var body: some View {
         Menu {
             Button("Split Right", systemImage: "rectangle.split.2x1", action: onSplitRight)
             Button("Split Down", systemImage: "rectangle.split.1x2", action: onSplitDown)
+            if !moveTargets.isEmpty {
+                Divider()
+                Menu("Move to Project", systemImage: "folder") {
+                    ForEach(moveTargets) { t in
+                        Button {
+                            onMoveToProject(t.id)
+                        } label: {
+                            if t.id == currentSessionID {
+                                Label(t.label, systemImage: "checkmark")
+                            } else {
+                                Text(t.label)
+                            }
+                        }
+                        .disabled(t.id == currentSessionID)
+                    }
+                    Divider()
+                    Button("No Project") {
+                        onMoveToProject("")
+                    }
+                    .disabled(!inProject)
+                }
+            }
             if canZoom {
                 Divider()
                 Button(

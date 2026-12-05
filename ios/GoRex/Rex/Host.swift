@@ -2301,6 +2301,30 @@ final class Host: Identifiable {
         try await live().call("gorex.project.move", ["tab_id": tab, "project_id": project])
     }
 
+    /// Moves a single pane to another project (creating a new tab in that
+    /// project automatically), or to No Project when `project` is empty.
+    /// Single-pane windows move the tab directly; multi-pane windows first pop
+    /// the pane into its own tab (`gorex.move_block_to_new_window`) and then
+    /// move that tab (`gorex.project.move`) without interrupting its program.
+    func movePane(_ block: String, in session: String, window: SessionView.Window, to project: String) async throws {
+        if window.panes.count <= 1 {
+            try await moveTab(window.window_id, to: project)
+            return
+        }
+        if isDemo {
+            demoMovePane(block, in: session, windowID: window.window_id, to: project)
+            return
+        }
+        let r = try await live().call("gorex.move_block_to_new_window", [
+            "session_id": session,
+            "block_id": block,
+        ]).payload
+        guard let newWindowID = r["window_id"] as? String, !newWindowID.isEmpty else {
+            throw RexError(code: "internal", message: String(localized: "The host returned no tab for the moved pane."))
+        }
+        try await moveTab(newWindowID, to: project)
+    }
+
     /// Changes a project's name, color, space or pinned launchers; nil leaves
     /// a field as it is (gorex.project.update). The color "default" gives the
     /// default one back: the server takes "" as no change. For launchers,
@@ -2418,6 +2442,79 @@ final class Host: Identifiable {
         target.windows = (target.windows ?? []) + [moved]
         target.revision += 1
         sessions[to].view = target
+    }
+
+    private func demoMovePane(_ block: String, in session: String, windowID: String, to project: String) {
+        guard let from = sessions.firstIndex(where: { $0.id == session }),
+              var source = sessions[from].view, var windows = source.windows,
+              let w = windows.firstIndex(where: { $0.window_id == windowID }),
+              var layer = windows[w].layers?.first, var tiled = layer.blocks,
+              let at = tiled.firstIndex(where: { $0.block_id == block }), tiled.count > 1 else { return }
+        let toIndex: Int
+        if project.isEmpty {
+            if let existing = sessions.firstIndex(where: { $0.project == nil }) {
+                toIndex = existing
+            } else {
+                let looseID = Self.demoID("s")
+                sessions.append(Session(id: looseID, label: "Shell", view: SessionView(revision: 0, session_id: looseID, label: "Shell")))
+                toIndex = sessions.count - 1
+            }
+        } else if let existing = sessions.firstIndex(where: { $0.id == project }) {
+            toIndex = existing
+        } else {
+            return
+        }
+        guard toIndex != from else { return }
+
+        let movedBlock = tiled.remove(at: at)
+        layer.blocks = tiled
+        func place(_ n: PaneLayout, _ r: [Double]) {
+            n.rect = r
+            guard let s = n.split else { return }
+            if s.direction == "horizontal" {
+                let a = r[2] * s.ratio
+                place(s.before, [r[0], r[1], a, r[3]])
+                place(s.after, [r[0] + a, r[1], r[2] - a, r[3]])
+            } else {
+                let a = r[3] * s.ratio
+                place(s.before, [r[0], r[1], r[2], a])
+                place(s.after, [r[0], r[1] + a, r[2], r[3] - a])
+            }
+        }
+        func prune(_ n: PaneLayout) {
+            guard let s = n.split else { return }
+            for (gone, kept) in [(s.before, s.after), (s.after, s.before)] where gone.block_id == block {
+                n.block_id = kept.block_id
+                n.split = kept.split
+                if let r = n.rect, r.count == 4 { place(n, r) }
+                return
+            }
+            prune(s.before)
+            prune(s.after)
+        }
+        if let root = layer.layout { prune(root) }
+        windows[w].layers = [layer] + (windows[w].layers ?? []).dropFirst()
+        if windows[w].focused_block_id == block {
+            windows[w].focused_block_id = tiled[min(at, tiled.count - 1)].block_id
+        }
+        source.windows = windows
+        source.revision += 1
+        sessions[from].view = source
+
+        let newWindowID = Self.demoID("w")
+        let newLayer = SessionView.Layer(
+            blocks: [movedBlock],
+            layout: PaneLayout(rect: [0, 0, 1, 1], block_id: block)
+        )
+        let newWindow = SessionView.Window(
+            window_id: newWindowID,
+            focused_block_id: block,
+            layers: [newLayer]
+        )
+        var target = sessions[toIndex].view ?? SessionView(revision: 0, session_id: sessions[toIndex].id)
+        target.windows = (target.windows ?? []) + [newWindow]
+        target.revision += 1
+        sessions[toIndex].view = target
     }
 
     private func demoUpdateProject(_ project: String, name: String?, color: String?, space: String?, launchers: [String]?? = nil) {
