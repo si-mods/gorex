@@ -554,7 +554,10 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 		name, detail, prog := savedTabFace(t, infos)
 		s := a.st.savedTabStatus(t, id, infos)
 		ag, _, rem, agOK := savedTabAgentBadgeAt(now, t, id, infos)
-		bounces := motion(c) != nil && !c.WindowHidden() && s != nil && (s.State == "blocked" || s.State == "error")
+		m := tileStill
+		if motion(c) != nil && !c.WindowHidden() && s != nil {
+			m = tileMotionForState(s.State)
+		}
 		if spaceTabWithAgent(c, k, cmp.Or(t.ID, fmt.Sprint(i)), name, detail, ag, rem, s, reserve, func() {
 			box := ui.Box(c).Size(tileSlot, tileH+4).Shrink(0)
 			if agOK {
@@ -576,11 +579,11 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 						drawAgentTileMark(p, fr, k, curFade)
 					}
 				}
-				if !bounces {
+				if m == tileStill {
 					paintFront()
 				} else {
 					p.AnimationFrameRate(ambientFPS(30))
-					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
+					dy, sx, sy := tileBounceAt(m, p.Now())
 					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
 				}
 			})

@@ -395,6 +395,70 @@ func TestTileBounceBlockedActiveAndSaved(t *testing.T) {
 			t.Errorf("saved blocked tile moved=%v pending=%v, want true/true", moved, tt.FramePending())
 		}
 	})
+
+	t.Run("saved tab done bounces", func(t *testing.T) {
+		st := &store{
+			seen: map[string]time.Time{},
+			infos: map[string]rex.SessionInfo{
+				"s1": {
+					ID:       "s1",
+					Statuses: []rex.ProgramStatus{{App: "claude", State: "done", Updated: time.Now()}},
+				},
+			},
+		}
+		ws := &Workspace{
+			ID:   "ws-saved-done",
+			Name: "Other",
+			Dir:  "/tmp/other",
+			layout: savedLayout{
+				Tabs: []savedTab{{
+					ID:   "st1",
+					Name: "Done Tab",
+					Root: &savedNode{SID: "s1"},
+				}},
+			},
+		}
+		a := &App{st: st}
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.workspaceTabs(c, colorsOf(c), ws, tileSlot, false)
+		}, 240, 48)
+		tt.Frame()
+		before := slices.Clone(tt.Image().Pix)
+		moved := false
+		for range 10 {
+			tt.Advance(170 * time.Millisecond)
+			tt.Frame()
+			moved = moved || !bytes.Equal(before, tt.Image().Pix)
+		}
+		if !moved || !tt.FramePending() {
+			t.Errorf("saved done tile moved=%v pending=%v, want true/true", moved, tt.FramePending())
+		}
+	})
+
+	t.Run("inbox row done bounces", func(t *testing.T) {
+		a := &App{}
+		it := inboxItem{
+			id:      "done-1",
+			state:   "done",
+			prog:    programOf("claude"),
+			heading: "Done Task",
+			updated: time.Now(),
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.inboxRow(c, colorsOf(c), it, false, false, inboxSurface{})
+		}, 260, 48)
+		tt.Frame()
+		before := slices.Clone(tt.Image().Pix)
+		moved := false
+		for range 10 {
+			tt.Advance(170 * time.Millisecond)
+			tt.Frame()
+			moved = moved || !bytes.Equal(before, tt.Image().Pix)
+		}
+		if !moved || !tt.FramePending() {
+			t.Errorf("inbox done tile moved=%v pending=%v, want true/true", moved, tt.FramePending())
+		}
+	})
 }
 
 func TestInboxSidebarToggleAndRowClickFocusesPane(t *testing.T) {
