@@ -2136,9 +2136,13 @@ final class Host: Identifiable {
     /// Closes a pane and ends its program; the window's last pane stays.
     func closePane(_ block: String, in session: String, undoable: Bool = false) async throws {
         if isDemo { return demoClosePane(block, in: session, undoable: undoable) }
+        let c = try live()
         var params: [String: Any] = ["session_id": session, "block_id": block, "keep_last": true]
-        if undoable && canUndoClose { params["undoable"] = true }
-        try await live().call("block.close", params)
+        if undoable && canUndoClose {
+            try? await ensureAttached(session, on: c)
+            params["undoable"] = true
+        }
+        try await c.call("block.close", params)
     }
 
     /// Makes a session, named by `label` or by the server, with a window
@@ -2490,9 +2494,13 @@ final class Host: Identifiable {
             for b in held { blocks[b] = nil }
             return
         }
+        let c = try live()
         var params: [String: Any] = ["session_id": session]
-        if undoable && canUndoClose { params["undoable"] = true }
-        try await live().call("session.destroy", params)
+        if undoable && canUndoClose {
+            try? await ensureAttached(session, on: c)
+            params["undoable"] = true
+        }
+        try await c.call("session.destroy", params)
     }
 
     /// Closes a window and its panes.
@@ -2513,9 +2521,13 @@ final class Host: Identifiable {
             }
             return
         }
+        let c = try live()
         var params: [String: Any] = ["session_id": session, "window_id": window]
-        if undoable && canUndoClose { params["undoable"] = true }
-        try await live().call("session.close_window", params)
+        if undoable && canUndoClose {
+            try? await ensureAttached(session, on: c)
+            params["undoable"] = true
+        }
+        try await c.call("session.close_window", params)
     }
 
     /// Reopens the newest undoable close held by this host (`client.undo_close`, rev 20+).

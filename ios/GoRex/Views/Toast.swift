@@ -27,9 +27,14 @@ struct Toast: Identifiable {
     /// Runs once when the toast ends any way but its button: the time,
     /// its close, a swipe, or a new toast.
     var commit: (() -> Void)?
+    /// Forces the toast to render at the top of the screen (root or active sheet)
+    /// rather than inside a terminal's bottom slot, so it stays visible above
+    /// keyboards, composer bars, and terminal transitions (e.g. Undo Close).
+    var atTop = false
 
     init(id: UUID = UUID(), kind: Kind, text: String, symbol: String? = nil,
-         button: Choice? = nil, seconds: Double?, commit: (() -> Void)? = nil) {
+         button: Choice? = nil, seconds: Double?, commit: (() -> Void)? = nil,
+         atTop: Bool = false) {
         self.id = id
         self.kind = kind
         self.text = text
@@ -37,6 +42,7 @@ struct Toast: Identifiable {
         self.button = button
         self.seconds = seconds
         self.commit = commit
+        self.atTop = atTop
     }
 
     /// How long a line stays: 4 s, and up to 4 s more for a long one, as
@@ -75,10 +81,22 @@ struct Toast: Identifiable {
     /// or a terminal, which shows the toast above its key bar. Only the
     /// latest shows it; with none, the root's does.
     private(set) var hosts: [UUID] = []
-    func mount(_ host: UUID) { hosts.append(host) }
-    func unmount(_ host: UUID) { hosts.removeAll { $0 == host } }
+    private(set) var sheetHosts: [UUID] = []
+    func mount(_ host: UUID, isSheet: Bool = false) {
+        hosts.append(host)
+        if isSheet { sheetHosts.append(host) }
+    }
+    func unmount(_ host: UUID) {
+        hosts.removeAll { $0 == host }
+        sheetHosts.removeAll { $0 == host }
+    }
     /// Whether host shows the toast; nil is the root's.
-    func shows(_ host: UUID?) -> Bool { hosts.last == host }
+    func shows(_ host: UUID?) -> Bool {
+        if current?.atTop == true {
+            return sheetHosts.last == host
+        }
+        return hosts.last == host
+    }
     /// Starts a countdown, and gives the way to stop it. Tests set their own.
     @ObservationIgnored private let schedule: @MainActor (Double, @escaping @MainActor () -> Void) -> () -> Void
     /// Tells VoiceOver. It never takes the focus.
@@ -191,7 +209,7 @@ private struct ToastHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if sheet { Toasts.shared.mount(id) } }
+            .onAppear { if sheet { Toasts.shared.mount(id, isSheet: true) } }
             .onDisappear { if sheet { Toasts.shared.unmount(id) } }
             .overlay(alignment: .top) { ToastSlot(host: sheet ? id : nil, edge: .top) }
     }
