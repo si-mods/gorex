@@ -950,20 +950,21 @@ struct HostSection: View {
                     closingTab = (w.session, w.window, host.title(w.window))
                 }
             ) { guardTap in
-                Button {
+                WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
+                          divider: false,
+                          plate: false) {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
+                }
+                .contentShape(.rect)
+                .onTapGesture {
                     guardTap {
                         openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
                     }
-                } label: {
-                    WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
-                              divider: false,
-                              plate: false) {
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
-                    }
                 }
-                .buttonStyle(.plain)
                 .hoverEffect(.highlight)
                 .background { if shownTab(w) { LiftedPill(grouped: grouped) } }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
             }
             .onDrag { lift(w, shown: shown) }
             .contextMenu { menu(w.session, w.window, shown: shown) }
