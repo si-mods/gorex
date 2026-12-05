@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.1
+
+### Beta Preview (MyGo 1.0 Retained UI)
+
+* **desktop:** migrate GoRex desktop UI to MyGo 1.0 retained-mode architecture with reactive signals (`si-mods/mygo` `alpha/mygo-1.0`)
+* **desktop:** smooth pointer-captured dragging for sidebar width, split pane dividers, floating panes, and canvas pan
+* **desktop:** eliminate per-keystroke and idle tailnet poll full-tree redraws in terminal panes
+* **desktop:** fix light/dark appearance live switching, bottom-center non-blocking toast viewport, sidebar duotone micro-animations, search filtering, and centered modal dialogs
+
 ## 0.79.0
 
 ### Features
