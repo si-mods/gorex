@@ -1,12 +1,12 @@
 ---
-name: IOS-048
+name: IOS-050
 description: "Undo Close on iOS/iPadOS via Rex revision 20 client.undo_close with a Toast Undo button and Shift+Cmd+T, horizontal swipe-to-close and blue Rename on sidebar tab rows, and tab-count wording on Close Session confirmation. Use when changing iOS close paths, UndoCloseStore, TabSwipeRow, or Close Session dialogs."
 metadata:
   created: "2026-12-05"
   updated: "2026-12-05"
 ---
 
-# IOS-048: Undo Close, Sidebar Swipe Actions, and Close Session Confirmation
+# IOS-050: Undo Close, Sidebar Swipe Actions, and Close Session Confirmation
 
 Status: built.
 
@@ -36,8 +36,8 @@ Status: built.
 ### Sidebar Swipe Actions (`ios/GoRex/Views/TabSwipeRow.swift`)
 
 - Because `IPadSidebar` and `HostSection` use `ScrollView` + `LazyVStack` (not `List`), `TabSwipeRow` provides a horizontal-only `DragGesture` that yields to vertical scrolling:
-  - Partial left swipe snaps open to reveal `Rename` (`.blue`, 64 pt) beside `Close` (`.red`, 64 pt).
-  - Full left swipe (past 55% of row width) expands `Close` across the revealed track with haptic feedback and triggers `onClose()` on release.
+  - Partial left swipe snaps open (`92 pt`) to reveal two floating iOS 26 Liquid Glass circular icons inside `GlassEffectContainer(spacing: 8)`: blue `Rename` (`.glassEffect(.regular.tint(.blue).interactive(), in: .circle)`, 36 pt) beside red `Close` (`.glassEffect(.regular.tint(.red).interactive(), in: .capsule)`, 36 pt), scaling and fading in smoothly with swipe progress.
+  - Full left swipe (past 55% of row width) morphs the red `Close` circle into a stretched Liquid Glass capsule with haptic feedback and triggers `onClose()` on release.
   - Parent views bind `openID: String?` so only one row stays open at a time.
 
 ### Close Session Confirmation

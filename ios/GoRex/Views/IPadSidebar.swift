@@ -708,7 +708,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         return TabSwipeRow(
             rowID: swipeID,
             openRowID: $openSwipeRowID,
-            clipShape: Capsule(),
             onRename: {
                 renameText = window.name ?? ""
                 renamingTab = (host, session.id, window.window_id, title)
