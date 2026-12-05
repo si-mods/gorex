@@ -209,6 +209,14 @@ enum IPadSidebarMetrics {
     static let trailingActionSize: CGFloat = 24
     /// Fixed width for trailing disclosure chevrons (and empty placeholders when a group has no tabs).
     static let trailingChevronWidth: CGFloat = 20
+    /// Height of the inline quick-launcher `New Tab` row under expanded projects and `No Project`.
+    static let quickLauncherRowHeight: CGFloat = 34
+    /// Size of each monochrome brand glyph inside the quick-launcher row.
+    static let quickLauncherGlyphSize: CGFloat = 13
+    /// Tap width of each pinned agent glyph button in the quick-launcher cluster.
+    static let quickLauncherButtonWidth: CGFloat = 24
+    /// Tap width of the trailing `▾` menu button in the quick-launcher cluster.
+    static let quickLauncherChevronWidth: CGFloat = 22
 
     /// Height of the floating footer buttons (`IPadVerticalSidebar.buttonSize`).
     static let footerButtonSize: CGFloat = 48
@@ -1065,5 +1073,28 @@ enum IPadTabClose {
             return .unchanged
         }
         return .clear
+    }
+}
+
+/// Pure visibility rules for the iPad vertical sidebar's quick-launcher `New Tab` row
+/// (docs/MOD-010-agent-launchers.md).
+enum IPadSidebarLaunchers {
+    /// Whether an open project or `No Project` group renders the quick-launcher row:
+    /// only on online hosts with at least one detected agent CLI and no active search filter.
+    static func showsRow(hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
+        hostOnline && !agents.isEmpty && query.isEmpty
+    }
+
+    /// Whether a project or `No Project` group has expandable children (tabs or a quick-launcher row),
+    /// matching desktop's `hasChildren := n > 0 || len(agents) > 0`.
+    static func hasChildren(windowCount: Int, hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
+        windowCount > 0 || showsRow(hostOnline: hostOnline, agents: agents, query: query)
+    }
+
+    /// Whether the quick-launcher row's trailing `▾` menu button should be shown:
+    /// always for configurable projects (`Configure Pinned…`), and for `No Project`
+    /// only when more agents are installed than fit in the pinned glyph cluster.
+    static func showsMenu(menuAgents: [Host.Agent], configurable: Bool) -> Bool {
+        configurable || !menuAgents.isEmpty
     }
 }

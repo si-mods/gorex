@@ -3,7 +3,7 @@ name: MOD-010
 description: "Each GoRex host detects installed agent CLIs and clients offer them as quick launchers on the New Tab row under each project. Use when changing agent CLI detection, gorex.agents.list, or project launcher rows."
 metadata:
   created: "2026-11-22"
-  updated: "2026-12-02"
+  updated: "2026-12-05"
 ---
 
 # MOD-010: Agent CLI launchers under each project
@@ -37,9 +37,9 @@ Host server (PATH probe, 2s timeout / 60s cache) ──► gorex.agents.list ─
 ### Extend the New Tab row with monochrome pinned glyphs and a menu
 
 - Once per connection to a host advertising `gorex.agents`, the client fetches `gorex.agents.list` and caches `[]AgentInfo`.
-- Under each expanded project (and on desktop, the shown `No Project` group) on a host with at least one detected agent, the `New Tab` row keeps plain shell launch on the left and adds a right-side cluster of up to three pinned monochrome glyphs (matching `+`/`▾` visual weight so running tab tiles stay dominant) plus `▾`.
-- On iOS, desktop, and web, `▾` lists only the installed agent CLIs not already shown as glyph buttons on the row (omitting the divider when none remain), followed by the pin controls (`Quick Launchers` submenu on desktop and web; `Configure Pinned…` sheet on iOS).
-- On desktop, the row appears under the shown project or `No Project` group even when it has no open tabs (other projects keep their header `+`); iOS and web currently keep `No Project` as a plain `New Tab` row. Under offline hosts, zero detected agents, or older servers, no quick-launcher row is shown.
+- Under each expanded project (and on desktop and the iPad vertical sidebar, the open `No Project` group) on a host with at least one detected agent, the `New Tab` row keeps plain shell launch on the left and adds a right-side cluster of up to three pinned monochrome glyphs (matching `+`/`▾` visual weight so running tab tiles stay dominant) plus `▾`.
+- On iOS, desktop, and web, `▾` lists only the installed agent CLIs not already shown as glyph buttons on the row (omitting the divider when none remain), followed by the pin controls (`Quick Launchers` submenu on desktop and web; `Configure Pinned…` sheet on iOS). Under `No Project` on iPad, where per-project pin storage is not used, `▾` appears only when more than three agents are installed.
+- On desktop and the iPad vertical sidebar, a project with zero open tabs still exposes its disclosure chevron when agents are detected so it can expand to show the quick-launcher row (other projects keep their header `+`); iPhone (`HostSection`) and web currently keep `No Project` as a plain `New Tab` row. Under offline hosts, zero detected agents, search filtering on iPad, or older servers, no quick-launcher row is shown.
 - Tapping a glyph or menu item validates the project folder (as `New Tab` does), opens a tab running `command` in that folder, and closes the tab automatically when the PTY exits (`internal/rex/layout_life.go`, `watchExit`).
 
 ### Detect installed agents on each host with login-environment commands
@@ -57,7 +57,7 @@ Host server (PATH probe, 2s timeout / 60s cache) ──► gorex.agents.list ─
 
 - `internal/rex/`: `proto.go` (`CapabilityAgents = "agents.list"`, `AgentInfo`, `Response.Agents`), `agents.go`, `agents_unix.go`, `agents_windows.go`, and `agents.list` handling in `server_ops.go`, `client.go`, `remote.go`.
 - `internal/rexapi/`: `agents.go` (`featureAgents = "gorex.agents"`, `methodGorexAgentsList` = `gorex.agents.list`, `agentsListEntry`, `llmsAgents`) wired into `upload.go`, `methods.go`, `help.go`.
-- `ios/GoRex/`: `Rex/Host.swift` (`Host.Agent`, `Host.agentsFeature`, `newWindow(in:cwd:command:)`, `shell(cwd:command:)`), `Rex/Demo.swift` (`claude`, `codex`, `agy`), `Views/HostSection.swift` (`newProjectTab(_:command:)`).
+- `ios/GoRex/`: `Rex/Host.swift` (`Host.Agent`, `Host.agentsFeature`, `newWindow(in:cwd:command:)`, `newLooseTab(command:)`, `shell(cwd:command:)`), `Rex/Demo.swift` (`claude`, `codex`, `agy`), `Rex/IPadSidebarModel.swift` (`IPadSidebarLaunchers`), `Views/HostSection.swift` (`newProjectTab(_:command:)`, `ProjectLaunchersSheet`), `Views/IPadSidebar.swift` (`quickLauncherRow`, `newProjectTab(_:on:command:)`, `newLooseTab(on:command:)`).
 - Desktop (`hostconn.go`, `app.go`, `state.go`, `projects_sidebar.go`): cache `[]rex.AgentInfo`, `newTabInWithCommand`, `newTabOnWithCommand`, and launcher row rendering.
 - Web (`web/src/hostconn.ts`, `projectops.ts`, `projectsidebar.ts`, `web/index.html`): `agentsFeature`, `Agent`, `newWindow`/`newTab` command param, and launcher cluster styling.
 
