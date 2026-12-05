@@ -224,12 +224,12 @@ func (a *App) teleportOverlay(k *colors, p *Pane) {
 		step = locales.TeleportStartingStep(run.host.label())
 	}
 	title := locales.TeleportTitle(run.host.label())
-	ui.Column().Key("teleport").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center, Gap: 8}).
+	ui.Column().Key("teleport").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Gap(8)).
 		Draw(func(pt *ui.Painter, r ui.Rect) { paintFrost(pt, r, 16, 0, k.panelGlass, k.panel) }).Label(title).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 600, TextColor: k.text})
+		ui.Text(title).Style(s.FontSize(fontTitle), s.FontWeight(600), s.TextColor(k.text))
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(step).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted})
+		ui.Text(step).Style(s.FontSize(fontCallout), s.TextColor(k.textMuted))
 		// A cancel stops the target before it starts the session.
 		ui.Button(locales.TeleportCancel()).Key("cancel").OnClick(func() {
 			run.cancel()
@@ -287,16 +287,16 @@ func (a *App) teleportConfirm(k *colors) {
 	reason := a.tabTeleportBlocked(ask.tab, ask.host)
 	ui.DialogBase(boolSig(&ask.open, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
+		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(k.backdrop))
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(title)
-		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fontTitle), s.FontWeight(700), s.TextColor(k.text))
 			body := reason
 			if body == "" {
 				body = locales.TeleportAskBody(a.hostName(ask.host))
 			}
-			ui.Text(body).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
-			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
+			ui.Text(body).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.LineHeight(1.35))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 				ui.Button(locales.TeleportCancel()).OnClick(func() {
 					ask.open = false
 					a.invalidate()

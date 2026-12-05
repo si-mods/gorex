@@ -151,16 +151,16 @@ func (a *App) projectsList(k *colors) {
 			items()
 			continue
 		}
-		ui.Column().Key("host-body-" + hostKey(h)).Style(ui.Style{Gap: rowGap, Padding: style.Pad(0, 0, 10, 0)}).Children(func() {
+		ui.Column().Key("host-body-"+hostKey(h)).Style(style.Gap(rowGap), style.Padding(0, 0, 10, 0)).Children(func() {
 			a.hostHeader(k, h)
 			items()
 		})
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if shown == 0 {
-		ui.Column().Key("space-no-hosts").Style(ui.Style{Gap: 8, Padding: style.Pad(20, 12), Align: style.Center}).Children(func() {
+		ui.Column().Key("space-no-hosts").Style(style.Gap(8), style.Padding(20, 12), style.Align(style.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SpaceNoHosts()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+			ui.Text(locales.SpaceNoHosts()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 			// TODO(mygo 1.0): linkButton no longer takes a context: give the key to the element it makes with .Key
 			linkButton(k, locales.SpaceEdit()).OnClick(func() {
 				a.later(func() {
@@ -183,18 +183,18 @@ const hostHeaderH = 24
 func (a *App) hostHeader(k *colors, h *hostConn) {
 	name, key := a.hostName(h), hostKey(h)
 	away := h != nil && h.current() == nil
-	rowStyle := ui.Style{Height: style.Px(hostHeaderH), NoShrink: true, Padding: style.Pad(4, 4, 0, 8), Gap: 6, Align: style.Center}
+	rowStyle := style.Of(style.Height(hostHeaderH), style.NoShrink(true), style.Padding(4, 4, 0, 8), style.Gap(6), style.Align(style.Center))
 	if anim := motion(); anim != nil {
 		tr := ui.Transition{Animation: *anim, Position: true}
-		rowStyle.Transition = &tr
+		rowStyle = style.Of(rowStyle, ui.Animate(&tr))
 	}
 	dragOver := ui.NewSignal(false)
-	row := ui.Row().Key("host-" + key).Style(rowStyle).Style(func() ui.Style {
+	row := ui.Row().Key("host-" + key).Style(rowStyle).Style(style.Dynamic(func() style.Attr {
 		if dragOver.Get() {
-			return ui.Style{Radius: pillRadius(k, hostHeaderH, k.radius(radiusM)), BorderWidth: 1.5, BorderColor: k.busy.Alpha(0.6)}
+			return style.Of(style.Radius(pillRadius(k, hostHeaderH, k.radius(radiusM))), style.BorderWidth(1.5), style.BorderColor(k.busy.Alpha(0.6)))
 		}
-		return ui.Style{}
-	}).Role(ui.RoleHeading).Label(name)
+		return style.Attr{}
+	})).Role(ui.RoleHeading).Label(name)
 	// A tab of another host's dropped on it asks to teleport there.
 	row.OnDrop(func(dragged *Tab, _ ui.Point) {
 		if teleportsTo(dragged, h) {
@@ -206,17 +206,17 @@ func (a *App) hostHeader(k *colors, h *hostConn) {
 	})
 	row.ContextMenu(func(m *ui.Menu) { a.hostMenu(m, h) })
 	row.Children(func() {
-		ui.Text(strings.ToUpper(name)).Style(ui.Style{FontSize: sidebarFont(fontCaption), FontWeight: 700, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
-		dotStyle := ui.Style{Width: 6, Height: 6, Radius: k.capsule(6), NoShrink: true}
+		ui.Text(strings.ToUpper(name)).Style(style.FontSize(sidebarFont(fontCaption)), style.FontWeight(700), style.TextColor(k.textFaint), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+		dotStyle := style.Of(style.Width(6), style.Height(6), style.Radius(k.capsule(6)), style.NoShrink(true))
 		switch {
 		case !away:
-			dotStyle.Background = k.textFaint
+			dotStyle = style.Of(dotStyle, style.Background(k.textFaint))
 		case h.state == hostConnecting:
-			dotStyle.BorderWidth = 1
-			dotStyle.BorderColor = k.textFaint
+			dotStyle = style.Of(dotStyle, style.BorderWidth(1))
+			dotStyle = style.Of(dotStyle, style.BorderColor(k.textFaint))
 		default:
-			dotStyle.BorderWidth = 1
-			dotStyle.BorderColor = hostDot(k, h)
+			dotStyle = style.Of(dotStyle, style.BorderWidth(1))
+			dotStyle = style.Of(dotStyle, style.BorderColor(hostDot(k, h)))
 		}
 		dot := ui.Box().Style(dotStyle)
 		if h != nil {
@@ -226,12 +226,12 @@ func (a *App) hostHeader(k *colors, h *hostConn) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if away {
 			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.ProjectsOfflineLabel()).Style(ui.Style{FontSize: sidebarFont(fontCaption), TextColor: k.textFaint, MaxLines: 1, NoShrink: true})
+			ui.Text(locales.ProjectsOfflineLabel()).Style(style.FontSize(sidebarFont(fontCaption)), style.TextColor(k.textFaint), style.MaxLines(1), style.NoShrink(true))
 		}
 		ui.Spacer()
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if away {
-			ui.Box().Style(ui.Style{Width: 20, Height: 20, NoShrink: true})
+			ui.Box().Style(style.Width(20), style.Height(20), style.NoShrink(true))
 			return
 		}
 		label := locales.ProjectsNewOn(name)
@@ -293,32 +293,32 @@ func (a *App) projectRow(k *colors, w *Workspace, reserve float32) {
 	agents := a.projectLaunchers(w)
 	hasChildren := n > 0 || len(agents) > 0
 	chosen := shown && (!open || n == 0)
-	rowStyle := ui.Style{
-		Height:   style.Px(projectRowH()),
-		NoShrink: true,
-		Padding:  style.Pad(0, 4, 0, sidebarLead()),
-		Gap:      sideGap,
-		Align:    style.Center,
-		Radius:   pillRadius(k, projectRowH(), k.radius(radiusM)),
-		Cursor:   style.CursorPointer,
-	}
+	rowStyle := style.Of(
+		style.Height(projectRowH()),
+		style.NoShrink(true),
+		style.Padding(0, 4, 0, sidebarLead()),
+		style.Gap(sideGap),
+		style.Align(style.Center),
+		style.Radius(pillRadius(k, projectRowH(), k.radius(radiusM))),
+		style.Cursor(style.CursorPointer),
+	)
 	if anim := motion(); anim != nil {
 		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true}, durExitMove)
-		rowStyle.Transition = &tr
-		rowStyle.Enter = tabMotion
-		rowStyle.Exit = tabMotion
+		rowStyle = style.Of(rowStyle, ui.Animate(&tr))
+		rowStyle = style.Of(rowStyle, style.Enter(tabMotion))
+		rowStyle = style.Of(rowStyle, style.Exit(tabMotion))
 	}
 	if !chosen && !offline {
-		rowStyle.Hover = &ui.Style{Background: hoverFace(k)}
+		rowStyle = style.Of(rowStyle, style.Hover(style.Background(hoverFace(k))))
 	}
 	dragOver := ui.NewSignal(false)
 	hovered := ui.NewSignal(false)
-	row := ui.Row().Key("project-" + key).Style(rowStyle).Style(func() ui.Style {
+	row := ui.Row().Key("project-" + key).Style(rowStyle).Style(style.Dynamic(func() style.Attr {
 		if dragOver.Get() {
-			return ui.Style{BorderWidth: 1.5, BorderColor: k.busy.Alpha(0.6)}
+			return style.Of(style.BorderWidth(1.5), style.BorderColor(k.busy.Alpha(0.6)))
 		}
-		return ui.Style{}
-	}).Role(ui.RoleButton).Expanded(open).Label(name + spacedComma(workspaceDetail(w, a, n)))
+		return style.Attr{}
+	})).Role(ui.RoleButton).Expanded(open).Label(name + spacedComma(workspaceDetail(w, a, n)))
 	row.OnHover(func(in bool) { hovered.Set(in) })
 	// One row is filled, as chosen: the active tab, under the project that
 	// holds it, which shows as current by its weight and dot alone; the
@@ -354,7 +354,7 @@ func (a *App) projectRow(k *colors, w *Workspace, reserve float32) {
 			if shown {
 				weight = 600
 			}
-			ui.Text(name).Style(ui.Style{FontSize: sidebarFont(fontBody), FontWeight: style.Weight(weight), TextColor: ck.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+			ui.Text(name).Style(style.FontSize(sidebarFont(fontBody)), style.FontWeight(style.Weight(weight)), style.TextColor(ck.text.Alpha(0.85)), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 			if s := a.st.status(w); s != nil && s.State == "error" {
 				statusDot(ck, s, 7).Label(statusTip(s))
 			}
@@ -365,7 +365,7 @@ func (a *App) projectRow(k *colors, w *Workspace, reserve float32) {
 		// there is nothing to open.
 		if hasChildren {
 			fold := disclosureChevron(ck, open, projectRowH()).
-				Style(ui.Style{Cursor: style.CursorPointer}).Role(ui.RoleDisclosure).Expanded(open).Label(locales.ProjectsTabsOf(name))
+				Style(style.Cursor(style.CursorPointer)).Role(ui.RoleDisclosure).Expanded(open).Label(locales.ProjectsTabsOf(name))
 			fold.OnClick(func() {
 				setRowOpen(key, !open)
 				a.invalidate()
@@ -413,12 +413,12 @@ func (a *App) projectRow(k *colors, w *Workspace, reserve float32) {
 	// The tabs come under their project with their tiles where its folder
 	// is, not one step in. The list folds open and shut as a whole, as a
 	// tab does: its rows' own motion runs only in a list that stays.
-	listStyle := ui.Style{Gap: rowGap}
+	listStyle := style.Gap(rowGap)
 	if anim := motion(); anim != nil {
 		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true}, durExitMove)
-		listStyle.Transition = &tr
-		listStyle.Enter = tabMotion
-		listStyle.Exit = tabMotion
+		listStyle = style.Of(listStyle, ui.Animate(&tr))
+		listStyle = style.Of(listStyle, style.Enter(tabMotion))
+		listStyle = style.Of(listStyle, style.Exit(tabMotion))
 	}
 	list := ui.Column().Key("project-tabs-" + key).Style(listStyle)
 	if offline {
@@ -469,17 +469,17 @@ func (a *App) projectLaunchers(w *Workspace) []rex.AgentInfo {
 func (a *App) projectGroup(k *colors, w *Workspace, reserve float32) {
 	// Every project has the room of the face, so that choosing another moves
 	// nothing: only the face's color comes and goes, fading.
-	gStyle := ui.Style{Gap: rowGap, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM)) + sidebarGroupPad(), Padding: style.Pad(sidebarGroupPad()), Margin: style.Pad(-sidebarGroupEdge(), -sidebarGroupPad(), -sidebarGroupEdge(), -sidebarGroupPad())}
+	gStyle := style.Of(style.Gap(rowGap), style.Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))+sidebarGroupPad()), style.Padding(sidebarGroupPad()), style.Margin(-sidebarGroupEdge(), -sidebarGroupPad(), -sidebarGroupEdge(), -sidebarGroupPad()))
 	if anim := motion(); anim != nil {
 		tr := ui.Transition{Animation: *anim, Colors: true}
-		gStyle.Transition = &tr
+		gStyle = style.Of(gStyle, ui.Animate(&tr))
 	}
 	g := ui.Column().Key("group-" + openKey(w.host, w.ID)).Style(gStyle)
 	if w == a.ws && rowOpen(openKey(w.host, w.ID), true) && (w.tabCount() > 0 || len(a.projectLaunchers(w)) > 0) && sidebarGroupFaced() {
 		paintFace(g, k, roleActiveGroupBackground, k.groupFace)
 		k = surface(k, roleActiveGroupBackground).on(k) // what the group holds reads on its face
 	} else {
-		g.Style(ui.Style{Background: k.groupFace.Alpha(0)})
+		g.Style(style.Background(k.groupFace.Alpha(0)))
 	}
 	g.Children(func() { a.projectRow(k, w, reserve) })
 }
@@ -542,18 +542,18 @@ func projectFolderTile(k *colors, color, iconName string) {
 		col = style.Hex(hex)
 	}
 	glyph := projectIconGlyph(iconName)
-	ui.Row().Style(ui.Style{Width: style.Px(tileSlot), Align: style.Center, Justify: style.Center, NoShrink: true}).Children(func() {
+	ui.Row().Style(style.Width(tileSlot), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 		// sidebar.icons "text" draws the glyph alone, no tile face.
 		if sidebarIconsText() {
-			glyphIcon(glyph, 11, col).Style(ui.Style{NoShrink: true})
+			glyphIcon(glyph, 11, col).Style(style.NoShrink(true))
 			return
 		}
 		rad := k.radius(radiusTile)
 		// TODO(mygo 1.0): .Radius(rad) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Row().Style(ui.Style{Width: style.Px(tileW), Height: style.Px(tileH), Radius: rad, Align: style.Center, Justify: style.Center}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Row().Style(style.Width(tileW), style.Height(tileH), style.Radius(rad), style.Align(style.Center), style.Justify(style.Center)).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintFolderTile(p, k, r, rad)
 		}).Children(func() {
-			glyphIcon(glyph, 11, col).Style(ui.Style{NoShrink: true})
+			glyphIcon(glyph, 11, col).Style(style.NoShrink(true))
 		})
 	})
 }
@@ -562,14 +562,14 @@ func projectFolderTile(k *colors, color, iconName string) {
 // under it, near the row's end: down while open, right while closed,
 // turning with the sidebar's motion. h is the row's height.
 func disclosureChevron(k *colors, open bool, h float32) ui.Element {
-	room := ui.Row().Style(ui.Style{Width: style.Px(chevronRoom), Height: style.Px(h), Align: style.Center, Justify: style.Center, NoShrink: true})
+	room := ui.Row().Style(style.Width(chevronRoom), style.Height(h), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 	room.Children(func() {
-		chevron := glyphIcon("chevron-down", 11, k.textFaint).Style(ui.Style{NoShrink: true})
+		chevron := glyphIcon("chevron-down", 11, k.textFaint).Style(style.NoShrink(true))
 		turn := float32(-90)
 		if open {
 			turn = 0
 		}
-		chevron.Style(ui.Style{Pose: style.Pose{Rotate: animated(chevron, "fold", turn)}})
+		chevron.Style(style.Rotate(animated(chevron, "fold", turn)))
 	})
 	return room
 }
@@ -577,7 +577,7 @@ func disclosureChevron(k *colors, open bool, h float32) ui.Element {
 // leadRoom is the room before a row's name: as wide as the tabs' tiles,
 // what it holds at its start.
 func leadRoom(reserve, h float32) ui.Element {
-	return ui.Row().Style(ui.Style{Width: style.Px(reserve), Height: style.Px(h), Align: style.Center, NoShrink: true})
+	return ui.Row().Style(style.Width(reserve), style.Height(h), style.Align(style.Center), style.NoShrink(true))
 }
 
 // workspaceTabs lists the tabs of workspace w no window here shows, from
@@ -614,7 +614,7 @@ func (a *App) workspaceTabs(k *colors, w *Workspace, reserve float32, offline bo
 		ag, _, rem, agOK := savedTabAgentBadgeAt(now, t, id, infos)
 		bounces := motion() != nil && !c.WindowHidden().Get() && s != nil && (s.State == "blocked" || s.State == "error")
 		spaceTabWithAgent(k, cmp.Or(t.ID, fmt.Sprint(i)), name, detail, ag, rem, s, reserve, func() {
-			box := ui.Box().Style(ui.Style{Width: style.Px(tileSlot), Height: style.Px(tileH + 4), NoShrink: true})
+			box := ui.Box().Style(style.Width(tileSlot), style.Height(tileH+4), style.NoShrink(true))
 			if agOK {
 				box.Tooltip(locales.TabAgentTooltip(ag))
 			}
@@ -672,21 +672,21 @@ func (a *App) showWorkspaceTab(w *Workspace, i int) {
 // under it, as Older: its chevron, its label and a count. It reports
 // whether it was clicked.
 func (a *App) foldRow(k *colors, key, label, count string, open bool, reserve float32) ui.Element {
-	row := ui.Row().Key("fold-" + key).Style(ui.Style{
-		Height:   style.Px(foldRowH),
-		NoShrink: true,
-		Padding:  style.Pad(0, 10, 0, sidebarLead()),
-		Gap:      sideGap,
-		Align:    style.Center,
-		Radius:   pillRadius(k, foldRowH, k.radius(radiusM)),
-		Cursor:   style.CursorPointer,
-		Hover:    &ui.Style{Background: hoverFace(k)},
-	}).Role(ui.RoleDisclosure).Expanded(open).Label(label)
+	row := ui.Row().Key("fold-"+key).Style(
+		style.Height(foldRowH),
+		style.NoShrink(true),
+		style.Padding(0, 10, 0, sidebarLead()),
+		style.Gap(sideGap),
+		style.Align(style.Center),
+		style.Radius(pillRadius(k, foldRowH, k.radius(radiusM))),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	).Role(ui.RoleDisclosure).Expanded(open).Label(label)
 	row.Children(func() {
 		leadRoom(reserve, foldRowH)
-		ui.Text(label).Style(ui.Style{FontSize: sidebarFont(fontCallout), TextColor: k.textMuted, MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
+		ui.Text(label).Style(style.FontSize(sidebarFont(fontCallout)), style.TextColor(k.textMuted), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
 		disclosureChevron(k, open, foldRowH)
-		ui.Text(count).Style(ui.Style{FontSize: sidebarFont(fontFootnote), TextColor: k.textFaint, NoShrink: true})
+		ui.Text(count).Style(style.FontSize(sidebarFont(fontFootnote)), style.TextColor(k.textFaint), style.NoShrink(true))
 	})
 	return row
 }
@@ -706,14 +706,14 @@ func (a *App) waitingRow(k *colors, h *hostConn, ad layout.Adoption, reserve flo
 		tipText = detail + " · " + note
 	}
 	// TODO(mygo 1.0): .Height(projectRowH()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	row := ui.Row().Key("waiting-" + ad.ID).Style(ui.Style{Height: style.Px(projectRowH()), NoShrink: true, Padding: style.Pad(0, 10, 0, sidebarLead()), Gap: sideGap, Align: style.Center}).
+	row := ui.Row().Key("waiting-"+ad.ID).Style(style.Height(projectRowH()), style.NoShrink(true), style.Padding(0, 10, 0, sidebarLead()), style.Gap(sideGap), style.Align(style.Center)).
 		Role(ui.RoleText).Label(name + ", " + note).Tooltip(tipText)
 	row.Children(func() {
 		// A project or No Project, the folder tile and name of a project's row.
 		leadRoom(reserve, projectRowH()).Children(func() { projectFolderTile(k, "", "") })
-		ui.Text(name).Style(ui.Style{FontSize: sidebarFont(fontBody), TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+		ui.Text(name).Style(style.FontSize(sidebarFont(fontBody)), style.TextColor(k.text.Alpha(0.85)), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(note).Style(ui.Style{FontSize: sidebarFont(fontCaption), TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(0, 0, 0, 6)})
+		ui.Text(note).Style(style.FontSize(sidebarFont(fontCaption)), style.TextColor(k.textFaint), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, 6))
 	})
 	dimmed(row, 0.5)
 }
@@ -978,42 +978,42 @@ func (a *App) projectAgentMenu(m *ui.Menu, w *Workspace, agents []rex.AgentInfo)
 // that runs it, and the chevron of the menu of the remaining installed ones.
 // With none pinned the cluster is the chevron alone.
 func (a *App) projectNewTabRow(k *colors, w *Workspace, agents []rex.AgentInfo, reserve float32) {
-	row := ui.Row().Key("new-tab-" + openKey(w.host, w.ID)).Style(ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 4, 0, 0), Gap: sideGap, Align: style.Center})
+	row := ui.Row().Key("new-tab-"+openKey(w.host, w.ID)).Style(style.Height(sidebarRowH()), style.NoShrink(true), style.Padding(0, 4, 0, 0), style.Gap(sideGap), style.Align(style.Center))
 	row.Children(func() {
 		// The shell's part starts at the row's leading edge so its hover
 		// capsule lines up with the tabs above and stays concentric with
 		// the project group, while the cluster's buttons keep their own
 		// hovers at its end.
 		label := locales.ProjectsNewTabIn(projectDisplayName(w))
-		addStyle := ui.Style{
-			Grow:     1,
-			MinWidth: style.Px(0),
-			Height:   style.Px(sidebarRowH()),
-			Padding:  style.Pad(0, 6, 0, sidebarTabLead()),
-			Gap:      sideGap,
-			Align:    style.Center,
-			Radius:   pillRadius(k, sidebarRowH(), k.radius(radiusM)),
-			Cursor:   style.CursorPointer,
-			Hover:    &ui.Style{Background: hoverFace(k)},
-		}
+		addStyle := style.Of(
+			style.Grow(1),
+			style.MinWidth(0),
+			style.Height(sidebarRowH()),
+			style.Padding(0, 6, 0, sidebarTabLead()),
+			style.Gap(sideGap),
+			style.Align(style.Center),
+			style.Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(hoverFace(k))),
+		)
 		if fadeColorsEnabled() {
 			tr := hoverFade
-			addStyle.Transition = &tr
+			addStyle = style.Of(addStyle, ui.Animate(&tr))
 		}
 		add := ui.Row().Key("add").Style(addStyle).Role(ui.RoleButton).Label(label).Tooltip(label)
 		col := k.textMuted
 		add.Children(func() {
 			leadRoom(reserve, sidebarRowH()).Children(func() {
-				ui.Row().Style(ui.Style{Width: style.Px(tileSlot), Align: style.Center, Justify: style.Center}).Children(func() {
-					glyphIcon("plus", 13, col).Style(ui.Style{NoShrink: true})
+				ui.Row().Style(style.Width(tileSlot), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					glyphIcon("plus", 13, col).Style(style.NoShrink(true))
 				})
 			})
-			ui.Text(locales.CmdNewTab()).Style(ui.Style{FontSize: sidebarFont(fontBody), TextColor: col, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+			ui.Text(locales.CmdNewTab()).Style(style.FontSize(sidebarFont(fontBody)), style.TextColor(col), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		})
 		add.OnClick(func() {
 			a.later(func() { a.newTabIn(w) })
 		})
-		ui.Row().Key("cluster").Style(ui.Style{Gap: 2, Align: style.Center, NoShrink: true}).Children(func() {
+		ui.Row().Key("cluster").Style(style.Gap(2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			for _, ag := range a.launcherGlyphs(w) {
 				agent := ag
 				// TODO(mygo 1.0): svgIconButton no longer takes a context: give the key to the element it makes with .Key

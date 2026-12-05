@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/layout"
@@ -388,7 +389,7 @@ func TestTabEventsDropMergesHeadless(t *testing.T) {
 				k := colorsOf()
 				drawTabs := func() {
 					for i, tab := range a.tabs {
-						e := ui.Box().Key(tab.ID).Style(ui.Style{Width: 120, Height: 32}).Label(tab.Name)
+						e := ui.Box().Key(tab.ID).Style(style.Width(120), style.Height(32)).Label(tab.Name)
 						a.tabEvents(e, k, i, tab)
 					}
 				}
@@ -411,7 +412,7 @@ func TestTabEventsDropMergesHeadless(t *testing.T) {
 			tx, ty := target.X+target.W/2, target.Y+target.H/2
 			tt.Press(ui.Point{X: sx, Y: sy}, 0)
 			tt.Frame()
-			tt.MoveTo(ui.Point{X: sx+5, Y: sy})
+			tt.MoveTo(ui.Point{X: sx + 5, Y: sy})
 			tt.Frame()
 			tt.MoveTo(ui.Point{X: tx, Y: ty})
 			tt.Frame()

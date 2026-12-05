@@ -36,7 +36,7 @@ type menuStyleKey struct {
 // menuStyleKey identifies a menu style cache entry.
 // In MyGo 1.0, drawn menus use c.SetMenuPresentation(ui.PopoverMenus) and
 // inherit the window's theme automatically.
-type menuStyle = ui.Style
+type menuStyle = s.Attr
 
 var (
 	menuStylesMu sync.Mutex
@@ -65,13 +65,14 @@ func menuStyleOf(k *colors, dark bool) *menuStyle {
 	if w.menuBackground.A > 0 {
 		bg = w.menuBackground
 	}
-	m := &menuStyle{
-		Background:  bg,
-		Radius:      w.radius(radiusL),
-		Padding:     s.Pad(pad),
-		BorderWidth: w.borderW(),
-		BorderColor: border,
-	}
+	attr := s.Of(
+		s.Background(bg),
+		s.Radius(w.radius(radiusL)),
+		s.Padding(pad),
+		s.BorderWidth(w.borderW()),
+		s.BorderColor(border),
+	)
+	m := &attr
 	menuStyles[key] = m
 	return m
 }

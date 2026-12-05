@@ -355,10 +355,10 @@ func TestCanvasDrags(t *testing.T) {
 		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
 		for i := 1; i <= 4; i++ {
-			tt.MoveTo(ui.Point{X: x+dx*float32(i)/4, Y: y+dy*float32(i)/4})
+			tt.MoveTo(ui.Point{X: x + dx*float32(i)/4, Y: y + dy*float32(i)/4})
 			tt.Frame()
 		}
-		tt.Release(ui.Point{X: x+dx, Y: y+dy})
+		tt.Release(ui.Point{X: x + dx, Y: y + dy})
 		settle(tt)
 	}
 	drag(room.X+room.W-30, room.Y+room.H-30, -100, -50)
@@ -455,10 +455,10 @@ func TestCanvasSpacePan(t *testing.T) {
 	tt.Press(ui.Point{X: px, Y: py}, 0)
 	tt.Frame()
 	for i := 1; i <= 4; i++ {
-		tt.MoveTo(ui.Point{X: px-25*float32(i), Y: py-10*float32(i)})
+		tt.MoveTo(ui.Point{X: px - 25*float32(i), Y: py - 10*float32(i)})
 		tt.Frame()
 	}
-	tt.Release(ui.Point{X: px-100, Y: py-40})
+	tt.Release(ui.Point{X: px - 100, Y: py - 40})
 	settle(tt)
 	if !near(cv.X, 100) || !near(cv.Y, 40) {
 		t.Errorf("a drag over the box with Space held panned to %v, %v", cv.X, cv.Y)
@@ -515,7 +515,7 @@ func TestCanvasMenuAtPointer(t *testing.T) {
 		cv, room := tab.canvas, a.floatRoom
 		// Off the box, which is at 0.1 to 0.4 of the canvas.
 		x, y := room.X+room.W*0.75, room.Y+room.H*0.7
-		tt.MoveTo(ui.Point{X: room.X+room.W*0.6, Y: room.Y+room.H*0.5})
+		tt.MoveTo(ui.Point{X: room.X + room.W*0.6, Y: room.Y + room.H*0.5})
 		tt.Frame()
 		tt.MoveTo(ui.Point{X: x, Y: y})
 		tt.Frame()

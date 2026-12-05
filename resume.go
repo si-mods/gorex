@@ -165,16 +165,16 @@ func (a *App) resumeBar(k *colors, p *Pane) ui.Element {
 	h := p.resume
 	// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	row := ui.Row().Key("resume").Style(ui.Style{Height: 30, NoShrink: true, Padding: style.Pad(0, 8), Gap: 8, Align: style.Center, Background: k.hover, Radius: k.radius(radiusS)})
+	row := ui.Row().Key("resume").Style(style.Height(30), style.NoShrink(true), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Background(k.hover), style.Radius(k.radius(radiusS)))
 	row.Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.failed != "" {
 			msg := "did not resume: " + h.failed
-			ui.Text(msg).Key("failed").Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Tooltip(msg)
+			ui.Text(msg).Key("failed").Style(style.FontSize(fontFootnote), style.TextColor(k.danger), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).Tooltip(msg)
 		} else {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.ResumeLastRun()).Key("what").Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, NoShrink: true, MaxLines: 1})
-			ui.Text(h.cmd).Key("cmd").Style(ui.Style{Font: monoFamily(), FontSize: fontFootnote, TextColor: k.text.Alpha(0.8), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Tooltip(h.cmd)
+			ui.Text(locales.ResumeLastRun()).Key("what").Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.NoShrink(true), style.MaxLines(1))
+			ui.Text(h.cmd).Key("cmd").Style(style.Font(monoFamily()), style.FontSize(fontFootnote), style.TextColor(k.text.Alpha(0.8)), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).Tooltip(h.cmd)
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.cont != "" {

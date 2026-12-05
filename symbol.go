@@ -80,9 +80,9 @@ func glyphIcon(name string, size float32, col s.Color) ui.Element {
 // sizes they have beside each other rather than each filling its box.
 func glyphIconWith(name string, size float32, col s.Color, natural bool) ui.Element {
 	if src, ok := symbolFor(name, size, col, natural); ok {
-		return ui.Image(func() ui.ImageSource { return src }).Style(ui.Style{Width: s.Px(size), Height: s.Px(size)})
+		return ui.Image(func() ui.ImageSource { return src }).Style(s.Width(size), s.Height(size))
 	}
-	return ui.Icon(icon(name)).Style(ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: col})
+	return ui.Icon(icon(name)).Style(s.Width(size), s.Height(size), s.TextColor(col))
 }
 
 // glyphIn draws the icon named name in r, in col, as glyphIcon draws it.

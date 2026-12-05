@@ -110,7 +110,7 @@ func (ic *Icon) View(o Options) ui.Element {
 		secondary = Secondary(primary, o.Dark)
 	}
 
-	box := ui.Box().Style(ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true})
+	box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
 	if o.Label != "" {
 		box = box.Label(o.Label)
 	}

@@ -31,10 +31,10 @@ func TestBackgroundAsBefore(t *testing.T) {
 			"Glow": [16]float32{2: 1, 3: 1, 6: 1, 7: 1, 10: 1, 11: 1, 14: 1, 15: 1},
 		}}
 		old := ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, before) })
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, before) })
 		}, w, h).Image()
 		now := ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
 		}, w, h).Image()
 		if !bytes.Equal(old.Pix, now.Pix) {
 			t.Fatal("the background paints other pixels than before the glows went")

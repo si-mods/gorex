@@ -137,7 +137,7 @@ func (a *App) closeConfirm(k *colors, anchor ui.Element, t *Tab, p *Pane) {
 	a.closeAsk.shown = true
 	popoverBase(anchor, &a.closeAsk.open, func(panel ui.Element, _ bool) {
 		k := k.window() // the panel is the window's, not the tab row's face
-		popoverShadow(glassPanel(panel.Style(ui.Style{Margin: style.Pad(8, 0, 0, 0), Width: style.Px(280), Padding: style.Pad(14), Radius: k.radius(radiusXL)}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		popoverShadow(glassPanel(panel.Style(style.Margin(8, 0, 0, 0), style.Width(280), style.Padding(14), style.Radius(k.radius(radiusXL))), k).Style(style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder)), k)
 		a.closeAskBody(k, panel)
 	})
 	a.closeAskDone()
@@ -159,7 +159,7 @@ func (a *App) closeAskFallback(k *colors) {
 	}
 	ui.DialogBase(boolSig(&ask.open, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Center), style.Background(k.backdrop))
 		dialogPanel(panel, k, 320)
 		a.closeAskBody(k, panel)
 	})
@@ -188,12 +188,12 @@ func (a *App) closeAskBody(k *colors, panel ui.Element) {
 		body = locales.CloseRunningTab(n)
 	}
 	panel.Role(ui.RoleDialog).Label(locales.CloseRunningTitle(name))
-	ui.Column().Style(ui.Style{Gap: 8}).Children(func() {
+	ui.Column().Style(style.Gap(8)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.CloseRunningTitle(name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+		ui.Text(locales.CloseRunningTitle(name)).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"))
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(body).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
-		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(6, 0, 0, 0)}).Children(func() {
+		ui.Text(body).Style(style.FontSize(fontBody), style.TextColor(k.textMuted), style.LineHeight(1.35))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(6, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.closeAsk.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			cancelButton(locales.SessionCancel()).AutoFocus().OnClick(func() {
 				a.closeAsk.open = false

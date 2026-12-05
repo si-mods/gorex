@@ -112,39 +112,39 @@ func (a *App) promptPanel(k *colors) {
 			a.invalidate()
 		}
 	})
-	fieldStyle := ui.Style{
-		Height:           s.Px(28),
-		FontSize:         fontBody,
-		Padding:          s.Pad(0, 8),
-		Radius:           k.radius(radiusS),
-		TextColor:        k.text,
-		SelectionColor:   k.accent.Alpha(0.3),
-		CaretColor:       k.accent,
-		CaretWidth:       1.5,
-		PlaceholderColor: k.textMuted.Alpha(0.72),
-		Background:       k.field,
-		BorderWidth:      k.borderW(),
-		BorderColor:      k.fieldBorder,
-		Focused:          &ui.Style{BorderColor: k.accent},
-	}
+	fieldStyle := s.Of(
+		s.Height(28),
+		s.FontSize(fontBody),
+		s.Padding(0, 8),
+		s.Radius(k.radius(radiusS)),
+		s.TextColor(k.text),
+		s.SelectionColor(k.accent.Alpha(0.3)),
+		s.CaretColor(k.accent),
+		s.CaretWidth(1.5),
+		s.PlaceholderColor(k.textMuted.Alpha(0.72)),
+		s.Background(k.field),
+		s.BorderWidth(k.borderW()),
+		s.BorderColor(k.fieldBorder),
+		s.Focused(s.BorderColor(k.accent)),
+	)
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
+		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(k.backdrop))
 		// Opaque, of the window's theme: the system's glass takes the system's
 		// appearance, which an app theme of the other one makes unreadable.
-		dialogShadow(panel.Key("prompt").Style(ui.Style{
-			Width:       s.Px(460),
-			MaxHeight:   s.Px(560),
-			Padding:     s.Pad(20),
-			Radius:      k.radius(radiusXXL),
-			Background:  k.panel,
-			BorderWidth: k.borderW(),
-			BorderColor: k.panelBorder,
-		}), k).Role(ui.RoleDialog).Label(spec.Title)
+		dialogShadow(panel.Key("prompt").Style(
+			s.Width(460),
+			s.MaxHeight(560),
+			s.Padding(20),
+			s.Radius(k.radius(radiusXXL)),
+			s.Background(k.panel),
+			s.BorderWidth(k.borderW()),
+			s.BorderColor(k.panelBorder),
+		), k).Role(ui.RoleDialog).Label(spec.Title)
 		if p2 := p.Action; p2 != "" {
-			ui.Text(p2).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Margin: s.Pad(0, 0, 4, 0)})
+			ui.Text(p2).Style(s.FontSize(fontFootnote), s.TextColor(k.textFaint), s.Margin(0, 0, 4, 0))
 		}
-		ui.Text(spec.Title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Margin: s.Pad(0, 0, 12, 0)})
+		ui.Text(spec.Title).Style(s.FontSize(fontTitle), s.FontWeight(700), s.TextColor(k.text), s.Margin(0, 0, 12, 0))
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			openSig.Set(false)
 		})
@@ -159,7 +159,7 @@ func (a *App) promptPanel(k *colors) {
 				OnSubmit(submitInput).
 				Style(fieldStyle).
 				AutoFocus()
-			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(14, 0, 0, 0)}).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Margin(14, 0, 0, 0)).Children(func() {
 				ui.Button(locales.PromptCancel()).OnClick(func() {
 					openSig.Set(false)
 				})
@@ -183,30 +183,30 @@ func (a *App) promptPanel(k *colors) {
 			}
 		}
 		ui.Shortcut(0, ui.KeyEnter, submitPick)
-		ui.ScrollView().Key("prompt-items").Style(ui.Style{MinHeight: s.Px(0)}).Children(func() {
+		ui.ScrollView().Key("prompt-items").Style(s.MinHeight(0)).Children(func() {
 			if spec.Multiple {
-				ui.Column().Style(ui.Style{Gap: 4}).Role(ui.RoleGroup).Label(spec.Title).FocusGroup(ui.Vertical).Children(func() {
+				ui.Column().Style(s.Gap(4)).Role(ui.RoleGroup).Label(spec.Title).FocusGroup(ui.Vertical).Children(func() {
 					a.promptRows(k, spec)
 				})
 				return
 			}
 			ui.RadioGroup(func() {
 				a.promptRows(k, spec)
-			}).Style(ui.Style{Gap: 4}).Label(spec.Title)
+			}).Style(s.Gap(4)).Label(spec.Title)
 		})
 		if spec.AllowOther {
 			otherStyle := fieldStyle
-			otherStyle.Margin = s.Pad(8, 0, 0, 0)
+			otherStyle = s.Of(otherStyle, s.Margin(8, 0, 0, 0))
 			ui.TextInputBase(stringSig(&a.promptOther, a.invalidate)).
 				Placeholder(locales.PromptOther()).
 				OnSubmit(submitPick).
 				Style(otherStyle)
 		}
-		ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Align: s.Center, Margin: s.Pad(14, 0, 0, 0)}).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Align(s.Center), s.Margin(14, 0, 0, 0)).Children(func() {
 			var why ui.Element
 			if !ready {
 				// The disabled confirm says why.
-				why = ui.Text(locales.PromptPick()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Grow: 1})
+				why = ui.Text(locales.PromptPick()).Style(s.FontSize(fontFootnote), s.TextColor(k.textFaint), s.Grow(1))
 			}
 			ui.Button(locales.PromptCancel()).OnClick(func() {
 				openSig.Set(false)
@@ -288,19 +288,19 @@ func (a *App) promptRows(k *colors, spec *rex.PromptSpec) {
 		} else {
 			row = ui.RadioBase(choiceSig, item.ID).Key("prompt-"+item.ID).PositionInSet(i+1, len(spec.Items))
 		}
-		rowStyle := ui.Style{
-			Direction: s.Horizontal,
-			MinHeight: s.Px(38),
-			Padding:   s.Pad(4, 10),
-			Gap:       10,
-			Radius:    concentric(k.radius(radiusXXL), 1),
-			Align:     s.Center,
-			Cursor:    s.CursorPointer,
-		}
+		rowStyle := s.Of(
+			s.Direction(s.Horizontal),
+			s.MinHeight(38),
+			s.Padding(4, 10),
+			s.Gap(10),
+			s.Radius(concentric(k.radius(radiusXXL), 1)),
+			s.Align(s.Center),
+			s.Cursor(s.CursorPointer),
+		)
 		if chosen {
-			rowStyle.Background = k.panelSel
+			rowStyle = s.Of(rowStyle, s.Background(k.panelSel))
 		} else {
-			rowStyle.Hover = &ui.Style{Background: k.hover}
+			rowStyle = s.Of(rowStyle, s.Hover(s.Background(k.hover)))
 		}
 		row = row.Style(rowStyle).Label(item.Title)
 		if desc := strings.TrimSpace(item.Subtitle + " " + item.Detail); desc != "" {
@@ -311,13 +311,13 @@ func (a *App) promptRows(k *colors, spec *rex.PromptSpec) {
 		}
 		row.Children(func() {
 			choiceMark(k, spec.Multiple, chosen)
-			ui.Column().Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
-				ui.Text(item.Title).Style(ui.Style{FontSize: fontBody, TextColor: k.text})
+			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Text(item.Title).Style(s.FontSize(fontBody), s.TextColor(k.text))
 				if item.Subtitle != "" {
-					ui.Text(item.Subtitle).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+					ui.Text(item.Subtitle).Style(s.FontSize(fontFootnote), s.TextColor(k.textMuted))
 				}
 				if item.Detail != "" {
-					ui.Text(item.Detail).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint})
+					ui.Text(item.Detail).Style(s.FontSize(fontFootnote), s.TextColor(k.textFaint))
 				}
 			})
 		})
@@ -332,16 +332,16 @@ func choiceMark(k *colors, multiple, chosen bool) {
 	if multiple {
 		r = k.radius(choiceRadius)
 	}
-	m := ui.Row().Style(ui.Style{Width: s.Px(choiceSize), Height: s.Px(choiceSize), NoShrink: true, Radius: r, Align: s.Center, Justify: s.Center})
+	m := ui.Row().Style(s.Width(choiceSize), s.Height(choiceSize), s.NoShrink(true), s.Radius(r), s.Align(s.Center), s.Justify(s.Center))
 	if !chosen {
-		m.Style(ui.Style{BorderWidth: choiceBorder, BorderColor: k.iconMuted})
+		m.Style(s.BorderWidth(choiceBorder), s.BorderColor(k.iconMuted))
 		return
 	}
-	m.Style(ui.Style{Background: k.accent, BorderWidth: choiceBorder, BorderColor: k.accent}).Children(func() {
+	m.Style(s.Background(k.accent), s.BorderWidth(choiceBorder), s.BorderColor(k.accent)).Children(func() {
 		if multiple {
 			glyphIcon("check", choiceCheck, k.accentText)
 			return
 		}
-		ui.Row().Style(ui.Style{Width: s.Px(choiceDot), Height: s.Px(choiceDot), Radius: k.capsule(choiceDot), Background: k.accentText})
+		ui.Row().Style(s.Width(choiceDot), s.Height(choiceDot), s.Radius(k.capsule(choiceDot)), s.Background(k.accentText))
 	})
 }

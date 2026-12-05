@@ -689,7 +689,7 @@ func TestGestureSendsOneTabSet(t *testing.T) {
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 6; i++ {
-		tt.MoveTo(ui.Point{X: x-float32(i*20), Y: y})
+		tt.MoveTo(ui.Point{X: x - float32(i*20), Y: y})
 		tt.Frame()
 		time.Sleep(250 * time.Millisecond)
 		tt.Frame()
@@ -697,7 +697,7 @@ func TestGestureSendsOneTabSet(t *testing.T) {
 	if r, got := state(); r != rev || got != ratio {
 		t.Errorf("during the drag the server's layout changed: revision %d to %d, ratio %v to %v", rev, r, ratio, got)
 	}
-	tt.Release(ui.Point{X: x-120, Y: y})
+	tt.Release(ui.Point{X: x - 120, Y: y})
 	for range 3 {
 		tt.Frame()
 	}

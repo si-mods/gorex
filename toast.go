@@ -136,11 +136,11 @@ func (s *toastSlot) build(k *colors, bannerTop float32) {
 		// Auto top/horizontal margins pin the viewport to the bottom center
 		// and shrink-wrap it to the toast pill so it never intercepts clicks
 		// on the title bar or pane header buttons.
-		viewport.Style(ui.Style{
-			Margin:    style.Pad(style.AutoMargin, style.AutoMargin, bottom, style.AutoMargin),
-			AlignSelf: style.Center,
-			Align:     style.Center,
-		})
+		viewport.Style(
+			style.Margin(style.AutoMargin, style.AutoMargin, bottom, style.AutoMargin),
+			style.AlignSelf(style.Center),
+			style.Align(style.Center),
+		)
 	}, func(tp ui.ToastParts) {
 		if m := s.now; m != nil && m.id == tp.Toast.ID {
 			toastView(k, tp, m)
@@ -156,23 +156,23 @@ func toastView(k *colors, tp ui.ToastParts, m *toastMsg) {
 		// Read out at once: what the user asked for did not happen.
 		root.Role(ui.RoleAlert)
 	}
-	toastShadow(root.Style(ui.Style{
-		Direction:   style.Horizontal,
-		Gap:         10,
-		Padding:     style.Pad(8, 10, 8, 14),
-		Radius:      k.radius(radiusL),
-		Background:  k.panel,
-		BorderWidth: k.borderW(),
-		BorderColor: k.panelBorder,
-		Align:       style.Center,
-	}), k)
+	toastShadow(root.Style(
+		style.Direction(style.Horizontal),
+		style.Gap(10),
+		style.Padding(8, 10, 8, 14),
+		style.Radius(k.radius(radiusL)),
+		style.Background(k.panel),
+		style.BorderWidth(k.borderW()),
+		style.BorderColor(k.panelBorder),
+		style.Align(style.Center),
+	), k)
 	root.Children(func() {
 		switch m.kind {
 		case toastError:
-			ui.Box().Style(ui.Style{Width: style.Px(8), Height: style.Px(8), Radius: k.capsule(8), Background: k.danger, NoShrink: true})
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(k.capsule(8)), style.Background(k.danger), style.NoShrink(true))
 		case toastStatus:
-			glyphIcon("check", 14, k.textMuted).Style(ui.Style{NoShrink: true})
+			glyphIcon("check", 14, k.textMuted).Style(style.NoShrink(true))
 		}
-		ui.Text(m.text).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxWidth: style.Px(520)})
+		ui.Text(m.text).Style(style.FontSize(fontCallout), style.TextColor(k.text), style.MaxWidth(520))
 	})
 }

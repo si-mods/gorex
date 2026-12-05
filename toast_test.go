@@ -95,7 +95,7 @@ func TestToastPauses(t *testing.T) {
 	if !ok {
 		t.Fatalf("no toast: %q", tt.Texts())
 	}
-	tt.MoveTo(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	tt.Advance(3 * toastLife)
 	tt.Frame()

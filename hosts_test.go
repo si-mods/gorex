@@ -1245,7 +1245,7 @@ func TestRenameHost(t *testing.T) {
 		t.Error("the hint stays as another alias is typed")
 	}
 	n2, _ := tt.Find("studio")
-	tt.ClickAt(ui.Point{X: first.X+first.W/2, Y: n2.Y+first.Y+first.H/2-n1.Y})
+	tt.ClickAt(ui.Point{X: first.X + first.W/2, Y: n2.Y + first.Y + first.H/2 - n1.Y})
 	tt.Frame()
 	if h.Alias != "build box" || hostsUI.renaming != "h2" || tt.HasText(locales.HostsNameTaken()) {
 		t.Fatalf("switching: %+v, editing %q; texts %q", h.savedHost, hostsUI.renaming, tt.Texts())

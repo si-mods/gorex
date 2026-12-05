@@ -43,7 +43,7 @@ func (a *App) hostButton(k *colors) {
 		if bad != nil {
 			// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(hostDot(k, bad)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Position: s.Absolute, Top: 5, Right: 5, Width: 7, Height: 7, Radius: k.capsule(7), Background: hostDot(k, bad)})
+			ui.Box().Style(s.Position(s.Absolute), s.Top(5), s.Right(5), s.Width(7), s.Height(7), s.Radius(k.capsule(7)), s.Background(hostDot(k, bad)))
 		}
 	}).Tooltip(label)
 	b.OnClick(func() {
@@ -199,37 +199,37 @@ func (a *App) hostPopover(k *colors, anchor ui.Element, name, glyph string) {
 		if r := anchor.Bounds(); r.H > 0 {
 			room = min(room, max(r.Y, winH-r.Y-r.H)-16)
 		}
-		popoverShadow(glassPanel(panel.Style(ui.Style{
-			Margin:    s.Pad(8, 0, 0, 0),
-			MaxHeight: s.Px(room),
-			Width:     s.Px(300),
-			Padding:   s.Pad(14),
-			Radius:    k.radius(radiusXL),
-		}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+		popoverShadow(glassPanel(panel.Style(
+			s.Margin(8, 0, 0, 0),
+			s.MaxHeight(room),
+			s.Width(300),
+			s.Padding(14),
+			s.Radius(k.radius(radiusXL)),
+		), k).Style(s.BorderWidth(k.borderW()), s.BorderColor(k.panelBorder)), k)
 		// A short window scrolls the panel's body.
-		ui.ScrollView().Style(ui.Style{MinHeight: s.Px(0)}).Children(func() {
-			ui.Column().Style(ui.Style{Gap: 12}).Children(func() { a.hostPanel(k, name, glyph) })
+		ui.ScrollView().Style(s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Gap(12)).Children(func() { a.hostPanel(k, name, glyph) })
 		})
 	})
 }
 
 func (a *App) hostPanel(k *colors, name, glyph string) {
 	h := a.hello.Host
-	ui.Row().Style(ui.Style{Gap: 10, Align: s.Center}).Children(func() {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: 38, Height: 38, Radius: k.radius(radiusM), Background: k.hover, Align: s.Center, Justify: s.Center}).Children(func() {
+		ui.Box().Style(s.Width(38), s.Height(38), s.Radius(k.radius(radiusM)), s.Background(k.hover), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			glyphIcon(glyph, 24, k.text)
 		})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0)}).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(name).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
-			ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+			ui.Text(name).Style(s.FontSize(fontTitle), s.FontWeight(700), s.TextColor(k.text), s.MaxLines(1), s.Ellipsis("…"))
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(k.busy) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: k.busy})
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(k.capsule(7)), s.Background(k.busy))
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostConnected(thisMachine())).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted})
+				ui.Text(locales.HostConnected(thisMachine())).Style(s.FontSize(fontSubhead), s.TextColor(k.textMuted))
 			})
 		})
 	})
@@ -238,17 +238,17 @@ func (a *App) hostPanel(k *colors, name, glyph string) {
 		if value == "" {
 			return
 		}
-		ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
+		ui.Row().Style(s.Gap(12)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(label).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, Width: 78})
+			ui.Text(label).Style(s.FontSize(fontCallout), s.TextColor(k.textMuted), s.Width(78))
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(value).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, Grow: 1, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"})
+			ui.Text(value).Style(s.FontSize(fontCallout), s.TextColor(k.text), s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
 		})
 	}
-	ui.Column().Style(ui.Style{Gap: 8}).Children(func() { hostFacts(h, row) })
+	ui.Column().Style(s.Gap(8)).Children(func() { hostFacts(h, row) })
 	ui.Divider()
 	sessions, running := a.sessionCounts()
-	ui.Column().Style(ui.Style{Gap: 8}).Children(func() {
+	ui.Column().Style(s.Gap(8)).Children(func() {
 		row(locales.HostServer(), a.serverUp())
 		row(locales.HostSessions(), locales.HostSessionCount(sessions, running))
 	})
@@ -264,14 +264,14 @@ func (a *App) hostsInPanel(k *colors) {
 	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, h := range away {
 		status, _, _ := hostStatus(h)
-		ui.Row().Key(hostKey(h)).Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+		ui.Row().Key(hostKey(h)).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(hostDot(k, h)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: hostDot(k, h), NoShrink: true})
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(k.capsule(7)), s.Background(hostDot(k, h)), s.NoShrink(true))
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(a.hostName(h)).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"})
+			ui.Text(a.hostName(h)).Style(s.FontSize(fontCallout), s.FontWeight(600), s.TextColor(k.text), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(status).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, NoShrink: true})
+			ui.Text(status).Style(s.FontSize(fontCallout), s.TextColor(k.textMuted), s.NoShrink(true))
 		})
 	}
 	label := locales.HostsManage()

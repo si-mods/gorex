@@ -328,9 +328,9 @@ func (a *App) iconPacksSettings(k *colors) {
 
 	settingsGroup(k, locales.SettingsIconPacksRegistry(), "", regErr, func() {
 		groupRow(k, "registry-toolbar").Children(func() {
-			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				box, in := searchField(k, &iconPacksUI.query, fieldRegular, settingsInvalidate)
-				box.Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
+				box.Style(style.Grow(1), style.MinWidth(0))
 				in.Placeholder(locales.SettingsIconPacksSearch()).Label(locales.SettingsIconPacksSearch())
 				ui.Button(locales.SettingsIconPacksRefresh()).OnClick(func() {
 					a.fetchIconPackRegistry()
@@ -349,17 +349,17 @@ func (a *App) iconPacksSettings(k *colors) {
 					switch {
 					case installing[key] && installedSet[key]:
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(locales.SettingsIconPacksUpdating()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+						ui.Text(locales.SettingsIconPacksUpdating()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 					case installing[key]:
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(locales.SettingsIconPacksInstalling()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+						ui.Text(locales.SettingsIconPacksInstalling()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 					case update:
 						ui.Button(locales.SettingsIconPacksUpdate()).Label(locales.SettingsIconPacksUpdate() + " " + title).OnClick(func() {
 							a.installIconPack(rp, true)
 						})
 					case installedSet[key]:
 						// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(locales.SettingsIconPacksInstalledBadge()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.accent})
+						ui.Text(locales.SettingsIconPacksInstalledBadge()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.accent))
 					default:
 						ui.Button(locales.SettingsIconPacksInstall()).Label(locales.SettingsIconPacksInstall() + " " + title).OnClick(func() {
 							a.installIconPack(rp, false)
@@ -509,7 +509,7 @@ func (a *App) themesGroup(k *colors, themes []theme.Summary) {
 	choice := func(id, title string) {
 		if prefs.Theme == id {
 			// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SettingsThemeInUse()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.accent})
+			ui.Text(locales.SettingsThemeInUse()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.accent))
 			return
 		}
 		ui.Button(locales.SettingsThemeUse()).Label(locales.SettingsThemeUse() + " " + title).OnClick(func() {

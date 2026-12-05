@@ -256,7 +256,7 @@ func TestDividerDragHoldsTerminals(t *testing.T) {
 			tt.Press(ui.Point{X: x, Y: y}, 0)
 			tt.Frame()
 			for i := 1; i <= 12; i++ {
-				tt.MoveTo(ui.Point{X: x-float32(i*15), Y: y})
+				tt.MoveTo(ui.Point{X: x - float32(i*15), Y: y})
 				tt.Advance(16 * time.Millisecond)
 				tt.Frame()
 				// The divider is where the pointer is, not on its way there.
@@ -279,7 +279,7 @@ func TestDividerDragHoldsTerminals(t *testing.T) {
 			if c, r := p.term.Size(); c != start || r != rows {
 				t.Fatalf("terminal %dx%d while the pointer stayed held, want the %s it rested at", c, r, want)
 			}
-			tt.Release(ui.Point{X: x-180, Y: y})
+			tt.Release(ui.Point{X: x - 180, Y: y})
 			tt.Frame()
 			waitFor(t, tt, "the terminal to take the drag's size", func() bool {
 				c, r := p.term.Size()
@@ -853,9 +853,9 @@ func TestOverlaysAnimate(t *testing.T) {
 					openSig.Set(v)
 				}
 				tt := ui.NewTester(func() {
-					anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+					anchor := ui.Box().Key("anchor").Style(s.Width(80), s.Height(30), s.Margin(20), s.Background(s.Hex("#888888")))
 					body := func(e ui.Element) {
-						e.Style(ui.Style{Width: 200, Height: 120, Background: s.Hex("#d02020")})
+						e.Style(s.Width(200), s.Height(120), s.Background(s.Hex("#d02020")))
 					}
 					if kind == "popover" {
 						popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
@@ -865,7 +865,7 @@ func TestOverlaysAnimate(t *testing.T) {
 					}
 					ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 						dialogEnter(backdrop, panel)
-						backdrop.Style(ui.Style{Background: s.RGBA(0, 0, 0, 0.4)})
+						backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.4)))
 						body(panel)
 					})
 				}, 400, 300)
@@ -964,11 +964,11 @@ func TestPopoverKeyStaysOwn(t *testing.T) {
 	prefs = settings{}
 	open, fresh := false, 0
 	tt := ui.NewTester(func() {
-		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+		anchor := ui.Box().Key("anchor").Style(s.Width(80), s.Height(30), s.Margin(20), s.Background(s.Hex("#888888")))
 		popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
-			panel.Style(ui.Style{Width: 200, Height: 120})
+			panel.Style(s.Width(200), s.Height(120))
 		})
-		ui.Box().Style(ui.Style{Width: 40, Height: 40}).Children(func() {
+		ui.Box().Style(s.Width(40), s.Height(40)).Children(func() {
 			fresh++
 		})
 	}, 400, 300)
@@ -990,13 +990,13 @@ func TestPopoverGatedReopenAnimates(t *testing.T) {
 	prefs = settings{}
 	open := false
 	tt := ui.NewTester(func() {
-		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+		anchor := ui.Box().Key("anchor").Style(s.Width(80), s.Height(30), s.Margin(20), s.Background(s.Hex("#888888")))
 		if !open {
 			popoverIdle(anchor)
 			return
 		}
 		popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
-			panel.Style(ui.Style{Width: 200, Height: 120, Background: s.Hex("#d02020")})
+			panel.Style(s.Width(200), s.Height(120), s.Background(s.Hex("#d02020")))
 		})
 	}, 400, 300)
 	shot := func() []byte { return slices.Clone(tt.Image().Pix) }
@@ -1026,11 +1026,11 @@ func TestMenuRevealStaggers(t *testing.T) {
 			prefs = settings{Animation: tc.style}
 			open, hit := false, false
 			tt := ui.NewTester(func() {
-				anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
+				anchor := ui.Box().Key("anchor").Style(s.Width(80), s.Height(30), s.Margin(20), s.Background(s.Hex("#888888")))
 				popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
 					ui.Column().Children(func() {
-						menuReveal(ui.Box().Key("r0").Style(ui.Style{Width: 60, Height: 20, Background: s.Hex("#ff0000")}).Label("r0"), entering, 0)
-						b3 := ui.Box().Key("r3").Style(ui.Style{Width: 60, Height: 20, Background: s.Hex("#0000ff"), Cursor: s.CursorPointer}).Label("r3")
+						menuReveal(ui.Box().Key("r0").Style(s.Width(60), s.Height(20), s.Background(s.Hex("#ff0000"))).Label("r0"), entering, 0)
+						b3 := ui.Box().Key("r3").Style(s.Width(60), s.Height(20), s.Background(s.Hex("#0000ff")), s.Cursor(s.CursorPointer)).Label("r3")
 						// TODO(mygo 1.0): this handler changes hit, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 						b3.OnClick(func() {
 							hit = true
@@ -1067,7 +1067,7 @@ func TestMenuRevealStaggers(t *testing.T) {
 					t.Errorf("r0 still dark at %v", menuRows+menuStep)
 				}
 				// A part still dim takes no click.
-				tt.ClickAt(ui.Point{X: r3.X+r3.W/2, Y: r3.Y+r3.H/2})
+				tt.ClickAt(ui.Point{X: r3.X + r3.W/2, Y: r3.Y + r3.H/2})
 				tt.Frame()
 				if hit {
 					t.Errorf("a dim row answered the click")
@@ -1079,7 +1079,7 @@ func TestMenuRevealStaggers(t *testing.T) {
 			if !at(r3) {
 				t.Errorf("r3 never came in")
 			}
-			tt.ClickAt(ui.Point{X: r3.X+r3.W/2, Y: r3.Y+r3.H/2})
+			tt.ClickAt(ui.Point{X: r3.X + r3.W/2, Y: r3.Y + r3.H/2})
 			tt.Frame()
 			if !hit {
 				t.Errorf("a revealed row did not answer the click")

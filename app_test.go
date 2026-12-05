@@ -414,15 +414,15 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("no tab bar")
 	}
 	// The pointer over the first tab shows its close button.
-	tt.MoveTo(ui.Point{X: track.X+40, Y: track.Y+track.H/2})
+	tt.MoveTo(ui.Point{X: track.X + 40, Y: track.Y + track.H/2})
 	tt.Frame()
 	x, ok := tt.Find("Close Tab")
 	if !ok {
 		t.Fatalf("no close button over the tab; texts %q", tt.Texts())
 	}
-	tt.Press(ui.Point{X: x.X+x.W/2, Y: x.Y+x.H/2}, 0)
+	tt.Press(ui.Point{X: x.X + x.W/2, Y: x.Y + x.H/2}, 0)
 	tt.Frame()
-	tt.Release(ui.Point{X: x.X+x.W/2, Y: x.Y+x.H/2})
+	tt.Release(ui.Point{X: x.X + x.W/2, Y: x.Y + x.H/2})
 	tt.Frame()
 	if len(a.tabs) != 1 || slices.Contains(a.tabs, first) {
 		t.Fatalf("%d tabs after clicking the first one's close button", len(a.tabs))
@@ -438,7 +438,7 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("the left pane has the focus")
 	}
 	b := left.bounds
-	tt.MoveTo(ui.Point{X: b.X+60, Y: b.Y+headerH/2})
+	tt.MoveTo(ui.Point{X: b.X + 60, Y: b.Y + headerH/2})
 	tt.Frame()
 	cx, cy := b.X+b.W-8-13, b.Y+headerH/2 // the last button of the header
 	tt.Press(ui.Point{X: cx, Y: cy}, 0)
@@ -472,8 +472,8 @@ func TestPaletteScrolls(t *testing.T) {
 	// A row out of sight finds an empty box.
 	top, _ := tt.Find("shell00")
 	row10, _ := tt.Find("shell10")
-	tt.MoveTo(ui.Point{X: top.X, Y: top.Y+100})
-	tt.Scroll(ui.Point{X: top.X, Y: top.Y+100}, 0, 300)
+	tt.MoveTo(ui.Point{X: top.X, Y: top.Y + 100})
+	tt.Scroll(ui.Point{X: top.X, Y: top.Y + 100}, 0, 300)
 	tt.Frame()
 	// Posed as the palette comes in, a row's place has a rounding error.
 	if r, _ := tt.Find("shell10"); abs(r.Y-(row10.Y-300)) > 0.01 {
@@ -515,7 +515,7 @@ func TestPaneScrollbarDrag(t *testing.T) {
 	// is not painted, and of the cursor at the bottom, which blinks by the
 	// clock the frames do not advance.
 	text := func() []int {
-		tt.MoveTo(ui.Point{X: 2, Y: term.Y+term.H/2})
+		tt.MoveTo(ui.Point{X: 2, Y: term.Y + term.H/2})
 		tt.Frame()
 		img := tt.Image()
 		var px []int
@@ -537,15 +537,15 @@ func TestPaneScrollbarDrag(t *testing.T) {
 	// in while lit, 3 to 7 otherwise: 6 in is on it either way. The thumb is
 	// at the bottom, at the end of the scrollback.
 	x := term.X + term.W - 6
-	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.75})
+	tt.MoveTo(ui.Point{X: x, Y: term.Y + term.H*0.75})
 	tt.Frame()
-	tt.Press(ui.Point{X: x, Y: term.Y+term.H-8}, 0)
-	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.5})
-	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.2})
-	tt.Release(ui.Point{X: x, Y: term.Y+term.H*0.2})
+	tt.Press(ui.Point{X: x, Y: term.Y + term.H - 8}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: term.Y + term.H*0.5})
+	tt.MoveTo(ui.Point{X: x, Y: term.Y + term.H*0.2})
+	tt.Release(ui.Point{X: x, Y: term.Y + term.H*0.2})
 	// A click in the text takes away what the press selected, if anything,
 	// and leaves the scrollback where the drag left it.
-	tt.ClickAt(ui.Point{X: term.X+term.W/2, Y: term.Y+term.H/2})
+	tt.ClickAt(ui.Point{X: term.X + term.W/2, Y: term.Y + term.H/2})
 	if after := text(); slices.Equal(before, after) {
 		t.Errorf("dragging the bar did not scroll the pane")
 	}
@@ -598,11 +598,11 @@ func TestSidebar(t *testing.T) {
 		ex, ey := edge.X+edge.W/2, edge.Y+edge.H/2
 		tt.Press(ui.Point{X: ex, Y: ey}, 0)
 		tt.Frame()
-		tt.MoveTo(ui.Point{X: ex+dx/2, Y: ey})
+		tt.MoveTo(ui.Point{X: ex + dx/2, Y: ey})
 		tt.Frame()
-		tt.MoveTo(ui.Point{X: ex+dx, Y: ey})
+		tt.MoveTo(ui.Point{X: ex + dx, Y: ey})
 		tt.Frame()
-		tt.Release(ui.Point{X: ex+dx, Y: ey})
+		tt.Release(ui.Point{X: ex + dx, Y: ey})
 		tt.Frame()
 		edge, _ = tt.Find("Sidebar Edge")
 	}
@@ -628,10 +628,10 @@ func TestSidebar(t *testing.T) {
 	tt.Press(ui.Point{X: ex, Y: ey}, 0)
 	tt.Frame()
 	for _, dx := range []float32{150, 300, 100, -20} {
-		tt.MoveTo(ui.Point{X: ex+dx, Y: ey})
+		tt.MoveTo(ui.Point{X: ex + dx, Y: ey})
 		tt.Frame()
 	}
-	tt.Release(ui.Point{X: ex-20, Y: ey})
+	tt.Release(ui.Point{X: ex - 20, Y: ey})
 	tt.Frame()
 	if w := sidebarWidth(); w != sidebarDefaultW-20 {
 		t.Errorf("width %v after dragging past the maximum and back to -20, want %v", w, sidebarDefaultW-20)

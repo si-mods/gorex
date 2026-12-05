@@ -569,24 +569,24 @@ func (a *App) spacePicker(k *colors, wide bool) {
 	c := ui.Current()
 	name := shownSpace()
 	label := locales.SpacePickerLabel(spaceLabel(name))
-	chipStyle := ui.Style{
-		Height:  28,
-		Gap:     8,
-		Padding: style.Pad(0, 8, 0, 8),
-		Radius:  pillRadius(k, 28, k.radius(radiusM)),
-		Align:   style.Center,
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: hoverFace(k)},
-	}
+	chipStyle := style.Of(
+		style.Height(28),
+		style.Gap(8),
+		style.Padding(0, 8, 0, 8),
+		style.Radius(pillRadius(k, 28, k.radius(radiusM))),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	)
 	if wide {
-		chipStyle.Grow = 1
-		chipStyle.MinWidth = style.Px(0)
+		chipStyle = style.Of(chipStyle, style.Grow(1))
+		chipStyle = style.Of(chipStyle, style.MinWidth(0))
 	} else {
-		chipStyle.MaxWidth = style.Px(180)
-		chipStyle.NoShrink = true
+		chipStyle = style.Of(chipStyle, style.MaxWidth(180))
+		chipStyle = style.Of(chipStyle, style.NoShrink(true))
 	}
 	if a.spaces.open {
-		chipStyle.Background = hoverFace(k)
+		chipStyle = style.Of(chipStyle, style.Background(hoverFace(k)))
 	}
 	chip := ui.Row().Key("space-picker").Style(chipStyle).
 		Role(ui.RoleButton).Label(label).Tooltip(label)
@@ -596,17 +596,17 @@ func (a *App) spacePicker(k *colors, wide bool) {
 	})
 	chip.Children(func() {
 		spaceSwatchMark(k, spaceColor(name), 10)
-		tStyle := ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
+		tStyle := style.Of(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.text.Alpha(0.85)), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		if wide {
-			tStyle.Grow = 1
+			tStyle = style.Of(tStyle, style.Grow(1))
 		}
 		ui.Text(spaceLabel(name)).Style(tStyle)
-		glyphIcon("chevron-down", 13, k.textFaint).Style(ui.Style{NoShrink: true})
+		glyphIcon("chevron-down", 13, k.textFaint).Style(style.NoShrink(true))
 	})
 	popoverBase(chip, &a.spaces.open, func(panel ui.Element, entering bool) {
 		k := k.window() // the menu lies on the window's panel, not on the chip's face
 		m := menuStyleOf(k, c.Theme().Dark)
-		panel.Style(*m).Style(ui.Style{Margin: style.Pad(6, 0, 0, 0), Width: style.Px(260)})
+		panel.Style(*m).Style(style.Margin(6, 0, 0, 0), style.Width(260))
 		popoverShadow(glassPanel(panel, k), k)
 		// The menu's parts come in one after another, a step apart.
 		i := 0
@@ -618,7 +618,7 @@ func (a *App) spacePicker(k *colors, wide bool) {
 				i++
 			}
 			// TODO(mygo 1.0): .Background(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			menuReveal(ui.Box().Style(ui.Style{Height: 1, Margin: style.Pad(4, 6), Background: k.panelBorder}), entering, i)
+			menuReveal(ui.Box().Style(style.Height(1), style.Margin(4, 6), style.Background(k.panelBorder)), entering, i)
 			i++
 			menuReveal(a.spaceMenuNew(k, m), entering, i)
 		})
@@ -629,11 +629,11 @@ func (a *App) spacePicker(k *colors, wide bool) {
 // the Edit button that opens Edit Spaces…, as the iOS picker's panel
 // has them.
 func (a *App) spaceMenuHead(k *colors) ui.Element {
-	head := ui.Row().Key("space-head").Style(ui.Style{Height: 28, Padding: style.Pad(0, 10), Gap: 8, Align: style.Center})
+	head := ui.Row().Key("space-head").Style(style.Height(28), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
 	head.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.SpacesTitle()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
-		ui.Box().Style(ui.Style{Grow: 1})
+		ui.Text(locales.SpacesTitle()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1))
+		ui.Box().Style(style.Grow(1))
 		// TODO(mygo 1.0): linkButton no longer takes a context: give the key to the element it makes with .Key
 		linkButton(k, locales.MenuEdit()).Label(locales.SpaceEdit()).OnClick(func() {
 			a.closeMenus()
@@ -656,17 +656,17 @@ func (a *App) spaceMenuRow(k *colors, m *menuStyle, n string, on bool) ui.Elemen
 	if hex, ok := spaceColorHex(spaceColor(n)); ok {
 		tint = style.Hex(hex)
 	}
-	rowStyle := ui.Style{
-		Height:  44,
-		Padding: style.Pad(0, rowPad),
-		Gap:     8,
-		Radius:  k.radius(radiusS),
-		Align:   style.Center,
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: hoverFace(k)},
-	}
+	rowStyle := style.Of(
+		style.Height(44),
+		style.Padding(0, rowPad),
+		style.Gap(8),
+		style.Radius(k.radius(radiusS)),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	)
 	if on {
-		rowStyle.Background = tint.Alpha(0.12)
+		rowStyle = style.Of(rowStyle, style.Background(tint.Alpha(0.12)))
 	}
 	row := ui.Row().Key("space-" + n).Style(rowStyle).Role(ui.RoleMenuItem).Label(spaceLabel(n)).AccessSelected(on)
 	ink, muted := k.text, k.textMuted
@@ -676,17 +676,17 @@ func (a *App) spaceMenuRow(k *colors, m *menuStyle, n string, on bool) ui.Elemen
 	})
 	row.Children(func() {
 		spaceSwatchMark(k, spaceColor(n), 12)
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			weight := 400
 			if on {
 				weight = 600
 			}
-			ui.Text(spaceLabel(n)).Style(ui.Style{FontSize: fontBody, FontWeight: style.Weight(weight), TextColor: ink, MaxLines: 1, Ellipsis: "…"})
+			ui.Text(spaceLabel(n)).Style(style.FontSize(fontBody), style.FontWeight(style.Weight(weight)), style.TextColor(ink), style.MaxLines(1), style.Ellipsis("…"))
 			projs, _ := a.spaceProjects(n)
-			ui.Text(locales.SpaceProjects(projs)).Style(ui.Style{FontSize: fontFootnote, TextColor: muted, MaxLines: 1, Ellipsis: "…"})
+			ui.Text(locales.SpaceProjects(projs)).Style(style.FontSize(fontFootnote), style.TextColor(muted), style.MaxLines(1), style.Ellipsis("…"))
 		})
 		if on {
-			glyphIcon("check", 14, tint).Style(ui.Style{NoShrink: true})
+			glyphIcon("check", 14, tint).Style(style.NoShrink(true))
 		}
 	})
 	return row
@@ -696,15 +696,15 @@ func (a *App) spaceMenuRow(k *colors, m *menuStyle, n string, on bool) ui.Elemen
 // plus as the iOS picker shows it.
 func (a *App) spaceMenuNew(k *colors, m *menuStyle) ui.Element {
 	const rowPad = float32(10)
-	row := ui.Row().Key("space-new").Style(ui.Style{
-		Height:  style.Px(28),
-		Padding: style.Pad(0, rowPad),
-		Gap:     8,
-		Radius:  k.radius(radiusS),
-		Align:   style.Center,
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: hoverFace(k)},
-	}).Role(ui.RoleMenuItem).Label(locales.SpaceNew())
+	row := ui.Row().Key("space-new").Style(
+		style.Height(28),
+		style.Padding(0, rowPad),
+		style.Gap(8),
+		style.Radius(k.radius(radiusS)),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	).Role(ui.RoleMenuItem).Label(locales.SpaceNew())
 	ink := k.accent
 	row.OnClick(func() {
 		a.closeMenus()
@@ -713,8 +713,8 @@ func (a *App) spaceMenuNew(k *colors, m *menuStyle) ui.Element {
 		})
 	})
 	row.Children(func() {
-		ui.Box().Style(ui.Style{Width: 12, Height: 12, NoShrink: true}).Children(func() { glyphIcon("plus", 11, ink) })
-		ui.Text(locales.SpaceNew()).Style(ui.Style{FontSize: fontBody, TextColor: ink, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+		ui.Box().Style(style.Width(12), style.Height(12), style.NoShrink(true)).Children(func() { glyphIcon("plus", 11, ink) })
+		ui.Text(locales.SpaceNew()).Style(style.FontSize(fontBody), style.TextColor(ink), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 	})
 	return row
 }
@@ -728,16 +728,16 @@ func (a *App) spaceMenuNew(k *colors, m *menuStyle) ui.Element {
 // menu's disabled item: no highlight, no click; the caller dims it.
 func (a *App) menuRow(k *colors, key string, chosen bool, label, detail string, mark func(ink style.Color, hot bool), run func()) ui.Element {
 	const rowPad = float32(10)
-	rowStyle := ui.Style{
-		Height:  style.Px(28),
-		Padding: style.Pad(0, rowPad),
-		Gap:     8,
-		Radius:  k.radius(radiusS),
-		Align:   style.Center,
-	}
+	rowStyle := style.Of(
+		style.Height(28),
+		style.Padding(0, rowPad),
+		style.Gap(8),
+		style.Radius(k.radius(radiusS)),
+		style.Align(style.Center),
+	)
 	if run != nil {
-		rowStyle.Cursor = style.CursorPointer
-		rowStyle.Hover = &ui.Style{Background: hoverFace(k)}
+		rowStyle = style.Of(rowStyle, style.Cursor(style.CursorPointer))
+		rowStyle = style.Of(rowStyle, style.Hover(style.Background(hoverFace(k))))
 	}
 	row := ui.Row().Key(key).Style(rowStyle).
 		Role(ui.RoleMenuItem).Label(label)
@@ -751,7 +751,7 @@ func (a *App) menuRow(k *colors, key string, chosen bool, label, detail string, 
 	}
 	ink, muted := k.text, k.textMuted
 	row.Children(func() {
-		ui.Box().Style(ui.Style{Width: 14, Height: 14, NoShrink: true}).Children(func() {
+		ui.Box().Style(style.Width(14), style.Height(14), style.NoShrink(true)).Children(func() {
 			if chosen {
 				glyphIcon("check", 14, ink)
 			}
@@ -759,9 +759,9 @@ func (a *App) menuRow(k *colors, key string, chosen bool, label, detail string, 
 		if mark != nil {
 			mark(muted, false)
 		}
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, TextColor: ink, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+		ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(ink), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		if detail != "" {
-			ui.Text(detail).Style(ui.Style{FontSize: fontFootnote, TextColor: muted, MaxLines: 1, NoShrink: true})
+			ui.Text(detail).Style(style.FontSize(fontFootnote), style.TextColor(muted), style.MaxLines(1), style.NoShrink(true))
 		}
 	})
 	return row
@@ -774,12 +774,12 @@ func (a *App) closeMenus() {
 
 // spaceSwatchMark is a space's color: a dot of it, or an outline for none.
 func spaceSwatchMark(k *colors, color string, size float32) ui.Element {
-	dotStyle := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: size / 2, NoShrink: true}
+	dotStyle := style.Of(style.Width(size), style.Height(size), style.Radius(size/2), style.NoShrink(true))
 	if hex, ok := spaceColorHex(color); ok {
-		dotStyle.Background = style.Hex(hex)
+		dotStyle = style.Of(dotStyle, style.Background(style.Hex(hex)))
 	} else {
-		dotStyle.BorderWidth = 1
-		dotStyle.BorderColor = k.textMuted
+		dotStyle = style.Of(dotStyle, style.BorderWidth(1))
+		dotStyle = style.Of(dotStyle, style.BorderColor(k.textMuted))
 	}
 	return ui.Box().Style(dotStyle)
 }
@@ -814,10 +814,10 @@ func (a *App) spaceDialog(k *colors) {
 	}
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Center), style.Background(k.backdrop))
 		winH := c.Size().Peek().Height
-		dialogPanel(panel, k, 400).Style(ui.Style{MaxHeight: style.Px(winH - 24)}).Role(ui.RoleDialog).Label(title)
-		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Margin: style.Pad(0, 0, 10, 0)})
+		dialogPanel(panel, k, 400).Style(style.MaxHeight(winH - 24)).Role(ui.RoleDialog).Label(title)
+		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text), style.Margin(0, 0, 10, 0))
 		if s.dialog == "new" {
 			submitNew := func() {
 				if strings.TrimSpace(s.name) == "" {
@@ -834,26 +834,26 @@ func (a *App) spaceDialog(k *colors) {
 			in := ui.TextInputBase(stringSig(&s.name, a.invalidate)).
 				Placeholder(locales.SpaceNameHint()).
 				OnSubmit(submitNew)
-			in.Style(ui.Style{
-				TextColor:        k.text,
-				SelectionColor:   k.accent.Alpha(0.3),
-				CaretColor:       k.accent,
-				CaretWidth:       1.5,
-				Height:           style.Px(28),
-				FontSize:         fontBody,
-				Padding:          style.Pad(0, 8),
-				Radius:           k.radius(radiusS),
-				PlaceholderColor: k.textMuted.Alpha(0.72),
-				Background:       k.field,
-				BorderWidth:      k.borderW(),
-				BorderColor:      k.fieldBorder,
-			}).Label(locales.SpaceNameLabel()).AutoFocus()
+			in.Style(
+				style.TextColor(k.text),
+				style.SelectionColor(k.accent.Alpha(0.3)),
+				style.CaretColor(k.accent),
+				style.CaretWidth(1.5),
+				style.Height(28),
+				style.FontSize(fontBody),
+				style.Padding(0, 8),
+				style.Radius(k.radius(radiusS)),
+				style.PlaceholderColor(k.textMuted.Alpha(0.72)),
+				style.Background(k.field),
+				style.BorderWidth(k.borderW()),
+				style.BorderColor(k.fieldBorder),
+			).Label(locales.SpaceNameLabel()).AutoFocus()
 			if hosts := a.allHosts(); len(hosts) > 1 {
 				if s.newHidden == nil {
 					s.newHidden = map[string]bool{}
 				}
-				ui.Text(locales.SpaceHosts()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted, Margin: style.Pad(12, 0, 6, 0)})
-				ui.Column().Key("space-new-hosts").Style(ui.Style{Gap: 4}).Children(func() {
+				ui.Text(locales.SpaceHosts()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted), style.Margin(12, 0, 6, 0))
+				ui.Column().Key("space-new-hosts").Style(style.Gap(4)).Children(func() {
 					for _, h := range hosts {
 						key := hostVisibilityKey(h)
 						checked := !s.newHidden[key]
@@ -864,7 +864,7 @@ func (a *App) spaceDialog(k *colors) {
 					}
 				})
 			}
-			ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(14, 0, 0, 0)).Children(func() {
 				ui.Button(locales.SessionCancel()).OnClick(func() {
 					openSig.Set(false)
 				})
@@ -874,13 +874,13 @@ func (a *App) spaceDialog(k *colors) {
 		}
 		if s.dialog == "delete" {
 			n, away := a.spaceProjects(s.name)
-			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
-				ui.Text(locales.SpaceDeleteBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Column().Style(style.Gap(6)).Children(func() {
+				ui.Text(locales.SpaceDeleteBody(n)).Style(style.FontSize(fontBody), style.TextColor(k.textMuted), style.LineHeight(1.35))
 				if away {
-					ui.Text(locales.SpaceDeleteOffline()).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
+					ui.Text(locales.SpaceDeleteOffline()).Style(style.FontSize(fontBody), style.TextColor(k.textMuted), style.LineHeight(1.35))
 				}
 			})
-			ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(14, 0, 0, 0)).Children(func() {
 				cancelButton(locales.SessionCancel()).OnClick(func() {
 					openSig.Set(false)
 				})
@@ -892,14 +892,14 @@ func (a *App) spaceDialog(k *colors) {
 			})
 			return
 		}
-		ui.ScrollView().Key("space-list").Style(ui.Style{MinHeight: style.Px(0)}).Children(func() {
-			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+		ui.ScrollView().Key("space-list").Style(style.MinHeight(0)).Children(func() {
+			ui.Column().Style(style.Gap(6)).Children(func() {
 				for i, n := range a.st.spaceNames() {
 					a.spaceEditRow(k, i, n)
 				}
 			})
 		})
-		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Margin: style.Pad(14, 0, 0, 0)}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(14, 0, 0, 0)).Children(func() {
 			ui.PrimaryButton(locales.SpaceDone()).OnClick(func() {
 				openSig.Set(false)
 			})
@@ -914,20 +914,20 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 	s := &a.spaces
 	hosts := a.allHosts()
 	expanded := s.editHostsOpen && s.editHosts == name
-	ui.Column().Key("edit-wrap-" + name).Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Row().Key("edit-" + name).Style(ui.Style{Gap: 6, Align: style.Center}).Children(func() {
+	ui.Column().Key("edit-wrap-" + name).Style(style.Gap(4)).Children(func() {
+		ui.Row().Key("edit-"+name).Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			// A click opens the colors below the dot, as a right click does. The
 			// two menus are on two elements: one element cannot have both.
-			ui.Box().Key("color").Style(ui.Style{Width: 22, Height: 22, NoShrink: true}).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
+			ui.Box().Key("color").Style(style.Width(22), style.Height(22), style.NoShrink(true)).ContextMenu(func(m *ui.Menu) { spaceColorMenu(m, name) }).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.capsule(22)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				mark := ui.Box().Style(ui.Style{Width: 22, Height: 22, Align: style.Center, Justify: style.Center, Radius: k.capsule(22), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
+				mark := ui.Box().Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Radius(k.capsule(22)), style.Cursor(style.CursorPointer)).Role(ui.RoleButton).Label(locales.SpaceColor()).Tooltip(locales.SpaceColor())
 				mark.Children(func() { spaceSwatchMark(k, spaceColor(name), 12) })
 				mark.Menu(func(m *ui.Menu) { spaceColorMenu(m, name) })
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if name == "" {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(spaceLabel(name)).Style(ui.Style{FontSize: fontBody, TextColor: k.text, Grow: 1, Padding: style.Pad(0, 6)})
+				ui.Text(spaceLabel(name)).Style(style.FontSize(fontBody), style.TextColor(k.text), style.Grow(1), style.Padding(0, 6))
 			} else {
 				if _, ok := s.names[name]; !ok {
 					s.names[name] = name
@@ -939,22 +939,22 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 				in := ui.TextInputBase(nameSig).OnSubmit(func() {
 					a.later(a.applySpaceNames)
 				})
-				in.Style(ui.Style{
-					TextColor:        k.text,
-					SelectionColor:   k.accent.Alpha(0.3),
-					CaretColor:       k.accent,
-					CaretWidth:       1.5,
-					Height:           style.Px(22),
-					FontSize:         fontBody,
-					Padding:          style.Pad(2, 6),
-					Radius:           k.radius(radiusS),
-					PlaceholderColor: k.textMuted.Alpha(0.72),
-					Background:       k.field,
-					BorderWidth:      k.borderW(),
-					BorderColor:      k.fieldBorder,
-					Grow:             1,
-					MinWidth:         style.Px(0),
-				}).Label(locales.SpaceNameLabel())
+				in.Style(
+					style.TextColor(k.text),
+					style.SelectionColor(k.accent.Alpha(0.3)),
+					style.CaretColor(k.accent),
+					style.CaretWidth(1.5),
+					style.Height(22),
+					style.FontSize(fontBody),
+					style.Padding(2, 6),
+					style.Radius(k.radius(radiusS)),
+					style.PlaceholderColor(k.textMuted.Alpha(0.72)),
+					style.Background(k.field),
+					style.BorderWidth(k.borderW()),
+					style.BorderColor(k.fieldBorder),
+					style.Grow(1),
+					style.MinWidth(0),
+				).Label(locales.SpaceNameLabel())
 			}
 			if len(hosts) > 1 {
 				shownCount := 0
@@ -967,21 +967,21 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 				if shownCount < len(hosts) {
 					chipLabel = locales.SpaceHostsCount(shownCount, len(hosts))
 				}
-				chipStyle := ui.Style{
-					Height:   24,
-					Padding:  style.Pad(0, 8),
-					Gap:      4,
-					Radius:   k.radius(radiusS),
-					Align:    style.Center,
-					Cursor:   style.CursorPointer,
-					NoShrink: true,
-					Hover:    &ui.Style{Background: hoverFace(k)},
-				}
+				chipStyle := style.Of(
+					style.Height(24),
+					style.Padding(0, 8),
+					style.Gap(4),
+					style.Radius(k.radius(radiusS)),
+					style.Align(style.Center),
+					style.Cursor(style.CursorPointer),
+					style.NoShrink(true),
+					style.Hover(style.Background(hoverFace(k))),
+				)
 				if expanded {
-					chipStyle.Background = hoverFace(k)
+					chipStyle = style.Of(chipStyle, style.Background(hoverFace(k)))
 				} else {
-					chipStyle.BorderWidth = 1
-					chipStyle.BorderColor = k.panelBorder
+					chipStyle = style.Of(chipStyle, style.BorderWidth(1))
+					chipStyle = style.Of(chipStyle, style.BorderColor(k.panelBorder))
 				}
 				chip := ui.Row().Key("hosts-btn").Style(chipStyle).
 					Role(ui.RoleButton).Label(locales.SpaceHosts() + ": " + chipLabel)
@@ -994,12 +994,12 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 					a.invalidate()
 				})
 				chip.Children(func() {
-					ui.Text(chipLabel).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1})
+					ui.Text(chipLabel).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.MaxLines(1))
 					chev := "chevron-down"
 					if expanded {
 						chev = "chevron-up"
 					}
-					glyphIcon(chev, 11, k.textMuted).Style(ui.Style{NoShrink: true})
+					glyphIcon(chev, 11, k.textMuted).Style(style.NoShrink(true))
 				})
 			}
 			up := iconButton(k, "arrow-up", locales.SpaceMoveUp(), 24, 13).Tooltip(locales.SpaceMoveUp())
@@ -1024,7 +1024,7 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 			}
 			if name == "" {
 				// Default is not deleted: a box keeps the rows' columns.
-				ui.Box().Style(ui.Style{Width: 24, Height: 24, NoShrink: true})
+				ui.Box().Style(style.Width(24), style.Height(24), style.NoShrink(true))
 			} else {
 				iconButton(k, "trash-2", locales.SpaceDelete(), 24, 13).Tooltip(locales.SpaceDelete()).OnClick(func() {
 					a.later(func() {
@@ -1037,7 +1037,7 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 			}
 		})
 		if expanded && len(hosts) > 1 {
-			ui.Column().Key("hosts-list-" + name).Style(ui.Style{Gap: 4, Padding: style.Pad(6, 8, 6, 24), Radius: k.radius(radiusM), Background: hoverFace(k).Alpha(0.5)}).Children(func() {
+			ui.Column().Key("hosts-list-"+name).Style(style.Gap(4), style.Padding(6, 8, 6, 24), style.Radius(k.radius(radiusM)), style.Background(hoverFace(k).Alpha(0.5))).Children(func() {
 				for _, h := range hosts {
 					hidden := a.st.hostHiddenInSpace(h, name)
 					projs := a.hostSpaceProjectCount(h, name)
@@ -1065,30 +1065,30 @@ func (a *App) spaceEditRow(k *colors, i int, name string) {
 
 // spaceHostCheckRow renders one toggleable host row for New Space… / Edit Spaces….
 func (a *App) spaceHostCheckRow(k *colors, key, label string, checked bool, projects int) ui.Element {
-	row := ui.Row().Key(key).Style(ui.Style{
-		Height:  28,
-		Padding: style.Pad(0, 8),
-		Gap:     8,
-		Radius:  k.radius(radiusS),
-		Align:   style.Center,
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: hoverFace(k)},
-	}).Role(ui.RoleCheckBox).Label(label).AccessSelected(checked)
+	row := ui.Row().Key(key).Style(
+		style.Height(28),
+		style.Padding(0, 8),
+		style.Gap(8),
+		style.Radius(k.radius(radiusS)),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	).Role(ui.RoleCheckBox).Label(label).AccessSelected(checked)
 	row.Children(func() {
-		boxStyle := ui.Style{Width: 15, Height: 15, Radius: k.radius(radiusXS), Align: style.Center, Justify: style.Center, NoShrink: true}
+		boxStyle := style.Of(style.Width(15), style.Height(15), style.Radius(k.radius(radiusXS)), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 		if checked {
-			boxStyle.Background = k.accent
+			boxStyle = style.Of(boxStyle, style.Background(k.accent))
 		} else {
-			boxStyle.BorderWidth = 1.2
-			boxStyle.BorderColor = k.textMuted
+			boxStyle = style.Of(boxStyle, style.BorderWidth(1.2))
+			boxStyle = style.Of(boxStyle, style.BorderColor(k.textMuted))
 		}
 		box := ui.Box().Style(boxStyle)
 		if checked {
 			box.Children(func() { glyphIcon("check", 11, k.accentText) })
 		}
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, TextColor: k.text, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+		ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		if !checked && projects > 0 {
-			ui.Text(locales.SpaceHostsHiddenHint(projects)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1, NoShrink: true})
+			ui.Text(locales.SpaceHostsHiddenHint(projects)).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.MaxLines(1), style.NoShrink(true))
 		}
 	})
 	return row

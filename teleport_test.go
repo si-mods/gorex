@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -248,7 +249,7 @@ func TestTabDropTeleportAsks(t *testing.T) {
 				list.Children(func() {
 					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i, tab := range slices.Clone(a.tabs) {
-						a.tabEvents(ui.Box().Key(tab.ID).Style(ui.Style{Width: 120, Height: 32}).Label(tab.Name), k, i, tab)
+						a.tabEvents(ui.Box().Key(tab.ID).Style(style.Width(120), style.Height(32)).Label(tab.Name), k, i, tab)
 					}
 				})
 			}, 300, 100)
@@ -263,9 +264,9 @@ func TestTabDropTeleportAsks(t *testing.T) {
 				if place != placementAbove {
 					x, y = r.X+r.W/2, r.Y+r.H*at
 				}
-				tt.Press(ui.Point{X: f.X+f.W/2, Y: f.Y+f.H/2}, 0)
+				tt.Press(ui.Point{X: f.X + f.W/2, Y: f.Y + f.H/2}, 0)
 				tt.Frame()
-				tt.MoveTo(ui.Point{X: f.X+f.W/2+5, Y: f.Y+f.H/2+5})
+				tt.MoveTo(ui.Point{X: f.X + f.W/2 + 5, Y: f.Y + f.H/2 + 5})
 				tt.Frame()
 				tt.MoveTo(ui.Point{X: x, Y: y})
 				tt.Frame()
@@ -322,7 +323,7 @@ func TestTeleportDropDialog(t *testing.T) {
 			tt.MoveTo(ui.Point{X: x, Y: yy})
 			tt.Frame()
 		}
-		tt.Release(ui.Point{X: x, Y: header.Y+header.H/2})
+		tt.Release(ui.Point{X: x, Y: header.Y + header.H/2})
 		tt.Frame()
 		if ask := a.teleportAsk; !ask.open || ask.tab != tab || ask.host != h {
 			t.Fatalf("dropped on the header: ask %+v", ask)

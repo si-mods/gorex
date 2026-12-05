@@ -161,11 +161,11 @@ func programIconEl(ic *rex.ProgramIcon, fallback string, size float32, col style
 		switch ic.Format {
 		case "svg":
 			if s := customIconSVG(ic); s != nil {
-				return ui.Icon(s).Style(ui.Style{Width: style.Px(size), Height: style.Px(size), TextColor: col})
+				return ui.Icon(s).Style(style.Width(size), style.Height(size), style.TextColor(col))
 			}
 		case "png":
 			if src := customIconBitmap(ic); src != nil {
-				return ui.Image(func() ui.ImageSource { return src }).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
+				return ui.Image(func() ui.ImageSource { return src }).Style(style.Width(size), style.Height(size))
 			}
 		}
 	}

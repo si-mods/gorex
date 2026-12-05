@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -23,7 +24,6 @@ const (
 // side, a line for the node's state, with Sign in while it needs one;
 // on the system side, the broker's error while it does not run.
 func (a *App) remoteTailnet(k *colors, tn *rex.TailnetStatus) {
-	c := ui.Current()
 	if !tn.Enabled {
 		return
 	}
@@ -44,7 +44,7 @@ func (a *App) remoteTailnet(k *colors, tn *rex.TailnetStatus) {
 		groupRow(k, "ts-login").Children(func() {
 			rowLine(k, locales.TailnetSignInHint(), func() {
 				ui.Button(locales.TailnetSignIn()).Key("ts-signin").Disabled(page.signing).OnClick(func() {
-					a.tailnetSignIn(c)
+					a.tailnetSignIn()
 				})
 			})
 			if page.signErr != "" {
@@ -76,7 +76,7 @@ func (a *App) remoteTailnet(k *colors, tn *rex.TailnetStatus) {
 		groupRow(k, nil).Children(func() {
 			if tn.Account != "" {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.TailnetSignedIn(tn.Account)).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text})
+				ui.Text(locales.TailnetSignedIn(tn.Account)).Style(s.FontSize(fontBody), s.FontWeight(500), s.TextColor(k.text))
 			}
 			rowHint(k, tn.Device)
 			if !tn.Running && tn.Error != "" {
@@ -105,7 +105,8 @@ func tailnetReason(tn *rex.TailnetStatus) string {
 // tailnetSignIn asks the built-in node for a sign-in, off the UI thread,
 // waits a little for its link and opens it in the browser. The link binds
 // the device to whoever opens it first: it is never drawn or logged.
-func (a *App) tailnetSignIn(c *ui.Context) {
+func (a *App) tailnetSignIn() {
+	c := ui.Current()
 	page := &remoteUI
 	if page.signing {
 		return

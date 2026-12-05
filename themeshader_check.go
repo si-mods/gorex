@@ -19,7 +19,7 @@ import (
 // pixel at scale 1.
 func renderSlot(sl *themeSlot, w, h int, scale float32, size ui.Point, dark bool, f shaderFrame) *image.RGBA {
 	return ui.Render(func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Transform(ui.Scaling(scale, scale).Around(0, 0), func() {
 				if sl.flat {
 					c := sl.under[0]
@@ -160,7 +160,7 @@ var builtinCost = sync.OnceValue(func() time.Duration {
 	}}
 	return fastest(func() {
 		ui.Render(func() {
-			ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, o) })
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { costReference.Draw(p, r, o) })
 		}, 64, 64, 1)
 	})
 })

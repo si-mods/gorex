@@ -38,7 +38,7 @@ func (a *App) tabStrip(k *colors) {
 		widths[i] = tabWidth(t)
 		total += widths[i]
 	}
-	track := ui.Row().Style(ui.Style{MinWidth: style.Px(0), Height: style.Px(tabH + 4), Padding: style.Pad(2), Radius: (tabH + 4) / 2, BorderWidth: 0.5, BorderColor: k.trackBorder, Align: style.Center, Overflow: style.Clip, Width: style.Px(total)}).
+	track := ui.Row().Style(style.MinWidth(0), style.Height(tabH+4), style.Padding(2), style.Radius((tabH+4)/2), style.BorderWidth(0.5), style.BorderColor(k.trackBorder), style.Align(style.Center), style.Overflow(style.Clip), style.Width(total)).
 		DragWindow().Role(ui.RoleTabList).Label(locales.TabListLabel())
 	paintFace(track, k, roleTrackBackground, k.track)
 	anim := motion()
@@ -50,15 +50,15 @@ func (a *App) tabStrip(k *colors) {
 		for i, t := range tabs {
 			if i > 0 {
 				// The separator before a tab goes with it.
-				sepStyle := ui.Style{Width: 1, Height: 16, NoShrink: true}
+				sepStyle := style.Of(style.Width(1), style.Height(16), style.NoShrink(true))
 				if i != a.active && i-1 != a.active {
-					sepStyle.Background = k.tabSep
+					sepStyle = style.Of(sepStyle, style.Background(k.tabSep))
 				}
 				if anim != nil {
 					tr := exitIn(ui.Transition{Animation: *anim, Position: true, Colors: true, Opacity: true}, durExitMove)
-					sepStyle.Transition = &tr
-					sepStyle.Enter = tabMotion
-					sepStyle.Exit = tabMotion
+					sepStyle = style.Of(sepStyle, ui.Animate(&tr))
+					sepStyle = style.Of(sepStyle, style.Enter(tabMotion))
+					sepStyle = style.Of(sepStyle, style.Exit(tabMotion))
 				}
 				ui.Box().Key(tabSepKey(t.ID)).Style(sepStyle)
 			}
@@ -95,12 +95,12 @@ type tabSepKey int
 // close button or its dot.
 func tabWidth(t *Tab) float32 {
 	name, detail := t.label()
-	w := ui.ShapeRichText(tabLabel(name, detail, style.Color{}, style.Color{}), ui.Style{}, 0).Width
+	w := ui.ShapeRichText(tabLabel(name, detail, style.Color{}, style.Color{}), style.Attr{}, 0).Width
 	tiles := float32(tileW + tileStep*min(len(t.panes())-1, 2) + 2)
 	// A host's badge takes room of its own, past the label's widest.
 	badge := float32(0)
 	if h := t.host(); h != nil {
-		bw := ui.ShapeText(h.label(), ui.Style{FontSize: badgeSize, FontWeight: 600}, 0).Width
+		bw := ui.ShapeText(h.label(), style.Of(style.FontSize(badgeSize), style.FontWeight(600)), 0).Width
 		badge = min(bw, badgeMaxW) + 12 + 6
 	}
 	return min(max(9+tiles+6+w+6+18+10, tabMinW), tabMaxW) + badge
@@ -117,8 +117,7 @@ func hostBadge(k *colors, h *hostConn) {
 	// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	ui.Text(h.label()).Style(ui.Style{FontSize: badgeSize, FontWeight: 600, TextColor: k.textMuted, Padding: style.Pad(2, 6), Radius: k.radius(radiusS), Background: k.hover, MaxLines: 1, Ellipsis: "…", MaxWidth: style.Px(
-		badgeMaxW + 12), NoShrink: true})
+	ui.Text(h.label()).Style(style.FontSize(badgeSize), style.FontWeight(600), style.TextColor(k.textMuted), style.Padding(2, 6), style.Radius(k.radius(radiusS)), style.Background(k.hover), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(badgeMaxW+12), style.NoShrink(true))
 }
 
 // tabLabel is the label of a tab: the name and, fainter, the detail.
@@ -163,9 +162,9 @@ func titleSpans(text string, size float32, weight int, col style.Color) []ui.Spa
 // titleSpan is a span of a title, drawn in the terminals' font when its
 // text is a glyph of a private use area.
 func titleSpan(text string, size float32, weight int, col style.Color, private bool) ui.Span {
-	sp := ui.Span{Text: text, Style: ui.Style{FontSize: size, FontWeight: style.Weight(weight), TextColor: col}}
+	sp := ui.Span{Text: text, Style: style.Of(style.FontSize(size), style.FontWeight(style.Weight(weight)), style.TextColor(col))}
 	if private {
-		sp.Style.Font = termFont.Family
+		sp.Style = style.Of(sp.Style, style.Font(termFont.Family))
 	}
 	return sp
 }
@@ -188,18 +187,18 @@ func (a *App) tabItem(k *colors, i int, t *Tab, width float32, squeeze bool) ui.
 	if active {
 		k = activeTabColors(k)
 	}
-	eStyle := ui.Style{
-		Height:   style.Px(tabH),
-		Width:    style.Px(width),
-		MinWidth: style.Px(64),
-		Padding:  style.Pad(0, 10, 0, 10),
-		Gap:      6,
-		Align:    style.Center,
-		Radius:   tabH / 2,
-		NoShrink: !squeeze,
-	}
+	eStyle := style.Of(
+		style.Height(tabH),
+		style.Width(width),
+		style.MinWidth(64),
+		style.Padding(0, 10, 0, 10),
+		style.Gap(6),
+		style.Align(style.Center),
+		style.Radius(tabH/2),
+		style.NoShrink(!squeeze),
+	)
 	if !active {
-		eStyle.Hover = &ui.Style{Background: hoverFace(k)}
+		eStyle = style.Of(eStyle, style.Hover(style.Background(hoverFace(k))))
 	}
 	e := ui.Row().Key(t.ID).Style(eStyle).
 		Role(ui.RoleTab).AccessSelected(active)
@@ -234,12 +233,12 @@ func (a *App) tabRest(k *colors, t *Tab, active, hovered bool) {
 		nameColor = k.textMuted
 	}
 	dragOver := ui.NewSignal(false)
-	label := ui.Box().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: 18}).Style(func() ui.Style {
+	label := ui.Box().Style(style.Grow(1), style.MinWidth(0), style.Height(18)).Style(style.Dynamic(func() style.Attr {
 		if dragOver.Get() {
-			return ui.Style{BorderWidth: 1.5, BorderColor: k.busy.Alpha(0.6)}
+			return style.Of(style.BorderWidth(1.5), style.BorderColor(k.busy.Alpha(0.6)))
 		}
-		return ui.Style{}
-	})
+		return style.Attr{}
+	}))
 	label.Draw(func(p *ui.Painter, r ui.Rect) {
 		fadeText(p, r, tabLabel(name, detail, nameColor, detailColor))
 	})
@@ -253,7 +252,7 @@ func (a *App) tabRest(k *colors, t *Tab, active, hovered bool) {
 }
 
 // tabMotion is where a tab comes from as it opens, and goes as it closes.
-var tabMotion = &ui.Style{Opacity: style.Frac(0)}
+var tabMotion = style.Opacity(0)
 
 // tabEvents makes a tab's element do what tabs do: a click selects it, a
 // double click renames it, it drags to another tab's place, and it has the
@@ -262,20 +261,20 @@ var tabMotion = &ui.Style{Opacity: style.Frac(0)}
 func (a *App) tabEvents(e ui.Element, k *colors, i int, t *Tab) {
 	if anim := motion(); anim != nil {
 		tr := exitIn(ui.Transition{Animation: *anim, Colors: true, Position: true, Opacity: true}, durExitMove)
-		e.Style(ui.Style{Transition: &tr, Enter: tabMotion, Exit: tabMotion})
+		e.Style(ui.Animate(&tr), style.Enter(tabMotion), style.Exit(tabMotion))
 	} else {
 		tr := hoverFade
-		e.Style(ui.Style{Transition: &tr})
+		e.Style(ui.Animate(&tr))
 	}
 	e.Drag(t)
 	dragging := ui.NewSignal(false)
 	e.OnDragging(func(on bool) { dragging.Set(on) })
-	e.Style(func() ui.Style {
+	e.Style(style.Dynamic(func() style.Attr {
 		if dragging.Get() {
-			return ui.Style{Opacity: style.Frac(0.4)}
+			return style.Opacity(0.4)
 		}
-		return ui.Style{}
-	})
+		return style.Attr{}
+	}))
 	// A tab of another host's takes a tab dropped on it to that host: it
 	// asks to teleport it.
 	away := func(dragged *Tab) bool { return len(t.allPanes()) > 0 && teleportsTo(dragged, t.host()) }
@@ -422,7 +421,7 @@ func (a *App) tabEnd(k *colors, t *Tab, hovered bool) {
 	} else if s := t.status(); hasTrailingStatusDot(s) {
 		dot := statusDot(k, s, 5.5)
 		if s.State == "error" {
-			dot.Style(ui.Style{Margin: style.Pad(0, 6, 0, 0)})
+			dot.Style(style.Margin(0, 6, 0, 0))
 		}
 	}
 }
@@ -432,7 +431,7 @@ func (a *App) tabEnd(k *colors, t *Tab, hovered bool) {
 // again.
 func (a *App) renameField(k *colors, t *Tab, name string) {
 	in := textField(k, &a.renameText, fieldCompact).Placeholder(name)
-	in.Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).AutoFocus()
+	in.Style(style.Grow(1), style.MinWidth(0)).AutoFocus()
 	done := func(keep bool) {
 		if keep {
 			a.setTabName(t, strings.TrimSpace(a.renameText))
@@ -641,7 +640,7 @@ func (a *App) tiles(k *colors, t *Tab) {
 	}
 	w := float32(tileW + tileStep*len(back) + 2)
 	// TODO(mygo 1.0): .Size(w) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	box := ui.Box().Style(ui.Style{Width: style.Px(w), Height: style.Px(tileH + 4), NoShrink: true})
+	box := ui.Box().Style(style.Width(w), style.Height(tileH+4), style.NoShrink(true))
 	if agOK {
 		box.Tooltip(locales.TabAgentTooltip(agLabel))
 	}
@@ -760,12 +759,12 @@ type fadeLayout struct {
 }
 
 func makeFadeLayout(spans []ui.Span) fadeLayout {
-	l := ui.ShapeRichText(spans, ui.Style{}, 0)
+	l := ui.ShapeRichText(spans, style.Attr{}, 0)
 	var runeColors []style.Color
 	for _, sp := range spans {
 		n := utf8.RuneCountInString(sp.Text)
 		for range n {
-			runeColors = append(runeColors, sp.Style.TextColor)
+			runeColors = append(runeColors, style.Resolve(sp.Style).TextColor())
 		}
 	}
 	return fadeLayout{
@@ -787,7 +786,7 @@ func makeFadeLayout(spans []ui.Span) fadeLayout {
 const fadeSentinel = "H"
 
 func layoutFade(_ *ui.Painter, width float32, spans []ui.Span) fadeLayout {
-	l := ui.ShapeRichText(spans, ui.Style{}, 0)
+	l := ui.ShapeRichText(spans, style.Attr{}, 0)
 	if l.Width <= width {
 		return makeFadeLayout(spans)
 	}
@@ -804,7 +803,7 @@ func layoutFade(_ *ui.Painter, width float32, spans []ui.Span) fadeLayout {
 			_, n := utf8.DecodeRuneInString(s.Text[i:])
 			ch := s
 			ch.Text = s.Text[i : i+n]
-			cw := ui.ShapeRichText([]ui.Span{ch}, ui.Style{}, 0).Width
+			cw := ui.ShapeRichText([]ui.Span{ch}, style.Attr{}, 0).Width
 			if cw == 0 {
 				// A rune alone loses the advance of a space, which the
 				// layout trims at the end of the text: measure it before
@@ -812,11 +811,11 @@ func layoutFade(_ *ui.Painter, width float32, spans []ui.Span) fadeLayout {
 				if sentinel < 0 {
 					probe := s
 					probe.Text = fadeSentinel
-					sentinel = ui.ShapeRichText([]ui.Span{probe}, ui.Style{}, 0).Width
+					sentinel = ui.ShapeRichText([]ui.Span{probe}, style.Attr{}, 0).Width
 				}
 				probe := s
 				probe.Text = ch.Text + fadeSentinel
-				adv := ui.ShapeRichText([]ui.Span{probe}, ui.Style{}, 0).Width
+				adv := ui.ShapeRichText([]ui.Span{probe}, style.Attr{}, 0).Width
 				cw = max(adv-sentinel, 0)
 			}
 			if x+cw > r.W-fade {
@@ -828,8 +827,8 @@ func layoutFade(_ *ui.Painter, width float32, spans []ui.Span) fadeLayout {
 				f := 1 - (x+cw/2-(r.W-fade))/fade
 				// A color of no alpha is the text's own color: stop
 				// before.
-				ch.Style.TextColor = ch.Style.TextColor.Alpha(max(f, 0) * max(f, 0))
-				if ch.Style.TextColor.A < 4 {
+				ch.Style = style.Of(ch.Style, style.TextColor(style.Resolve(ch.Style).TextColor().Alpha(max(f, 0)*max(f, 0))))
+				if style.Resolve(ch.Style).TextColor().A < 4 {
 					return makeFadeLayout(out)
 				}
 				out = append(out, ch)

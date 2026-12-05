@@ -25,7 +25,7 @@ func TestFadeTextFitsWidth(t *testing.T) {
 		theme := *c.Theme()
 		theme.Font = "JetBrains Mono"
 		c.SetTheme(&theme)
-		ui.Box().Style(ui.Style{Width: 400, Height: 60, Background: s.Hex("#000000")}).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(s.Width(400), s.Height(60), s.Background(s.Hex("#000000"))).Draw(func(p *ui.Painter, _ ui.Rect) {
 			ink := s.RGBA(255, 255, 255, 255)
 			f := layoutFade(p, width, tabLabel("SYNC: Fix panel sync from remote worktree branches", "", ink, ink))
 			f.draw(p, 0, 10)
@@ -61,29 +61,29 @@ func TestTitleSpans(t *testing.T) {
 	t.Cleanup(func() { termFont = oldFont })
 	termFont.Family = "Maple Mono NF CN, monospace"
 	col := s.Hex("#e6e6e6")
-	ghost := ui.Span{Text: "\U000f0379 ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col, Font: termFont.Family}}
+	ghost := ui.Span{Text: "\U000f0379 ", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col), s.Font(termFont.Family))}
 	cases := []struct {
 		name, text string
 		want       []ui.Span
 	}{
 		{"no glyph", "Gorex", []ui.Span{
-			{Text: "Gorex", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "Gorex", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 		}},
 		{"no text", "", []ui.Span{
-			{Text: "", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 		}},
 		{"headed by a glyph", "\U000f0379 SYNC: fix", []ui.Span{
 			ghost,
-			{Text: "SYNC: fix", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "SYNC: fix", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 		}},
 		{"a glyph within", "π \U000f0379 fix", []ui.Span{
-			{Text: "π ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "π ", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 			ghost,
-			{Text: "fix", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "fix", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 		}},
 		{"glyphs together", "\uf179\U000f0379 x", []ui.Span{
-			{Text: "\uf179\U000f0379 ", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col, Font: termFont.Family}},
-			{Text: "x", Style: ui.Style{FontSize: 13.5, FontWeight: 500, TextColor: col}},
+			{Text: "\uf179\U000f0379 ", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col), s.Font(termFont.Family))},
+			{Text: "x", Style: s.Of(s.FontSize(13.5), s.FontWeight(500), s.TextColor(col))},
 		}},
 	}
 	for _, c := range cases {

@@ -374,7 +374,7 @@ func TestRemoteRelayAlias(t *testing.T) {
 	}
 	title, _ := tt.Find(locales.RemoteRelay())
 	for x := float32(770); x > title.X+title.W && remoteUI.relayErr == ""; x -= 4 {
-		tt.ClickAt(ui.Point{X: x, Y: title.Y+title.H/2})
+		tt.ClickAt(ui.Point{X: x, Y: title.Y + title.H/2})
 		tt.Frame()
 	}
 	if remoteUI.relayErr != locales.RemoteNotConnected() {

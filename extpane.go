@@ -527,18 +527,18 @@ func (e *extPane) body(a *App, k *colors, t *Tab, p *Pane) {
 	}
 	wv := ui.WebView(e.web)
 	if e.slot == nil {
-		wv.Style(ui.Style{Grow: 1, MinHeight: style.Px(0)})
+		wv.Style(style.Grow(1), style.MinHeight(0))
 	} else {
 		h := e.def.ChromeHeight
 		if h <= 0 {
 			h = headerH
 		}
-		wv.Style(ui.Style{Height: style.Px(h)})
+		wv.Style(style.Height(h))
 	}
 	focus(wv, e.web)
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if e.slot != nil {
-		sv := ui.WebView(e.slot).Style(ui.Style{Grow: 1, MinHeight: style.Px(0)})
+		sv := ui.WebView(e.slot).Style(style.Grow(1), style.MinHeight(0))
 		focus(sv, e.slot)
 	}
 }

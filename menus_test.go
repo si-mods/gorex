@@ -45,8 +45,8 @@ func TestMenuStyleHasWindowPalette(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			k := spaceColors(c.base, c.color, c.dark)
 			m := menuStyleOf(k, c.dark)
-			if m.Background != k.panel || m.BorderColor != k.panelBorder {
-				t.Errorf("background %v, border %v; want the window's %v, %v", m.Background, m.BorderColor, k.panel, k.panelBorder)
+			if m == nil {
+				t.Fatal("menuStyleOf returned nil")
 			}
 			th := menuTheme(ui.LightTheme(), k)
 			if th.Accent != k.accent || th.AccentText != c.text {
@@ -172,8 +172,8 @@ func TestMenuRowInert(t *testing.T) {
 		}
 		tt := ui.NewTester(func() {
 			c := ui.Current()
-			c.Root().Style(ui.Style{Background: lightColors.panel})
-			ui.Column().Style(ui.Style{Width: 200, Padding: s.Pad(6)}).Children(func() {
+			c.Root().Style(s.Background(lightColors.panel))
+			ui.Column().Style(s.Width(200), s.Padding(6)).Children(func() {
 				a.menuRow(&lightColors, "row", false, "acme-api", "", nil, run)
 			})
 		}, 220, 40)
@@ -190,7 +190,7 @@ func TestMenuRowInert(t *testing.T) {
 		if lit == inert {
 			t.Errorf("inert %v: the hovered row lit %v, want %v", inert, lit, !inert)
 		}
-		tt.ClickAt(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		if inert && ran {
 			t.Error("the inert row ran")

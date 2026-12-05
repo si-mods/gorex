@@ -104,7 +104,7 @@ func sidebarFillSel() bool { return cmp.Or(prefs.SidebarSelection, themeSidebar.
 func sidebarChosen(e ui.Element, k *colors, h float32, lifted bool) {
 	if sidebarFillSel() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Radius: k.radius(radiusM)})
+		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(style.Radius(k.radius(radiusM)))
 		return
 	}
 	if lifted {
@@ -280,7 +280,7 @@ func (a *App) syncSidebarItem() {
 func (a *App) sidebarLayoutReactive(k *colors, right bool) {
 	c := ui.Current()
 	shown := !prefs.SidebarHidden
-	row := ui.Row().Key("sidebar-layout").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Align: style.Stretch})
+	row := ui.Row().Key("sidebar-layout").Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch))
 	var open float32
 	if shown {
 		open = 1
@@ -311,8 +311,8 @@ func (a *App) sidebarLayoutReactive(k *colors, right bool) {
 				})
 			})
 		}
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-			ui.Column().Style(ui.Style{Height: style.Px(max(barH, 0)), NoShrink: true, Overflow: style.Clip}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Column().Style(style.Height(max(barH, 0)), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
 				if bar {
 					ui.Dynamic(func() {
 						_ = a.rev.Get()
@@ -322,7 +322,7 @@ func (a *App) sidebarLayoutReactive(k *colors, right bool) {
 						})
 					})
 				} else {
-					ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+					ui.Box().Style(style.Height(gap), style.NoShrink(true)).DragWindow()
 				}
 			})
 			ui.Dynamic(func() {
@@ -353,7 +353,7 @@ func (a *App) sidebarLayoutReactive(k *colors, right bool) {
 func (a *App) sidebarLayout(k *colors, right bool) {
 	c := ui.Current()
 	shown := !prefs.SidebarHidden
-	row := ui.Row().Key("sidebar-layout").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Align: style.Stretch})
+	row := ui.Row().Key("sidebar-layout").Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch))
 	// How open the sidebar is, from 0 to 1, as it shows and hides; and how
 	// tall the bar over the panes, which the sidebar hides when it has the
 	// window's controls; the controls on the right, as on Linux with a left
@@ -374,15 +374,15 @@ func (a *App) sidebarLayout(k *colors, right bool) {
 		if !right {
 			a.sidebarDrawer(k, false, open)
 		}
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-			ui.Column().Style(ui.Style{Height: style.Px(max(barH, 0)), NoShrink: true, Overflow: style.Clip}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Column().Style(style.Height(max(barH, 0)), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if bar {
 					a.paneBar(k, right, shown)
 				} else {
 					// The panes come up to the top, as the window's controls
 					// are the sidebar's; the gap over them drags the window.
-					ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+					ui.Box().Style(style.Height(gap), style.NoShrink(true)).DragWindow()
 				}
 			})
 			// The panes' gap on the sidebar's side is its edge's.
@@ -410,25 +410,25 @@ func (a *App) sidebarDrawer(k *colors, right bool, open float32) {
 	}
 	winW := c.Size().Peek().Width
 	wSig := ui.NewSignal(sidebarWidthIn(winW))
-	drawer := ui.Row().Key("sidebar-drawer").Style(func() ui.Style {
+	drawer := ui.Row().Key("sidebar-drawer").Style(style.Dynamic(func() style.Attr {
 		full := wSig.Get() + gap
-		st := ui.Style{Width: style.Px(full * min(open, 1)), NoShrink: true}
+		st := style.Of(style.Width(full*min(open, 1)), style.NoShrink(true))
 		if open < 1 {
-			st.Overflow = style.Clip
+			st = style.Of(st, style.Overflow(style.Clip))
 		}
 		return st
-	})
+	}))
 	drawer.Children(func() {
-		ui.Row().Style(func() ui.Style {
+		ui.Row().Style(style.Dynamic(func() style.Attr {
 			full := wSig.Get() + gap
-			st := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(full), Align: style.Stretch}
+			st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(full), style.Align(style.Stretch))
 			if right {
-				st.Left = style.Px(0)
+				st = style.Of(st, style.Left(0))
 			} else {
-				st.Right = style.Px(0)
+				st = style.Of(st, style.Right(0))
 			}
 			return st
-		}).Children(func() { a.sidebarParts(k, right, wSig) })
+		})).Children(func() { a.sidebarParts(k, right, wSig) })
 	})
 }
 
@@ -466,7 +466,7 @@ func (a *App) paneBar(k *colors, right, shown bool) {
 		end = 0
 	}
 	// TODO(mygo 1.0): .Padding(end) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	row := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Padding: style.Pad(0, end, 0, left), Gap: 14, Align: style.Center}).DragWindow()
+	row := ui.Row().Style(style.Height(titleH), style.NoShrink(true), style.Padding(0, end, 0, left), style.Gap(14), style.Align(style.Center)).DragWindow()
 	k, face, ok := themedFace(k, roleTitleBarBackground)
 	if ok {
 		paintFace(row, k, roleTitleBarBackground, face)
@@ -525,21 +525,21 @@ func (a *App) sidebar(k *colors, right bool, wSig *ui.Signal[float32]) {
 	// A theme's sideBar.background is the column's face under its rows,
 	// and titleBar.background the face of its head, each with the text
 	// of its lightness (docs/DSK-012-theme-shaders.md, New roles).
-	col := ui.Column().Style(func() ui.Style {
-		return ui.Style{Width: style.Px(wSig.Get()), NoShrink: true, MinHeight: style.Px(0)}
-	})
+	col := ui.Column().Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Width(wSig.Get()), style.NoShrink(true), style.MinHeight(0))
+	}))
 	k, face, ok := themedFace(k, roleSideBarBackground)
 	if ok {
 		paintFace(col, k, roleSideBarBackground, face)
 	}
 	col.Children(func() {
-		head := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Gap: 2, Align: style.Center}).DragWindow()
+		head := ui.Row().Style(style.Height(titleH), style.NoShrink(true), style.Gap(2), style.Align(style.Center)).DragWindow()
 		hk, face, ok := themedFace(k, roleTitleBarBackground)
 		if ok {
 			paintFace(head, hk, roleTitleBarBackground, face)
 		}
 		if right {
-			head.Style(ui.Style{Padding: style.Pad(0, max(bar.Right, 6), 0, 6)})
+			head.Style(style.Padding(0, max(bar.Right, 6), 0, 6))
 		} else {
 			left := bar.Left
 			if left == 0 {
@@ -547,7 +547,7 @@ func (a *App) sidebar(k *colors, right bool, wSig *ui.Signal[float32]) {
 			} else {
 				left += 14 // where the title bar has it when the sidebar hides
 			}
-			head.Style(ui.Style{Padding: style.Pad(0, 6, 0, left)})
+			head.Style(style.Padding(0, 6, 0, left))
 		}
 		head.Children(func() {
 			k := hk
@@ -568,7 +568,7 @@ func (a *App) sidebar(k *colors, right bool, wSig *ui.Signal[float32]) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if picker && !unified {
 			// TODO(mygo 1.0): .Padding(padR) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Row().Style(ui.Style{NoShrink: true, Padding: style.Pad(0, padR, 4, padL)}).Children(func() { a.spacePicker(k, true) })
+			ui.Row().Style(style.NoShrink(true), style.Padding(0, padR, 4, padL)).Children(func() { a.spacePicker(k, true) })
 		}
 		var inboxItems []inboxItem
 		var inboxSum inboxSummary
@@ -579,20 +579,20 @@ func (a *App) sidebar(k *colors, right bool, wSig *ui.Signal[float32]) {
 		reachR, reachL := listReach(right)
 		// TODO(mygo 1.0): .Margin(-reachR) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Padding(padR + reachR) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		list := ui.ScrollView().Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Margin: style.Pad(0, -reachR, 0, -reachL), Padding: style.Pad(2, padR+reachR, 6, padL+reachL)})
+		list := ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Margin(0, -reachR, 0, -reachL), style.Padding(2, padR+reachR, 6, padL+reachL))
 		a.sideList = list.Bounds()
 		list.Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.inboxMode {
 				a.inboxList(k, inboxItems, inboxSum, sidebarInboxSurface)
 			} else {
-				ui.Column().Style(ui.Style{Gap: 2}).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
+				ui.Column().Style(style.Gap(2)).Role(ui.RoleTabList).Label(locales.TabListLabel()).Children(func() {
 					a.projectsList(k)
 				})
 			}
 		})
 		// TODO(mygo 1.0): .Padding(padR) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Row().Style(ui.Style{NoShrink: true, Padding: style.Pad(4, padR, 8, padL), Gap: 2, Align: style.Center}).Children(func() {
+		ui.Row().Style(style.NoShrink(true), style.Padding(4, padR, 8, padL), style.Gap(2), style.Align(style.Center)).Children(func() {
 			if !unified {
 				iconButton(k, "settings", locales.SidebarSettings(), 30, 16).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).OnClick(func() {
 					a.openSettings()
@@ -640,15 +640,12 @@ func listReach(right bool) (r, l float32) {
 // click gives it its default width back.
 func (a *App) sidebarEdge(k *colors, right bool, wSig *ui.Signal[float32]) {
 	c := ui.Current()
-	e := ui.Column().Key("sidebar-edge").Style(ui.Style{Width: style.Px(gap), NoShrink: true, Cursor: style.CursorResizeColumn, ZIndex:
-	// Over the list, whose box reaches over the edge (listReach), so the
-	// edge keeps its whole width for the pointer.
-	1}).Role(ui.RoleSplitter).Label(locales.SidebarEdge())
+	e := ui.Column().Key("sidebar-edge").Style(style.Width(gap), style.NoShrink(true), style.Cursor(style.CursorResizeColumn), style.ZIndex(1)).Role(ui.RoleSplitter).Label(locales.SidebarEdge())
 
 	if prefs.SidebarHidden || right || ownControls || c.TitleBar().Peek().Right > 0 {
 		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
 			e.Children(func() {
-				top := ui.Box().Style(ui.Style{Height: style.Px(titleH), NoShrink: true})
+				top := ui.Box().Style(style.Height(titleH), style.NoShrink(true))
 				paintFace(top, tk, roleTitleBarBackground, face)
 			})
 		}
@@ -717,9 +714,9 @@ func (a *App) sidebarTab(k *colors, i int, t *Tab, reserve float32, lifted bool)
 	// Keyed by the tab's lasting ID, as spaceTab keys it: as the window
 	// goes to show another space, the rows of both stay, not close and
 	// open again.
-	eStyle := ui.Style{Height: style.Px(sidebarRowH()), NoShrink: true, Padding: style.Pad(0, 6, 0, sidebarTabLead()), Gap: sideGap, Align: style.Center, Radius: pillRadius(k, sidebarRowH(), k.radius(radiusM))}
+	eStyle := style.Of(style.Height(sidebarRowH()), style.NoShrink(true), style.Padding(0, 6, 0, sidebarTabLead()), style.Gap(sideGap), style.Align(style.Center), style.Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))))
 	if !active {
-		eStyle.Hover = &ui.Style{Background: hoverFace(k)}
+		eStyle = style.Of(eStyle, style.Hover(style.Background(hoverFace(k))))
 	}
 	e := ui.Row().Key("tab-" + t.UID).Style(eStyle).
 		Role(ui.RoleTab).AccessSelected(active)
@@ -744,9 +741,9 @@ func (a *App) sidebarTab(k *colors, i int, t *Tab, reserve float32, lifted bool)
 		// The tiles take the room of the widest tab's, so that the names
 		// line up; sidebar.icons "text" leaves the room bare.
 		if !sidebarIconsText() {
-			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true}).Children(func() { a.tiles(ck, t) })
+			ui.Box().Style(style.Width(reserve), style.NoShrink(true)).Children(func() { a.tiles(ck, t) })
 		} else {
-			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true})
+			ui.Box().Style(style.Width(reserve), style.NoShrink(true))
 		}
 		ui.Dynamic(func() {
 			a.tabRest(ck, t, active, hovered.Get())
@@ -781,12 +778,12 @@ func (a *App) hostSectionIcon(k *colors, h *hostConn) {
 	} else {
 		glyph = h.remoteGlyph()
 	}
-	box := ui.Box().Style(ui.Style{Width: 15, Height: 15, NoShrink: true}).Children(func() {
+	box := ui.Box().Style(style.Width(15), style.Height(15), style.NoShrink(true)).Children(func() {
 		glyphIcon(glyph, 15, k.textMuted)
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h != nil && h.state != hostConnected && h.state != hostConnecting {
 			// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Position: style.Absolute, Right: -2, Bottom: -2, Width: 7, Height: 7, Radius: k.capsule(7), Background: hostDot(k, h)})
+			ui.Box().Style(style.Position(style.Absolute), style.Right(-2), style.Bottom(-2), style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(hostDot(k, h)))
 		}
 	})
 	if h != nil {
@@ -805,30 +802,30 @@ func spaceTabWithAgent(k *colors, key, name, detail, agent string, agentRem time
 		c.After(agentRem+20*time.Millisecond, onExpire)
 	}
 	lbl := tabAccessLabel(name, detail, agent != "")
-	eStyle := ui.Style{
-		Height:   style.Px(sidebarRowH()),
-		NoShrink: true,
-		Padding:  style.Pad(0, 6, 0, sidebarTabLead()),
-		Gap:      sideGap,
-		Align:    style.Center,
-		Radius:   pillRadius(k, sidebarRowH(), k.radius(radiusM)),
-		Cursor:   style.CursorPointer,
-		Hover:    &ui.Style{Background: hoverFace(k)},
-	}
+	eStyle := style.Of(
+		style.Height(sidebarRowH()),
+		style.NoShrink(true),
+		style.Padding(0, 6, 0, sidebarTabLead()),
+		style.Gap(sideGap),
+		style.Align(style.Center),
+		style.Radius(pillRadius(k, sidebarRowH(), k.radius(radiusM))),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(hoverFace(k))),
+	)
 	if anim := motion(); anim != nil {
 		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true}, durExitMove)
-		eStyle.Transition = &tr
-		eStyle.Enter = tabMotion
-		eStyle.Exit = tabMotion
+		eStyle = style.Of(eStyle, ui.Animate(&tr))
+		eStyle = style.Of(eStyle, style.Enter(tabMotion))
+		eStyle = style.Of(eStyle, style.Exit(tabMotion))
 	}
 	e := ui.Row().Key("tab-" + key).Style(eStyle).Role(ui.RoleButton).Label(lbl)
 	e.Children(func() {
 		if !sidebarIconsText() {
-			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true}).Children(tiles)
+			ui.Box().Style(style.Width(reserve), style.NoShrink(true)).Children(tiles)
 		} else {
-			ui.Box().Style(ui.Style{Width: style.Px(reserve), NoShrink: true})
+			ui.Box().Style(style.Width(reserve), style.NoShrink(true))
 		}
-		ui.Box().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: 18}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Grow(1), style.MinWidth(0), style.Height(18)).Draw(func(p *ui.Painter, r ui.Rect) {
 			fadeText(p, r, tabLabel(name, detail, k.textMuted, k.textFaint))
 		})
 		if hasTrailingStatusDot(s) {

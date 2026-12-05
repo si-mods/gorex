@@ -73,8 +73,8 @@ func (a *App) integrationsSettings(k *colors) {
 	settingsGroup(k, locales.SettingsCodingAgents(), "", locales.SettingsIntegrateAgentsFoot(), func() {
 		// Row 1: Agent brand glyph row + primary Integrate toggle, matching Rex's
 		// Coding Agents card.
-		groupRow(k, "integrate-agents").Style(ui.Style{Gap: 8}).Children(func() {
-			ui.Row().Style(ui.Style{Gap: 10, Align: s.Center}).Children(func() {
+		groupRow(k, "integrate-agents").Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				for _, ag := range integrationAgents {
 					tint := k.textMuted
 					if anyDetected && !detected[ag.id] {
@@ -85,13 +85,13 @@ func (a *App) integrationsSettings(k *colors) {
 				}
 			})
 			integrated := st.Integrated
-			ui.Row().Style(ui.Style{Gap: 16, Align: s.Center}).Children(func() {
-				ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Gap: 4}).Children(func() {
+			ui.Row().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(locales.SettingsIntegrateAgents()).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text})
+					ui.Text(locales.SettingsIntegrateAgents()).Style(s.FontSize(fontBody), s.FontWeight(500), s.TextColor(k.text))
 					rowHint(k, locales.SettingsIntegrateAgentsHint())
 				})
-				ui.Row().Style(ui.Style{Gap: 8, Align: s.Center, NoShrink: true}).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					ui.Switch(boolSig(&integrated, func() {
 						a.setAgentIntegration(integrated)
 						settingsInvalidate()
@@ -101,7 +101,7 @@ func (a *App) integrationsSettings(k *colors) {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if integrationsUI.err != "" {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(integrationsUI.err).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.4, MaxWidth: s.Px(settingsHintW)})
+				ui.Text(integrationsUI.err).Style(s.FontSize(fontFootnote), s.TextColor(k.danger), s.LineHeight(1.4), s.MaxWidth(settingsHintW))
 			}
 		})
 

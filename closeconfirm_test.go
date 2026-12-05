@@ -220,7 +220,7 @@ func TestConfirmButtonsMatch(t *testing.T) {
 	// that show the background alone, untouched by the button's edge.
 	corner := func(button func()) int {
 		img := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 200, Height: 60, Background: bg, Align: s.Start}).Children(func() { button() })
+			ui.Column().Style(s.Width(200), s.Height(60), s.Background(bg), s.Align(s.Start)).Children(func() { button() })
 		}, 200, 60).Image()
 		n := 0
 		for y := range 14 {

@@ -251,7 +251,7 @@ func TestDragPaneToLeftEdge(t *testing.T) {
 	tt.Frame()
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.MoveTo(ui.Point{X: hx+(tx-hx)*f, Y: hy+(ty-hy)*f})
+		tt.MoveTo(ui.Point{X: hx + (tx-hx)*f, Y: hy + (ty-hy)*f})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
@@ -291,7 +291,7 @@ func TestDragPaneToCenterSwaps(t *testing.T) {
 	tt.Frame()
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.MoveTo(ui.Point{X: hx+(tx-hx)*f, Y: hy+(ty-hy)*f})
+		tt.MoveTo(ui.Point{X: hx + (tx-hx)*f, Y: hy + (ty-hy)*f})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}

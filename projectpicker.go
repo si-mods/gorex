@@ -62,19 +62,19 @@ func (a *App) projectPicker(k *colors) {
 	}
 	host := a.hostName(w.host)
 	label := host + " › " + name
-	chipStyle := ui.Style{
-		Height:   28,
-		Gap:      6,
-		Padding:  style.Pad(0, 8),
-		Radius:   pillRadius(k, 28, k.radius(radiusM)),
-		Align:    style.Center,
-		Cursor:   style.CursorPointer,
-		MaxWidth: 320,
-		MinWidth: 60,
-		Hover:    &ui.Style{Background: hoverFace(k)},
-	}
+	chipStyle := style.Of(
+		style.Height(28),
+		style.Gap(6),
+		style.Padding(0, 8),
+		style.Radius(pillRadius(k, 28, k.radius(radiusM))),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		style.MaxWidth(320),
+		style.MinWidth(60),
+		style.Hover(style.Background(hoverFace(k))),
+	)
 	if a.pickerOpen {
-		chipStyle.Background = hoverFace(k)
+		chipStyle = style.Of(chipStyle, style.Background(hoverFace(k)))
 	}
 	chip := ui.Row().Key("project-picker").Style(chipStyle).Role(ui.RoleButton).Label(label).Tooltip(label)
 	chip.OnClick(func() {
@@ -82,33 +82,33 @@ func (a *App) projectPicker(k *colors) {
 		a.invalidate()
 	})
 	chip.Children(func() {
-		ui.Text(host).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
-		glyphIcon("chevron-right", 12, k.textFaint).Style(ui.Style{NoShrink: true})
-		ui.Text(name).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text.Alpha(0.85), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+		ui.Text(host).Style(style.FontSize(fontBody), style.TextColor(k.textMuted), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+		glyphIcon("chevron-right", 12, k.textFaint).Style(style.NoShrink(true))
+		ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.text.Alpha(0.85)), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		if s := a.st.status(w); s != nil && s.State == "error" {
 			statusDot(k, s, 7).Label(statusTip(s))
 		}
-		glyphIcon("chevron-down", 13, k.textFaint).Style(ui.Style{NoShrink: true})
+		glyphIcon("chevron-down", 13, k.textFaint).Style(style.NoShrink(true))
 	})
 	popoverBase(chip, &a.pickerOpen, func(panel ui.Element, entering bool) {
 		k := k.window() // the menu lies on the window's panel, not on the chip's face
 		winH := c.Size().Peek().Height
 		m := menuStyleOf(k, c.Theme().Dark)
-		panel.Style(*m).Style(ui.Style{
-			Margin:    style.Pad(6, 0, 0, 0),
-			Width:     style.Px(340),
-			MaxHeight: style.Px(winH - 24 - titleH),
-		})
+		panel.Style(*m).Style(
+			style.Margin(6, 0, 0, 0),
+			style.Width(340),
+			style.MaxHeight(winH-24-titleH),
+		)
 		popoverShadow(glassPanel(panel, k), k)
 		// The menu's parts come in one after another, a step apart.
 		i := 0
-		ui.ScrollView().Key("picker-list").Style(ui.Style{MinHeight: style.Px(0)}).Children(func() {
+		ui.ScrollView().Key("picker-list").Style(style.MinHeight(0)).Children(func() {
 			ui.Column().Children(func() { a.pickerList(k, entering, &i) })
 		})
 		// TODO(mygo 1.0): .Background(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		menuReveal(ui.Box().Style(ui.Style{Height: 1, Margin: style.Pad(4, 6), Background: k.panelBorder, NoShrink: true}), entering, i)
+		menuReveal(ui.Box().Style(style.Height(1), style.Margin(4, 6), style.Background(k.panelBorder), style.NoShrink(true)), entering, i)
 		i++
-		menuReveal(a.menuRow(k, "picker-new", false, cmdNewProject.Title(), cmdNewProject.Keys, nil, a.openNewProject).Style(ui.Style{NoShrink: true}), entering, i)
+		menuReveal(a.menuRow(k, "picker-new", false, cmdNewProject.Title(), cmdNewProject.Keys, nil, a.openNewProject).Style(style.NoShrink(true)), entering, i)
 	})
 }
 
@@ -126,10 +126,10 @@ func (a *App) pickerList(k *colors, entering bool, i *int) {
 			continue
 		}
 		// TODO(mygo 1.0): .Padding(pad) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		menuReveal(ui.Row().Key("picker-host-"+hostKey(h)).Style(ui.Style{Height: 26, Padding: style.Pad(4, pad, 0, pad), Gap: 6, Align: style.Center}).Children(func() {
+		menuReveal(ui.Row().Key("picker-host-"+hostKey(h)).Style(style.Height(26), style.Padding(4, pad, 0, pad), style.Gap(6), style.Align(style.Center)).Children(func() {
 			a.hostSectionIcon(k, h)
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(a.hostName(h)).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)})
+			ui.Text(a.hostName(h)).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		}), entering, *i)
 		*i++
 		recent, older := a.projectsOf(h, space)
@@ -151,7 +151,7 @@ func (a *App) pickerList(k *colors, entering bool, i *int) {
 				run = func() { a.showWorkspace(w) }
 			}
 			row := a.menuRow(k, "picker-"+openKey(h, w.ID), w == a.ws, name, fmt.Sprint(w.tabCount()), func(ink style.Color, _ bool) {
-				glyphIcon(glyph, 14, ink).Style(ui.Style{NoShrink: true})
+				glyphIcon(glyph, 14, ink).Style(style.NoShrink(true))
 			}, run)
 			menuReveal(row, entering, *i)
 			*i++

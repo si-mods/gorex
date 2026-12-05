@@ -280,7 +280,7 @@ func TestLanguageSetting(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Language setting; texts %q", tt.Texts())
 	}
-	tt.ClickAt(ui.Point{X: 660, Y: row.Y+row.H/2+8})
+	tt.ClickAt(ui.Point{X: 660, Y: row.Y + row.H/2 + 8})
 	tt.Frame()
 	if err := tt.Click("简体中文"); err != nil {
 		t.Fatalf("%v; texts %q", err, tt.Texts())

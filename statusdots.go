@@ -18,7 +18,7 @@ import (
 // its record.
 func (a *App) activityBadge(k *colors, p *Pane) {
 	if s := p.status(); hasTrailingStatusDot(s) {
-		statusDot(k, s, 6).Style(ui.Style{Margin: style.Pad(0, 0, 0, 2)})
+		statusDot(k, s, 6).Style(style.Margin(0, 0, 0, 2))
 	}
 }
 
@@ -58,7 +58,7 @@ func hasTrailingStatusDot(s *rex.ProgramStatus) bool {
 func statusDot(k *colors, s *rex.ProgramStatus, size float32) ui.Element {
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s == nil {
-		return ui.Box().Style(ui.Style{Width: style.Px(0), Height: style.Px(0)})
+		return ui.Box().Style(style.Width(0), style.Height(0))
 	}
 	if s.State == "working" {
 		return workingDots(k.accent).Tooltip(statusTip(s))
@@ -67,9 +67,9 @@ func statusDot(k *colors, s *rex.ProgramStatus, size float32) ui.Element {
 	if s.State == "error" {
 		// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		return ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: k.danger, NoShrink: true}).Tooltip(statusTip(s))
+		return ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(k.danger), style.NoShrink(true)).Tooltip(statusTip(s))
 	}
-	return ui.Box().Style(ui.Style{Width: style.Px(0), Height: style.Px(0)})
+	return ui.Box().Style(style.Width(0), style.Height(0))
 }
 
 // inboxStatusDot shows a program status in the Inbox and Needs palette using
@@ -78,7 +78,7 @@ func statusDot(k *colors, s *rex.ProgramStatus, size float32) ui.Element {
 func inboxStatusDot(k *colors, s *rex.ProgramStatus) ui.Element {
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s == nil {
-		return ui.Box().Style(ui.Style{Width: style.Px(0), Height: style.Px(0)})
+		return ui.Box().Style(style.Width(0), style.Height(0))
 	}
 	if s.State == "working" {
 		return workingDots(k.accent).Tooltip(statusTip(s))
@@ -93,11 +93,11 @@ func inboxStatusDot(k *colors, s *rex.ProgramStatus) ui.Element {
 	case "done":
 		col = k.done
 	default:
-		return ui.Box().Style(ui.Style{Width: style.Px(0), Height: style.Px(0)})
+		return ui.Box().Style(style.Width(0), style.Height(0))
 	}
 	// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	return ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: col, NoShrink: true}).Tooltip(statusTip(s))
+	return ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(col), style.NoShrink(true)).Tooltip(statusTip(s))
 }
 
 // statusTip says what a record tells: the program, its state, why it
@@ -160,7 +160,7 @@ func ambientFPS(base float32) float32 {
 func workingDots(col style.Color) ui.Element {
 	const dotBase = float32(3.0)
 	const gap = float32(2.5)
-	e := ui.Box().Style(ui.Style{Width: 16, Height: 10, NoShrink: true})
+	e := ui.Box().Style(style.Width(16), style.Height(10), style.NoShrink(true))
 	animates := canAnimateFocused()
 	fps := ambientFPS(30)
 	e.Draw(func(p *ui.Painter, r ui.Rect) {

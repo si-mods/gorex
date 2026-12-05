@@ -226,7 +226,7 @@ func (a *App) devPanel(k *colors) {
 		}
 	}
 	m := a.devModel(time.Now())
-	ui.Row().Key("dev-panel").Style(ui.Style{Position: style.Absolute, Top: 8, Left: style.Px(0), Right: style.Px(0), Justify: style.Center, Align: style.Start}).PassThrough().Children(func() {
+	ui.Row().Key("dev-panel").Style(style.Position(style.Absolute), style.Top(8), style.Left(0), style.Right(0), style.Justify(style.Center), style.Align(style.Start)).PassThrough(true).Children(func() {
 		if d.expanded {
 			a.devCard(k, m)
 		} else {
@@ -547,7 +547,7 @@ func (a *App) devPill(k *colors, m devModel) {
 		text = locales.DevPill(size, m.slowestPing)
 	}
 	// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-	pill := frostPanel(chipButton(k, text, k.capsule(26), style.Transparent).Style(ui.Style{Padding: style.Pad(6, 12)}).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
+	pill := frostPanel(chipButton(k, text, k.capsule(26), style.Transparent).Style(style.Padding(6, 12)).Tooltip(locales.DevPanelLabel()), k, k.capsule(26))
 	toastShadow(pill, k)
 	// TODO(mygo 1.0): this handler changes a.dev.expanded, a.dev.focusCard, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	pill.OnClick(func() {
@@ -557,7 +557,7 @@ func (a *App) devPill(k *colors, m devModel) {
 	})
 	pill.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(text).Style(ui.Style{FontSize: fontFootnote, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+		ui.Text(text).Style(style.FontSize(fontFootnote), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1))
 	})
 }
 
@@ -570,7 +570,7 @@ func (a *App) devCard(k *colors, m devModel) {
 	radius := k.radius(radiusL)
 	// TODO(mygo 1.0): .MaxHeight(max(160, min(520, h-110))) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Radius(radius) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := frostPanel(ui.Column().Key("dev-card").Style(ui.Style{Width: 380, MaxHeight: style.Px(max(160, min(520, h-110))), Padding: style.Pad(10, 12), Gap: 8, Radius: radius}).Role(ui.RoleGroup).Label(locales.DevPanelLabel()), k, radius)
+	card := frostPanel(ui.Column().Key("dev-card").Style(style.Width(380), style.MaxHeight(max(160, min(520, h-110))), style.Padding(10, 12), style.Gap(8), style.Radius(radius)).Role(ui.RoleGroup).Label(locales.DevPanelLabel()), k, radius)
 	toastShadow(card, k)
 	// The card takes the focus as it opens, so that Escape folds it.
 	card.Focusable().FocusRing(false)
@@ -589,9 +589,9 @@ func (a *App) devCard(k *colors, m devModel) {
 		return false
 	})
 	card.Children(func() {
-		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, NoShrink: true}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SettingsDeveloperMode()).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+			ui.Text(locales.SettingsDeveloperMode()).Style(style.FontSize(fontCallout), style.FontWeight(600), style.TextColor(k.text), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
 			iconButton(k, "copy", locales.DevCopy(), 22, 14).Tooltip(locales.DevCopy()).OnClick(func() {
 				c.WriteClipboard(a.devReport(m, time.Now()))
@@ -604,9 +604,9 @@ func (a *App) devCard(k *colors, m devModel) {
 			})
 		})
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(devSelfText(uiMsgs(), m)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, NoShrink: true})
-		ui.ScrollView().Style(ui.Style{Grow: 1, MinHeight: style.Px(0)}).Children(func() {
-			ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
+		ui.Text(devSelfText(uiMsgs(), m)).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.NoShrink(true))
+		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+			ui.Column().Style(style.Gap(10)).Children(func() {
 				a.devGroup(k, locales.DevTabs(), len(m.tabs), func() {
 					for _, r := range m.tabs {
 						a.devTabView(k, r)
@@ -639,13 +639,13 @@ func (a *App) devFold() {
 
 // devGroup is a group of the card: its title, and its rows, or None.
 func (a *App) devGroup(k *colors, title string, n int, rows func()) {
-	ui.Column().Key("group-" + title).Style(ui.Style{Gap: 2}).Children(func() {
+	ui.Column().Key("group-" + title).Style(style.Gap(2)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(title).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.text})
+		ui.Text(title).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.text))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if n == 0 {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.DevNone()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+			ui.Text(locales.DevNone()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 			return
 		}
 		rows()
@@ -654,15 +654,15 @@ func (a *App) devGroup(k *colors, title string, n int, rows func()) {
 
 // devLine is a row of the card: a name, and a value at its end.
 func devLine(k *colors, name, value string, dim bool) {
-	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(name).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+		ui.Text(name).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 		col := k.text
 		if dim {
 			col = k.textMuted
 		}
 		// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(value).Style(ui.Style{FontSize: fontFootnote, TextColor: col, MaxLines: 1, NoShrink: true})
+		ui.Text(value).Style(style.FontSize(fontFootnote), style.TextColor(col), style.MaxLines(1), style.NoShrink(true))
 	})
 }
 
@@ -670,14 +670,14 @@ func devLine(k *colors, name, value string, dim bool) {
 // the two parts.
 func (a *App) devTabView(k *colors, r devTabRow) {
 	open := a.dev.open[r.key]
-	ui.Column().Key("tab-" + r.key).Style(ui.Style{Gap: 2}).Children(func() {
+	ui.Column().Key("tab-" + r.key).Style(style.Gap(2)).Children(func() {
 		name := r.name
 		if r.parked {
 			name += " (" + locales.DevParked() + ")"
 		}
 		// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
 		// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-		row := chipButton(k, name+", "+r.total().text(), k.radius(radiusS), style.Transparent).Style(ui.Style{BorderColor: style.Transparent, Gap: 6, Padding: style.Pad(2, 0)}).Expanded(open)
+		row := chipButton(k, name+", "+r.total().text(), k.radius(radiusS), style.Transparent).Style(style.BorderColor(style.Transparent), style.Gap(6), style.Padding(2, 0)).Expanded(open)
 		// TODO(mygo 1.0): this handler changes a.dev.open, a.dev.open[r.key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		row.OnClick(func() {
 			if a.dev.open == nil {
@@ -687,11 +687,11 @@ func (a *App) devTabView(k *colors, r devTabRow) {
 			a.invalidate()
 		})
 		row.Children(func() {
-			glyphIcon(map[bool]string{false: "chevron-right", true: "chevron-down"}[open], 11, k.textMuted).Style(ui.Style{NoShrink: true})
+			glyphIcon(map[bool]string{false: "chevron-right", true: "chevron-down"}[open], 11, k.textMuted).Style(style.NoShrink(true))
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(name).Style(ui.Style{FontSize: fontFootnote, TextColor: k.text, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+			ui.Text(name).Style(style.FontSize(fontFootnote), style.TextColor(k.text), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(r.total().text()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.text, MaxLines: 1, NoShrink: true})
+			ui.Text(r.total().text()).Style(style.FontSize(fontFootnote), style.TextColor(k.text), style.MaxLines(1), style.NoShrink(true))
 		})
 		if !open {
 			return
@@ -702,7 +702,7 @@ func (a *App) devTabView(k *colors, r devTabRow) {
 			label string
 			v     devVal
 		}{{msgs.DevSession(), r.session}, {msgs.DevProgram(), r.program}} {
-			ui.Box().Style(ui.Style{Padding: style.Pad(0, 0, 0, 16)}).Children(func() {
+			ui.Box().Style(style.Padding(0, 0, 0, 16)).Children(func() {
 				devLine(k, part.label, devValText(msgs, part.label == msgs.DevProgram(), part.v), part.v.age > 0)
 			})
 		}

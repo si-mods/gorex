@@ -99,7 +99,7 @@ func rootBackground(bg s.Color) {
 	if windowGlass() {
 		bg = s.Transparent
 	}
-	c.Root().Style(ui.Style{Background: bg})
+	c.Root().Style(s.Background(bg))
 }
 
 // applyGlass shows the setting's material in every open window, the
@@ -144,7 +144,7 @@ func glassPanel(e ui.Element, k *colors) ui.Element {
 	if glassOn() {
 		return systemGlass(e, s.Color{}, paneGlass{face: k.panelGlass, flat: k.panel})
 	}
-	return e.Style(ui.Style{Background: k.panel})
+	return e.Style(s.Background(k.panel))
 }
 
 // systemGlass applies native macOS 26 Liquid Glass when supported, or
@@ -178,7 +178,7 @@ func pillRadius(k *colors, h, flat float32) float32 {
 func glassPill(e ui.Element, k *colors, h float32) {
 	if !glassOn() {
 		// TODO(mygo 1.0): .Shadow(k.shadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Shadow: s.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: k.shadow}})
+		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(s.Shadow(s.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: k.shadow}))
 		return
 	}
 	// The system's own Liquid Glass, as Rex's selected tab is: no tint in a
@@ -186,10 +186,10 @@ func glassPill(e ui.Element, k *colors, h float32) {
 	// dark window, a faint light under it in a light one. Where the system
 	// draws no glass (before macOS 26, on Windows and Linux, in tests) it
 	// is the flat face of light over the window.
-	systemGlass(e.Style(ui.Style{
-		Radius: k.capsule(h),
-		Shadow: s.Shadow{Y: 1.5, Blur: 3.5, Color: k.pillShadow},
-	}), k.pillTint, faceMaterial{k.pillFace})
+	systemGlass(e.Style(
+		s.Radius(k.capsule(h)),
+		s.Shadow(s.BoxShadow{Y: 1.5, Blur: 3.5, Color: k.pillShadow}),
+	), k.pillTint, faceMaterial{k.pillFace})
 }
 
 // The hairline of a lifted pill: its width and the strength of the text
@@ -207,19 +207,19 @@ func liftedPill(e ui.Element, k *colors, h float32) {
 		// TODO(mygo 1.0): .Shadow(k.shadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Shadow(k.liftShadow) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Border(k.text.Alpha(liftBorderAlpha)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(ui.Style{Shadow: s.Shadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.liftShadow}, BorderWidth: liftBorderW, BorderColor: k.text.Alpha(liftBorderAlpha)})
+		paintFace(e, k, roleTabActiveBackground, k.tabActive).Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.liftShadow}), s.BorderWidth(liftBorderW), s.BorderColor(k.text.Alpha(liftBorderAlpha)))
 		return
 	}
-	sh := s.Shadows{
+	sh := []s.BoxShadow{
 		{Y: 1.5, Blur: 3.5, Color: k.pillShadow},
 		{Y: 1, Blur: 4, Color: k.liftShadow},
 	}
-	systemGlass(e.Style(ui.Style{
-		Radius:      k.capsule(h),
-		Shadows:     &sh,
-		BorderWidth: liftBorderW,
-		BorderColor: k.text.Alpha(liftBorderAlpha),
-	}), k.pillTint, faceMaterialOf(roleActiveGroupTabBackground, k.pillLift))
+	systemGlass(e.Style(
+		s.Radius(k.capsule(h)),
+		s.BorderWidth(liftBorderW),
+		s.BorderColor(k.text.Alpha(liftBorderAlpha)),
+		s.Shadow(s.BoxShadow{}, sh...),
+	), k.pillTint, faceMaterialOf(roleActiveGroupTabBackground, k.pillLift))
 }
 
 // faceMaterial is a material of one color: the pill's where the system

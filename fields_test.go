@@ -24,7 +24,7 @@ func TestTextFieldFocusAccent(t *testing.T) {
 		want := rgba(k.accent)
 		var value string
 		tt := ui.NewTester(func() {
-			textField(k, &value, fieldRegular).Style(ui.Style{Width: 180}).AutoFocus()
+			textField(k, &value, fieldRegular).Style(s.Width(180)).AutoFocus()
 		}, 240, 60)
 		tt.SetDark(dark)
 		for range 2 {
@@ -74,8 +74,8 @@ func TestTextFieldFocusRing(t *testing.T) {
 		var value string
 		tt := ui.NewTester(func() {
 			// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Padding: s.Pad(12), Background: k.panel}).Children(func() {
-				textField(k, &value, fieldRegular).Style(ui.Style{Width: 180}).AutoFocus()
+			ui.Box().Style(s.Padding(12), s.Background(k.panel)).Children(func() {
+				textField(k, &value, fieldRegular).Style(s.Width(180)).AutoFocus()
 			})
 		}, 240, 64)
 		tt.SetDark(dark)
@@ -105,8 +105,8 @@ func TestSearchFieldClear(t *testing.T) {
 	cleared := 0
 	var focused bool
 	tt := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Padding: s.Pad(8), Background: k.panel}).Children(func() {
-			ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+		ui.Box().Style(s.Padding(8), s.Background(k.panel)).Children(func() {
+			ui.Column().Style(s.Width(200)).Children(func() {
 				_, in := searchField(k, &query, fieldRegular, func() { cleared++ })
 				in.Placeholder("Search")
 				focused = in.Focused()

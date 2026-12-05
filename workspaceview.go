@@ -13,7 +13,7 @@ import (
 // or moving the focus away keeps the name, Escape goes back.
 func (a *App) workspaceRenameField(k *colors, name string) {
 	in := textField(k, &a.wsRenameText, fieldCompact).Placeholder(name)
-	in.Style(ui.Style{Grow: 1, MinWidth: s.Px(60)}).AutoFocus()
+	in.Style(s.Grow(1), s.MinWidth(60)).AutoFocus()
 	done := func(keep bool) {
 		if keep {
 			a.renameWorkspace(a.wsRenameText)
@@ -115,12 +115,12 @@ func (a *App) workspaceConfirm(k *colors) {
 	was := a.wsConfirm
 	ui.DialogBase(boolSig(&a.wsConfirm, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
+		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(k.backdrop))
 		dialogPanel(panel, k, 380).Role(ui.RoleDialog).Label(locales.SessionCloseTitle(name))
-		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			ui.Text(locales.SessionCloseTitle(name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
-			ui.Text(locales.SessionCloseBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
-			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text(locales.SessionCloseTitle(name)).Style(s.FontSize(fontTitle), s.FontWeight(700), s.TextColor(k.text))
+			ui.Text(locales.SessionCloseBody(n)).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.LineHeight(1.35))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 				cancelButton(locales.SessionCancel()).OnClick(func() {
 					a.wsConfirm = false
 					a.invalidate()
@@ -145,7 +145,7 @@ func (a *App) workspaceConfirm(k *colors) {
 func cancelButton(label string) ui.Element {
 	k := colorsOf()
 	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	return ui.Button(label).Style(ui.Style{Height: 32, Radius: k.radius(radiusM)})
+	return ui.Button(label).Style(s.Height(32), s.Radius(k.radius(radiusM)))
 }
 
 // dangerButton is a button that destroys: contrasting ink on k.danger, darker
@@ -153,19 +153,19 @@ func cancelButton(label string) ui.Element {
 func dangerButton(k *colors, label string) ui.Element {
 	bg := k.danger
 	tr := hoverFade
-	b := ui.Row().Style(ui.Style{
-		Height:     s.Px(32),
-		Padding:    s.Pad(0, 14),
-		Radius:     k.radius(radiusM),
-		Align:      s.Center,
-		Cursor:     s.CursorPointer,
-		Background: bg,
-		Transition: &tr,
-		Hover:      &ui.Style{Background: bg.Mix(s.Hex("#000000"), 0.12)},
-		Pressed:    &ui.Style{Background: bg.Mix(s.Hex("#000000"), 0.25)},
-	}).Role(ui.RoleButton).Label(label)
+	b := ui.Row().Style(
+		s.Height(32),
+		s.Padding(0, 14),
+		s.Radius(k.radius(radiusM)),
+		s.Align(s.Center),
+		s.Cursor(s.CursorPointer),
+		s.Background(bg),
+		ui.Animate(&tr),
+		s.Hover(s.Background(bg.Mix(s.Hex("#000000"), 0.12))),
+		s.Pressed(s.Background(bg.Mix(s.Hex("#000000"), 0.25))),
+	).Role(ui.RoleButton).Label(label)
 	b.Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: inkOnFill(bg)})
+		ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(inkOnFill(bg)))
 	})
 	return b
 }

@@ -207,8 +207,8 @@ func fuzzy(s, q string) bool {
 // Where the palette comes in from: its panel, its rows, the first
 // paletteStagger one after another, and the dimmed window behind it.
 var (
-	paletteFrom    = style.Pose{Y: -6, Scale: 0.96}
-	paletteRowFrom = style.Pose{Y: -4}
+	paletteFrom    = style.Transform{Y: -6, Scale: 0.96}
+	paletteRowFrom = style.Transform{Y: -4}
 )
 
 const paletteStagger = 8
@@ -275,16 +275,16 @@ func (a *App) palette(k *colors) {
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		// The backdrop dims the window; the glass is the panel's, which
 		// blurs only what it covers.
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Start, Padding: style.Pad(paletteDrop, 0, 0, 0), Background: k.backdrop})
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Start), style.Padding(paletteDrop, 0, 0, 0), style.Background(k.backdrop))
 		// Under the glass setting the panel is Liquid Glass over the
 		// dimmed window, as the other floating layers are.
-		panel.Key("palette").Style(ui.Style{Width: style.Px(560), MaxHeight: style.Px(440), Radius: k.radius(paletteR)})
+		panel.Key("palette").Style(style.Width(560), style.MaxHeight(440), style.Radius(k.radius(paletteR)))
 		frostPanel(panel, k, k.radius(paletteR))
-		dialogShadow(panel, k).Style(ui.Style{Overflow: style.Clip})
+		dialogShadow(panel, k).Style(style.Overflow(style.Clip))
 		if anim != nil {
 			dialogMotion(backdrop, panel, fresh)
 		}
-		ui.Row().Style(ui.Style{Padding: style.Pad(12, 16), Gap: 10, Align: style.Center, Borders: style.Pad(0, 0, 1, 0), BorderColor: k.panelBorder}).Children(func() {
+		ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center), style.BorderColor(k.panelBorder), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 			glyphIcon("search", 17, k.textMuted)
 			placeholder := locales.PalettePlaceholder()
 			switch a.paletteList {
@@ -322,17 +322,17 @@ func (a *App) palette(k *colors) {
 					}
 					return false
 				})
-			in.Style(ui.Style{
-				TextColor:        k.text,
-				SelectionColor:   k.accent.Alpha(0.3),
-				CaretColor:       k.accent,
-				CaretWidth:       1.5,
-				Background:       style.Transparent,
-				BorderColor:      style.Transparent,
-				Grow:             1,
-				FontSize:         fontTitle,
-				PlaceholderColor: k.textMuted,
-			}).AutoFocus()
+			in.Style(
+				style.TextColor(k.text),
+				style.SelectionColor(k.accent.Alpha(0.3)),
+				style.CaretColor(k.accent),
+				style.CaretWidth(1.5),
+				style.Background(style.Transparent),
+				style.BorderColor(style.Transparent),
+				style.Grow(1),
+				style.FontSize(fontTitle),
+				style.PlaceholderColor(k.textMuted),
+			).AutoFocus()
 		})
 		// Nothing matched, or nothing needs the user, though the hosts not
 		// connected are listed after it.
@@ -349,7 +349,7 @@ func (a *App) palette(k *colors) {
 				listH -= 6
 			}
 		}
-		ui.ScrollView().Style(ui.Style{Height: style.Px(float32(min(listH+12, 384))), Padding: style.Pad(palettePad)}).Children(func() {
+		ui.ScrollView().Style(style.Height(float32(min(listH+12, 384))), style.Padding(palettePad)).Children(func() {
 			if empty {
 				q := strings.TrimSpace(a.paletteQuery)
 				text := locales.PaletteNoMatchesFor(q)
@@ -363,26 +363,26 @@ func (a *App) palette(k *colors) {
 			}
 			for i, it := range items {
 				if it.header {
-					ui.Row().Key(i).Style(ui.Style{Height: 28, NoShrink: true, Padding: style.Pad(8, 10, 0, 10), Align: style.Center}).Children(func() {
-						ui.Text(it.title).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
+					ui.Row().Key(i).Style(style.Height(28), style.NoShrink(true), style.Padding(8, 10, 0, 10), style.Align(style.Center)).Children(func() {
+						ui.Text(it.title).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted))
 					})
 					continue
 				}
-				row := ui.Row().Key(i).Style(ui.Style{Height: 34, NoShrink: true, Padding: style.Pad(0, 10), Gap: 10, Radius: concentric(k.radius(paletteR), 1+palettePad), Align: style.Center, Cursor: style.CursorPointer})
+				row := ui.Row().Key(i).Style(style.Height(34), style.NoShrink(true), style.Padding(0, 10), style.Gap(10), style.Radius(concentric(k.radius(paletteR), 1+palettePad)), style.Align(style.Center), style.Cursor(style.CursorPointer))
 				if anim != nil && fresh {
 					// The rows past the first paletteStagger come in with
 					// the last of those, not before them.
 					delay := time.Duration(min(i, paletteStagger-1)) * 15 * time.Millisecond
 					tr := ui.Transition{Animation: ui.Animation{Spring: anim.Spring, Delay: delay}, Pose: true}
-					row.Style(ui.Style{Transition: &tr, Enter: &ui.Style{Pose: paletteRowFrom}})
+					row.Style(ui.Animate(&tr), style.Enter(style.Pose(paletteRowFrom)))
 				}
 				if i == a.paletteSel {
-					row.Style(ui.Style{Background: k.panelSel})
+					row.Style(style.Background(k.panelSel))
 					if reveal {
 						row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					}
 				} else {
-					row.Style(ui.Style{Hover: &ui.Style{Background: k.hover}})
+					row.Style(style.Hover(style.Background(k.hover)))
 				}
 				if it.disabled {
 					dimmed(row, 0.5)
@@ -396,12 +396,12 @@ func (a *App) palette(k *colors) {
 				row.Children(func() {
 					programIconEl(it.icon, it.glyph, 15, k.textMuted)
 					if it.hasDot {
-						ui.Box().Style(ui.Style{Width: 8, Height: 8, Radius: k.capsule(8), Background: it.dot, NoShrink: true})
+						ui.Box().Style(style.Width(8), style.Height(8), style.Radius(k.capsule(8)), style.Background(it.dot), style.NoShrink(true))
 					}
 					// The title takes its width, the detail what is left.
-					ui.Spans(titleSpans(it.title, 13.5, 500, k.text)).Label(it.title).Style(ui.Style{MaxLines: 1, Ellipsis: "…", NoShrink: true, MaxWidth: style.Percent(70)})
+					ui.Spans(titleSpans(it.title, 13.5, 500, k.text)).Label(it.title).Style(style.MaxLines(1), style.Ellipsis("…"), style.NoShrink(true), style.MaxWidth(style.Percent(70)))
 					if it.detail != "" {
-						ui.Spans(titleSpans(it.detail, 13, 400, k.textMuted)).Label(it.detail).Style(ui.Style{MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+						ui.Spans(titleSpans(it.detail, 13, 400, k.textMuted)).Label(it.detail).Style(style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					}
 					ui.Spacer()
 					aside := it.aside
@@ -414,13 +414,13 @@ func (a *App) palette(k *colors) {
 						aside += when
 					}
 					if aside != "" {
-						ui.Text(aside).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, MaxLines: 1, NoShrink: true})
+						ui.Text(aside).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.MaxLines(1), style.NoShrink(true))
 					}
 					if s := it.status; s != nil && s.State != "idle" {
 						inboxStatusDot(k, s)
 					}
 					if it.keys != "" {
-						ui.Text(it.keys).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, Padding: style.Pad(2, 8), Radius: k.radius(radiusS), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder, NoShrink: true})
+						ui.Text(it.keys).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.Padding(2, 8), style.Radius(k.radius(radiusS)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder), style.NoShrink(true))
 					}
 				})
 			}

@@ -247,7 +247,7 @@ func TestWorkingDotsUsesAccentColor(t *testing.T) {
 	tt := ui.NewTester(func() {
 		k := colorsOf()
 		accent = k.accent
-		ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#000000"), Padding: s.Pad(8)}).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#000000")), s.Padding(8)).Children(func() {
 			statusDot(k, &rex.ProgramStatus{App: "claude", State: "working"}, 6)
 		})
 	}, 40, 40)
@@ -304,7 +304,7 @@ func TestNoOrangeDotsOnTabEndAndActivityBadge(t *testing.T) {
 			ttTab := ui.NewTester(func() {
 				k := colorsOf()
 				attnCol, dangerCol = k.attention, k.danger
-				ui.Row().Style(ui.Style{Padding: s.Pad(8)}).Children(func() {
+				ui.Row().Style(s.Padding(8)).Children(func() {
 					a.tabEnd(k, tab, false)
 				})
 			}, 40, 40)
@@ -318,7 +318,7 @@ func TestNoOrangeDotsOnTabEndAndActivityBadge(t *testing.T) {
 
 			ttBadge := ui.NewTester(func() {
 				k := colorsOf()
-				ui.Row().Style(ui.Style{Padding: s.Pad(8)}).Children(func() {
+				ui.Row().Style(s.Padding(8)).Children(func() {
 					a.activityBadge(k, tc.pane)
 				})
 			}, 40, 40)
@@ -428,7 +428,7 @@ func TestInboxSidebarToggleAndRowClickFocusesPane(t *testing.T) {
 	tt := ui.NewTester(func() {
 		a.runPosted()
 		k := colorsOf()
-		ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			a.sidebar(k, false, ui.NewSignal(float32(240)))
 		})
 	}, 320, 600)
@@ -487,9 +487,9 @@ func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
 	ttBase := ui.NewTester(func() {
 		k := colorsOf()
 		// TODO(mygo 1.0): .Background(k.surface) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: k.surface}).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(k.surface)).Children(func() {
 			// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Column().Style(ui.Style{Width: 260, Radius: k.radius(radiusM), Background: hoverFace(k)}).Children(func() {
+			ui.Column().Style(s.Width(260), s.Radius(k.radius(radiusM)), s.Background(hoverFace(k))).Children(func() {
 				a.inboxRow(k, it, false, true, sidebarInboxSurface)
 			})
 		})
@@ -500,8 +500,8 @@ func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
 	tt := ui.NewTester(func() {
 		k := colorsOf()
 		// TODO(mygo 1.0): .Background(k.surface) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: k.surface}).Children(func() {
-			ui.Column().Style(ui.Style{Width: 260}).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(k.surface)).Children(func() {
+			ui.Column().Style(s.Width(260)).Children(func() {
 				a.inboxRow(k, it, false, true, sidebarInboxSurface)
 			})
 		})
@@ -513,7 +513,7 @@ func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
 	if !ok {
 		t.Fatalf("Inbox working row not found; texts %q", tt.Texts())
 	}
-	tt.MoveTo(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	hoveredPix := slices.Clone(tt.Image().Pix)
 

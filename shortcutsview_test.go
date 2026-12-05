@@ -71,8 +71,8 @@ func TestKeyboardSettingsPillUI(t *testing.T) {
 		c := ui.Current()
 		k := colorsOf()
 		c.SetTheme(settingsTheme(c.Theme(), k))
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16, 28, 28, 28)}).Children(func() {
-			ui.Column().Style(ui.Style{Gap: settingsGroupGap, MaxWidth: s.Px(settingsMaxW)}).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 28, 28, 28)).Children(func() {
+			ui.Column().Style(s.Gap(settingsGroupGap), s.MaxWidth(settingsMaxW)).Children(func() {
 				a.keyboardSettings(k)
 			})
 		})

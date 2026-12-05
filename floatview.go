@@ -19,7 +19,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	if p == nil {
 		return
 	}
-	cell := ui.Column().Key(cellKey(p.ID)).Style(ui.Style{Position: style.Absolute})
+	cell := ui.Column().Key(cellKey(p.ID)).Style(style.Position(style.Absolute))
 	anim := motion()
 	if anim == &snappy {
 		anim = &springBack
@@ -57,7 +57,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 			f.gliding = true
 			gliding = true
 			inside := fl.inside
-			cell.Style(func() ui.Style {
+			cell.Style(style.Dynamic(func() style.Attr {
 				sx, sy := ax.Get(), ay.Get()
 				if ax.Settled() && ay.Settled() {
 					f.gliding, f.fling = false, nil
@@ -71,11 +71,11 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 					}
 				}
 				f.shown = [2]float32{sx, sy}
-				return ui.Style{
-					Left: style.Percent(sx * 100),
-					Top:  style.Percent(sy * 100),
-				}
-			})
+				return style.Of(
+					style.Left(style.Percent(sx*100)),
+					style.Top(style.Percent(sy*100)),
+				)
+			}))
 		} else {
 			f.fling = nil
 		}
@@ -91,27 +91,27 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	dragSig := ui.NewSignal(0)
 	f.dragSig = dragSig
 	if !gliding {
-		cell.Style(func() ui.Style {
+		cell.Style(style.Dynamic(func() style.Attr {
 			rev := dragSig.Get()
 			cs := s
 			if rev > 0 && !f.Zoom {
 				cs = share{f.X + rubber(f.overX), f.Y + rubber(f.overY), f.W, f.H}
 				f.shown = [2]float32{cs.x, cs.y}
 			}
-			return ui.Style{
-				Left:   style.Percent(cs.x * 100),
-				Top:    style.Percent(cs.y * 100),
-				Width:  style.Percent(cs.w * 100),
-				Height: style.Percent(cs.h * 100),
-				Radius: a.cardR(k),
-			}
-		})
+			return style.Of(
+				style.Left(style.Percent(cs.x*100)),
+				style.Top(style.Percent(cs.y*100)),
+				style.Width(style.Percent(cs.w*100)),
+				style.Height(style.Percent(cs.h*100)),
+				style.Radius(a.cardR(k)),
+			)
+		}))
 	} else {
-		cell.Style(ui.Style{
-			Width:  style.Percent(s.w * 100),
-			Height: style.Percent(s.h * 100),
-			Radius: a.cardR(k),
-		})
+		cell.Style(
+			style.Width(style.Percent(s.w*100)),
+			style.Height(style.Percent(s.h*100)),
+			style.Radius(a.cardR(k)),
+		)
 	}
 	// Under the glass setting a float is a pane of the system's Liquid
 	// Glass, as the tiled panes are; where the system draws none, the
@@ -121,7 +121,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 		tint := glassTint(k, t.Focus == p)
 		systemGlass(cell, tint, paneGlass{face: tint, flat: face})
 	} else {
-		cell.Style(ui.Style{Background: face})
+		cell.Style(style.Background(face))
 	}
 	// Under the pointer, or gliding from it, it moves as it does; else, as
 	// it is nudged by the keys, zooms, or floats from its place among the
@@ -129,7 +129,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	moves := false
 	if anim != nil && !f.dragging && !f.gliding {
 		tr := ui.Transition{Animation: *anim, Position: true, Size: true}
-		cell.Style(ui.Style{Transition: &tr})
+		cell.Style(ui.Animate(&tr))
 		moves = true
 	}
 	// Shadows as of a sheet lifted off the panes: a tight one where it
@@ -149,12 +149,12 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	}
 	// A canvas's boxes lie on its plane, over no panes: they lift off none.
 	if !f.free() {
-		shadows := style.Shadows{
+		shadows := []style.BoxShadow{
 			{X: 0, Y: 1, Blur: 3, Spread: 0, Color: ink.Alpha(min(alpha[0]*lift, 1))},
 			{X: 0, Y: 12 * lift, Blur: 32 * lift, Spread: -4, Color: ink.Alpha(min(alpha[1]*lift, 1))},
 			{X: 0, Y: 30 * lift, Blur: 80 * lift, Spread: -10, Color: ink.Alpha(min(alpha[2]*lift, 1))},
 		}
-		cell.Style(ui.Style{Shadows: &shadows})
+		cell.Style(style.Shadow(style.BoxShadow{}, shadows...))
 	}
 	rest := ui.Rect{
 		X: bounds.X + s.x*bounds.W,
@@ -166,6 +166,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 	// the tiled panes, until it rests.
 	// Gliding, it moves too.
 	starts := p.restAt(rest) && moves
+	// TODO(mygo 1.0): .Peek is not in 1.0: see docs/ui/migration.md
 	trMoving := cell.Transitioning().Peek()
 	moving := f.gliding || starts || moves && trMoving
 	// While the pointer resizes it or it eases to a new size, the terminal
@@ -180,7 +181,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 			prev := suppressFadeColors.Swap(true)
 			defer suppressFadeColors.Store(prev)
 		}
-		a.paneCard(k, t, p, held).Style(ui.Style{Grow: 1})
+		a.paneCard(k, t, p, held).Style(style.Grow(1))
 		if f.Zoom {
 			return
 		}
@@ -210,37 +211,37 @@ var floatEdges = []int{
 // sides of its box, the others staying put.
 func (a *App) floatEdge(k *colors, f *Float, p *Pane, e int, bounds ui.Rect) {
 	const band, corner = 8, 16
-	st := ui.Style{Position: style.Absolute}
+	st := style.Position(style.Absolute)
 	switch {
 	case e&(edgeLeft|edgeRight) != 0 && e&(edgeTop|edgeBottom) != 0:
-		st.Width = style.Px(corner)
-		st.Height = style.Px(corner)
-		st.Cursor = style.CursorResizeNWSE
+		st = style.Of(st, style.Width(corner))
+		st = style.Of(st, style.Height(corner))
+		st = style.Of(st, style.Cursor(style.CursorResizeNWSE))
 		if e == edgeRight|edgeTop || e == edgeLeft|edgeBottom {
-			st.Cursor = style.CursorResizeNESW
+			st = style.Of(st, style.Cursor(style.CursorResizeNESW))
 		}
 	case e&(edgeLeft|edgeRight) != 0:
-		st.Width = style.Px(band)
-		st.Top = style.Percent(0)
-		st.Height = style.Percent(100)
-		st.Cursor = style.CursorResizeEW
+		st = style.Of(st, style.Width(band))
+		st = style.Of(st, style.Top(style.Percent(0)))
+		st = style.Of(st, style.Height(style.Percent(100)))
+		st = style.Of(st, style.Cursor(style.CursorResizeEW))
 	default:
-		st.Height = style.Px(band)
-		st.Left = style.Percent(0)
-		st.Width = style.Percent(100)
-		st.Cursor = style.CursorResizeNS
+		st = style.Of(st, style.Height(band))
+		st = style.Of(st, style.Left(style.Percent(0)))
+		st = style.Of(st, style.Width(style.Percent(100)))
+		st = style.Of(st, style.Cursor(style.CursorResizeNS))
 	}
 	if e&edgeLeft != 0 {
-		st.Left = style.Px(-band / 2)
+		st = style.Of(st, style.Left(-band/2))
 	}
 	if e&edgeRight != 0 {
-		st.Right = style.Px(-band / 2)
+		st = style.Of(st, style.Right(-band/2))
 	}
 	if e&edgeTop != 0 {
-		st.Top = style.Px(-band / 2)
+		st = style.Of(st, style.Top(-band/2))
 	}
 	if e&edgeBottom != 0 {
-		st.Bottom = style.Px(-band / 2)
+		st = style.Of(st, style.Bottom(-band/2))
 	}
 	h := ui.Box().Key(floatGripKey(p.ID*16 + e)).Style(st)
 	var dragging bool
@@ -287,7 +288,7 @@ func (a *App) floatEdge(k *colors, f *Float, p *Pane, e int, bounds ui.Rect) {
 // minimized layer to Rex's clients, and GoRex draws no pane for it, so
 // this is where the desktop finds it.
 func (a *App) minimizedRail(k *colors, floats []*Float) {
-	rail := ui.Row().Key("minimized-rail").Style(ui.Style{Position: style.Absolute, Bottom: 10, Right: 10, Gap: 6, Align: style.Center})
+	rail := ui.Row().Key("minimized-rail").Style(style.Position(style.Absolute), style.Bottom(10), style.Right(10), style.Gap(6), style.Align(style.Center))
 	rail.Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, f := range floats {
@@ -297,7 +298,7 @@ func (a *App) minimizedRail(k *colors, floats []*Float) {
 			name, _ := f.Pane.label()
 			label := locales.FloatRestore(name)
 			// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-			chip := chipButton(k, label, k.radius(radiusM), k.panel).Style(ui.Style{Gap: 6, Padding: style.Pad(4, 8)})
+			chip := chipButton(k, label, k.radius(radiusM), k.panel).Style(style.Gap(6), style.Padding(4, 8))
 			chip.Tooltip(label)
 			chip.OnClick(func() {
 				a.later(func() { a.showFloat(f) })
@@ -305,7 +306,7 @@ func (a *App) minimizedRail(k *colors, floats []*Float) {
 			chip.Children(func() {
 				glyphIcon("square-terminal", 12, k.iconMuted)
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(name).Style(ui.Style{FontSize: fontFootnote, FontWeight: 500, TextColor: k.text, MaxLines: 1, Ellipsis: "…", MaxWidth: 180})
+				ui.Text(name).Style(style.FontSize(fontFootnote), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(180))
 			})
 		}
 	})
@@ -314,7 +315,7 @@ func (a *App) minimizedRail(k *colors, floats []*Float) {
 // floatHandle is the row a float keeps when pane headers are off: a grip
 // that moves it, and its minimize, zoom and close buttons.
 func (a *App) floatHandle(k *colors, t *Tab, p *Pane, f *Float) {
-	h := ui.Row().Style(ui.Style{Height: 14, NoShrink: true, Padding: style.Pad(0, 4, 0, 6), Align: style.Center, Cursor: style.CursorMove})
+	h := ui.Row().Style(style.Height(14), style.NoShrink(true), style.Padding(0, 4, 0, 6), style.Align(style.Center), style.Cursor(style.CursorMove))
 	a.dragFloatWithPress(f, h, func() {
 		a.raiseFloat(f)
 		t.setFocus(p)

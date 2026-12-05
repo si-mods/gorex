@@ -67,12 +67,12 @@ func (a *App) quitConfirm(k *colors) {
 	title := locales.QuitEndTitle(n)
 	ui.DialogBase(boolSig(&a.quitAsk, a.invalidate), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: k.backdrop})
+		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(k.backdrop))
 		dialogPanel(panel, k, 380).Key("quit-confirm").Role(ui.RoleDialog).Label(title)
-		ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
-			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
-			ui.Text(locales.QuitEndBody(n)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
-			ui.Row().Style(ui.Style{Gap: 8, Justify: s.End, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fontTitle), s.FontWeight(700), s.TextColor(k.text))
+			ui.Text(locales.QuitEndBody(n)).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.LineHeight(1.35))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 				cancelButton(locales.SessionCancel()).AutoFocus().OnClick(func() {
 					a.quitAsk = false
 					a.invalidate()

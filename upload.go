@@ -503,11 +503,11 @@ func (a *App) fileDrop(k *colors, p *Pane, card, tv ui.Element) {
 		if transfersFiles(p) {
 			drawPaneDrop(card, k, dropCenter, a.cardR(k))
 		}
-		ui.Column().Key("file-drop").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Justify: s.Center, Align: s.Center}).PassThrough().Children(func() {
+		ui.Column().Key("file-drop").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center)).PassThrough(true).Children(func() {
 			const r = 12
-			frostPanel(toastShadow(ui.Row().Style(ui.Style{Padding: s.Pad(8, 14), Radius: r, MaxWidth: 420}).PassThrough(), k), k, r).
+			frostPanel(toastShadow(ui.Row().Style(s.Padding(8, 14), s.Radius(r), s.MaxWidth(420)).PassThrough(true), k), k, r).
 				Children(func() {
-					ui.Text(dragLabel.Get).Style(ui.Style{FontSize: fontCallout, TextColor: k.text}).PassThrough()
+					ui.Text(dragLabel.Get).Style(s.FontSize(fontCallout), s.TextColor(k.text)).PassThrough(true)
 				})
 		})
 	})
@@ -546,14 +546,14 @@ func (a *App) transfers(k *colors, p *Pane) {
 	}
 	r := concentric(a.cardR(k), edge)
 	// TODO(mygo 1.0): .Radius(r) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	list := ui.Column().Key("transfers").Style(ui.Style{Position: s.Absolute, Right: s.Px(inset), Bottom: s.Px(inset), Width: 260, Padding: s.Pad(pad), Gap: 2, Radius: r})
+	list := ui.Column().Key("transfers").Style(s.Position(s.Absolute), s.Right(inset), s.Bottom(inset), s.Width(260), s.Padding(pad), s.Gap(2), s.Radius(r))
 	toastShadow(list, k)
 	frostPanel(list, k, r)
 	anim := motion()
-	bannerEnter := &ui.Style{Pose: s.Pose{Y: 12}, Opacity: s.Frac(0)}
+	bannerEnter := s.Of(s.Y(12), s.Opacity(0))
 	if anim != nil {
 		tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true, Pose: true}, durExitMove)
-		list.Style(ui.Style{Transition: &tr, Enter: bannerEnter, Exit: bannerEnter})
+		list.Style(ui.Animate(&tr), s.Enter(bannerEnter), s.Exit(bannerEnter))
 	}
 	removeTransfer := func(target *fileTransfer) {
 		ts.list = slices.DeleteFunc(ts.list, func(x *fileTransfer) bool { return x == target })
@@ -562,21 +562,21 @@ func (a *App) transfers(k *colors, p *Pane) {
 	list.Children(func() {
 		for _, x := range ts.list {
 			x := x
-			row := ui.Column().Key(x).Style(ui.Style{Padding: s.Pad(6, 8), Gap: 4, Radius: concentric(r, pad)})
+			row := ui.Column().Key(x).Style(s.Padding(6, 8), s.Gap(4), s.Radius(concentric(r, pad)))
 			if anim != nil {
 				tr := exitIn(ui.Transition{Animation: *anim, Position: true, Size: true, Opacity: true, Pose: true}, durExitMove)
-				row.Style(ui.Style{Transition: &tr, Enter: bannerEnter, Exit: bannerEnter})
+				row.Style(ui.Animate(&tr), s.Enter(bannerEnter), s.Exit(bannerEnter))
 			}
 			failed := x.err != ""
 			if failed {
-				row.Style(ui.Style{Cursor: s.CursorPointer, Hover: &ui.Style{Background: k.hover}})
+				row.Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(k.hover)))
 				row.OnClick(func() {
 					removeTransfer(x)
 				})
 			}
 			row.Children(func() {
-				ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
-					ui.Text(x.name).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: s.Px(0)})
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(x.name).Style(s.FontSize(fontCallout), s.TextColor(k.text), s.MaxLines(1), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 					if x.cancel != nil && !x.ok && !failed {
 						iconButton(k, "x", locales.PaneTransferCancel(), 18, 11).OnClick(func() {
 							x.cancel()
@@ -589,7 +589,7 @@ func (a *App) transfers(k *colors, p *Pane) {
 					// the window background's, white on a light panel.
 					// TODO(mygo 1.0): .Radius(k.capsule(3)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					// TODO(mygo 1.0): .Background(k.pressed) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Box().Style(ui.Style{Height: 3, Radius: k.capsule(3), Background: k.pressed}).Draw(func(pt *ui.Painter, b ui.Rect) {
+					ui.Box().Style(s.Height(3), s.Radius(k.capsule(3)), s.Background(k.pressed)).Draw(func(pt *ui.Painter, b ui.Rect) {
 						// A download's size is not known before it begins.
 						if x.size > 0 {
 							b.W *= float32(x.done) / float32(x.size)
@@ -607,7 +607,7 @@ func (a *App) transfers(k *colors, p *Pane) {
 					text = "…"
 				}
 				// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(text).Style(ui.Style{FontSize: fontFootnote, TextColor: col, LineHeight: 1.3})
+				ui.Text(text).Style(s.FontSize(fontFootnote), s.TextColor(col), s.LineHeight(1.3))
 			})
 		}
 	})

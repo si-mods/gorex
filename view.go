@@ -121,9 +121,9 @@ func (a *App) viewShell() {
 	rootBackground(k.bgBottom)
 	wash, moves := backgroundAlpha(), themeShaderMoves()
 	dark := c.Theme().Dark
-	root := ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 	if k.windowBorder.A > 0 {
-		root.Style(ui.Style{BorderWidth: 3, BorderColor: k.windowBorder})
+		root.Style(style.BorderWidth(3), style.BorderColor(k.windowBorder))
 	}
 	sw := windowShader(root)
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -185,7 +185,7 @@ func (a *App) belowLayoutReactive(k *colors) {
 	c := ui.Current()
 	bar := c.TitleBar().Peek()
 	if bar.Left > 0 || ownControls || bar.Right > 0 {
-		top := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Padding: style.Pad(0, max(bar.Right, 10), 0, 12), Align: style.Center}).DragWindow()
+		top := ui.Row().Style(style.Height(titleH), style.NoShrink(true), style.Padding(0, max(bar.Right, 10), 0, 12), style.Align(style.Center)).DragWindow()
 		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
 			paintFace(top, tk, roleTitleBarBackground, face)
 		}
@@ -194,7 +194,7 @@ func (a *App) belowLayoutReactive(k *colors) {
 			a.windowControls(k)
 		})
 	} else {
-		ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+		ui.Box().Style(style.Height(gap), style.NoShrink(true)).DragWindow()
 	}
 	ui.Dynamic(func() {
 		_ = a.panesRev.Get()
@@ -240,9 +240,9 @@ func (a *App) view() {
 	rootBackground(k.bgBottom)
 	wash, moves := backgroundAlpha(), themeShaderMoves()
 	dark := c.Theme().Dark
-	root := ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 	if k.windowBorder.A > 0 {
-		root.Style(ui.Style{BorderWidth: 3, BorderColor: k.windowBorder})
+		root.Style(style.BorderWidth(3), style.BorderColor(k.windowBorder))
 	}
 	sw := windowShader(root)
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -331,7 +331,7 @@ func (a *App) titleBar(k *colors) {
 		left += 14
 	}
 	// TODO(mygo 1.0): .Padding(max(bar.Right, 10)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	row := ui.Row().Style(ui.Style{Height: style.Px(titleH), Padding: style.Pad(0, max(bar.Right, 10), 0, left), Gap: 14, Align: style.Center}).DragWindow()
+	row := ui.Row().Style(style.Height(titleH), style.Padding(0, max(bar.Right, 10), 0, left), style.Gap(14), style.Align(style.Center)).DragWindow()
 	// A theme's titleBar.background is the row's face, with the text of
 	// its lightness (docs/DSK-012-theme-shaders.md, New roles).
 	k, face, ok := themedFace(k, roleTitleBarBackground)
@@ -344,7 +344,7 @@ func (a *App) titleBar(k *colors) {
 		a.tabStrip(k)
 		// The title bar between the tabs and the buttons, which drags the
 		// window, and a double click on which zooms it.
-		ui.Spacer().Style(ui.Style{MinWidth: style.Px(titleFree - 14)})
+		ui.Spacer().Style(style.MinWidth(titleFree - 14))
 		a.titleButtons(k, true, func() {
 			a.inboxButton(k, true)
 		})
@@ -355,7 +355,7 @@ func (a *App) titleBar(k *colors) {
 // titleButtons draws the buttons of the command palette and a new tab,
 // with the settings button before them when withSettings is true, then more's.
 func (a *App) titleButtons(k *colors, withSettings bool, more func()) {
-	ui.Row().Style(ui.Style{Gap: 2, Align: style.Center, NoShrink: true}).Children(func() {
+	ui.Row().Style(style.Gap(2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		if withSettings {
 			naturalIconButton(k, "settings", locales.SidebarSettings(), 30, 18).Tooltip(tip(locales.SidebarSettings(), &cmdSettings)).OnClick(func() {
 				a.openSettings()
@@ -382,7 +382,7 @@ func (a *App) belowLayout(k *colors) {
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if bar.Left > 0 || ownControls || bar.Right > 0 {
 		// TODO(mygo 1.0): .Padding(max(bar.Right, 10)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		top := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Padding: style.Pad(0, max(bar.Right, 10), 0, 12), Align: style.Center}).DragWindow()
+		top := ui.Row().Style(style.Height(titleH), style.NoShrink(true), style.Padding(0, max(bar.Right, 10), 0, 12), style.Align(style.Center)).DragWindow()
 		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
 			paintFace(top, tk, roleTitleBarBackground, face)
 		}
@@ -391,7 +391,7 @@ func (a *App) belowLayout(k *colors) {
 			a.windowControls(k)
 		})
 	} else {
-		ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+		ui.Box().Style(style.Height(gap), style.NoShrink(true)).DragWindow()
 	}
 	a.panesWithBottom(k, gap, gap, 0)
 	a.bottomBar(k)
@@ -400,7 +400,7 @@ func (a *App) belowLayout(k *colors) {
 // bottomBar draws the horizontal toolbar below the panes: the space and
 // project pickers, the tab strip, and the title buttons.
 func (a *App) bottomBar(k *colors) {
-	row := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Padding: style.Pad(0, 10, 0, 12), Gap: 14, Align: style.Center}).DragWindow()
+	row := ui.Row().Style(style.Height(titleH), style.NoShrink(true), style.Padding(0, 10, 0, 12), style.Gap(14), style.Align(style.Center)).DragWindow()
 	k, face, ok := themedFace(k, roleTitleBarBackground)
 	if ok {
 		paintFace(row, k, roleTitleBarBackground, face)
@@ -409,7 +409,7 @@ func (a *App) bottomBar(k *colors) {
 		a.spacePicker(k, false)
 		a.projectPicker(k)
 		a.tabStrip(k)
-		ui.Spacer().Style(ui.Style{MinWidth: style.Px(titleFree - 14)})
+		ui.Spacer().Style(style.MinWidth(titleFree - 14))
 		a.titleButtons(k, true, func() {
 			a.inboxButton(k, true)
 		})
@@ -425,7 +425,7 @@ func (a *App) panes(k *colors, left, right float32) {
 // panesWithBottom lays out the active tab's panes with explicit left, right
 // and bottom padding.
 func (a *App) panesWithBottom(k *colors, left, right, bottom float32) {
-	col := ui.Column().Style(ui.Style{Grow: 1, MinHeight: style.Px(0), MinWidth: style.Px(0), Padding: style.Pad(0, right, bottom, left), Overflow: style.Clip})
+	col := ui.Column().Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0), style.Padding(0, right, bottom, left), style.Overflow(style.Clip))
 	if a.homeProject != nil && a.homeProject.Dir != "" {
 		col.Children(func() {
 			a.projectHomeView(k, a.homeProject)
@@ -483,21 +483,21 @@ func windowControls(k *colors, win *mygo.Window) {
 	if hasCtrl || hasClose {
 		ctrlBtn := func(role faceRole, face style.Color, glyph, label string, iconSize float32, maximize bool) ui.Element {
 			// TODO(mygo 1.0): .Radius(k.radius(radiusXS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			b := ui.Box().Style(ui.Style{Width: 21, Height: 21, Align: style.Center, Justify: style.Center, Radius: k.radius(radiusXS), Cursor: style.CursorPointer}).Role(ui.RoleButton).Label(label).Tooltip(label)
+			b := ui.Box().Style(style.Width(21), style.Height(21), style.Align(style.Center), style.Justify(style.Center), style.Radius(k.radius(radiusXS)), style.Cursor(style.CursorPointer)).Role(ui.RoleButton).Label(label).Tooltip(label)
 			if maximize {
 				b.MaximizeButton()
 			}
 			if m, ok := statefulFaceMaterial(role, face, b, false); ok {
 				b.Material(m)
 			} else {
-				b.Style(ui.Style{Background: face})
+				b.Style(style.Background(face))
 			}
 			b.Children(func() {
 				glyphIcon(glyph, iconSize, style.Hex("#ffffff"))
 			})
 			return b
 		}
-		ui.Row().Style(ui.Style{Gap: 4, Align: style.Center, NoShrink: true, Margin: style.Pad(0, 4, 0, 6)}).Children(func() {
+		ui.Row().Style(style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.Margin(0, 4, 0, 6)).Children(func() {
 			ctrlBtn(roleWindowControlBackground, k.windowControlFace, "minus", locales.WindowMinimize(), 12, false).OnClick(func() {
 				win.Minimize()
 			})
@@ -518,9 +518,9 @@ func windowControls(k *colors, win *mygo.Window) {
 		})
 		return
 	}
-	ui.Row().Style(ui.Style{Gap: 2, Align: style.Center, NoShrink: true}).Children(func() {
+	ui.Row().Style(style.Gap(2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		// TODO(mygo 1.0): .Background(k.tabSep) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: 1, Height: 16, Margin: style.Pad(0, 6), Background: k.tabSep})
+		ui.Box().Style(style.Width(1), style.Height(16), style.Margin(0, 6), style.Background(k.tabSep))
 		iconButton(k, "minus", locales.WindowMinimize(), 30, 16).Tooltip(locales.WindowMinimize()).OnClick(func() {
 			win.Minimize()
 		})
@@ -537,13 +537,13 @@ func windowControls(k *colors, win *mygo.Window) {
 			}
 		})
 		tr := hoverFade
-		b := ui.Box().Style(ui.Style{
-			Width: style.Px(30), Height: style.Px(30), Align: style.Center, Justify: style.Center,
-			Radius: k.capsule(30), Cursor: style.CursorPointer,
-			Transition: &tr,
-			Hover:      &ui.Style{Background: closeRed, TextColor: style.Hex("#ffffff")},
-			Pressed:    &ui.Style{Background: closeRed.Alpha(0.8), TextColor: style.Hex("#ffffff")},
-		}).Role(ui.RoleButton).Label(locales.WindowClose()).Tooltip(locales.WindowClose())
+		b := ui.Box().Style(
+			style.Width(30), style.Height(30), style.Align(style.Center), style.Justify(style.Center),
+			style.Radius(k.capsule(30)), style.Cursor(style.CursorPointer),
+			ui.Animate(&tr),
+			style.Hover(style.Background(closeRed), style.TextColor(style.Hex("#ffffff"))),
+			style.Pressed(style.Background(closeRed.Alpha(0.8)), style.TextColor(style.Hex("#ffffff"))),
+		).Role(ui.RoleButton).Label(locales.WindowClose()).Tooltip(locales.WindowClose())
 		b.Children(func() {
 			glyphIcon("x", 17, k.iconMuted)
 		})
@@ -592,7 +592,7 @@ func naturalIconButtonWith(k *colors, name, label string, size, iconSize float32
 // rather than an icon name from assets/icons.
 func svgIconButton(k *colors, svg *ui.SVG, label string, size, iconSize float32) ui.Element {
 	return drawIconButtonBox(k, label, size, false, func(col style.Color) {
-		ui.Icon(svg).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize), TextColor: col})
+		ui.Icon(svg).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(col))
 	})
 }
 
@@ -606,19 +606,19 @@ func drawIconButton(k *colors, name, label string, size, iconSize float32, activ
 }
 
 func drawIconButtonBox(k *colors, label string, size float32, active bool, renderIcon func(col style.Color)) ui.Element {
-	st := ui.Style{
-		Width: style.Px(size), Height: style.Px(size),
-		Align: style.Center, Justify: style.Center, NoShrink: true,
-		Radius: size / 2, Cursor: style.CursorPointer,
-		Hover:   &ui.Style{Background: k.hover},
-		Pressed: &ui.Style{Background: k.pressed},
-	}
+	st := style.Of(
+		style.Width(size), style.Height(size),
+		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+		style.Radius(size/2), style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(k.hover)),
+		style.Pressed(style.Background(k.pressed)),
+	)
 	if active {
-		st.Background = k.hover
+		st = style.Of(st, style.Background(k.hover))
 	}
 	if fadeColorsEnabled() {
 		tr := hoverFade
-		st.Transition = &tr
+		st = style.Of(st, ui.Animate(&tr))
 	}
 	b := ui.Box().Style(st).Role(ui.RoleButton).Label(label)
 	col := k.iconMuted
@@ -632,37 +632,37 @@ func drawIconButtonBox(k *colors, label string, size float32, active bool, rende
 // linkButton is a borderless ghost button in the accent color, used for
 // secondary actions in empty states and popover headers.
 func linkButton(k *colors, label string) ui.Element {
-	st := ui.Style{
-		Padding: style.Pad(4, 8), Radius: k.radius(radiusS), Cursor: style.CursorPointer,
-		Hover:   &ui.Style{Background: k.hover},
-		Pressed: &ui.Style{Background: k.pressed},
-	}
+	st := style.Of(
+		style.Padding(4, 8), style.Radius(k.radius(radiusS)), style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(k.hover)),
+		style.Pressed(style.Background(k.pressed)),
+	)
 	if fadeColorsEnabled() {
 		tr := hoverFade
-		st.Transition = &tr
+		st = style.Of(st, ui.Animate(&tr))
 	}
 	e := ui.Row().Style(st).Role(ui.RoleButton).Label(label)
 	e.Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.accent, MaxLines: 1})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(k.accent), style.MaxLines(1))
 	})
 	return e
 }
 
 // chipButton is a bordered, compact button row.
 func chipButton(k *colors, label string, radius float32, face style.Color) ui.Element {
-	st := ui.Style{
-		Align: style.Center, Radius: radius,
-		BorderWidth: k.borderW(), BorderColor: k.panelBorder,
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: k.hover},
-		Pressed: &ui.Style{Background: k.pressed},
-	}
+	st := style.Of(
+		style.Align(style.Center), style.Radius(radius),
+		style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(k.hover)),
+		style.Pressed(style.Background(k.pressed)),
+	)
 	if face.A > 0 {
-		st.Background = face
+		st = style.Of(st, style.Background(face))
 	}
 	if fadeColorsEnabled() {
 		tr := hoverFade
-		st.Transition = &tr
+		st = style.Of(st, ui.Animate(&tr))
 	}
 	return ui.Row().Style(st).Role(ui.RoleButton).Label(label)
 }
@@ -673,7 +673,7 @@ func chipButton(k *colors, label string, radius float32, face style.Color) ui.El
 // to their new places as the layout changes, and open and close there.
 func (a *App) tabContent(k *colors, t *Tab) {
 	a.contentFocus, a.pageHover = false, nil
-	room := ui.Box().Key(roomKey(t.ID)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	room := ui.Box().Key(roomKey(t.ID)).Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	a.roomEl = room
 	room.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if r.W > 0 && r.H > 0 {
@@ -682,11 +682,11 @@ func (a *App) tabContent(k *colors, t *Tab) {
 	})
 	if anim := motion(); anim != nil && a.tabSlideDir != 0 {
 		tr := exitIn(ui.Transition{Animation: *anim, Opacity: true, Pose: true}, durExitMove)
-		room.Style(ui.Style{
-			Transition: &tr,
-			Enter:      &ui.Style{Opacity: style.Frac(0)},
-			Exit:       &ui.Style{Opacity: style.Frac(0)},
-		})
+		room.Style(
+			ui.Animate(&tr),
+			style.Enter(style.Opacity(0)),
+			style.Exit(style.Opacity(0)),
+		)
 	}
 	bounds := room.Bounds()
 	if bounds.W <= 0 || bounds.H <= 0 {
@@ -847,37 +847,37 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 	top, right, bottom, left := cellInsets(s)
 	cell := ui.Column().Key(cellKey(p.ID))
 	if splitSig != nil {
-		cell.Style(func() ui.Style {
+		cell.Style(style.Dynamic(func() style.Attr {
 			rev := splitSig.Get()
 			cs := s
 			if rev > 0 {
 				cs = paneShare(t.Root, p, s)
 			}
 			ct, cr, cb, cl := cellInsets(cs)
-			st := ui.Style{
-				Position: style.Absolute,
-				Left:     style.Percent(cs.x * 100),
-				Top:      style.Percent(cs.y * 100),
-				Width:    style.Percent(cs.w * 100),
-				Height:   style.Percent(cs.h * 100),
-				Padding:  style.Pad(ct, cr, cb, cl),
-			}
+			st := style.Of(
+				style.Position(style.Absolute),
+				style.Left(style.Percent(cs.x*100)),
+				style.Top(style.Percent(cs.y*100)),
+				style.Width(style.Percent(cs.w*100)),
+				style.Height(style.Percent(cs.h*100)),
+				style.Padding(ct, cr, cb, cl),
+			)
 			if tr != nil && rev == 0 {
-				st.Transition = tr
+				st = style.Of(st, ui.Animate(tr))
 			}
 			return st
-		})
+		}))
 	} else {
-		st := ui.Style{
-			Position: style.Absolute,
-			Left:     style.Percent(s.x * 100),
-			Top:      style.Percent(s.y * 100),
-			Width:    style.Percent(s.w * 100),
-			Height:   style.Percent(s.h * 100),
-			Padding:  style.Pad(top, right, bottom, left),
-		}
+		st := style.Of(
+			style.Position(style.Absolute),
+			style.Left(style.Percent(s.x*100)),
+			style.Top(style.Percent(s.y*100)),
+			style.Width(style.Percent(s.w*100)),
+			style.Height(style.Percent(s.h*100)),
+			style.Padding(top, right, bottom, left),
+		)
 		if tr != nil {
-			st.Transition = tr
+			st = style.Of(st, ui.Animate(tr))
 		}
 		cell.Style(st)
 	}
@@ -888,6 +888,7 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 		H: s.h*bounds.H - top - bottom,
 	}
 	starts := p.restAt(rest) && tr != nil && tr.Size
+	// TODO(mygo 1.0): .Peek is not in 1.0: see docs/ui/migration.md
 	held := a.dividerHeld || tr != nil && (starts || cell.Transitioning().Peek() || a.sidebarMoving)
 	// The size a drag's hold leaves to take follows it by a frame, which
 	// the count tells (syncSize): a hold that ends at the size it began
@@ -902,7 +903,7 @@ func (a *App) paneCell(k *colors, t *Tab, p *Pane, s share, bounds ui.Rect, tr *
 			prev := suppressFadeColors.Swap(true)
 			defer suppressFadeColors.Store(prev)
 		}
-		a.paneCard(k, t, p, held).Style(ui.Style{Grow: 1})
+		a.paneCard(k, t, p, held).Style(style.Grow(1))
 	})
 }
 
@@ -954,41 +955,41 @@ func (a *App) divider(k *colors, room ui.Element, root, n *Node, s share, tr *ui
 		tCopy := ui.Transition{Animation: tr.Animation, Position: tr.Position, Size: tr.Size, Colors: tr.Colors}
 		dtr = &tCopy
 	}
-	div.Style(func() ui.Style {
+	div.Style(style.Dynamic(func() style.Attr {
 		rev := splitSig.Get()
 		cs := s
 		if rev > 0 {
 			cs = nodeShare(root, n, s)
 		}
-		var st ui.Style
+		var st style.Attr
 		if n.Vertical {
-			st = ui.Style{
-				Position: style.Absolute,
-				Left:     style.Percent(cs.x * 100),
-				Width:    style.Percent(cs.w * 100),
-				Top:      style.Percent((cs.y + cs.h*n.Ratio) * 100),
-				Height:   style.Px(gap),
-				Margin:   style.Pad(-gap/2, 0, 0, 0),
-				Cursor:   style.CursorResizeRow,
-				ZIndex:   1,
-			}
+			st = style.Of(
+				style.Position(style.Absolute),
+				style.Left(style.Percent(cs.x*100)),
+				style.Width(style.Percent(cs.w*100)),
+				style.Top(style.Percent((cs.y+cs.h*n.Ratio)*100)),
+				style.Height(gap),
+				style.Margin(-gap/2, 0, 0, 0),
+				style.Cursor(style.CursorResizeRow),
+				style.ZIndex(1),
+			)
 		} else {
-			st = ui.Style{
-				Position: style.Absolute,
-				Top:      style.Percent(cs.y * 100),
-				Height:   style.Percent(cs.h * 100),
-				Left:     style.Percent((cs.x + cs.w*n.Ratio) * 100),
-				Width:    style.Px(gap),
-				Margin:   style.Pad(0, 0, 0, -gap/2),
-				Cursor:   style.CursorResizeColumn,
-				ZIndex:   1,
-			}
+			st = style.Of(
+				style.Position(style.Absolute),
+				style.Top(style.Percent(cs.y*100)),
+				style.Height(style.Percent(cs.h*100)),
+				style.Left(style.Percent((cs.x+cs.w*n.Ratio)*100)),
+				style.Width(gap),
+				style.Margin(0, 0, 0, -gap/2),
+				style.Cursor(style.CursorResizeColumn),
+				style.ZIndex(1),
+			)
 		}
 		if dtr != nil && rev == 0 {
-			st.Transition = dtr
+			st = style.Of(st, ui.Animate(dtr))
 		}
 		return st
-	})
+	}))
 	var dragging bool
 	var lastPos ui.Point
 	div.OnPointer(func(ev ui.PointerEvent) {
@@ -1048,7 +1049,7 @@ func (a *App) divider(k *colors, room ui.Element, root, n *Node, s share, tr *ui
 func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 	focused := t.Focus == p
 	// TODO(mygo 1.0): .Radius(a.cardR(k)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := ui.Column().Key(p.ID).Style(ui.Style{Radius: a.cardR(k), Overflow: style.Clip, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	card := ui.Column().Key(p.ID).Style(style.Radius(a.cardR(k)), style.Overflow(style.Clip), style.MinWidth(0), style.MinHeight(0))
 	// With the configuration's colors, the card takes the theme's
 	// background, under its header too, and its edge the palette of that
 	// background's lightness.
@@ -1074,23 +1075,23 @@ func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 	// keeps its face.
 	switch {
 	case !glassOn() || p.ext != nil && p.ext.opaqueTiled() && p.float == nil:
-		card.Style(ui.Style{Background: bg})
+		card.Style(style.Background(bg))
 	case p.float == nil:
 		systemGlass(card, glassTint(k, focused), faceMaterial{bg})
 	}
 	if p.float == nil {
 		if k.paneBorder.A > 0 {
-			card.Style(ui.Style{BorderWidth: k.borderW(), BorderColor: border})
+			card.Style(style.BorderWidth(k.borderW()), style.BorderColor(border))
 		}
-		sh := style.Shadows{
+		sh := []style.BoxShadow{
 			{Y: 1, Blur: 2, Color: shadow},
 			{Y: 6, Blur: 22, Spread: -2, Color: shadow},
 		}
-		card.Style(ui.Style{Shadows: &sh})
+		card.Style(style.Shadow(style.BoxShadow{}, sh...))
 	}
 	if fadeColorsEnabled() {
 		tr := hoverFade
-		card.Style(ui.Style{Transition: &tr})
+		card.Style(ui.Animate(&tr))
 	}
 	hovered := false
 	card.Children(func() {
@@ -1102,9 +1103,9 @@ func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 		} else {
 			top = 6
 		}
-		body := ui.Column().Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(top, 5, 6, 5)})
+		body := ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(top, 5, 6, 5))
 		if held {
-			body.Style(ui.Style{Overflow: style.Clip})
+			body.Style(style.Overflow(style.Clip))
 		}
 		body.Children(func() {
 			if p.ext != nil {
@@ -1122,9 +1123,9 @@ func (a *App) paneCard(k *colors, t *Tab, p *Pane, held bool) ui.Element {
 			}
 			tv := terminal.View(p.term)
 			if held && p.termSize.W > 0 && p.termSize.H > 0 {
-				tv.Style(ui.Style{Width: style.Px(p.termSize.W), Height: style.Px(p.termSize.H), NoShrink: true})
+				tv.Style(style.Width(p.termSize.W), style.Height(p.termSize.H), style.NoShrink(true))
 			} else {
-				tv.Style(ui.Style{Grow: 1, MinHeight: style.Px(0)})
+				tv.Style(style.Grow(1), style.MinHeight(0))
 				if !held {
 					if b := tv.LayoutBounds(); b.W > 0 && b.H > 0 {
 						p.termSize = b
@@ -1183,7 +1184,7 @@ func (a *App) paneHeader(k *colors, t *Tab, p *Pane, focused, hovered bool) {
 	}
 	name, detail := p.label()
 	prog := p.program()
-	h := ui.Row().Style(ui.Style{Height: style.Px(headerH), Padding: style.Pad(0, 8, 0, 12), Gap: 8, Align: style.Center, MinWidth: style.Px(0)})
+	h := ui.Row().Style(style.Height(headerH), style.Padding(0, 8, 0, 12), style.Gap(8), style.Align(style.Center), style.MinWidth(0))
 	// A theme's paneHeader.background is the header's face, with the text
 	// of its lightness (docs/DSK-012-theme-shaders.md, New roles).
 	k, face, ok := themedFace(k, rolePaneHeaderBackground)
@@ -1218,10 +1219,10 @@ func (a *App) paneHeader(k *colors, t *Tab, p *Pane, focused, hovered bool) {
 	})
 	h.Children(func() {
 		programIconEl(prog.Icon, prog.Glyph, 14.5, k.text)
-		ui.Row().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: 6, Align: style.Center, Overflow: style.Clip}).Children(func() {
-			ui.Spans(titleSpans(name, 12.5, 600, k.text)).Label(name).Style(ui.Style{MaxLines: 1, Ellipsis: "…", NoShrink: true, MaxWidth: style.Percent(80)})
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
+			ui.Spans(titleSpans(name, 12.5, 600, k.text)).Label(name).Style(style.MaxLines(1), style.Ellipsis("…"), style.NoShrink(true), style.MaxWidth(style.Percent(80)))
 			if detail != "" {
-				ui.Spans(titleSpans(detail, 12.5, 500, k.text.Alpha(0.86))).Label(detail).Style(ui.Style{MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+				ui.Spans(titleSpans(detail, 12.5, 500, k.text.Alpha(0.86))).Label(detail).Style(style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 			}
 			if p.ext == nil || p.ext.badge() {
 				a.activityBadge(k, p)
@@ -1300,7 +1301,7 @@ func (a *App) paneMenu(m *ui.Menu, p *Pane) {
 
 func (a *App) paneActions(k *colors, t *Tab, p *Pane, show bool) {
 	show = show || a.asking(t, p)
-	row := ui.Row().Style(ui.Style{Gap: 2, Align: style.Center})
+	row := ui.Row().Style(style.Gap(2), style.Align(style.Center))
 	if !show {
 		return
 	}
@@ -1357,9 +1358,9 @@ func (a *App) paneRename(k *colors) {
 		return
 	}
 	var in *ui.TextInputElement
-	ui.Row().Style(ui.Style{Height: style.Px(headerH), Padding: style.Pad(0, 8, 0, 12), Gap: 8, Align: style.Center}).Children(func() {
+	ui.Row().Style(style.Height(headerH), style.Padding(0, 8, 0, 12), style.Gap(8), style.Align(style.Center)).Children(func() {
 		in = textField(k, &a.paneNameText, fieldCompact).Placeholder(p.labelName())
-		in.Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).AutoFocus()
+		in.Style(style.Grow(1), style.MinWidth(0)).AutoFocus()
 	})
 	done := func(keep bool) {
 		if keep {
@@ -1405,21 +1406,21 @@ func (a *App) reconnecting(k *colors, p *Pane) {
 	default:
 		return
 	}
-	ui.Row().Style(ui.Style{Position: style.Absolute, Top: 10, Left: style.Px(0), Right: style.Px(0), Justify: style.Center}).PassThrough().Children(func() {
+	ui.Row().Style(style.Position(style.Absolute), style.Top(10), style.Left(0), style.Right(0), style.Justify(style.Center)).PassThrough(true).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		toastShadow(ui.Row().Style(ui.Style{Gap: 10, Padding: style.Pad(8, 14, 8, 12), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k).Style(ui.Style{Align: style.Center, MaxWidth: 460}).Label(title).Children(func() {
+		toastShadow(ui.Row().Style(style.Gap(10), style.Padding(8, 14, 8, 12), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder)), k).Style(style.Align(style.Center), style.MaxWidth(460)).Label(title).Children(func() {
 			// TODO(mygo 1.0): .Radius(k.capsule(8)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(k.attention) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Width: 8, Height: 8, Radius: k.capsule(8), Background: k.attention, NoShrink: true})
-			ui.Column().Style(ui.Style{Gap: 2, MinWidth: style.Px(0)}).Children(func() {
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(k.capsule(8)), style.Background(k.attention), style.NoShrink(true))
+			ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(title).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text})
+				ui.Text(title).Style(style.FontSize(fontCallout), style.FontWeight(600), style.TextColor(k.text))
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if detail != "" {
 					// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(detail).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textFaint, LineHeight: 1.3})
+					ui.Text(detail).Style(style.FontSize(fontSubhead), style.TextColor(k.textFaint), style.LineHeight(1.3))
 				}
 			})
 		})
@@ -1434,27 +1435,27 @@ func (a *App) errText() string {
 	return a.err
 }
 
-var bannerMotion = &ui.Style{Pose: style.Pose{Y: 12}, Opacity: style.Frac(0)}
+var bannerMotion = style.Of(style.Y(12), style.Opacity(0))
 
 const bannerBottom = 18
 
 func (a *App) errorBanner(k *colors) {
 	n := a.note()
 	ui.Overlay(func() {
-		banner := ui.Row().Key("error-banner").Style(ui.Style{Position: style.Absolute, Bottom: style.Px(bannerBottom), Left: style.Px(0), Right: style.Px(0), Justify: style.Center, ZIndex: -1}).PassThrough()
+		banner := ui.Row().Key("error-banner").Style(style.Position(style.Absolute), style.Bottom(bannerBottom), style.Left(0), style.Right(0), style.Justify(style.Center), style.ZIndex(-1)).PassThrough(true)
 		if anim := motion(); anim != nil {
 			tr := exitIn(ui.Transition{Animation: *anim, Position: true, Opacity: true, Pose: true}, durExitMove)
-			banner.Style(ui.Style{Transition: &tr, Enter: bannerMotion, Exit: bannerMotion})
+			banner.Style(ui.Animate(&tr), style.Enter(bannerMotion), style.Exit(bannerMotion))
 		}
 		banner.Children(func() {
-			panel := toastShadow(ui.Row().Style(ui.Style{Gap: 10, Padding: style.Pad(8, 10, 8, 14), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k).Style(ui.Style{Align: style.Center})
+			panel := toastShadow(ui.Row().Style(style.Gap(10), style.Padding(8, 10, 8, 14), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder)), k).Style(style.Align(style.Center))
 			panel.Children(func() {
 				dot := k.danger
 				if n != nil && (n.wait || n.info) {
 					dot = k.busy
 				}
-				ui.Box().Style(ui.Style{Width: style.Px(8), Height: style.Px(8), Radius: k.capsule(8), Background: dot})
-				ui.Text(a.errText()).Style(ui.Style{FontSize: fontCallout, TextColor: k.text, MaxWidth: style.Px(520)})
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(k.capsule(8)), style.Background(dot))
+				ui.Text(a.errText()).Style(style.FontSize(fontCallout), style.TextColor(k.text), style.MaxWidth(520))
 				button := func(key string, label func(locales.Messages) string, run func()) {
 					if label != nil {
 						ui.Button(say(label)).Key(key).OnClick(func() {

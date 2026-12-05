@@ -24,13 +24,13 @@ const (
 // need: Placeholder, Grow, AutoFocus, Label.
 func textField(k *colors, value *string, size fieldSize) *ui.TextInputElement {
 	in := styledField(k, value)
-	in.Style(ui.Style{Radius: k.radius(radiusS), PlaceholderColor: k.textMuted.Alpha(0.72)})
+	in.Style(s.Radius(k.radius(radiusS)), s.PlaceholderColor(k.textMuted.Alpha(0.72)))
 	applyFieldChrome(in.Element, k, in.Focused())
 	switch size {
 	case fieldCompact:
-		in.Style(ui.Style{Height: s.Px(22), FontSize: fontBody, Padding: s.Pad(3, 6)})
+		in.Style(s.Height(22), s.FontSize(fontBody), s.Padding(3, 6))
 	default:
-		in.Style(ui.Style{Height: s.Px(28), FontSize: fontBody, Padding: s.Pad(6, 8)})
+		in.Style(s.Height(28), s.FontSize(fontBody), s.Padding(6, 8))
 	}
 	return in
 }
@@ -39,17 +39,17 @@ func textField(k *colors, value *string, size fieldSize) *ui.TextInputElement {
 // matching textField's chrome and accent focus ring.
 func multilineField(k *colors, value *string, height float32) *ui.TextAreaElement {
 	in := ui.TextAreaBase(stringSig(value))
-	in.Style(ui.Style{
-		TextColor:        k.text,
-		SelectionColor:   k.accent.Alpha(0.3),
-		CaretColor:       k.accent,
-		CaretWidth:       1.5,
-		Height:           s.Px(height),
-		FontSize:         fontBody,
-		Padding:          s.Pad(8),
-		Radius:           k.radius(radiusS),
-		PlaceholderColor: k.textMuted.Alpha(0.72),
-	})
+	in.Style(
+		s.TextColor(k.text),
+		s.SelectionColor(k.accent.Alpha(0.3)),
+		s.CaretColor(k.accent),
+		s.CaretWidth(1.5),
+		s.Height(height),
+		s.FontSize(fontBody),
+		s.Padding(8),
+		s.Radius(k.radius(radiusS)),
+		s.PlaceholderColor(k.textMuted.Alpha(0.72)),
+	)
 	applyFieldChrome(in.Element, k, in.Focused())
 	return in
 }
@@ -66,25 +66,25 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 		h, padX, gap, searchIconSize, clearBtnSize, clearIconSize = 28, 10, 6, 13, 18, 10
 	}
 	focused := ui.NewSignal(activeSearchValue == value)
-	box = ui.Row().Style(func() ui.Style {
-		st := ui.Style{
-			Height:      s.Px(h),
-			Padding:     s.Pad(0, padX),
-			Gap:         gap,
-			Align:       s.Center,
-			Radius:      k.capsule(h),
-			Background:  k.field,
-			BorderWidth: k.borderW(),
-			BorderColor: k.fieldBorder,
-		}
+	box = ui.Row().Style(s.Dynamic(func() s.Attr {
+		st := s.Of(
+			s.Height(h),
+			s.Padding(0, padX),
+			s.Gap(gap),
+			s.Align(s.Center),
+			s.Radius(k.capsule(h)),
+			s.Background(k.field),
+			s.BorderWidth(k.borderW()),
+			s.BorderColor(k.fieldBorder),
+		)
 		if focused.Get() {
-			st.BorderColor = k.accent
-			st.Shadow = s.Shadow{Spread: 3, Color: k.accent.Alpha(0.35)}
+			st = s.Of(st, s.BorderColor(k.accent))
+			st = s.Of(st, s.Shadow(s.BoxShadow{Spread: 3, Color: k.accent.Alpha(0.35)}))
 		}
 		return st
-	})
+	}))
 	box.Children(func() {
-		glyphIcon("search", searchIconSize, k.iconMuted).Style(ui.Style{NoShrink: true})
+		glyphIcon("search", searchIconSize, k.iconMuted).Style(s.NoShrink(true))
 		var sig *ui.Signal[string]
 		if onClear != nil {
 			sig = stringSig(value, func() {
@@ -95,16 +95,16 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 			sig = stringSig(value)
 		}
 		in = ui.TextInputBase(sig)
-		in.Style(ui.Style{
-			FontSize:         fontBody,
-			TextColor:        k.text,
-			PlaceholderColor: k.textMuted.Alpha(0.72),
-			Background:       s.Transparent,
-			BorderColor:      s.Transparent,
-			Padding:          s.Pad(0),
-			Grow:             1,
-			MinWidth:         s.Px(0),
-		})
+		in.Style(
+			s.FontSize(fontBody),
+			s.TextColor(k.text),
+			s.PlaceholderColor(k.textMuted.Alpha(0.72)),
+			s.Background(s.Transparent),
+			s.BorderColor(s.Transparent),
+			s.Padding(0),
+			s.Grow(1),
+			s.MinWidth(0),
+		)
 		if activeSearchValue == value {
 			in.AutoFocus()
 		}
@@ -135,26 +135,26 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 // borderlessField is a transparent, borderless text input.
 func borderlessField(k *colors, value *string) *ui.TextInputElement {
 	in := styledField(k, value)
-	in.Style(ui.Style{Background: s.Transparent, BorderColor: s.Transparent})
+	in.Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
 	return in
 }
 
 // applyFieldChrome styles the recessed bezel of a text or search field and
 // adds its macOS outer focus ring while focused.
 func applyFieldChrome(box ui.Element, k *colors, focused bool) {
-	box.Style(ui.Style{
-		Background:  k.field,
-		BorderWidth: k.borderW(),
-		BorderColor: k.fieldBorder,
-		Focused: &ui.Style{
-			BorderWidth: k.borderW(),
-			BorderColor: k.accent,
-			Shadow:      s.Shadow{Spread: 3, Color: k.accent.Alpha(0.35)},
-		},
-	})
+	box.Style(
+		s.Background(k.field),
+		s.BorderWidth(k.borderW()),
+		s.BorderColor(k.fieldBorder),
+		s.Focused(
+			s.BorderWidth(k.borderW()),
+			s.BorderColor(k.accent),
+			s.Shadow(s.BoxShadow{Spread: 3, Color: k.accent.Alpha(0.35)}),
+		),
+	)
 	fieldBevelShadow(box, k)
 	if focused {
-		box.Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.accent})
+		box.Style(s.BorderWidth(k.borderW()), s.BorderColor(k.accent))
 		fieldFocusRing(box, k)
 	}
 }
@@ -184,6 +184,6 @@ func renameKeys(in *ui.TextInputElement, text string, focused *bool, done func(k
 // styledField makes a base text input in the app's look.
 func styledField(k *colors, value *string) *ui.TextInputElement {
 	in := ui.TextInputBase(stringSig(value))
-	in.Style(ui.Style{TextColor: k.text, SelectionColor: k.accent.Alpha(0.3), CaretColor: k.accent, CaretWidth: 1.5})
+	in.Style(s.TextColor(k.text), s.SelectionColor(k.accent.Alpha(0.3)), s.CaretColor(k.accent), s.CaretWidth(1.5))
 	return in
 }

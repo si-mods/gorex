@@ -84,14 +84,14 @@ func settingsTextField(k *colors, value *string, size fieldSize, onChange func()
 			onChange()
 		}
 	}))
-	in.Style(ui.Style{
-		TextColor:        k.text,
-		SelectionColor:   k.accent.Alpha(0.3),
-		CaretColor:       k.accent,
-		CaretWidth:       1.5,
-		Radius:           k.radius(radiusS),
-		PlaceholderColor: k.textMuted.Alpha(0.72),
-	})
+	in.Style(
+		mygostyle.TextColor(k.text),
+		mygostyle.SelectionColor(k.accent.Alpha(0.3)),
+		mygostyle.CaretColor(k.accent),
+		mygostyle.CaretWidth(1.5),
+		mygostyle.Radius(k.radius(radiusS)),
+		mygostyle.PlaceholderColor(k.textMuted.Alpha(0.72)),
+	)
 	if activeSettingsFieldValue == value {
 		in.AutoFocus()
 	}
@@ -105,9 +105,9 @@ func settingsTextField(k *colors, value *string, size fieldSize, onChange func()
 	applyFieldChrome(in.Element, k, in.Focused())
 	switch size {
 	case fieldCompact:
-		in.Style(ui.Style{Height: mygostyle.Px(22), FontSize: fontBody, Padding: mygostyle.Pad(3, 6)})
+		in.Style(mygostyle.Height(22), mygostyle.FontSize(fontBody), mygostyle.Padding(3, 6))
 	default:
-		in.Style(ui.Style{Height: mygostyle.Px(28), FontSize: fontBody, Padding: mygostyle.Pad(6, 8)})
+		in.Style(mygostyle.Height(28), mygostyle.FontSize(fontBody), mygostyle.Padding(6, 8))
 	}
 	return in
 }
@@ -289,17 +289,17 @@ func (a *App) settingsView() {
 	setupMenus()
 	rootBackground(k.bgBottom)
 	wash, dark, moves := backgroundAlpha(), c.Theme().Dark, themeShaderMoves()
-	root := ui.Row().Style(ui.Style{Width: mygostyle.Fill, Height: mygostyle.Fill, Align: mygostyle.Stretch})
+	root := ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Stretch))
 	sw := windowShader(root)
 	root.Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k, wash, dark, moves, sw) }).Children(func() {
 		// The sidebar paints no face: the window's glass shows through it,
 		// and the traffic lights sit at its top on macOS.
-		ui.Column().Style(ui.Style{Width: mygostyle.Px(settingsSidebarW), NoShrink: true}).Children(func() {
+		ui.Column().Style(mygostyle.Width(settingsSidebarW), mygostyle.NoShrink(true)).Children(func() {
 			// TODO(mygo 1.0): .Height(settingsSidebarTop()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Box().Style(ui.Style{Height: mygostyle.Px(settingsSidebarTop()), NoShrink: true}).DragWindow()
-			ui.Column().Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0), Padding: mygostyle.Pad(0, 10, 10, 10), Gap: 2}).Children(func() {
+			ui.Box().Style(mygostyle.Height(settingsSidebarTop()), mygostyle.NoShrink(true)).DragWindow()
+			ui.Column().Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Padding(0, 10, 10, 10), mygostyle.Gap(2)).Children(func() {
 				a.serverCard(k)
-				ui.Box().Style(ui.Style{Height: 8, NoShrink: true})
+				ui.Box().Style(mygostyle.Height(8), mygostyle.NoShrink(true))
 				for _, s := range sections {
 					primary := s.light
 					if dark {
@@ -310,8 +310,8 @@ func (a *App) settingsView() {
 			})
 		})
 		// TODO(mygo 1.0): .Background(k.tabSep.Alpha(0.6)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: 1, NoShrink: true, Background: k.tabSep.Alpha(0.6)})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: mygostyle.Px(0)}).Children(func() {
+		ui.Box().Style(mygostyle.Width(1), mygostyle.NoShrink(true), mygostyle.Background(k.tabSep.Alpha(0.6)))
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Children(func() {
 			a.settingsTitleBar(k)
 			// The settings.json page is a code editor, which scrolls
 			// itself: it takes the scroll column's place.
@@ -319,8 +319,8 @@ func (a *App) settingsView() {
 				a.jsonSettings(k)
 				return
 			}
-			ui.ScrollView().Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0), Padding: mygostyle.Pad(4, settingsPad, settingsPad, settingsPad)}).Children(func() {
-				ui.Column().Style(ui.Style{Gap: settingsGroupGap, MaxWidth: mygostyle.Px(settingsMaxW)}).Children(func() {
+			ui.ScrollView().Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Padding(4, settingsPad, settingsPad, settingsPad)).Children(func() {
+				ui.Column().Style(mygostyle.Gap(settingsGroupGap), mygostyle.MaxWidth(settingsMaxW)).Children(func() {
 					switch settingsUI.section {
 					case "server":
 						a.serverSettings(k)
@@ -364,7 +364,7 @@ func (a *App) settingsView() {
 // colors, and could not be read over a theme of the other appearance.
 func terminalFace(k *colors, e ui.Element) {
 	if termOpaque {
-		e.Style(ui.Style{Background: k.card})
+		e.Style(mygostyle.Background(k.card))
 		return
 	}
 	bg := cardFace(k, false, false)
@@ -372,7 +372,7 @@ func terminalFace(k *colors, e ui.Element) {
 		systemGlass(e, glassTint(k, false), faceMaterial{bg})
 		return
 	}
-	e.Style(ui.Style{Background: bg})
+	e.Style(mygostyle.Background(bg))
 }
 
 // sectionTitle is the title of a settings section, as the page's header
@@ -395,8 +395,8 @@ func sectionTitle(id string) string {
 func (a *App) settingsTitleBar(k *colors) {
 	c := ui.Current()
 	bar := c.TitleBar().Peek()
-	ui.Row().Style(ui.Style{Height: mygostyle.Px(settingsHeaderH), NoShrink: true, Padding: mygostyle.Pad(0, max(bar.Right, 10), 0, settingsPad), Gap: 14, Align: mygostyle.Center}).DragWindow().Children(func() {
-		ui.Text(sectionTitle(settingsUI.section)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Grow: 1, MaxLines: 1, Ellipsis: "…"})
+	ui.Row().Style(mygostyle.Height(settingsHeaderH), mygostyle.NoShrink(true), mygostyle.Padding(0, max(bar.Right, 10), 0, settingsPad), mygostyle.Gap(14), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
+		ui.Text(sectionTitle(settingsUI.section)).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(700), mygostyle.TextColor(k.text), mygostyle.Grow(1), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 		windowControls(k, settingsUI.win)
 	})
 }
@@ -409,17 +409,17 @@ const sidebarItemH = 32
 func (a *App) sidebarItem(k *colors, id, iconName string, primary mygostyle.Color, dark bool, label string) {
 	active := settingsUI.section == id
 	tr := hoverFade
-	st := ui.Style{
-		Height:     mygostyle.Px(sidebarItemH),
-		Padding:    mygostyle.Pad(0, 10),
-		Gap:        10,
-		Align:      mygostyle.Center,
-		Radius:     pillRadius(k, sidebarItemH, k.radius(radiusM)),
-		Cursor:     mygostyle.CursorPointer,
-		Transition: &tr,
-	}
+	st := mygostyle.Of(
+		mygostyle.Height(sidebarItemH),
+		mygostyle.Padding(0, 10),
+		mygostyle.Gap(10),
+		mygostyle.Align(mygostyle.Center),
+		mygostyle.Radius(pillRadius(k, sidebarItemH, k.radius(radiusM))),
+		mygostyle.Cursor(mygostyle.CursorPointer),
+		ui.Animate(&tr),
+	)
 	if !active {
-		st.Hover = &ui.Style{Background: hoverFace(k)}
+		st = mygostyle.Of(st, mygostyle.Hover(mygostyle.Background(hoverFace(k))))
 	}
 	rowHover := ui.NewSignal(false)
 	e := ui.Row().Key(id).Style(st).Role(ui.RoleTab).AccessSelected(active).Label(label)
@@ -441,7 +441,7 @@ func (a *App) sidebarItem(k *colors, id, iconName string, primary mygostyle.Colo
 			HoveredSig: rowHover,
 			NoMotion:   prefs.NoIconMotion || prefs.Animation == "off",
 		})
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+		ui.Text(label).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(500), mygostyle.TextColor(k.text), mygostyle.MaxLines(1))
 	})
 }
 
@@ -475,22 +475,22 @@ func (a *App) serverCard(k *colors) {
 	label, dot, _ := a.serverState(k)
 	active := settingsUI.section == "server"
 	tr := hoverFade
-	st := ui.Style{
-		Gap:         10,
-		Padding:     mygostyle.Pad(8, 10),
-		Radius:      k.radius(radiusXL),
-		Align:       mygostyle.Center,
-		NoShrink:    true,
-		Cursor:      mygostyle.CursorPointer,
-		Background:  k.card,
-		BorderWidth: 1,
-		BorderColor: k.cardBorder,
-		Transition:  &tr,
-		Hover:       &ui.Style{Background: k.cardFocused},
-	}
+	st := mygostyle.Of(
+		mygostyle.Gap(10),
+		mygostyle.Padding(8, 10),
+		mygostyle.Radius(k.radius(radiusXL)),
+		mygostyle.Align(mygostyle.Center),
+		mygostyle.NoShrink(true),
+		mygostyle.Cursor(mygostyle.CursorPointer),
+		mygostyle.Background(k.card),
+		mygostyle.BorderWidth(1),
+		mygostyle.BorderColor(k.cardBorder),
+		ui.Animate(&tr),
+		mygostyle.Hover(mygostyle.Background(k.cardFocused)),
+	)
 	if active {
-		st.Background = k.cardFocused
-		st.BorderColor = k.accent.Alpha(0.55)
+		st = mygostyle.Of(st, mygostyle.Background(k.cardFocused))
+		st = mygostyle.Of(st, mygostyle.BorderColor(k.accent.Alpha(0.55)))
 	}
 	e := ui.Row().Key("server").Style(st).Role(ui.RoleTab).AccessSelected(active).Label(locales.SettingsServerCard() + ", " + label)
 	e.OnClick(func() {
@@ -498,16 +498,16 @@ func (a *App) serverCard(k *colors) {
 		settingsInvalidate()
 	})
 	e.Children(func() {
-		ui.Image(func() ui.ImageSource { return appIcon() }).Style(ui.Style{Width: 34, Height: 34, NoShrink: true})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: mygostyle.Px(0), Gap: 2}).Children(func() {
+		ui.Image(func() ui.ImageSource { return appIcon() }).Style(mygostyle.Width(34), mygostyle.Height(34), mygostyle.NoShrink(true))
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SettingsServerCard()).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
-			ui.Row().Style(ui.Style{Gap: 6, Align: mygostyle.Center}).Children(func() {
+			ui.Text(locales.SettingsServerCard()).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(600), mygostyle.TextColor(k.text), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
+			ui.Row().Style(mygostyle.Gap(6), mygostyle.Align(mygostyle.Center)).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(dot) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: dot, NoShrink: true})
+				ui.Box().Style(mygostyle.Width(7), mygostyle.Height(7), mygostyle.Radius(k.capsule(7)), mygostyle.Background(dot), mygostyle.NoShrink(true))
 				// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(label).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", MinWidth: mygostyle.Px(0)})
+				ui.Text(label).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"), mygostyle.MinWidth(0))
 			})
 		})
 	})
@@ -535,25 +535,25 @@ func (a *App) serverSettings(k *colors) {
 func (a *App) serverGroup(k *colors, name, glyph, sub, label string, dot mygostyle.Color, h rex.HostInfo) {
 	settingsGroup(k, "", "", "", func() {
 		groupRow(k, nil).Children(func() {
-			ui.Row().Style(ui.Style{Gap: 12, Align: mygostyle.Center}).Children(func() {
+			ui.Row().Style(mygostyle.Gap(12), mygostyle.Align(mygostyle.Center)).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Box().Style(ui.Style{Width: 44, Height: 44, Radius: k.radius(radiusL), Background: k.hover, Align: mygostyle.Center, Justify: mygostyle.Center, NoShrink: true}).Children(func() {
+				ui.Box().Style(mygostyle.Width(44), mygostyle.Height(44), mygostyle.Radius(k.radius(radiusL)), mygostyle.Background(k.hover), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.NoShrink(true)).Children(func() {
 					glyphIcon(glyph, 26, k.text)
 				})
-				ui.Column().Style(ui.Style{Grow: 1, MinWidth: mygostyle.Px(0), Gap: 2}).Children(func() {
+				ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(name).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+					ui.Text(name).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(700), mygostyle.TextColor(k.text), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 					// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(sub).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…"})
+					ui.Text(sub).Style(mygostyle.FontSize(fontSubhead), mygostyle.TextColor(k.textFaint), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 				})
 				// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(dot.Alpha(0.14)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Row().Style(ui.Style{Gap: 6, Padding: mygostyle.Pad(4, 10), Radius: k.radius(radiusL), Align: mygostyle.Center, NoShrink: true, Background: dot.Alpha(0.14)}).Children(func() {
+				ui.Row().Style(mygostyle.Gap(6), mygostyle.Padding(4, 10), mygostyle.Radius(k.radius(radiusL)), mygostyle.Align(mygostyle.Center), mygostyle.NoShrink(true), mygostyle.Background(dot.Alpha(0.14))).Children(func() {
 					// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: dot})
+					ui.Box().Style(mygostyle.Width(7), mygostyle.Height(7), mygostyle.Radius(k.capsule(7)), mygostyle.Background(dot))
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(label).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.text, MaxLines: 1})
+					ui.Text(label).Style(mygostyle.FontSize(fontSubhead), mygostyle.FontWeight(600), mygostyle.TextColor(k.text), mygostyle.MaxLines(1))
 				})
 			})
 		})
@@ -574,11 +574,11 @@ func factRow(k *colors, label, value string) {
 		return
 	}
 	groupRow(k, label).Children(func() {
-		ui.Row().Style(ui.Style{Gap: 16, Align: mygostyle.Center}).Children(func() {
+		ui.Row().Style(mygostyle.Gap(16), mygostyle.Align(mygostyle.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, NoShrink: true})
+			ui.Text(label).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(500), mygostyle.TextColor(k.text), mygostyle.NoShrink(true))
 			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(value).Style(ui.Style{FontSize: fontBody, TextColor: k.textFaint, Grow: 1, MinWidth: mygostyle.Px(0), TextAlign: mygostyle.End, MaxLines: 1, Ellipsis: "…"}).Selectable()
+			ui.Text(value).Style(mygostyle.FontSize(fontBody), mygostyle.TextColor(k.textFaint), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.TextAlign(mygostyle.End), mygostyle.MaxLines(1), mygostyle.Ellipsis("…")).Selectable()
 		})
 	})
 }
@@ -590,13 +590,13 @@ var groupRows atomic.Int32
 // settingsGroup is a group of rows on one card, with an optional label
 // and note above it, and an optional footnote under it.
 func settingsGroup(k *colors, label, note, foot string, body func()) {
-	ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+	ui.Column().Style(mygostyle.Gap(6)).Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if label != "" || note != "" {
-			ui.Column().Style(ui.Style{Gap: 2, Padding: mygostyle.Pad(0, 14)}).Children(func() {
+			ui.Column().Style(mygostyle.Gap(2), mygostyle.Padding(0, 14)).Children(func() {
 				if label != "" {
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(label).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.text})
+					ui.Text(label).Style(mygostyle.FontSize(fontSubhead), mygostyle.FontWeight(600), mygostyle.TextColor(k.text))
 				}
 				if note != "" {
 					rowHint(k, note)
@@ -605,17 +605,17 @@ func settingsGroup(k *colors, label, note, foot string, body func()) {
 		}
 		saved := groupRows.Swap(0)
 		defer groupRows.Store(saved)
-		ui.Column().Style(ui.Style{Gap: 2}).Children(func() {
+		ui.Column().Style(mygostyle.Gap(2)).Children(func() {
 			// A group has the face of the main window's terminals.
 			// TODO(mygo 1.0): .Radius(k.radius(radiusXL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Border(k.cardBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			group := raisedShadow(ui.Column().Style(ui.Style{Radius: k.radius(radiusXL), Overflow: mygostyle.Clip, BorderWidth: 1, BorderColor: k.cardBorder}), k)
+			group := raisedShadow(ui.Column().Style(mygostyle.Radius(k.radius(radiusXL)), mygostyle.Overflow(mygostyle.Clip), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.cardBorder)), k)
 			terminalFace(k, group)
 			group.Children(body)
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if foot != "" {
 				// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(foot).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, LineHeight: 1.4, MaxWidth: mygostyle.Px(settingsHintW), Padding: mygostyle.Pad(0, 14)})
+				ui.Text(foot).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.LineHeight(1.4), mygostyle.MaxWidth(settingsHintW), mygostyle.Padding(0, 14))
 			}
 		})
 	})
@@ -625,9 +625,9 @@ func settingsGroup(k *colors, label, note, foot string, body func()) {
 // above it but the first, and its content laid out by the caller.
 func groupRow(k *colors, key any) ui.Element {
 	if groupRows.Add(1) > 1 {
-		ui.Box().Style(ui.Style{Height: 0.5, Margin: mygostyle.Pad(0, 0, 0, 14), NoShrink: true, Background: k.tabSep})
+		ui.Box().Style(mygostyle.Height(0.5), mygostyle.Margin(0, 0, 0, 14), mygostyle.NoShrink(true), mygostyle.Background(k.tabSep))
 	}
-	col := ui.Column().Style(ui.Style{MinHeight: 44, Padding: mygostyle.Pad(12, 14), Gap: 4, Justify: mygostyle.Center})
+	col := ui.Column().Style(mygostyle.MinHeight(44), mygostyle.Padding(12, 14), mygostyle.Gap(4), mygostyle.Justify(mygostyle.Center))
 	if key != nil {
 		col = col.Key(key)
 	}
@@ -640,19 +640,19 @@ func rowHint(k *colors, hint string) {
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if hint != "" {
 		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(hint).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, LineHeight: 1.4, MaxWidth: mygostyle.Px(settingsHintW)})
+		ui.Text(hint).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.LineHeight(1.4), mygostyle.MaxWidth(settingsHintW))
 	}
 }
 
 // rowLine is a row's first line: its title at the left and its controls
 // at the right, centered on one line.
 func rowLine(k *colors, label string, control func()) {
-	ui.Row().Style(ui.Style{Gap: 16, Align: mygostyle.Center}).Children(func() {
+	ui.Row().Style(mygostyle.Gap(16), mygostyle.Align(mygostyle.Center)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, Grow: 1, MinWidth: mygostyle.Px(0)})
+		ui.Text(label).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(500), mygostyle.TextColor(k.text), mygostyle.Grow(1), mygostyle.MinWidth(0))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if control != nil {
-			ui.Row().Style(ui.Style{Gap: 8, Align: mygostyle.Center, NoShrink: true}).Children(control)
+			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.NoShrink(true)).Children(control)
 		}
 	})
 }
@@ -681,17 +681,17 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 	c := ui.Current()
 	t := c.Theme()
 	parts := ui.SegmentedBase(intSig(selected, onChange))
-	track := parts.Group.Style(ui.Style{
-		Direction:   mygostyle.Horizontal,
-		Align:       mygostyle.Stretch,
-		Padding:     mygostyle.Pad(2),
-		Gap:         2,
-		Radius:      t.Radius,
-		Background:  mygostyle.Palette.Surface,
-		BorderWidth: k.borderW(),
-		BorderColor: mygostyle.Palette.Border,
-		NoShrink:    true,
-	}).Label(label)
+	track := parts.Group.Style(
+		mygostyle.Direction(mygostyle.Horizontal),
+		mygostyle.Align(mygostyle.Stretch),
+		mygostyle.Padding(2),
+		mygostyle.Gap(2),
+		mygostyle.Radius(t.Radius),
+		mygostyle.Background(mygostyle.Palette.Surface),
+		mygostyle.BorderWidth(k.borderW()),
+		mygostyle.BorderColor(mygostyle.Palette.Border),
+		mygostyle.NoShrink(true),
+	).Label(label)
 	segRadius := max(t.Radius-2, 0)
 	var customFG mygostyle.Color
 	if k.segmentedFace.A > 0 {
@@ -701,18 +701,18 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 	track.Children(func() {
 		for i, opt := range opts {
 			chosen := i == *selected
-			segStyle := ui.Style{
-				Direction: mygostyle.Horizontal,
-				Padding:   mygostyle.Pad(4, 10),
-				Gap:       4,
-				Radius:    segRadius,
-				Align:     mygostyle.Center,
-				Cursor:    mygostyle.CursorPointer,
-			}
+			segStyle := mygostyle.Of(
+				mygostyle.Direction(mygostyle.Horizontal),
+				mygostyle.Padding(4, 10),
+				mygostyle.Gap(4),
+				mygostyle.Radius(segRadius),
+				mygostyle.Align(mygostyle.Center),
+				mygostyle.Cursor(mygostyle.CursorPointer),
+			)
 			if chosen {
-				segStyle.Background = mygostyle.Palette.SurfacePressed
+				segStyle = mygostyle.Of(segStyle, mygostyle.Background(mygostyle.Palette.SurfacePressed))
 			} else {
-				segStyle.Hover = &ui.Style{Background: mygostyle.Palette.SurfaceHover}
+				segStyle = mygostyle.Of(segStyle, mygostyle.Hover(mygostyle.Background(mygostyle.Palette.SurfaceHover)))
 			}
 			s := parts.Segment().Style(segStyle).Label(opt.label)
 			if chosen {
@@ -729,8 +729,8 @@ func iconSegmented(k *colors, selected *int, label string, onChange func(), opts
 				weight = 600
 			}
 			s.Children(func() {
-				glyphIconWith(opt.icon, 15, fg, true).Style(ui.Style{NoShrink: true})
-				ui.Text(opt.label).Style(ui.Style{MaxLines: 1, TextColor: fg, FontWeight: weight})
+				glyphIconWith(opt.icon, 15, fg, true).Style(mygostyle.NoShrink(true))
+				ui.Text(opt.label).Style(mygostyle.MaxLines(1), mygostyle.TextColor(fg), mygostyle.FontWeight(weight))
 			})
 		}
 	})
@@ -809,7 +809,7 @@ func (a *App) appearanceText(k *colors) {
 	size := float64(termFont.Size)
 	hint := locales.SettingsTextSizeHint(float64(ghosttyRaw.fontSize(0)), float64(defaultFontSize))
 	settingRow(k, locales.SettingsTextSize(), hint, func() {
-		ui.Text(locales.SettingsTextSizeValue(size)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted})
+		ui.Text(locales.SettingsTextSizeValue(size)).Style(mygostyle.FontSize(fontBody), mygostyle.TextColor(k.textMuted))
 		ui.Stepper(floatSig(&size, func() {
 			a.setFontSize(float32(size))
 			settingsInvalidate()
@@ -833,7 +833,7 @@ func (a *App) appearanceText(k *colors) {
 		ui.Select(stringSig(&lang, func() {
 			a.setLanguage(tags[slices.Index(names, lang)])
 			settingsInvalidate()
-		}), names).Label(locales.SettingsLanguage()).Style(ui.Style{Width: 160})
+		}), names).Label(locales.SettingsLanguage()).Style(mygostyle.Width(160))
 	})
 }
 
@@ -857,11 +857,11 @@ func (a *App) appearanceGlass(k *colors) {
 	})
 	opacity := float64(termOpacity())
 	settingRow(k, locales.SettingsTermOpacity(), locales.SettingsTermOpacityHint(), func() {
-		ui.Text(locales.SettingsTermOpacityValue(opacity)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted})
+		ui.Text(locales.SettingsTermOpacityValue(opacity)).Style(mygostyle.FontSize(fontBody), mygostyle.TextColor(k.textMuted))
 		ui.StepSlider(floatSig(&opacity, func() {
 			a.setWindowPref(func(s *settings) { s.TermOpacity = float32(opacity) })
 			settingsInvalidate()
-		}), minTermOpacity, maxTermOpacity, 0.1).Label(locales.SettingsTermOpacity()).Style(ui.Style{Width: 160}).Disabled(!glassy)
+		}), minTermOpacity, maxTermOpacity, 0.1).Label(locales.SettingsTermOpacity()).Style(mygostyle.Width(160)).Disabled(!glassy)
 	})
 	badge := !prefs.HideDockBadge
 	if badgeSupported {
@@ -1028,10 +1028,10 @@ func (a *App) jsonSettings(k *colors) {
 	if settingsFileStale.Swap(false) {
 		syncSettingsJSONEditor()
 	}
-	ui.Column().Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0)}).Children(func() {
-		ui.Row().Style(ui.Style{NoShrink: true, Padding: mygostyle.Pad(10, settingsPad), Gap: 10, Align: mygostyle.Center}).Children(func() {
+	ui.Column().Style(mygostyle.Grow(1), mygostyle.MinHeight(0)).Children(func() {
+		ui.Row().Style(mygostyle.NoShrink(true), mygostyle.Padding(10, settingsPad), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SettingsJSONHint()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Grow: 1, MinWidth: mygostyle.Px(0), MaxLines: 1})
+			ui.Text(locales.SettingsJSONHint()).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MaxLines(1))
 			status, statusColor := "", k.textFaint
 			switch {
 			case j.conflict:
@@ -1047,7 +1047,7 @@ func (a *App) jsonSettings(k *colors) {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if status != "" {
 				// TODO(mygo 1.0): .TextColor(statusColor) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(status).Style(ui.Style{FontSize: fontSubhead, TextColor: statusColor, NoShrink: true, MaxLines: 1})
+				ui.Text(status).Style(mygostyle.FontSize(fontSubhead), mygostyle.TextColor(statusColor), mygostyle.NoShrink(true), mygostyle.MaxLines(1))
 			}
 			ui.Button(locales.SettingsJSONRevert()).OnClick(func() {
 				a.revertSettingsJSON()
@@ -1058,14 +1058,14 @@ func (a *App) jsonSettings(k *colors) {
 				settingsInvalidate()
 			})
 		})
-		ui.Box().Style(ui.Style{Height: 0.5, NoShrink: true, Background: k.tabSep})
+		ui.Box().Style(mygostyle.Height(0.5), mygostyle.NoShrink(true), mygostyle.Background(k.tabSep))
 		// Use a fresh editor.State sharing j.st.Buffer on each mount so
 		// ui.Dynamic's deferred OnCleanup from the previous mount cannot
 		// clobber the newly mounted editor's root/rows.
 		editor.View(&editor.State{
 			Buffer: j.st.Buffer,
 			Label:  locales.SettingsJSON(),
-		}).Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0), Width: mygostyle.Fill, Height: mygostyle.Fill})
+		}).Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
 	})
 }
 
@@ -1092,7 +1092,7 @@ func (a *App) terminalSettings(k *colors) {
 					}
 				})
 				settingsInvalidate()
-			}), fonts).Label(locales.SettingsFont()).Style(ui.Style{Width: 220})
+			}), fonts).Label(locales.SettingsFont()).Style(mygostyle.Width(220))
 		})
 		groupRow(k, nil).Children(func() { a.fontPreview(k) })
 	})
@@ -1167,7 +1167,7 @@ func (a *App) contrastSettings(k *colors) {
 			v := values[slices.Index(names, name)]
 			a.setPref(func(s *settings) { s.TermMinContrast = v })
 			settingsInvalidate()
-		}), names).Label(locales.SettingsMinContrast()).Style(ui.Style{Width: 220})
+		}), names).Label(locales.SettingsMinContrast()).Style(mygostyle.Width(220))
 	})
 }
 
@@ -1188,11 +1188,11 @@ func (a *App) fontPreview(k *colors) {
 	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(th.Background) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.cardBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	ui.Column().Style(ui.Style{Padding: mygostyle.Pad(12, 14), Radius: k.radius(radiusM), Gap: 2, Background: th.Background, BorderWidth: 1, BorderColor: k.cardBorder}).Children(func() {
+	ui.Column().Style(mygostyle.Padding(12, 14), mygostyle.Radius(k.radius(radiusM)), mygostyle.Gap(2), mygostyle.Background(th.Background), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.cardBorder)).Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range []string{"The quick brown fox jumps over the lazy dog", "0123456789 {}[]() => != <= ~/gorex $"} {
 			// TODO(mygo 1.0): .TextColor(th.Foreground) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(line).Style(ui.Style{Font: family, FontSize: termFont.Size, TextColor: th.Foreground})
+			ui.Text(line).Style(mygostyle.Font(family), mygostyle.FontSize(termFont.Size), mygostyle.TextColor(th.Foreground))
 		}
 	})
 }
@@ -1221,22 +1221,22 @@ func (a *App) themeSettings(k *colors) {
 	// pick is a theme's card: a swatch of its colors, its name, and the
 	// ring of the chosen one.
 	pick := func(id, name, sub string, th *terminal.Theme, chosen bool, set string) {
-		cardStyle := ui.Style{
-			Grow:        1,
-			Width:       mygostyle.Px(0),
-			MinWidth:    mygostyle.Px(0),
-			Gap:         6,
-			Padding:     mygostyle.Pad(6, 6, 8, 6),
-			Radius:      k.radius(radiusXL),
-			Cursor:      mygostyle.CursorPointer,
-			Background:  k.card,
-			BorderWidth: 2,
-			BorderColor: mygostyle.Transparent,
-		}
+		cardStyle := mygostyle.Of(
+			mygostyle.Grow(1),
+			mygostyle.Width(0),
+			mygostyle.MinWidth(0),
+			mygostyle.Gap(6),
+			mygostyle.Padding(6, 6, 8, 6),
+			mygostyle.Radius(k.radius(radiusXL)),
+			mygostyle.Cursor(mygostyle.CursorPointer),
+			mygostyle.Background(k.card),
+			mygostyle.BorderWidth(2),
+			mygostyle.BorderColor(mygostyle.Transparent),
+		)
 		if chosen {
-			cardStyle.BorderColor = k.accent
+			cardStyle = mygostyle.Of(cardStyle, mygostyle.BorderColor(k.accent))
 		} else {
-			cardStyle.Hover = &ui.Style{Background: k.cardFocused}
+			cardStyle = mygostyle.Of(cardStyle, mygostyle.Hover(mygostyle.Background(k.cardFocused)))
 		}
 		card := ui.Column().Key(id).Style(cardStyle).Role(ui.RoleButton).AccessSelected(chosen).Label(name)
 		card.OnClick(func() {
@@ -1247,28 +1247,28 @@ func (a *App) themeSettings(k *colors) {
 			// TODO(mygo 1.0): .Radius(concentric(k.radius(radiusXL), 2+6)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(th.Background) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Border(k.cardBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Column().Style(ui.Style{Height: 76, Padding: mygostyle.Pad(10, 12), Gap: 8, Radius: concentric(k.radius(radiusXL), 2+6), Background: th.Background, BorderWidth: 1, BorderColor: k.cardBorder}).Children(func() {
-				ui.Row().Style(ui.Style{Align: mygostyle.Center}).Children(func() {
+			ui.Column().Style(mygostyle.Height(76), mygostyle.Padding(10, 12), mygostyle.Gap(8), mygostyle.Radius(concentric(k.radius(radiusXL), 2+6)), mygostyle.Background(th.Background), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.cardBorder)).Children(func() {
+				ui.Row().Style(mygostyle.Align(mygostyle.Center)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(th.Foreground) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text("Aa").Style(ui.Style{Font: monoFamily(), FontSize: fontTitle, FontWeight: 700, TextColor: th.Foreground, Grow: 1})
+					ui.Text("Aa").Style(mygostyle.Font(monoFamily()), mygostyle.FontSize(fontTitle), mygostyle.FontWeight(700), mygostyle.TextColor(th.Foreground), mygostyle.Grow(1))
 					if chosen {
 						glyphIcon("check", 15, k.accent)
 					}
 				})
-				ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
+				ui.Row().Style(mygostyle.Gap(6)).Children(func() {
 					for _, i := range []int{1, 2, 4, 5} {
 						// TODO(mygo 1.0): .Radius(k.capsule(12)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 						// TODO(mygo 1.0): .Background(th.Palette[i]) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Box().Style(ui.Style{Width: 12, Height: 12, Radius: k.capsule(12), Background: th.Palette[i]})
+						ui.Box().Style(mygostyle.Width(12), mygostyle.Height(12), mygostyle.Radius(k.capsule(12)), mygostyle.Background(th.Palette[i]))
 					}
 				})
 			})
-			ui.Column().Style(ui.Style{Padding: mygostyle.Pad(0, 4), Gap: 2}).Children(func() {
+			ui.Column().Style(mygostyle.Padding(0, 4), mygostyle.Gap(2)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(name).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+				ui.Text(name).Style(mygostyle.FontSize(fontCallout), mygostyle.FontWeight(600), mygostyle.TextColor(k.text), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 				if sub != "" {
 					// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(sub).Style(ui.Style{FontSize: fontCaption, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…"})
+					ui.Text(sub).Style(mygostyle.FontSize(fontCaption), mygostyle.TextColor(k.textFaint), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 				}
 			})
 		})
@@ -1296,14 +1296,14 @@ func (a *App) themeSettings(k *colors) {
 		emptyMenu(k, "themes-empty", locales.SettingsThemeNoMatch(settingsUI.themeQuery))
 	}
 	shown := append([]string{""}, names[:min(len(names), maxThemes)]...)
-	ui.Column().Style(ui.Style{Gap: 10}).Children(func() {
+	ui.Column().Style(mygostyle.Gap(10)).Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for row := 0; row < len(shown); row += themeColumns {
-			ui.Row().Key(row).Style(ui.Style{Gap: 10, Align: mygostyle.Stretch}).Children(func() {
+			ui.Row().Key(row).Style(mygostyle.Gap(10), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 				for i := row; i < row+themeColumns; i++ {
 					switch {
 					case i >= len(shown):
-						ui.Box().Style(ui.Style{Grow: 1, Width: mygostyle.Px(0), MinWidth: mygostyle.Px(0)}) // the row's empty places
+						ui.Box().Style(mygostyle.Grow(1), mygostyle.Width(0), mygostyle.MinWidth(0)) // the row's empty places
 					case i == 0:
 						pick("follow", locales.SettingsFollowGhostty(), sub, termLight, prefs.TermTheme == "", "")
 					default:
@@ -1317,7 +1317,7 @@ func (a *App) themeSettings(k *colors) {
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(names) > maxThemes {
 		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.SettingsMoreThemes(len(names) - maxThemes)).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, Padding: mygostyle.Pad(0, 14)})
+		ui.Text(locales.SettingsMoreThemes(len(names)-maxThemes)).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.Padding(0, 14))
 	}
 }
 
@@ -1430,9 +1430,9 @@ func (a *App) keyboardSettings(k *colors) {
 			}
 		}
 	}
-	ui.Row().Style(ui.Style{Gap: 16, Align: mygostyle.Center, Padding: mygostyle.Pad(0, 0, 0, 14)}).Children(func() {
+	ui.Row().Style(mygostyle.Gap(16), mygostyle.Align(mygostyle.Center), mygostyle.Padding(0, 0, 0, 14)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.SettingsKeyboardNote()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, LineHeight: 1.4, Grow: 1, MinWidth: mygostyle.Px(0)})
+		ui.Text(locales.SettingsKeyboardNote()).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint), mygostyle.LineHeight(1.4), mygostyle.Grow(1), mygostyle.MinWidth(0))
 		resetAllButton(a, hasOverrides)
 	})
 	for _, g := range groups {
@@ -1447,10 +1447,10 @@ func (a *App) keyboardSettings(k *colors) {
 func (a *App) shortcutSettingRow(k *colors, key any, r shortcutRow) {
 	editable := r.Command != nil && !blockedFromClient(r.Command.ID)
 	recording := editable && shortcutsUI.recording == r.Command
-	groupRow(k, key).Style(ui.Style{MinHeight: 44, Padding: mygostyle.Pad(8, 14)}).Children(func() {
-		ui.Row().Style(ui.Style{Gap: 12, Align: mygostyle.Center}).Children(func() {
+	groupRow(k, key).Style(mygostyle.MinHeight(44), mygostyle.Padding(8, 14)).Children(func() {
+		ui.Row().Style(mygostyle.Gap(12), mygostyle.Align(mygostyle.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(r.Title).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, Grow: 1, MinWidth: mygostyle.Px(0), MaxLines: 1, Ellipsis: "…"})
+			ui.Text(r.Title).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(500), mygostyle.TextColor(k.text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 			if r.Command != nil && r.Overridden {
 				// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
 				iconButton(k, "rotate-ccw", locales.SettingsReset()+" "+r.Title, shortcutPillH, 13).Tooltip(locales.SettingsReset()).OnClick(func() {
@@ -1462,7 +1462,7 @@ func (a *App) shortcutSettingRow(k *colors, key any, r shortcutRow) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if recording && shortcutsUI.err != "" {
 			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(shortcutsUI.err).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.4})
+			ui.Text(shortcutsUI.err).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.danger), mygostyle.LineHeight(1.4))
 		}
 	})
 }
@@ -1472,9 +1472,9 @@ func (a *App) shortcutPill(k *colors, r shortcutRow, editable, recording bool) {
 	if !editable {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusS)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Key("pill").Style(ui.Style{Width: mygostyle.Px(shortcutPillW), Height: mygostyle.Px(shortcutPillH), Padding: mygostyle.Pad(0, 10), Radius: k.radius(radiusS), Align: mygostyle.Center, Justify: mygostyle.Center, NoShrink: true, Background: k.hover}).Children(func() {
+		ui.Box().Key("pill").Style(mygostyle.Width(shortcutPillW), mygostyle.Height(shortcutPillH), mygostyle.Padding(0, 10), mygostyle.Radius(k.radius(radiusS)), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.NoShrink(true), mygostyle.Background(k.hover)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(r.Keys).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…"})
+			ui.Text(r.Keys).Style(mygostyle.FontSize(fontSubhead), mygostyle.FontWeight(500), mygostyle.TextColor(k.textMuted), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 		})
 		return
 	}
@@ -1482,20 +1482,20 @@ func (a *App) shortcutPill(k *colors, r shortcutRow, editable, recording bool) {
 	if recording {
 		label = locales.SettingsPressShortcut(r.Title)
 	}
-	pillStyle := ui.Style{
-		Width:    mygostyle.Px(shortcutPillW),
-		Height:   mygostyle.Px(shortcutPillH),
-		Padding:  mygostyle.Pad(0, 10),
-		Justify:  mygostyle.Center,
-		NoShrink: true,
-	}
+	pillStyle := mygostyle.Of(
+		mygostyle.Width(shortcutPillW),
+		mygostyle.Height(shortcutPillH),
+		mygostyle.Padding(0, 10),
+		mygostyle.Justify(mygostyle.Center),
+		mygostyle.NoShrink(true),
+	)
 	if recording {
-		pillStyle.Background = k.panelSel
-		pillStyle.BorderWidth = k.borderW()
-		pillStyle.BorderColor = k.accent
+		pillStyle = mygostyle.Of(pillStyle, mygostyle.Background(k.panelSel))
+		pillStyle = mygostyle.Of(pillStyle, mygostyle.BorderWidth(k.borderW()))
+		pillStyle = mygostyle.Of(pillStyle, mygostyle.BorderColor(k.accent))
 	} else {
-		pillStyle.BorderColor = mygostyle.Transparent
-		pillStyle.Hover = &ui.Style{Background: k.fieldBorder}
+		pillStyle = mygostyle.Of(pillStyle, mygostyle.BorderColor(mygostyle.Transparent))
+		pillStyle = mygostyle.Of(pillStyle, mygostyle.Hover(mygostyle.Background(k.fieldBorder)))
 	}
 	pill := chipButton(k, label, k.radius(radiusS), k.surfacePressed).Style(pillStyle)
 	pill.OnClick(func() {
@@ -1509,11 +1509,11 @@ func (a *App) shortcutPill(k *colors, r shortcutRow, editable, recording bool) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if recording {
 			// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.SettingsShortcutsRecording()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.accent, MaxLines: 1, Ellipsis: "…"})
+			ui.Text(locales.SettingsShortcutsRecording()).Style(mygostyle.FontSize(fontSubhead), mygostyle.FontWeight(600), mygostyle.TextColor(k.accent), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 			return
 		}
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(r.Keys).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+		ui.Text(r.Keys).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(600), mygostyle.TextColor(k.text), mygostyle.MaxLines(1), mygostyle.Ellipsis("…"))
 	})
 }
 
@@ -1531,7 +1531,7 @@ func (a *App) aboutSettings(k *colors) {
 				})
 			} else {
 				// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.SettingsUpdatesOff()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint})
+				ui.Text(locales.SettingsUpdatesOff()).Style(mygostyle.FontSize(fontFootnote), mygostyle.TextColor(k.textFaint))
 			}
 		})
 		settingRow(k, locales.SettingsFile(), settingsPath(), nil)

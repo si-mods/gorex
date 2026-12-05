@@ -243,10 +243,10 @@ func qrImage(s string) ui.ImageSource {
 // inside the panel's corner radius.
 func pairQRCode(img ui.ImageSource, label string) {
 	k := colorsOf()
-	ui.Row().Style(ui.Style{Justify: style.Center, Margin: style.Pad(2, 0, 2, 0)}).Children(func() {
+	ui.Row().Style(style.Justify(style.Center), style.Margin(2, 0, 2, 0)).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Column().Style(ui.Style{Padding: style.Pad(10), Radius: k.radius(radiusL), Background: style.RGB(255, 255, 255)}).Children(func() {
-			ui.Image(func() ui.ImageSource { return img }).Style(ui.Style{Width: 208, Height: 208}).Label(label)
+		ui.Column().Style(style.Padding(10), style.Radius(k.radius(radiusL)), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			ui.Image(func() ui.ImageSource { return img }).Style(style.Width(208), style.Height(208)).Label(label)
 		})
 	})
 }
@@ -270,8 +270,8 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 		dialogEnter(backdrop, panel)
 		// The backdrop dims the window; the glass is the panel's, as in
 		// the other sheets over the app.
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
-		dialogPanel(panel, k, 360).Style(ui.Style{Gap: 14}).Role(ui.RoleDialog).Label(title)
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Center), style.Background(k.backdrop))
+		dialogPanel(panel, k, 360).Style(style.Gap(14)).Role(ui.RoleDialog).Label(title)
 		// Rex Go pairing uses a calm 3-step flow:
 		// 1. Scan QR -> 2. Confirm fingerprint & Approve -> 3. Paired.
 		if page.rexGo && len(remoteUI.st.Pending) > 0 && !page.showQR {
@@ -283,7 +283,7 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 			return
 		}
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
+		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text))
 		// A listener with a web link offers both codes: this address's,
 		// for Rex, and the page's, for a browser on the same network.
 		// A Rex Go QR dialog offers the off-LAN relay address by default,
@@ -308,18 +308,18 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 		switch {
 		case page.loading:
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsRexQRLoading()).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Text(locales.HostsRexQRLoading()).Style(style.FontSize(fontBody), style.TextColor(k.textMuted), style.LineHeight(1.35))
 		case web && page.tab == 1:
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsPairWebHint(rexapi.WebOrigin)).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Text(locales.HostsPairWebHint(rexapi.WebOrigin)).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 			// The browser this dialog runs beside is the usual one, so
 			// it opens there; the code is for a phone on the network.
 			if page.webTrusted {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsPairWebTrusted()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+				ui.Text(locales.HostsPairWebTrusted()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 			} else {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsPairWebUntrusted()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+				ui.Text(locales.HostsPairWebUntrusted()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 				ui.Button(locales.HostsPairWebTrust(rexapi.WebOrigin)).Key("trust-web").OnClick(func() {
 					if _, err := rexapi.AllowWebOrigin(rexapi.TailnetDir(), rexapi.WebOrigin); err != nil {
 						page.webAllowFailed, page.webErr = true, err.Error()
@@ -331,7 +331,7 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 			}
 			if page.webAllowFailed {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsPairWebTrustFailed(page.webErr)).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+				ui.Text(locales.HostsPairWebTrustFailed(page.webErr)).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 			}
 			ui.Button(locales.HostsPairWebOpen()).Key("open-web").OnClick(func() {
 				if err := openWebLink(page.webURL); err != nil {
@@ -343,10 +343,10 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 			})
 			if page.webOpenFailed {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsPairWebOpenFailed(page.webErr)).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+				ui.Text(locales.HostsPairWebOpenFailed(page.webErr)).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 			}
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsPairWebScan()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+			ui.Text(locales.HostsPairWebScan()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 			pairQRCode(page.webImage, title)
 		case activeImage != nil:
 			transport := locales.RemoteQRTransportTailnet()
@@ -371,41 +371,41 @@ func (a *App) hostPairQRSheet(k *colors, page *hostPairQR) {
 				// live window countdown. The raw rexgo:// link stays behind
 				// Copy link so it does not clutter the sheet.
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(transport).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, LineHeight: 1.3})
+				ui.Text(transport).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.LineHeight(1.3))
 				pairQRCode(activeImage, title)
 				if remoteUI.st.Pairing.Open && (!sameNetSelected || !page.directIsLAN) {
-					ui.Row().Style(ui.Style{Justify: style.Center}).Children(func() {
+					ui.Row().Style(style.Justify(style.Center)).Children(func() {
 						statusLine(k, k.attention, locales.RemotePairWaiting(pairingLeft(remoteUI.st.Pairing.ExpiresAt, c.Now())))
 					})
 					c.After(time.Second, settingsInvalidate)
 				}
 			} else {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(transport).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.text, LineHeight: 1.3})
+				ui.Text(transport).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.text), style.LineHeight(1.3))
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(hint).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+				ui.Text(hint).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 				pairQRCode(activeImage, title)
 				if activeAddr != "" {
 					// The pairing token stays in the code and the copy, off
 					// the screen.
 					shown, _, _ := strings.Cut(activeAddr, "#")
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(shown).Style(ui.Style{Font: monoFamily(), FontSize: fontSubhead, TextColor: k.text, MaxLines: 1}).Label(shown)
+					ui.Text(shown).Style(style.Font(monoFamily()), style.FontSize(fontSubhead), style.TextColor(k.text), style.MaxLines(1)).Label(shown)
 				}
 			}
 		case page.rexGo:
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.RemoteRexGoQRUnavailable()).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Text(locales.RemoteRexGoQRUnavailable()).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 		default:
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsRexQRUnavailable()).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+			ui.Text(locales.HostsRexQRUnavailable()).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if page.copyFailed {
 			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsRexQRCopyFailed()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+			ui.Text(locales.HostsRexQRCopyFailed()).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 		}
-		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if page.rexGo && page.showQR && len(remoteUI.st.Pending) > 0 {
 				ui.PrimaryButton(locales.RemoteApprove()).Key("back-approve").OnClick(func() {
@@ -447,32 +447,32 @@ func (a *App) rexGoApproveStep(k *colors, page *hostPairQR) {
 	c := ui.Current()
 	p := remoteUI.st.Pending[0]
 	fp := rex.Fingerprint(p.PublicKey)
-	ui.Column().Style(ui.Style{Align: style.Center, Gap: 8, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
+	ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: 40, Height: 40, Radius: k.radius(radiusM), Background: k.accent, Align: style.Center, Justify: style.Center}).Children(func() {
+		ui.Box().Style(style.Width(40), style.Height(40), style.Radius(k.radius(radiusM)), style.Background(k.accent), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			glyphIcon("laptop", 20, k.accentText)
 		})
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.RemoteQRApproveTitle(p.Name)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
+		ui.Text(locales.RemoteQRApproveTitle(p.Name)).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text))
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.RemoteQRApproveHint()).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+		ui.Text(locales.RemoteQRApproveHint()).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 	})
 	// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.panelBorder) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	ui.Row().Style(ui.Style{Justify: style.Center, Padding: style.Pad(14, 20), Radius: k.radius(radiusM), Background: k.panel, BorderWidth: 1, BorderColor: k.panelBorder}).Children(func() {
+	ui.Row().Style(style.Justify(style.Center), style.Padding(14, 20), style.Radius(k.radius(radiusM)), style.Background(k.panel), style.BorderWidth(1), style.BorderColor(k.panelBorder)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(fp).Style(ui.Style{Font: monoFamily(), FontSize: fontCodeSmall, FontWeight: 700, TextColor: k.text}).Label(fp)
+		ui.Text(fp).Style(style.Font(monoFamily()), style.FontSize(fontCodeSmall), style.FontWeight(700), style.TextColor(k.text)).Label(fp)
 	})
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if remoteUI.st.Pairing.Open {
-		ui.Row().Style(ui.Style{Justify: style.Center}).Children(func() {
+		ui.Row().Style(style.Justify(style.Center)).Children(func() {
 			statusLine(k, k.attention, locales.RemotePairWaiting(pairingLeft(remoteUI.st.Pairing.ExpiresAt, c.Now())))
 		})
 		c.After(time.Second, settingsInvalidate)
 	}
-	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 		ui.Button(locales.RemoteQRShowCode()).Key("qr-show").OnClick(func() {
 			page.showQR = true
 			settingsInvalidate()
@@ -493,18 +493,18 @@ func (a *App) rexGoApproveStep(k *colors, page *hostPairQR) {
 // rexGoPairedStep is step 3 of the Rex Go QR sheet: a brief confirmation
 // once the device is approved, with Done or Pair another.
 func rexGoPairedStep(k *colors, page *hostPairQR) {
-	ui.Column().Style(ui.Style{Align: style.Center, Gap: 8, Margin: style.Pad(8, 0, 8, 0)}).Children(func() {
+	ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 8, 0)).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.busy) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Width: 40, Height: 40, Radius: k.radius(radiusM), Background: k.busy, Align: style.Center, Justify: style.Center}).Children(func() {
+		ui.Box().Style(style.Width(40), style.Height(40), style.Radius(k.radius(radiusM)), style.Background(k.busy), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			glyphIcon("check", 20, k.accentText)
 		})
 		// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.RemoteQRPairedTitle(page.pairedDevice)).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text})
+		ui.Text(locales.RemoteQRPairedTitle(page.pairedDevice)).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text))
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.RemoteQRPairedHint(page.host)).Style(ui.Style{FontSize: fontCallout, TextColor: k.textMuted, LineHeight: 1.35})
+		ui.Text(locales.RemoteQRPairedHint(page.host)).Style(style.FontSize(fontCallout), style.TextColor(k.textMuted), style.LineHeight(1.35))
 	})
-	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Margin: style.Pad(4, 0, 0, 0)}).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 		ui.Button(locales.RemoteQRPairAnother()).Key("qr-another").OnClick(func() {
 			page.pairedDevice = ""
 			page.showQR = false

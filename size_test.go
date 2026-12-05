@@ -264,14 +264,14 @@ func TestPaneShowsTheSessionAfterADrag(t *testing.T) {
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 12; i++ {
-		tt.MoveTo(ui.Point{X: x+float32(i*15), Y: y})
+		tt.MoveTo(ui.Point{X: x + float32(i*15), Y: y})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
 	// The program's frames for the grid before, reaching the pane while it
 	// still shows that grid: the drag's size takes them away with it.
 	p.term.Feed([]byte("stale-write\r\n"))
-	tt.Release(ui.Point{X: x+180, Y: y})
+	tt.Release(ui.Point{X: x + 180, Y: y})
 	tt.Frame()
 	waitFor(t, tt, "the pane to take the drag's size", func() bool {
 		cols, _ := p.term.Size()

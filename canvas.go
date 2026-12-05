@@ -218,7 +218,7 @@ func (a *App) resetCanvasView() {
 // and a scroll or a pinch over it that nothing in it takes pans or zooms
 // it.
 func (a *App) canvasRoom(t *Tab, room ui.Element) {
-	room.Style(ui.Style{Overflow: style.Clip}).
+	room.Style(style.Overflow(style.Clip)).
 		OnScroll(func(ev ui.ScrollEvent) bool { return a.canvasScrollEvent(t, ev) }).
 		OnPinch(func(pn ui.Pinch) { a.canvasPinch(t, pn) })
 }
@@ -230,7 +230,7 @@ func (a *App) canvasRoom(t *Tab, room ui.Element) {
 func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 	cv := t.canvas
 	panSig := ui.NewSignal(0)
-	back := ui.Box().Key(canvasBackKey(t.ID)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Percent(100), Height: style.Percent(100)})
+	back := ui.Box().Key(canvasBackKey(t.ID)).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Percent(100)), style.Height(style.Percent(100)))
 	// A press of any button on the plane says where its menu puts a new
 	// box, in back's own axes, which the layer's are placed in. Its
 	// handler, not the room's, gets the input over the plane, so it takes
@@ -276,23 +276,23 @@ func (a *App) canvasContent(k *colors, t *Tab, bounds ui.Rect) {
 			a.canvasHover = nil
 		}
 	}).ContextMenu(func(m *ui.Menu) { a.canvasMenu(m, t) })
-	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(func() ui.Style {
+	layer := ui.Box().Key(canvasLayerKey(t.ID)).Style(style.Dynamic(func() style.Attr {
 		_ = panSig.Get()
-		return ui.Style{
-			Position: style.Absolute,
-			Left:     style.Px(0),
-			Top:      style.Px(0),
-			Width:    style.Px(cv.W),
-			Height:   style.Px(cv.H),
-			Pose: style.Pose{
+		return style.Of(
+			style.Position(style.Absolute),
+			style.Left(0),
+			style.Top(0),
+			style.Width(cv.W),
+			style.Height(cv.H),
+			style.Pose(style.Transform{
 				X:       -cv.X * cv.Scale,
 				Y:       -cv.Y * cv.Scale,
 				Scale:   cv.Scale,
 				OriginX: style.Frac(0),
 				OriginY: style.Frac(0),
-			},
-		}
-	}).PassThrough()
+			}),
+		)
+	})).PassThrough(true)
 	var zoomed *Float
 	layer.Children(func() {
 		for _, f := range slices.Clone(t.Floats) {
@@ -354,15 +354,15 @@ func (a *App) canvasSpace() {
 // is let go of.
 func (a *App) canvasPanner(t *Tab, panSig *ui.Signal[int]) {
 	cv := t.canvas
-	pan := ui.Box().Key(canvasPanKey(t.ID)).Style(ui.Style{
-		Position: style.Absolute,
-		Left:     style.Px(0),
-		Top:      style.Px(0),
-		Width:    style.Percent(100),
-		Height:   style.Percent(100),
-		Cursor:   style.CursorGrab,
-		Pressed:  &ui.Style{Cursor: style.CursorGrabbing},
-	}).Focusable().AutoFocus()
+	pan := ui.Box().Key(canvasPanKey(t.ID)).Style(
+		style.Position(style.Absolute),
+		style.Left(0),
+		style.Top(0),
+		style.Width(style.Percent(100)),
+		style.Height(style.Percent(100)),
+		style.Cursor(style.CursorGrab),
+		style.Pressed(style.Cursor(style.CursorGrabbing)),
+	).Focusable().AutoFocus()
 	var dragging bool
 	var last ui.Point
 	pan.OnPointer(func(ev ui.PointerEvent) {

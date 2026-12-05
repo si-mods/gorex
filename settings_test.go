@@ -262,7 +262,7 @@ func TestSegmentedStyleContrast(t *testing.T) {
 				c := ui.Current()
 				k := colorsOf()
 				c.SetTheme(widgetTheme(c.Theme(), k))
-				ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: k.panel, Padding: style.Pad(16)}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(k.panel), style.Padding(16)).Children(func() {
 					ui.Segmented(sel, "Above", "Left", "Right").Label("Tab placement")
 				})
 			}, 360, 100)
@@ -301,7 +301,7 @@ func TestToolbarLayoutIconSegmented(t *testing.T) {
 		k := colorsOf()
 		c.SetTheme(settingsTheme(c.Theme(), k))
 		// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: k.panel, Padding: style.Pad(16)}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(k.panel), style.Padding(16)).Children(func() {
 			a.appearanceToolbar(k)
 		})
 	}, 640, 200)
@@ -872,7 +872,7 @@ func clickButton(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("no %q button", label)
 	}
-	tt.ClickAt(ui.Point{X: b.Bounds.X+b.Bounds.W/2, Y: b.Bounds.Y+b.Bounds.H/2})
+	tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 }
 
 // TestJSONSettingsPage: the settings.json page shows the file in a code
@@ -1003,7 +1003,7 @@ func TestSettingsSidebarDuotoneIcons(t *testing.T) {
 		t.Fatalf("missing Hosts tab")
 	}
 	before := tt.Image()
-	tt.MoveTo(ui.Point{X: hosts.Bounds.X+hosts.Bounds.W/2, Y: hosts.Bounds.Y+hosts.Bounds.H/2})
+	tt.MoveTo(ui.Point{X: hosts.Bounds.X + hosts.Bounds.W/2, Y: hosts.Bounds.Y + hosts.Bounds.H/2})
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
@@ -1017,7 +1017,7 @@ func TestSettingsSidebarDuotoneIcons(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
 	stillBefore := tt.Image()
-	tt.MoveTo(ui.Point{X: hosts.Bounds.X+hosts.Bounds.W/2, Y: hosts.Bounds.Y+hosts.Bounds.H/2})
+	tt.MoveTo(ui.Point{X: hosts.Bounds.X + hosts.Bounds.W/2, Y: hosts.Bounds.Y + hosts.Bounds.H/2})
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()

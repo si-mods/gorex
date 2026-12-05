@@ -21,23 +21,23 @@ type emptyAction struct {
 // draw paints the picture with canvas operations, so it takes the window's
 // colors; it is decorative and carries no label.
 func emptyPage(k *colors, draw func(p *ui.Painter, r ui.Rect, k *colors), title, note string, primary, ghost emptyAction) {
-	ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Align: s.Center}).Children(func() {
-		ui.Spacer().Style(ui.Style{Grow: 2})
-		ui.Column().Style(ui.Style{Gap: 6, Align: s.Center, NoShrink: true}).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+		ui.Spacer().Style(s.Grow(2))
+		ui.Column().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if draw != nil {
-				ui.Box().Style(ui.Style{Width: s.Px(emptySceneW), Height: s.Px(emptySceneH), Margin: s.Pad(0, 0, 10, 0)}).Draw(func(p *ui.Painter, r ui.Rect) { draw(p, r, k) })
+				ui.Box().Style(s.Width(emptySceneW), s.Height(emptySceneH), s.Margin(0, 0, 10, 0)).Draw(func(p *ui.Painter, r ui.Rect) { draw(p, r, k) })
 			}
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(title).Style(ui.Style{FontSize: fontTitle, FontWeight: 600, TextColor: k.text, TextAlign: s.Center}).Label(title)
+			ui.Text(title).Style(s.FontSize(fontTitle), s.FontWeight(600), s.TextColor(k.text), s.TextAlign(s.Center)).Label(title)
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if note != "" {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(note).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, TextAlign: s.Center, MaxWidth: 400}).Label(note)
+				ui.Text(note).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.TextAlign(s.Center), s.MaxWidth(400)).Label(note)
 			}
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if primary.label != "" || ghost.label != "" {
-				ui.Row().Style(ui.Style{Gap: 8, Align: s.Center, Margin: s.Pad(8, 0, 0, 0)}).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(8, 0, 0, 0)).Children(func() {
 					if ghost.label != "" {
 						linkButton(k, ghost.label).OnClick(ghost.run)
 					}
@@ -47,17 +47,17 @@ func emptyPage(k *colors, draw func(p *ui.Painter, r ui.Rect, k *colors), title,
 				})
 			}
 		})
-		ui.Spacer().Style(ui.Style{Grow: 3})
+		ui.Spacer().Style(s.Grow(3))
 	})
 }
 
 // emptyRow is the empty state of a list: one muted line, with a ghost
 // button at its end where a next step exists.
 func emptyRow(k *colors, key, title string, ghost emptyAction) ui.Element {
-	row := ui.Row().Key(key).Style(ui.Style{Height: 28, Padding: s.Pad(0, 10), Gap: 8, Align: s.Center})
+	row := ui.Row().Key(key).Style(s.Height(28), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 	row.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(title).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, Grow: 1, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"}).Label(title)
+		ui.Text(title).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…")).Label(title)
 		if ghost.label != "" {
 			linkButton(k, ghost.label).OnClick(ghost.run)
 		}
@@ -68,9 +68,9 @@ func emptyRow(k *colors, key, title string, ghost emptyAction) ui.Element {
 // emptyMenu is the empty state of a menu or a status line: one muted line
 // at a drawn menu row's metrics, no picture and no button.
 func emptyMenu(k *colors, key, text string) ui.Element {
-	return ui.Row().Key(key).Style(ui.Style{Height: 24, Padding: s.Pad(0, 10), Align: s.Center}).Children(func() {
+	return ui.Row().Key(key).Style(s.Height(24), s.Padding(0, 10), s.Align(s.Center)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(text).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…"}).Label(text)
+		ui.Text(text).Style(s.FontSize(fontBody), s.TextColor(k.textMuted), s.MaxLines(1), s.Ellipsis("…")).Label(text)
 	})
 }
 

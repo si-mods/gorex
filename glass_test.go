@@ -63,7 +63,7 @@ func TestGlassPanelFlat(t *testing.T) {
 	px := func(glassy bool) [4]uint8 {
 		prefs.NoGlass = !glassy
 		img := ui.NewTester(func() {
-			glassPanel(ui.Box().Style(ui.Style{Width: 40, Height: 40, Radius: 8}), &k)
+			glassPanel(ui.Box().Style(style.Width(40), style.Height(40), style.Radius(8)), &k)
 		}, 60, 60).Image()
 		o := img.PixOffset(20, 20)
 		return [4]uint8(img.Pix[o : o+4])

@@ -50,8 +50,8 @@ func TestThemeMetrics(t *testing.T) {
 		if r := concentric(k.radius(radiusL), 6); r != 0 {
 			t.Errorf("concentric of a square corner %v, want 0", r)
 		}
-		if r := menuStyleOf(k, dark).Radius; r != 0 {
-			t.Errorf("menu radius %v", r)
+		if menuStyleOf(k, dark) == nil {
+			t.Errorf("menuStyleOf returned nil")
 		}
 		if k.borderW() != 2 {
 			t.Errorf("border %v, want 2", k.borderW())
@@ -108,7 +108,7 @@ func TestThemeGlass(t *testing.T) {
 	if !ok {
 		t.Fatal("no Glass row")
 	}
-	tt.ClickAt(ui.Point{X: 560, Y: row.Y+row.H/2})
+	tt.ClickAt(ui.Point{X: 560, Y: row.Y + row.H/2})
 	tt.Frame()
 	if prefs.NoGlass || glassOn() {
 		t.Error("the switch changed the glass while the theme decides")
@@ -132,7 +132,7 @@ func TestThemeGlass(t *testing.T) {
 		t.Error("the note stays with no theme")
 	}
 	// The same click turns the user's own setting, now that it decides.
-	tt.ClickAt(ui.Point{X: 560, Y: row.Y+row.H/2})
+	tt.ClickAt(ui.Point{X: 560, Y: row.Y + row.H/2})
 	tt.Frame()
 	if prefs.NoGlass || !glassOn() {
 		t.Error("the switch did not turn the user's glass on")

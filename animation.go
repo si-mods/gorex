@@ -44,8 +44,8 @@ var hoverFade = ui.Transition{Colors: true, Animation: ui.Animation{Duration: du
 // popFrom is where a popover goes as it closes, and popPose where it grows
 // from as it opens: a little smaller, and faded.
 var (
-	popFrom = &ui.Style{Pose: s.Pose{Scale: 0.96}, Opacity: s.Frac(0)}
-	popPose = s.Pose{Scale: 0.96}
+	popFrom = s.Of(s.Scale(0.96), s.Opacity(0))
+	popPose = s.Transform{Scale: 0.96}
 )
 
 const (
@@ -105,7 +105,7 @@ func popoverBase(anchor ui.Element, open *bool, fn func(panel ui.Element, enteri
 		fn(panel, false)
 		if motion() != nil {
 			tr := exitIn(ui.Transition{Animation: ui.Animation{Duration: durEnter, Ease: ui.EaseOut}, Colors: true, Opacity: true, Pose: true}, durExit)
-			panel.Style(ui.Style{Transition: &tr, Enter: popFrom, Exit: popFrom})
+			panel.Style(ui.Animate(&tr), s.Enter(popFrom), s.Exit(popFrom))
 		}
 	})
 }
@@ -137,9 +137,9 @@ func dialogMotion(backdrop, panel ui.Element, fresh bool) {
 		return
 	}
 	btr := exitIn(ui.Transition{Animation: ui.Animation{Duration: durEnter, Ease: ui.EaseOut}, Opacity: true}, durExit)
-	backdrop.Style(ui.Style{Transition: &btr, Enter: &ui.Style{Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}})
+	backdrop.Style(ui.Animate(&btr), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 	ptr := exitIn(ui.Transition{Animation: *anim, Opacity: true, Pose: true}, durExit)
-	panel.Style(ui.Style{Transition: &ptr, Enter: &ui.Style{Pose: paletteFrom, Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}})
+	panel.Style(ui.Animate(&ptr), s.Enter(s.Pose(paletteFrom), s.Opacity(0)), s.Exit(s.Opacity(0)))
 }
 
 // dialogFresh reports false in MyGo 1.0 where Enter handles initial motion.
@@ -167,7 +167,7 @@ func motion() *ui.Animation {
 }
 
 // pop is where a pane comes from as it opens, and goes as it closes.
-var pop = &ui.Style{Pose: s.Pose{Scale: 0.92}, Opacity: s.Frac(0)}
+var pop = s.Of(s.Scale(0.92), s.Opacity(0))
 
 const layoutSettle = 1200 * time.Millisecond
 

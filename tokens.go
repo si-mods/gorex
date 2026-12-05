@@ -67,7 +67,7 @@ func (k *colors) borderW() float32 { return k.m.border }
 // its blur scaled, and the blur 0 when the theme asks for hard shadows.
 func (k *colors) lift(e ui.Element, y, blur, spread float32, col s.Color) ui.Element {
 	y, blur = k.shadowAt(y, blur)
-	return e.Style(ui.Style{Shadow: s.Shadow{Y: y, Blur: blur, Spread: spread, Color: col}})
+	return e.Style(s.Shadow(s.BoxShadow{Y: y, Blur: blur, Spread: spread, Color: col}))
 }
 
 // shadowAt is a shadow's offset y and blur under the theme's
@@ -99,30 +99,30 @@ func popoverShadow(e ui.Element, k *colors) ui.Element {
 func dialogShadow(e ui.Element, k *colors) ui.Element {
 	y1, b1 := k.shadowAt(24, 60)
 	y2, b2 := k.shadowAt(2, 6)
-	sh := s.Shadows{
+	sh := []s.BoxShadow{
 		{Y: y1, Blur: b1, Spread: -8, Color: s.RGBA(0, 0, 0, 0.28)},
 		{Y: y2, Blur: b2, Color: s.RGBA(0, 0, 0, 0.06)},
 	}
-	return e.Style(ui.Style{Shadows: &sh})
+	return e.Style(s.Shadow(s.BoxShadow{}, sh...))
 }
 
 // fieldBevelShadow is the subtle top inset shadow of a recessed macOS text
 // field well.
 func fieldBevelShadow(e ui.Element, k *colors) ui.Element {
 	if isDark(k.field) {
-		return e.Style(ui.Style{Shadow: s.Shadow{Y: 1, Blur: 1.5, Color: s.RGBA(0, 0, 0, 0.28), Inset: true}})
+		return e.Style(s.Shadow(s.BoxShadow{Y: 1, Blur: 1.5, Color: s.RGBA(0, 0, 0, 0.28), Inset: true}))
 	}
-	return e.Style(ui.Style{Shadow: s.Shadow{Y: 1, Blur: 1, Color: s.RGBA(0, 0, 0, 0.06), Inset: true}})
+	return e.Style(s.Shadow(s.BoxShadow{Y: 1, Blur: 1, Color: s.RGBA(0, 0, 0, 0.06), Inset: true}))
 }
 
 // fieldFocusRing is the soft outer accent halo of a focused macOS text or
 // search field.
 func fieldFocusRing(e ui.Element, k *colors) ui.Element {
-	return e.Style(ui.Style{Shadow: s.Shadow{Spread: 3, Color: k.accent.Alpha(0.35)}})
+	return e.Style(s.Shadow(s.BoxShadow{Spread: 3, Color: k.accent.Alpha(0.35)}))
 }
 
 // dialogPanel styles a frosted modal dialog panel of width w with the
 // standard padding, radius, border, and dialog shadow.
 func dialogPanel(panel ui.Element, k *colors, w float32) ui.Element {
-	return dialogShadow(glassPanel(panel.Style(ui.Style{Width: s.Px(w), Padding: s.Pad(20), Radius: k.radius(radiusXXL)}), k).Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k)
+	return dialogShadow(glassPanel(panel.Style(s.Width(w), s.Padding(20), s.Radius(k.radius(radiusXXL))), k).Style(s.BorderWidth(k.borderW()), s.BorderColor(k.panelBorder)), k)
 }

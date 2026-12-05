@@ -103,7 +103,7 @@ func TestThemeShaderChecks(t *testing.T) {
 			}
 			// The slot draws its flat color.
 			img := ui.NewTester(func() {
-				paintFace(ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
+				paintFace(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
 			}, 20, 10).Image()
 			if o := img.PixOffset(5, 5); [3]uint8(img.Pix[o:o+3]) != [3]uint8{0xe4, 0xe4, 0xe4} {
 				t.Errorf("a dropped face paints %v, want its flat color", img.Pix[o:o+4])
@@ -161,7 +161,7 @@ func TestThemeBackgroundShader(t *testing.T) {
 	fakeGPU(t)
 	draw := func() []uint8 {
 		return ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) })
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) })
 		}, 60, 40).Image().Pix
 	}
 	before := draw()
@@ -182,7 +182,7 @@ func TestThemeBackgroundShader(t *testing.T) {
 		t.Fatalf("the background slot fails: %q", set.warn)
 	}
 	img := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) })
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) })
 	}, 60, 40).Image()
 	if o := img.PixOffset(30, 20); [3]uint8(img.Pix[o:o+3]) != [3]uint8{230, 204, 179} {
 		t.Errorf("the theme's background paints %v, want 230 204 179", img.Pix[o:o+4])
@@ -193,8 +193,8 @@ func TestThemeBackgroundShader(t *testing.T) {
 // background is the built-in one, and each face its flat color.
 func TestThemeShaderCPU(t *testing.T) {
 	view := func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) }).Children(func() {
-			paintFace(ui.Box().Style(ui.Style{Height: 20, Width: 40}), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, false, nil) }).Children(func() {
+			paintFace(ui.Box().Style(s.Height(20), s.Width(40)), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
 		})
 	}
 	plain := ui.NewTester(view, 60, 40).Image().Pix
@@ -269,7 +269,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			themeShaderGPU = func(*ui.Painter) bool { return true }
 			tt := ui.NewTester(func() {
 				moves := themeShaderMoves()
-				ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, moves, nil) })
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, moves, nil) })
 			}, 40, 30)
 			tc.set(tt)
 			tt.Frame()
@@ -461,7 +461,7 @@ func TestThemeShaderPointer(t *testing.T) {
 	}
 	view := func() {
 		moves := themeShaderMoves()
-		root := ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill})
+		root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		sw := windowShader(root)
 		root.Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, moves, sw) })
 	}
@@ -587,10 +587,10 @@ func TestThemeShaderFaceTime(t *testing.T) {
 	tt := ui.NewTester(func() {
 		builds++
 		moves := themeShaderMoves()
-		root := ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill})
+		root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 		sw := windowShader(root)
 		root.Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, &lightColors, 1, false, moves, sw) }).Children(func() {
-			paintFace(ui.Box().Style(ui.Style{Width: 60, Height: 20}), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
+			paintFace(ui.Box().Style(s.Width(60), s.Height(20)), paletteOf(false), roleTitleBarBackground, s.Hex("#e4e4e4"))
 		})
 	}, 80, 40)
 	px := func() uint8 { img := tt.Image(); return img.Pix[img.PixOffset(30, 10)] }

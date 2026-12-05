@@ -331,10 +331,10 @@ func (a *App) deleteProjectPrompt(w *Workspace, id string) {
 
 // projectHomeView renders the Project Home page in the main content area.
 func (a *App) projectHomeView(k *colors, w *Workspace) {
-	scroll := ui.ScrollView().Key("project-home-" + openKey(w.host, w.ID)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	scroll := ui.ScrollView().Key("project-home-"+openKey(w.host, w.ID)).Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	scroll.Children(func() {
-		ui.Column().Style(ui.Style{Width: style.Percent(100), Align: style.Center, Padding: style.Pad(24, 24)}).Children(func() {
-			ui.Column().Style(ui.Style{Width: style.Percent(100), MaxWidth: 760, Gap: 20}).Children(func() {
+		ui.Column().Style(style.Width(style.Percent(100)), style.Align(style.Center), style.Padding(24, 24)).Children(func() {
+			ui.Column().Style(style.Width(style.Percent(100)), style.MaxWidth(760), style.Gap(20)).Children(func() {
 				a.projectHomeHeader(k, w)
 				if a.homeIconPicker {
 					a.projectHomeIconPicker(k, w)
@@ -349,10 +349,10 @@ func (a *App) projectHomeHeader(k *colors, w *Workspace) {
 	// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := ui.Column().Key("home-header").Style(ui.Style{Gap: 14, Padding: style.Pad(16, 20), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder})
+	card := ui.Column().Key("home-header").Style(style.Gap(14), style.Padding(16, 20), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder))
 	raisedShadow(card, k)
 	card.Children(func() {
-		ui.Row().Style(ui.Style{Gap: 14, Align: style.Center}).Children(func() {
+		ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
 			col := k.textMuted
 			if hex, ok := spaceColorHex(w.Color); ok {
 				col = style.Hex(hex)
@@ -360,17 +360,17 @@ func (a *App) projectHomeHeader(k *colors, w *Workspace) {
 			rad := k.radius(radiusM)
 			// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
 			iconTile := chipButton(k, locales.ProjectIcon(), rad, style.Transparent).
-				Style(ui.Style{Width: 44, Height: 44, Justify: style.Center, NoShrink: true}).Tooltip(locales.ProjectIcon()).
+				Style(style.Width(44), style.Height(44), style.Justify(style.Center), style.NoShrink(true)).Tooltip(locales.ProjectIcon()).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					paintFolderTile(p, k, r, rad)
 				})
 			if a.homeIconPicker {
-				iconTile.Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.accent})
+				iconTile.Style(style.BorderWidth(k.borderW()), style.BorderColor(k.accent))
 			} else {
-				iconTile.Style(ui.Style{BorderColor: style.Transparent, Hover: &ui.Style{BorderWidth: k.borderW(), BorderColor: k.panelBorder}})
+				iconTile.Style(style.BorderColor(style.Transparent), style.Hover(style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder)))
 			}
 			iconTile.Children(func() {
-				glyphIcon(projectIconGlyph(w.Icon), 20, col).Style(ui.Style{NoShrink: true})
+				glyphIcon(projectIconGlyph(w.Icon), 20, col).Style(style.NoShrink(true))
 			})
 			iconTile.OnClick(func() {
 				a.homeIconPicker = !a.homeIconPicker
@@ -378,18 +378,18 @@ func (a *App) projectHomeHeader(k *colors, w *Workspace) {
 				a.invalidate()
 			})
 
-			ui.Column().Style(ui.Style{Gap: 4, Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-				ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-					ui.Text(w.Name).Style(ui.Style{FontSize: fontTitle, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+			ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(w.Name).Style(style.FontSize(fontTitle), style.FontWeight(600), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					// TODO(mygo 1.0): .Radius(k.capsule(20)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					// TODO(mygo 1.0): .Background(k.text.Alpha(folderTileAlpha)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Row().Style(ui.Style{Padding: style.Pad(2, 8), Radius: k.capsule(20), Background: k.text.Alpha(folderTileAlpha), NoShrink: true}).Children(func() {
+					ui.Row().Style(style.Padding(2, 8), style.Radius(k.capsule(20)), style.Background(k.text.Alpha(folderTileAlpha)), style.NoShrink(true)).Children(func() {
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(a.hostName(w.host)).Style(ui.Style{FontSize: fontCaption, FontWeight: 500, TextColor: k.textMuted, MaxLines: 1})
+						ui.Text(a.hostName(w.host)).Style(style.FontSize(fontCaption), style.FontWeight(500), style.TextColor(k.textMuted), style.MaxLines(1))
 					})
 				})
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(w.Dir).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…"})
+				ui.Text(w.Dir).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.MaxLines(1), style.Ellipsis("…"))
 			})
 
 			if len(a.tabs) > 0 {
@@ -401,15 +401,15 @@ func (a *App) projectHomeHeader(k *colors, w *Workspace) {
 		})
 
 		// Quick Launch bar: plain shell + host's detected agent CLIs.
-		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center, Wrap: true}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.ProjectQuickLaunch()).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.textFaint, MaxLines: 1})
+			ui.Text(locales.ProjectQuickLaunch()).Style(style.FontSize(fontCaption), style.FontWeight(600), style.TextColor(k.textFaint), style.MaxLines(1))
 			// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-			shellBtn := chipButton(k, locales.CmdNewTab(), k.radius(radiusS), style.Transparent).Style(ui.Style{Height: 26, Padding: style.Pad(0, 10), Gap: 6})
+			shellBtn := chipButton(k, locales.CmdNewTab(), k.radius(radiusS), style.Transparent).Style(style.Height(26), style.Padding(0, 10), style.Gap(6))
 			shellBtn.Children(func() {
-				glyphIcon("terminal", 12, k.textMuted).Style(ui.Style{NoShrink: true})
+				glyphIcon("terminal", 12, k.textMuted).Style(style.NoShrink(true))
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.CmdNewTab()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+				ui.Text(locales.CmdNewTab()).Style(style.FontSize(fontSubhead), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1))
 			})
 			shellBtn.OnClick(func() {
 				a.later(func() { a.newTabIn(w) })
@@ -418,16 +418,16 @@ func (a *App) projectHomeHeader(k *colors, w *Workspace) {
 			for _, ag := range a.agentsOf(w.host) {
 				agent := ag
 				// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-				btn := chipButton(k, locales.ProjectQuickLaunch()+": "+agent.Name, k.radius(radiusS), style.Transparent).Style(ui.Style{Height: 26, Padding: style.Pad(0, 10), Gap: 6})
+				btn := chipButton(k, locales.ProjectQuickLaunch()+": "+agent.Name, k.radius(radiusS), style.Transparent).Style(style.Height(26), style.Padding(0, 10), style.Gap(6))
 				btn.Children(func() {
 					if svg := icon(programOf(agent.ID).Glyph); svg != nil {
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Icon(svg).Style(ui.Style{Width: 13, Height: 13, TextColor: k.textMuted, NoShrink: true})
+						ui.Icon(svg).Style(style.Width(13), style.Height(13), style.TextColor(k.textMuted), style.NoShrink(true))
 					} else {
-						glyphIcon("sparkles", 12, k.textMuted).Style(ui.Style{NoShrink: true})
+						glyphIcon("sparkles", 12, k.textMuted).Style(style.NoShrink(true))
 					}
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(agent.Name).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+					ui.Text(agent.Name).Style(style.FontSize(fontSubhead), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1))
 				})
 				btn.OnClick(func() {
 					cmd := agent.Command
@@ -447,11 +447,11 @@ func (a *App) projectHomeIconPicker(k *colors, w *Workspace) {
 	// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := ui.Column().Key("home-icon-picker").Style(ui.Style{Gap: 10, Padding: style.Pad(14, 16), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder})
+	card := ui.Column().Key("home-icon-picker").Style(style.Gap(10), style.Padding(14, 16), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder))
 	card.Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.ProjectIcon()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
-		ui.Row().Style(ui.Style{Gap: 6, Wrap: true}).Children(func() {
+		ui.Text(locales.ProjectIcon()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1))
+		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 			for _, name := range layout.ProjectIcons {
 				iconName := name
 				selected := cur == iconName
@@ -462,18 +462,18 @@ func (a *App) projectHomeIconPicker(k *colors, w *Workspace) {
 				}
 				// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
 				b := chipButton(k, label, k.radius(radiusS), face).
-					Style(ui.Style{Width: 34, Height: 34, Justify: style.Center}).Tooltip(label)
+					Style(style.Width(34), style.Height(34), style.Justify(style.Center)).Tooltip(label)
 				if selected {
-					b.Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.accent})
+					b.Style(style.BorderWidth(k.borderW()), style.BorderColor(k.accent))
 				} else {
-					b.Style(ui.Style{BorderColor: style.Transparent})
+					b.Style(style.BorderColor(style.Transparent))
 				}
 				b.Children(func() {
 					ic := col
 					if !selected && w.Color == "" {
 						ic = k.text
 					}
-					glyphIcon(iconName, 16, ic).Style(ui.Style{NoShrink: true})
+					glyphIcon(iconName, 16, ic).Style(style.NoShrink(true))
 				})
 				// TODO(mygo 1.0): this handler changes a.homeIconPicker, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				b.OnClick(func() {
@@ -487,19 +487,19 @@ func (a *App) projectHomeIconPicker(k *colors, w *Workspace) {
 }
 
 func (a *App) projectHomePrompts(k *colors, w *Workspace) {
-	ui.Column().Key("home-prompts").Style(ui.Style{Gap: 12}).Children(func() {
-		ui.Row().Style(ui.Style{Align: style.Center, Gap: 10}).Children(func() {
+	ui.Column().Key("home-prompts").Style(style.Gap(12)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.ProjectPromptsHeading()).Style(ui.Style{FontSize: fontCallout, FontWeight: 600, TextColor: k.text, MaxLines: 1})
+			ui.Text(locales.ProjectPromptsHeading()).Style(style.FontSize(fontCallout), style.FontWeight(600), style.TextColor(k.text), style.MaxLines(1))
 			ui.Spacer()
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !a.promptEdit.open {
 				// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-				addBtn := chipButton(k, locales.ProjectPromptAdd(), k.radius(radiusS), k.panel).Style(ui.Style{Height: 28, Padding: style.Pad(0, 10), Gap: 6})
+				addBtn := chipButton(k, locales.ProjectPromptAdd(), k.radius(radiusS), k.panel).Style(style.Height(28), style.Padding(0, 10), style.Gap(6))
 				addBtn.Children(func() {
-					glyphIcon("plus", 13, k.text).Style(ui.Style{NoShrink: true})
+					glyphIcon("plus", 13, k.text).Style(style.NoShrink(true))
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(locales.ProjectPromptAdd()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: k.text, MaxLines: 1})
+					ui.Text(locales.ProjectPromptAdd()).Style(style.FontSize(fontSubhead), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1))
 				})
 				addBtn.OnClick(func() {
 					a.startNewPrompt()
@@ -516,13 +516,13 @@ func (a *App) projectHomePrompts(k *colors, w *Workspace) {
 			// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			empty := ui.Column().Key("home-prompts-empty").Style(ui.Style{Gap: 8, Padding: style.Pad(24, 20), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder, Align: style.Center})
+			empty := ui.Column().Key("home-prompts-empty").Style(style.Gap(8), style.Padding(24, 20), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder), style.Align(style.Center))
 			empty.Children(func() {
-				glyphIcon("sparkles", 24, k.textFaint).Style(ui.Style{NoShrink: true})
+				glyphIcon("sparkles", 24, k.textFaint).Style(style.NoShrink(true))
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.ProjectPromptsEmpty()).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text, MaxLines: 1})
+				ui.Text(locales.ProjectPromptsEmpty()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.text), style.MaxLines(1))
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.ProjectPromptsEmptyNote()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted})
+				ui.Text(locales.ProjectPromptsEmptyNote()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted))
 				// TODO(mygo 1.0): accentButton no longer takes a context: give the key to the element it makes with .Key
 				btn := accentButton(k, locales.ProjectPromptAdd())
 				btn.OnClick(func() {
@@ -542,60 +542,60 @@ func (a *App) projectHomePromptEditor(k *colors, w *Workspace) {
 	// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := ui.Column().Key("home-prompt-editor").Style(ui.Style{Gap: 12, Padding: style.Pad(16, 20), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.accent.Alpha(0.5)})
+	card := ui.Column().Key("home-prompt-editor").Style(style.Gap(12), style.Padding(16, 20), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.accent.Alpha(0.5)))
 	raisedShadow(card, k)
 	card.Children(func() {
-		ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-			ui.Text(locales.ProjectPromptTitleLabel()).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
+		ui.Column().Style(style.Gap(4)).Children(func() {
+			ui.Text(locales.ProjectPromptTitleLabel()).Style(style.FontSize(fontCaption), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1))
 			ui.TextInputBase(stringSig(&a.promptEdit.title)).
 				Placeholder(locales.ProjectPromptTitlePlaceholder()).
-				Style(ui.Style{
-					Width:            style.Percent(100),
-					Height:           style.Px(28),
-					FontSize:         fontBody,
-					Padding:          style.Pad(0, 8),
-					Radius:           k.radius(radiusS),
-					TextColor:        k.text,
-					SelectionColor:   k.accent.Alpha(0.3),
-					CaretColor:       k.accent,
-					CaretWidth:       1.5,
-					PlaceholderColor: k.textMuted.Alpha(0.72),
-					Background:       k.field,
-					BorderWidth:      k.borderW(),
-					BorderColor:      k.fieldBorder,
-					Focused:          &ui.Style{BorderColor: k.accent},
-				}).Label(locales.ProjectPromptTitleLabel())
+				Style(
+					style.Width(style.Percent(100)),
+					style.Height(28),
+					style.FontSize(fontBody),
+					style.Padding(0, 8),
+					style.Radius(k.radius(radiusS)),
+					style.TextColor(k.text),
+					style.SelectionColor(k.accent.Alpha(0.3)),
+					style.CaretColor(k.accent),
+					style.CaretWidth(1.5),
+					style.PlaceholderColor(k.textMuted.Alpha(0.72)),
+					style.Background(k.field),
+					style.BorderWidth(k.borderW()),
+					style.BorderColor(k.fieldBorder),
+					style.Focused(style.BorderColor(k.accent)),
+				).Label(locales.ProjectPromptTitleLabel())
 		})
 
-		ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-			ui.Text(locales.ProjectPromptBodyLabel()).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
+		ui.Column().Style(style.Gap(4)).Children(func() {
+			ui.Text(locales.ProjectPromptBodyLabel()).Style(style.FontSize(fontCaption), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1))
 			ui.TextAreaBase(stringSig(&a.promptEdit.body)).
 				Placeholder(locales.ProjectPromptBodyPlaceholder()).
-				Style(ui.Style{
-					Width:            style.Percent(100),
-					Height:           style.Px(96),
-					FontSize:         fontBody,
-					Padding:          style.Pad(8),
-					Radius:           k.radius(radiusS),
-					TextColor:        k.text,
-					SelectionColor:   k.accent.Alpha(0.3),
-					CaretColor:       k.accent,
-					CaretWidth:       1.5,
-					PlaceholderColor: k.textMuted.Alpha(0.72),
-					Background:       k.field,
-					BorderWidth:      k.borderW(),
-					BorderColor:      k.fieldBorder,
-					Focused:          &ui.Style{BorderColor: k.accent},
-				}).Label(locales.ProjectPromptBodyLabel())
+				Style(
+					style.Width(style.Percent(100)),
+					style.Height(96),
+					style.FontSize(fontBody),
+					style.Padding(8),
+					style.Radius(k.radius(radiusS)),
+					style.TextColor(k.text),
+					style.SelectionColor(k.accent.Alpha(0.3)),
+					style.CaretColor(k.accent),
+					style.CaretWidth(1.5),
+					style.PlaceholderColor(k.textMuted.Alpha(0.72)),
+					style.Background(k.field),
+					style.BorderWidth(k.borderW()),
+					style.BorderColor(k.fieldBorder),
+					style.Focused(style.BorderColor(k.accent)),
+				).Label(locales.ProjectPromptBodyLabel())
 		})
 
 		agents := a.agentsOf(w.host)
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(agents) > 0 {
-			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+			ui.Column().Style(style.Gap(6)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.ProjectPromptAgentLabel()).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.textMuted, MaxLines: 1})
-				ui.Row().Style(ui.Style{Gap: 6, Wrap: true}).Children(func() {
+				ui.Text(locales.ProjectPromptAgentLabel()).Style(style.FontSize(fontCaption), style.FontWeight(600), style.TextColor(k.textMuted), style.MaxLines(1))
+				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 					a.agentChoiceChip(k, "", locales.ProjectPromptAgentDefault())
 					for _, ag := range agents {
 						a.agentChoiceChip(k, ag.ID, ag.Name)
@@ -607,10 +607,10 @@ func (a *App) projectHomePromptEditor(k *colors, w *Workspace) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.promptEdit.errText != "" {
 			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(a.promptEdit.errText).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger})
+			ui.Text(a.promptEdit.errText).Style(style.FontSize(fontFootnote), style.TextColor(k.danger))
 		}
 
-		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Align: style.Center}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Align(style.Center)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.promptEdit, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): cancelButton no longer takes a context: give the key to the element it makes with .Key
 			cancelButton(locales.ProjectPromptCancel()).OnClick(func() {
@@ -632,9 +632,9 @@ func (a *App) agentChoiceChip(k *colors, id, label string) {
 		face = k.accent.Alpha(0.18)
 	}
 	// TODO(mygo 1.0): chipButton no longer takes a context: give the key to the element it makes with .Key
-	b := chipButton(k, locales.ProjectPromptAgentLabel()+": "+label, k.radius(radiusS), face).Style(ui.Style{Height: 26, Padding: style.Pad(0, 10)})
+	b := chipButton(k, locales.ProjectPromptAgentLabel()+": "+label, k.radius(radiusS), face).Style(style.Height(26), style.Padding(0, 10))
 	if selected {
-		b.Style(ui.Style{BorderWidth: k.borderW(), BorderColor: k.accent})
+		b.Style(style.BorderWidth(k.borderW()), style.BorderColor(k.accent))
 	}
 	b.Children(func() {
 		col := k.textMuted
@@ -642,7 +642,7 @@ func (a *App) agentChoiceChip(k *colors, id, label string) {
 			col = k.text
 		}
 		// TODO(mygo 1.0): .TextColor(col) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(label).Style(ui.Style{FontSize: fontSubhead, FontWeight: 500, TextColor: col, MaxLines: 1})
+		ui.Text(label).Style(style.FontSize(fontSubhead), style.FontWeight(500), style.TextColor(col), style.MaxLines(1))
 	})
 	// TODO(mygo 1.0): this handler changes a.promptEdit.agent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
@@ -657,11 +657,11 @@ func (a *App) projectHomePromptCard(k *colors, w *Workspace, s layout.PromptSnip
 	// TODO(mygo 1.0): .Radius(k.radius(radiusL)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 	// TODO(mygo 1.0): .Border(k.borderW()) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	card := ui.Column().Key("prompt-card-" + snippet.ID).Style(ui.Style{Gap: 8, Padding: style.Pad(14, 16), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder})
+	card := ui.Column().Key("prompt-card-"+snippet.ID).Style(style.Gap(8), style.Padding(14, 16), style.Radius(k.radius(radiusL)), style.Background(k.panel), style.BorderWidth(k.borderW()), style.BorderColor(k.panelBorder))
 	raisedShadow(card, k)
 	card.Children(func() {
-		ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-			ui.Text(snippet.Title).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(snippet.Title).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 			badge := locales.ProjectPromptAgentDefault()
 			if snippet.Agent != "" {
 				badge = snippet.Agent
@@ -674,9 +674,9 @@ func (a *App) projectHomePromptCard(k *colors, w *Workspace, s layout.PromptSnip
 			}
 			// TODO(mygo 1.0): .Radius(k.capsule(20)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(k.text.Alpha(folderTileAlpha)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Row().Style(ui.Style{Padding: style.Pad(2, 8), Radius: k.capsule(20), Background: k.text.Alpha(folderTileAlpha), NoShrink: true}).Children(func() {
+			ui.Row().Style(style.Padding(2, 8), style.Radius(k.capsule(20)), style.Background(k.text.Alpha(folderTileAlpha)), style.NoShrink(true)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(badge).Style(ui.Style{FontSize: fontCaption, FontWeight: 500, TextColor: k.textMuted, MaxLines: 1})
+				ui.Text(badge).Style(style.FontSize(fontCaption), style.FontWeight(500), style.TextColor(k.textMuted), style.MaxLines(1))
 			})
 			ui.Spacer()
 			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
@@ -698,24 +698,24 @@ func (a *App) projectHomePromptCard(k *colors, w *Workspace, s layout.PromptSnip
 			})
 		})
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(snippet.Prompt).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted})
+		ui.Text(snippet.Prompt).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted))
 	})
 }
 
 // accentButton draws a primary solid-accent action button matching cancelButton's
 // height and corner radius.
 func accentButton(k *colors, label string) ui.Element {
-	b := chipButton(k, label, k.radius(radiusM), k.accent).Style(ui.Style{
-		Height:      style.Px(32),
-		Padding:     style.Pad(0, 14),
-		Gap:         6,
-		BorderColor: style.Transparent,
-		Background:  k.accent,
-		Hover:       &ui.Style{Background: k.accentHover},
-		Pressed:     &ui.Style{Background: k.accentPressed},
-	})
+	b := chipButton(k, label, k.radius(radiusM), k.accent).Style(
+		style.Height(32),
+		style.Padding(0, 14),
+		style.Gap(6),
+		style.BorderColor(style.Transparent),
+		style.Background(k.accent),
+		style.Hover(style.Background(k.accentHover)),
+		style.Pressed(style.Background(k.accentPressed)),
+	)
 	b.Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.accentText, MaxLines: 1})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.accentText), style.MaxLines(1))
 	})
 	return b
 }

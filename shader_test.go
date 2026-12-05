@@ -14,10 +14,10 @@ func TestBackgroundShader(t *testing.T) {
 	const w, h = 100, 80
 	for _, k := range []*colors{&lightColors, &darkColors} {
 		shaded := ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { background.Draw(p, r, backgroundOptions(k, 1)) })
 		}, w, h).Image()
 		plain := ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k, 1, false, false, nil) })
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k, 1, false, false, nil) })
 		}, w, h).Image()
 		worst := 0
 		for y := 0; y < h; y++ {
@@ -43,7 +43,7 @@ func TestBackgroundShader(t *testing.T) {
 func TestDimmed(t *testing.T) {
 	px := func(dim bool) [4]uint8 {
 		img := ui.NewTester(func() {
-			b := ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#ff0000")})
+			b := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ff0000")))
 			if dim {
 				dimmed(b, 0.5)
 			}
@@ -66,7 +66,7 @@ func TestAgentBorderGlowShader(t *testing.T) {
 	black := s.RGBA(0, 0, 0, 1)
 	render := func(now time.Time, fade float32, animates bool) *ui.Tester {
 		return ui.NewTester(func() {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: black}).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(black)).DrawOver(func(p *ui.Painter, r ui.Rect) {
 				paintAgentBorderGlowShader(p, r, darkColors.agent, 8, fade, now, animates)
 			})
 		}, w, h)

@@ -365,7 +365,7 @@ func TestDropOnOldHost(t *testing.T) {
 	// terminal's.
 	r, _ := tt.Find("Terminal")
 	paths := dropped(t, "old.txt", "x")
-	if !tt.DropFiles(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2}, paths...) {
+	if !tt.DropFiles(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, paths...) {
 		t.Fatal("no element took the drop")
 	}
 	waitFor(t, tt, "the path here", func() bool { return strings.Contains(p.term.Text(), "old.txt") })

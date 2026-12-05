@@ -792,7 +792,7 @@ func paintFace(e ui.Element, k *colors, role faceRole, face style.Color) ui.Elem
 	if m, ok := faceFill(role, face); ok {
 		return e.Material(m)
 	}
-	return e.Style(ui.Style{Background: face})
+	return e.Style(style.Background(face))
 }
 
 // faceMaterialOf is the material of the face of role where the system

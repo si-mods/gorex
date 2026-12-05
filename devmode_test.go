@@ -338,7 +338,7 @@ func TestDevSettingsSwitch(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Developer Mode switch; texts %q", tt.Texts())
 	}
-	tt.ClickAt(ui.Point{X: sw.Bounds.X+sw.Bounds.W/2, Y: sw.Bounds.Y+sw.Bounds.H/2})
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if !prefs.DeveloperMode {
 		t.Error("the switch left Developer Mode off")

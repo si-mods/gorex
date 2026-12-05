@@ -177,7 +177,7 @@ func drawTileImage(prog program) (out []byte) {
 		t := *c.Theme()
 		t.Background = style.RGBA(0, 0, 0, 0)
 		c.SetTheme(&t)
-		ui.Box().Style(ui.Style{Width: 24, Height: 24}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(24), style.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
 			drawTile(p, &lightColors, ui.Rect{X: r.X + (r.W-tileW)/2, Y: r.Y + (r.H-tileH)/2, W: tileW, H: tileH}, prog, true)
 		})
 	}, 24, 24, 3)

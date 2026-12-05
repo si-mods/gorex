@@ -58,7 +58,7 @@ func TestRemoteLANCard(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Add in %q", tt.Texts())
 	}
-	tt.ClickAt(ui.Point{X: add.X+add.W/2, Y: add.Y+add.H/2})
+	tt.ClickAt(ui.Point{X: add.X + add.W/2, Y: add.Y + add.H/2})
 	tt.Frame()
 	saved, _ = rexapi.LoadLAN(dir)
 	found := false
@@ -71,7 +71,7 @@ func TestRemoteLANCard(t *testing.T) {
 	remoteUI.lanAdd = "everyone"
 	tt.Frame()
 	add, _ = tt.Find("Add") // a row more above it now
-	tt.ClickAt(ui.Point{X: add.X+add.W/2, Y: add.Y+add.H/2})
+	tt.ClickAt(ui.Point{X: add.X + add.W/2, Y: add.Y + add.H/2})
 	tt.Frame()
 	if remoteUI.lanErr == "" {
 		t.Error("a network that does not read was taken")
@@ -84,7 +84,7 @@ func TestRemoteLANCard(t *testing.T) {
 		t.Fatalf("no row for 10.6.0.2/32 in %q", tt.Texts())
 	}
 	for x := float32(775); x > row.X+row.W; x -= 4 {
-		tt.ClickAt(ui.Point{X: x, Y: row.Y+row.H/2})
+		tt.ClickAt(ui.Point{X: x, Y: row.Y + row.H/2})
 		tt.Frame()
 		if s, _ := rexapi.LoadLAN(dir); len(s.Allow) < len(saved.Allow) {
 			break

@@ -540,7 +540,7 @@ func (a *App) hostsSettings(k *colors) {
 		if len(a.hosts) == 0 {
 			groupRow(k, nil).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsNone()).Style(ui.Style{FontSize: fontBody, TextColor: k.textFaint})
+				ui.Text(locales.HostsNone()).Style(style.FontSize(fontBody), style.TextColor(k.textFaint))
 			})
 		}
 		for _, h := range a.hosts {
@@ -564,9 +564,9 @@ func (a *App) sshAgentSettings(k *colors) {
 	settingsGroup(k, locales.HostsSSHAgentTitle(), locales.HostsSSHAgentNote(), "", func() {
 		groupRow(k, "ssh-agent-global").Children(func() {
 			on := prefs.SSHAgentForward
-			ui.Row().Style(ui.Style{Gap: 12, Align: style.Center}).Children(func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsSSHAgentGlobal()).Style(ui.Style{FontSize: fontBody, FontWeight: 500, TextColor: k.text, Grow: 1})
+				ui.Text(locales.HostsSSHAgentGlobal()).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(k.text), style.Grow(1))
 				ui.Switch(boolSig(&on, func() {
 					prefs.SSHAgentForward = on
 					saveSettings()
@@ -578,8 +578,8 @@ func (a *App) sshAgentSettings(k *colors) {
 		if !prefs.SSHAgentForward {
 			return
 		}
-		groupRow(k, "ssh-agent-socket").Style(ui.Style{Gap: 8}).Children(func() {
-			ui.Text(locales.HostsSSHAgentSocket()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+		groupRow(k, "ssh-agent-socket").Style(style.Gap(8)).Children(func() {
+			ui.Text(locales.HostsSSHAgentSocket()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 			sock := prefs.SSHAgentSocket
 			settingsTextField(k, &sock, fieldRegular, func() {
 				prefs.SSHAgentSocket = sock
@@ -587,7 +587,7 @@ func (a *App) sshAgentSettings(k *colors) {
 			}).Placeholder(locales.HostsSSHAgentSocketPlaceholder()).Label(locales.HostsSSHAgentSocket())
 			presets := rex.KnownSSHAgentPresets()
 			if len(presets) > 1 {
-				ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
+				ui.Row().Style(style.Gap(6)).Children(func() {
 					for _, p := range presets {
 						p := p
 						ui.Button(p.Name).Key("preset-" + p.ID).OnClick(func() {
@@ -607,33 +607,33 @@ func (a *App) sshAgentSettings(k *colors) {
 func (a *App) hostRow(k *colors, h *hostConn) {
 	page := &hostsUI
 	label, detail, up := hostStatus(h)
-	groupRow(k, h.ID).Style(ui.Style{Gap: 8}).Children(func() {
-		ui.Row().Style(ui.Style{Gap: 10, Align: style.Center}).Children(func() {
+	groupRow(k, h.ID).Style(style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 			// Its icon is the menu that chooses it.
 			// TODO(mygo 1.0): iconButton no longer takes a context: give the key to the element it makes with .Key
-			iconButton(k, h.remoteGlyph(), locales.HostsIcon()+", "+h.label(), 28, 18).Style(ui.Style{NoShrink: true}).Tooltip(locales.HostsIcon()).
+			iconButton(k, h.remoteGlyph(), locales.HostsIcon()+", "+h.label(), 28, 18).Style(style.NoShrink(true)).Tooltip(locales.HostsIcon()).
 				Menu(func(m *ui.Menu) { a.hostIconMenu(m, h) })
-			ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: 2}).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if page.renaming == h.ID {
 					a.hostAliasField(k, h)
 				} else {
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(h.label()).Style(ui.Style{FontSize: fontBody, FontWeight: 600, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+					ui.Text(h.label()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"))
 				}
-				ui.Row().Style(ui.Style{Gap: 6, Align: style.Center}).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					// TODO(mygo 1.0): .Background(hostDot(k, h)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: hostDot(k, h), NoShrink: true})
+					ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(hostDot(k, h)), style.NoShrink(true))
 					// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(label).Style(ui.Style{FontSize: fontFootnote, FontWeight: 500, TextColor: k.textMuted})
+					ui.Text(label).Style(style.FontSize(fontFootnote), style.FontWeight(500), style.TextColor(k.textMuted))
 					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if up && h.hello.Host.Model != "" {
 						// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(h.hello.Host.Model).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+						ui.Text(h.hello.Host.Model).Style(style.FontSize(fontFootnote), style.TextColor(k.textFaint), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					} else if sshSub := sshHostSubtitle(h.Address); sshSub != "" {
 						// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(sshSub).Style(ui.Style{Font: monoFamily(), FontSize: fontFootnote, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+						ui.Text(sshSub).Style(style.Font(monoFamily()), style.FontSize(fontFootnote), style.TextColor(k.textFaint), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					}
 				})
 			})
@@ -666,7 +666,7 @@ func (a *App) hostRow(k *colors, h *hostConn) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if page.renaming == h.ID && page.aliasTaken != "" && page.alias == page.aliasTaken {
 			// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsNameTaken()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+			ui.Text(locales.HostsNameTaken()).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 		}
 		rowHint(k, detail)
 		if up {
@@ -676,10 +676,10 @@ func (a *App) hostRow(k *colors, h *hostConn) {
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if prefs.SSHAgentForward {
-			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				fwd := h.ForwardAgent
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsSSHAgentHostToggle()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, Grow: 1})
+				ui.Text(locales.HostsSSHAgentHostToggle()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.Grow(1))
 				ui.Switch(boolSig(&fwd, func() {
 					h.mu.Lock()
 					h.ForwardAgent = fwd
@@ -697,10 +697,10 @@ func (a *App) hostRow(k *colors, h *hostConn) {
 		}
 		// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Column().Style(ui.Style{Gap: 8, Padding: style.Pad(8, 10), Radius: k.radius(radiusM), Background: k.hover}).Children(func() {
+		ui.Column().Style(style.Gap(8), style.Padding(8, 10), style.Radius(k.radius(radiusM)), style.Background(k.hover)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsRemoveAsk(h.label())).Style(ui.Style{FontSize: fontSubhead, TextColor: k.text, LineHeight: 1.4})
-			ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Text(locales.HostsRemoveAsk(h.label())).Style(style.FontSize(fontSubhead), style.TextColor(k.text), style.LineHeight(1.4))
+			ui.Row().Style(style.Gap(8)).Children(func() {
 				ui.Button(locales.HostsRemove()).Key("remove-yes").OnClick(func() {
 					page.removing = ""
 					a.removeHost(h)
@@ -745,17 +745,17 @@ func (a *App) hostDiag(k *colors, h *hostConn) {
 	if h.agentActive() {
 		segs = append(segs, locales.HostsSSHAgentActive())
 	}
-	ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		// TODO(mygo 1.0): .Radius(k.capsule(9)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		// TODO(mygo 1.0): .Background(k.panelSel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Box().Style(ui.Style{Radius: k.capsule(9), Background: k.panelSel, Padding: style.Pad(2, 6)}).Children(func() {
+		ui.Box().Style(style.Radius(k.capsule(9)), style.Background(k.panelSel), style.Padding(2, 6)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(k.accent) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(tag).Style(ui.Style{FontSize: fontCaption, FontWeight: 600, TextColor: k.accent})
+			ui.Text(tag).Style(style.FontSize(fontCaption), style.FontWeight(600), style.TextColor(k.accent))
 		})
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(segs) > 0 {
 			// TODO(mygo 1.0): .TextColor(k.textFaint) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(strings.Join(segs, " · ")).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textFaint, MaxLines: 1, Ellipsis: "…"})
+			ui.Text(strings.Join(segs, " · ")).Style(style.FontSize(fontFootnote), style.TextColor(k.textFaint), style.MaxLines(1), style.Ellipsis("…"))
 		}
 	})
 }
@@ -848,7 +848,7 @@ func (a *App) refreshHostPathEvery(h *hostConn, fresh time.Duration) {
 func (a *App) hostAliasField(k *colors, h *hostConn) {
 	page := &hostsUI
 	in := textField(k, &page.alias, fieldCompact)
-	in.Placeholder(h.Name).Style(ui.Style{Width: style.Percent(100)}).AutoFocus()
+	in.Placeholder(h.Name).Style(style.Width(style.Percent(100))).AutoFocus()
 	renameKeys(in, page.alias, &page.aliasFocus, func(keep bool) {
 		if keep {
 			a.commitHostRename()
@@ -920,25 +920,25 @@ func (a *App) foundHostRows(k *colors) {
 	if len(found) == 0 {
 		return
 	}
-	ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+	ui.Column().Style(style.Gap(6)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.HostsFound()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+		ui.Text(locales.HostsFound()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, peer := range slices.Clone(found) {
 			saved := slices.ContainsFunc(a.hosts, func(h *hostConn) bool { return h.Address == peer.Target })
 			taken := !saved && nameTaken(peer.Name, nil, a.hosts)
-			ui.Row().Key("found-" + peer.Target).Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-				ui.Box().Style(ui.Style{Width: 16, Height: 16, NoShrink: true}).Children(func() { glyphIcon("server", 16, k.textMuted) })
-				ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+			ui.Row().Key("found-"+peer.Target).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true)).Children(func() { glyphIcon("server", 16, k.textMuted) })
+				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(peer.Name).Style(ui.Style{FontSize: fontCallout, FontWeight: 500, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+					ui.Text(peer.Name).Style(style.FontSize(fontCallout), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"))
 					switch {
 					case saved:
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(locales.HostsAlreadySaved()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+						ui.Text(locales.HostsAlreadySaved()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 					case taken:
 						// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-						ui.Text(locales.HostsNameTaken()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+						ui.Text(locales.HostsNameTaken()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 					}
 				})
 				if saved || taken {
@@ -960,31 +960,31 @@ func (a *App) sshConfigHostRows(k *colors) {
 	if len(page.sshAliases) == 0 {
 		return
 	}
-	ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+	ui.Column().Style(style.Gap(6)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-		ui.Text(locales.HostsSSHConfigFound()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+		ui.Text(locales.HostsSSHConfigFound()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 		drawRows := func() {
-			ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+			ui.Column().Style(style.Gap(6)).Children(func() {
 				for _, alias := range page.sshAliases {
 					targetURL := alias.SSHURL()
 					saved := slices.ContainsFunc(a.hosts, func(h *hostConn) bool { return h.Address == targetURL })
 					taken := !saved && nameTaken(alias.Alias, nil, a.hosts)
-					ui.Row().Key("ssh-alias-" + alias.Alias).Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-						ui.Box().Style(ui.Style{Width: 16, Height: 16, NoShrink: true}).Children(func() { glyphIcon("server", 16, k.textMuted) })
-						ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+					ui.Row().Key("ssh-alias-"+alias.Alias).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true)).Children(func() { glyphIcon("server", 16, k.textMuted) })
+						ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 							// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-							ui.Text(alias.Alias).Style(ui.Style{FontSize: fontCallout, FontWeight: 500, TextColor: k.text, MaxLines: 1, Ellipsis: "…"})
+							ui.Text(alias.Alias).Style(style.FontSize(fontCallout), style.FontWeight(500), style.TextColor(k.text), style.MaxLines(1), style.Ellipsis("…"))
 							switch {
 							case saved:
 								// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-								ui.Text(locales.HostsAlreadySaved()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+								ui.Text(locales.HostsAlreadySaved()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 							case taken:
 								// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-								ui.Text(locales.HostsNameTaken()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted})
+								ui.Text(locales.HostsNameTaken()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted))
 							default:
 								if detail := alias.Detail(); detail != "" {
 									// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-									ui.Text(detail).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, MaxLines: 1, Ellipsis: "…"})
+									ui.Text(detail).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.MaxLines(1), style.Ellipsis("…"))
 								}
 							}
 						})
@@ -1010,7 +1010,7 @@ func (a *App) sshConfigHostRows(k *colors) {
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(page.sshAliases) > 3 {
-			ui.ScrollView().Style(ui.Style{MaxHeight: 140}).Children(drawRows)
+			ui.ScrollView().Style(style.MaxHeight(140)).Children(drawRows)
 		} else {
 			drawRows()
 		}
@@ -1028,10 +1028,10 @@ func (a *App) addHostSheet(k *colors) {
 		settingsInvalidate()
 	}), func(backdrop, panel ui.Element) {
 		dialogEnter(backdrop, panel)
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center, Background: k.backdrop})
-		dialogPanel(panel, k, 440).Style(ui.Style{Gap: 12}).Role(ui.RoleDialog).Label(locales.HostsAddTitle())
-		ui.Row().Style(ui.Style{Gap: 12, Align: style.Center}).Children(func() {
-			ui.Text(locales.HostsAddTitle()).Style(ui.Style{FontSize: fontTitle, FontWeight: 700, TextColor: k.text, Grow: 1})
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Center), style.Background(k.backdrop))
+		dialogPanel(panel, k, 440).Style(style.Gap(12)).Role(ui.RoleDialog).Label(locales.HostsAddTitle())
+		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.HostsAddTitle()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.TextColor(k.text), style.Grow(1))
 			if page.stage == addForm {
 				ui.Segmented(intSig(&page.mode, func() {
 					page.formErr = nil
@@ -1048,60 +1048,60 @@ func (a *App) addHostSheet(k *colors) {
 			if targetName == "" {
 				targetName = addHostDefaultName()
 			}
-			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(k.attention) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: k.attention})
+				ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(k.attention))
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsConnectingTo(targetName)).Style(ui.Style{FontSize: fontBody, TextColor: k.textMuted})
+				ui.Text(locales.HostsConnectingTo(targetName)).Style(style.FontSize(fontBody), style.TextColor(k.textMuted))
 			})
 		case addCode, addApproving:
 			host := strings.TrimSpace(page.name)
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsCodeIntro(host)).Style(ui.Style{FontSize: fontBody, TextColor: k.text, LineHeight: 1.35})
+			ui.Text(locales.HostsCodeIntro(host)).Style(style.FontSize(fontBody), style.TextColor(k.text), style.LineHeight(1.35))
 			// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Column().Style(ui.Style{Gap: 4, Padding: style.Pad(12), Radius: k.radius(radiusM), Background: k.hover, Align: style.Center}).Children(func() {
+			ui.Column().Style(style.Gap(4), style.Padding(12), style.Radius(k.radius(radiusM)), style.Background(k.hover), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsCode()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
+				ui.Text(locales.HostsCode()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted))
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(page.code).Style(ui.Style{Font: monoFamily(), FontSize: fontCode, FontWeight: 700, TextColor: k.text}).Label(page.code)
+				ui.Text(page.code).Style(style.Font(monoFamily()), style.FontSize(fontCode), style.FontWeight(700), style.TextColor(k.text)).Label(page.code)
 			})
 			if page.stage == addApproving {
-				ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 					// TODO(mygo 1.0): .Background(k.attention) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: k.attention})
+					ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(k.attention))
 					// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-					ui.Text(locales.HostsWaiting()).Style(ui.Style{FontSize: fontCallout, FontWeight: 500, TextColor: k.textMuted})
+					ui.Text(locales.HostsWaiting()).Style(style.FontSize(fontCallout), style.FontWeight(500), style.TextColor(k.textMuted))
 				})
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsCodeApprove(host)).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+				ui.Text(locales.HostsCodeApprove(host)).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 			}
 		case addWaiting:
 			// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsApprove(strings.TrimSpace(page.name))).Style(ui.Style{FontSize: fontBody, TextColor: k.text, LineHeight: 1.35})
+			ui.Text(locales.HostsApprove(strings.TrimSpace(page.name))).Style(style.FontSize(fontBody), style.TextColor(k.text), style.LineHeight(1.35))
 			// TODO(mygo 1.0): .Radius(k.radius(radiusM)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 			// TODO(mygo 1.0): .Background(k.hover) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Column().Style(ui.Style{Gap: 4, Padding: style.Pad(12), Radius: k.radius(radiusM), Background: k.hover, Align: style.Center}).Children(func() {
+			ui.Column().Style(style.Gap(4), style.Padding(12), style.Radius(k.radius(radiusM)), style.Background(k.hover), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsFingerprint()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
+				ui.Text(locales.HostsFingerprint()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted))
 				// TODO(mygo 1.0): .TextColor(k.text) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(page.fingerprint).Style(ui.Style{Font: monoFamily(), FontSize: fontCodeSmall, FontWeight: 700, TextColor: k.text}).
+				ui.Text(page.fingerprint).Style(style.Font(monoFamily()), style.FontSize(fontCodeSmall), style.FontWeight(700), style.TextColor(k.text)).
 					Label(locales.RemoteFingerprint(page.fingerprint))
 			})
-			ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .Radius(k.capsule(7)) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				// TODO(mygo 1.0): .Background(k.attention) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Box().Style(ui.Style{Width: 7, Height: 7, Radius: k.capsule(7), Background: k.attention})
+				ui.Box().Style(style.Width(7), style.Height(7), style.Radius(k.capsule(7)), style.Background(k.attention))
 				// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(locales.HostsWaiting()).Style(ui.Style{FontSize: fontCallout, FontWeight: 500, TextColor: k.textMuted})
+				ui.Text(locales.HostsWaiting()).Style(style.FontSize(fontCallout), style.FontWeight(500), style.TextColor(k.textMuted))
 			})
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(locales.HostsApproveWhere()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+			ui.Text(locales.HostsApproveWhere()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 			if page.note != nil {
 				// TODO(mygo 1.0): .TextColor(k.danger) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-				ui.Text(page.note()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+				ui.Text(page.note()).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 			}
 		default:
 			isSSHMode := page.mode == addModeSSH
@@ -1111,10 +1111,10 @@ func (a *App) addHostSheet(k *colors) {
 				note = locales.HostsAddSSHNote()
 			}
 			// TODO(mygo 1.0): .TextColor(k.textMuted) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-			ui.Text(note).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, LineHeight: 1.3})
+			ui.Text(note).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.LineHeight(1.3))
 			field := func(label string, input func()) {
-				ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-					ui.Text(label).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+				ui.Column().Style(style.Gap(4)).Children(func() {
+					ui.Text(label).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 					input()
 				})
 			}
@@ -1128,9 +1128,9 @@ func (a *App) addHostSheet(k *colors) {
 			}
 			if isSSHMode {
 				a.sshConfigHostRows(k)
-				ui.Row().Style(ui.Style{Gap: 8, Align: style.Start}).Children(func() {
-					ui.Column().Style(ui.Style{Gap: 4, Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-						ui.Text(locales.HostsSSHHost()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+				ui.Row().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(locales.HostsSSHHost()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 						in := settingsTextField(k, &page.sshHost, fieldRegular, func() {
 							splitPastedSSHURL()
 							page.formErr = nil
@@ -1142,38 +1142,38 @@ func (a *App) addHostSheet(k *colors) {
 							page.refocus = false
 						}
 					})
-					ui.Column().Style(ui.Style{Gap: 4, Width: 96, NoShrink: true}).Children(func() {
-						ui.Text(locales.HostsSSHPort()).Style(ui.Style{FontSize: fontSubhead, FontWeight: 600, TextColor: k.textMuted})
+					ui.Column().Style(style.Gap(4), style.Width(96), style.NoShrink(true)).Children(func() {
+						ui.Text(locales.HostsSSHPort()).Style(style.FontSize(fontSubhead), style.FontWeight(600), style.TextColor(k.textMuted))
 						settingsTextField(k, &page.sshPort, fieldRegular, clearErr).
 							Placeholder(locales.HostsSSHPortPlaceholder()).Label(locales.HostsSSHPort())
 					})
 				})
 				if msg := sshHostError(); msg != "" {
-					ui.Text(msg).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.3, Margin: style.Pad(-6, 0, 0, 0)})
+					ui.Text(msg).Style(style.FontSize(fontFootnote), style.TextColor(k.danger), style.LineHeight(1.3), style.Margin(-6, 0, 0, 0))
 				}
 				if msg := sshPortError(); msg != "" {
-					ui.Text(msg).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.3, Margin: style.Pad(-6, 0, 0, 0)})
+					ui.Text(msg).Style(style.FontSize(fontFootnote), style.TextColor(k.danger), style.LineHeight(1.3), style.Margin(-6, 0, 0, 0))
 				}
 				field(locales.HostsSSHUser(), func() {
 					settingsTextField(k, &page.sshUser, fieldRegular, clearErr).
 						Placeholder(locales.HostsSSHUserPlaceholder()).Label(locales.HostsSSHUser())
 				})
 				if msg := sshUserError(); msg != "" {
-					ui.Text(msg).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.3, Margin: style.Pad(-6, 0, 0, 0)})
+					ui.Text(msg).Style(style.FontSize(fontFootnote), style.TextColor(k.danger), style.LineHeight(1.3), style.Margin(-6, 0, 0, 0))
 				}
 				field(locales.HostsSSHSocket(), func() {
 					settingsTextField(k, &page.sshSocket, fieldRegular, clearErr).
 						Placeholder(locales.HostsSSHSocketPlaceholder()).Label(locales.HostsSSHSocket())
 				})
 				if msg := sshSocketError(); msg != "" {
-					ui.Text(msg).Style(ui.Style{FontSize: fontFootnote, TextColor: k.danger, LineHeight: 1.3, Margin: style.Pad(-6, 0, 0, 0)})
+					ui.Text(msg).Style(style.FontSize(fontFootnote), style.TextColor(k.danger), style.LineHeight(1.3), style.Margin(-6, 0, 0, 0))
 				}
 				field(locales.HostsName(), func() {
 					settingsTextField(k, &page.name, fieldRegular, clearErr).Placeholder(namePlaceholder).Label(locales.HostsName())
 				})
-				ui.Row().Style(ui.Style{Gap: 8, Align: style.Center}).Children(func() {
-					ui.Text(locales.HostsSSHAuthLabel()).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
-					ui.Text(locales.HostsSSHAuthValue()).Style(ui.Style{FontSize: fontFootnote, TextColor: k.textMuted, Grow: 1})
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.HostsSSHAuthLabel()).Style(style.FontSize(fontFootnote), style.FontWeight(600), style.TextColor(k.textMuted))
+					ui.Text(locales.HostsSSHAuthValue()).Style(style.FontSize(fontFootnote), style.TextColor(k.textMuted), style.Grow(1))
 				})
 			} else {
 				a.foundHostRows(k)
@@ -1196,14 +1196,14 @@ func (a *App) addHostSheet(k *colors) {
 					field(locales.HostsPairAs(), func() {
 						settingsTextField(k, &page.pairAs, fieldRegular, clearErr).Label(locales.HostsPairAs())
 					})
-					ui.Text(locales.HostsPairAsHint()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.textMuted, Margin: style.Pad(-6, 0, 0, 0)})
+					ui.Text(locales.HostsPairAsHint()).Style(style.FontSize(fontSubhead), style.TextColor(k.textMuted), style.Margin(-6, 0, 0, 0))
 				}
 			}
 			if page.formErr != nil {
-				ui.Text(page.formErr()).Style(ui.Style{FontSize: fontSubhead, TextColor: k.danger, LineHeight: 1.3})
+				ui.Text(page.formErr()).Style(style.FontSize(fontSubhead), style.TextColor(k.danger), style.LineHeight(1.3))
 			}
 		}
-		ui.Row().Style(ui.Style{Gap: 8, Justify: style.End, Padding: style.Pad(4, 0, 0, 0)}).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Padding(4, 0, 0, 0)).Children(func() {
 			ui.Button(locales.RemoteCancel()).Key("cancel").OnClick(func() {
 				closeAddHost()
 				settingsInvalidate()
