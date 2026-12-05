@@ -319,6 +319,7 @@ struct IPadRailItem: Identifiable, Equatable {
     let state: String?
     let progress: Int?
     let agent: Bool
+    var scheduled: Bool = false
 
     func matches(_ target: TerminalTarget?) -> Bool {
         guard let target else { return false }
@@ -420,7 +421,8 @@ enum IPadRailBuilder {
             program: host.blocks[block]?.program,
             state: status?.state,
             progress: status?.progress,
-            agent: host.windowAgentState(window) != nil
+            agent: host.windowAgentState(window) != nil,
+            scheduled: host.isScheduled([block] + window.panes)
         )
     }
 }

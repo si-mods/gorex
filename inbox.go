@@ -18,15 +18,16 @@ var inboxActionableStates = []string{"blocked", "error", "done"}
 
 // inboxItem is one program status entry shown in the desktop Inbox.
 type inboxItem struct {
-	id       string
-	state    string
-	status   *rex.ProgramStatus
-	prog     program
-	heading  string
-	detail   string
-	hostName string
-	updated  time.Time
-	target   needy
+	id        string
+	state     string
+	status    *rex.ProgramStatus
+	prog      program
+	scheduled bool
+	heading   string
+	detail    string
+	hostName  string
+	updated   time.Time
+	target    needy
 }
 
 // inboxGroup is one actionable state's items in the Inbox.
@@ -125,15 +126,16 @@ func (a *App) inboxItems() []inboxItem {
 					detail = ""
 				}
 				out = append(out, inboxItem{
-					id:       fmt.Sprintf("pane:%d:%s:%s", p.ID, hostKey(p.host), p.SID),
-					state:    s.State,
-					status:   s,
-					prog:     p.program(),
-					heading:  name,
-					detail:   detail,
-					hostName: a.hostName(p.host),
-					updated:  s.Updated,
-					target:   needy{app: o, tab: t, pane: p, rank: rex.StatusRank(s.State)},
+					id:        fmt.Sprintf("pane:%d:%s:%s", p.ID, hostKey(p.host), p.SID),
+					state:     s.State,
+					status:    s,
+					prog:      p.program(),
+					scheduled: sessionScheduled(p.info),
+					heading:   name,
+					detail:    detail,
+					hostName:  a.hostName(p.host),
+					updated:   s.Updated,
+					target:    needy{app: o, tab: t, pane: p, rank: rex.StatusRank(s.State)},
 				})
 			}
 		}
@@ -163,15 +165,16 @@ func (a *App) inboxItems() []inboxItem {
 					detail = ""
 				}
 				out = append(out, inboxItem{
-					id:       fmt.Sprintf("hidden:%s:%s:%s", hostKey(h), w.ID, sid),
-					state:    s.State,
-					status:   s,
-					prog:     p.program(),
-					heading:  name,
-					detail:   detail,
-					hostName: a.hostName(h),
-					updated:  s.Updated,
-					target:   needy{ws: w, sid: sid, host: h, rank: rex.StatusRank(s.State)},
+					id:        fmt.Sprintf("hidden:%s:%s:%s", hostKey(h), w.ID, sid),
+					state:     s.State,
+					status:    s,
+					prog:      p.program(),
+					scheduled: sessionScheduled(info),
+					heading:   name,
+					detail:    detail,
+					hostName:  a.hostName(h),
+					updated:   s.Updated,
+					target:    needy{ws: w, sid: sid, host: h, rank: rex.StatusRank(s.State)},
 				})
 			})
 		})
@@ -472,7 +475,9 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 				fr := ui.Rect{X: r.X + 1, Y: r.Y + 2, W: tileW, H: tileH}
 				paintFront := func() {
 					drawTile(p, ck, fr, it.prog, true)
-					if done {
+					if it.scheduled {
+						drawScheduleTileMark(p, fr, ck)
+					} else if done {
 						drawDoneDotOffset(p, fr, ck, 0)
 					}
 				}

@@ -8,6 +8,9 @@ struct ProgramTiles: View {
     /// The window's most urgent program state (idle, working, blocked, done,
     /// error), driving both the done dot and the front tile's bounce motion.
     var state: String? = nil
+    /// Whether any block in the window holds an active scheduled/loop task
+    /// (MOD-028). Replaces the unseen `done` corner dot while keeping bounce.
+    var scheduled = false
     /// Whether a light page gets each tile a white ring behind it (ProgramTile).
     var plate = true
 
@@ -29,12 +32,49 @@ struct ProgramTiles: View {
             }
             ProgramTile(program: .of(front), plate: plate).frame(width: 21 * k, height: 16 * k)
                 .overlay(alignment: .topTrailing) {
-                    if done { DoneDot().offset(x: 2.5, y: -2.5) }
+                    if scheduled {
+                        ScheduleTileBadge().offset(x: 3.5, y: -3.5)
+                    } else if done {
+                        DoneDot().offset(x: 2.5, y: -2.5)
+                    }
                 }
                 .tileBounce(state: state)
         }
         .padding(.leading, k)
         .accessibilityHidden(true)
+    }
+}
+
+/// Circular loop badge at `.topTrailing` of a program tile for sessions with
+/// an active scheduled/loop task (docs/MOD-028-scheduled-tile-badge.md).
+/// Replaces the unseen `done` dot while preserving `done` bounce motion.
+struct ScheduleTileBadge: View {
+    var size: CGFloat = 11
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.accentColor)
+                .overlay {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.28), .white.opacity(0)],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                }
+            Image(systemName: "repeat")
+                .font(.system(size: size * 0.62, weight: .bold))
+                .foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+        .padding(1)
+        .background(Circle().fill(scheme == .dark ? .black.opacity(0.85) : .white.opacity(0.95)))
+        .allowsHitTesting(false)
+        .accessibilityLabel("Scheduled")
     }
 }
 

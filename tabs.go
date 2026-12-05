@@ -636,6 +636,7 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 	if s := t.status(); s != nil && s.State == "done" {
 		done = true
 	}
+	scheduled := t.isScheduled()
 	agLabel, _, agRem, agOK := t.agentBadgeAt(c.Now())
 	if agOK && agRem > 0 {
 		c.After(agRem + 20*time.Millisecond)
@@ -657,15 +658,16 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 			_, curFade, _, stillAgent := t.agentBadgeAt(p.Now())
 			paintFront := func() {
 				drawTile(p, k, fr, front.program(), true)
-				if done {
-					dx := float32(0)
-					if stillAgent {
-						dx = -8.5
+				switch {
+				case stillAgent:
+					if done && !scheduled {
+						drawDoneDotOffset(p, fr, k, -8.5)
 					}
-					drawDoneDotOffset(p, fr, k, dx)
-				}
-				if stillAgent {
 					drawAgentTileMark(p, fr, k, curFade)
+				case scheduled:
+					drawScheduleTileMark(p, fr, k)
+				case done:
+					drawDoneDotOffset(p, fr, k, 0)
 				}
 			}
 			if m == tileStill {
@@ -678,6 +680,53 @@ func (a *App) tiles(c *ui.Context, k *colors, t *Tab) {
 			}
 		}
 	})
+}
+
+// sessionScheduled reports whether a session carries a non-empty "schedule"
+// label (MOD-028: active cron/loop task set via `gorex label schedule=<val>`).
+func sessionScheduled(info rex.SessionInfo) bool {
+	return info.Labels["schedule"] != ""
+}
+
+// isScheduled reports whether any pane of the tab has a scheduled task label.
+func (t *Tab) isScheduled() bool {
+	for _, p := range t.allPanes() {
+		if sessionScheduled(p.info) {
+			return true
+		}
+	}
+	return false
+}
+
+// drawScheduleTileMark draws the circular loop badge at the top-right corner
+// of a program tile fr, framed with a cutout rim, replacing the unseen-done
+// dot (docs/MOD-028-scheduled-tile-badge.md).
+func drawScheduleTileMark(p *ui.Painter, fr ui.Rect, k *colors) {
+	col := k.accent
+	const markSize = float32(9)
+	const rimPad = float32(1)
+	r := ui.Rect{
+		X: fr.X + fr.W + 2.5 - markSize,
+		Y: fr.Y - 2.5,
+		W: markSize,
+		H: markSize,
+	}
+	rim := ui.Rect{
+		X: r.X - rimPad,
+		Y: r.Y - rimPad,
+		W: r.W + 2*rimPad,
+		H: r.H + 2*rimPad,
+	}
+	p.Fill(rim, k.panel.Alpha(0.92), rim.W/2)
+	p.Fill(r, col, r.W/2)
+	const iconSize = float32(6)
+	ir := ui.Rect{
+		X: r.X + (r.W-iconSize)/2,
+		Y: r.Y + (r.H-iconSize)/2,
+		W: iconSize,
+		H: iconSize,
+	}
+	glyphIn(p, "repeat", ir, inkOnFill(col))
 }
 
 // drawDoneDotOffset draws the blue unseen-done dot at the top-right corner of

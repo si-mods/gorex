@@ -413,8 +413,13 @@ private struct StatusRow: View {
             ProgramTile(program: tile)
                 .frame(width: 21 * ProgramTiles.scale, height: 16 * ProgramTiles.scale)
                 .overlay(alignment: .topTrailing) {
-                    AgentTileBadge(host: host, block: item.block)
-                        .offset(x: 3.5, y: -3.5)
+                    if host.isScheduled([item.block]) {
+                        ScheduleTileBadge()
+                            .offset(x: 3.5, y: -3.5)
+                    } else {
+                        AgentTileBadge(host: host, block: item.block)
+                            .offset(x: 3.5, y: -3.5)
+                    }
                 }
                 .scaleEffect(1.4)
                 .tileBounce(state: item.status.state)
@@ -537,7 +542,10 @@ private struct SidebarStatusRow: View {
                 ProgramTile(program: tile, scale: 1.05, plate: false)
                     .frame(width: 22, height: 17)
                     .overlay(alignment: .topTrailing) {
-                        if item.status.state == "done" {
+                        if host.isScheduled([item.block]) {
+                            ScheduleTileBadge(size: 9.5)
+                                .offset(x: 3, y: -3)
+                        } else if item.status.state == "done" {
                             Circle()
                                 .fill(Color.done)
                                 .frame(width: 6, height: 6)

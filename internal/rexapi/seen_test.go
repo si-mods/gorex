@@ -142,3 +142,18 @@ func TestAgentActorBridge(t *testing.T) {
 		t.Fatalf("expected human write to clear active and set tookOverAt, got %v", clearEv["payload"])
 	}
 }
+
+func TestScheduledLabelStatusPayloadAndSignature(t *testing.T) {
+	plain := &rex.SessionInfo{ID: "s1"}
+	armed := &rex.SessionInfo{ID: "s1", Labels: map[string]string{"schedule": "1"}}
+
+	if _, ok := statusPayload(plain)["scheduled"]; ok {
+		t.Fatalf("plain session should omit scheduled, got %v", statusPayload(plain))
+	}
+	if got, _ := statusPayload(armed)["scheduled"].(bool); !got {
+		t.Fatalf("armed session should set scheduled=true, got %v", statusPayload(armed))
+	}
+	if statusSignature(plain) == statusSignature(armed) {
+		t.Fatal("statusSignature did not change when schedule label toggled")
+	}
+}

@@ -553,6 +553,7 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 	for i, t := range w.layout.Tabs {
 		name, detail, prog := savedTabFace(t, infos)
 		s := a.st.savedTabStatus(t, id, infos)
+		scheduled := savedTabScheduled(t, id, infos)
 		ag, _, rem, agOK := savedTabAgentBadgeAt(now, t, id, infos)
 		m := tileStill
 		if motion(c) != nil && !c.WindowHidden() && s != nil {
@@ -568,15 +569,16 @@ func (a *App) workspaceTabs(c *ui.Context, k *colors, w *Workspace, reserve floa
 				_, curFade, _, stillAgent := savedTabAgentBadgeAt(p.Now(), t, id, infos)
 				paintFront := func() {
 					drawTile(p, k, fr, prog, true)
-					if s != nil && s.State == "done" {
-						dx := float32(0)
-						if stillAgent {
-							dx = -8.5
+					switch {
+					case stillAgent:
+						if s != nil && s.State == "done" && !scheduled {
+							drawDoneDotOffset(p, fr, k, -8.5)
 						}
-						drawDoneDotOffset(p, fr, k, dx)
-					}
-					if stillAgent {
 						drawAgentTileMark(p, fr, k, curFade)
+					case scheduled:
+						drawScheduleTileMark(p, fr, k)
+					case s != nil && s.State == "done":
+						drawDoneDotOffset(p, fr, k, 0)
 					}
 				}
 				if m == tileStill {
