@@ -748,48 +748,47 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 closingTab = (host, session, window, title)
             }
         ) { guardTap in
-            Button {
+            HStack(spacing: 9) {
+                ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
+                    .frame(width: 22, height: 17)
+                    .overlay(alignment: .topTrailing) {
+                        if scheduled {
+                            ScheduleTileBadge(size: 9.5)
+                                .offset(x: 3, y: -3)
+                        } else if status?.state == "done" {
+                            Circle()
+                                .fill(Color.done)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+                    .tileBounce(state: status?.state)
+
+                FadingTabLabel(text: title, selected: selected)
+
+                if hasStatusMark {
+                    ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
+                }
+            }
+            .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
+            .frame(minHeight: 38)
+            .contentShape(Capsule())
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(Color.clear)
+                        .glassEffect(.regular, in: .capsule)
+                }
+            }
+            .onTapGesture {
                 guardTap {
                     onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
                 }
-            } label: {
-                HStack(spacing: 9) {
-                    ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
-                        .frame(width: 22, height: 17)
-                        .overlay(alignment: .topTrailing) {
-                            if scheduled {
-                                ScheduleTileBadge(size: 9.5)
-                                    .offset(x: 3, y: -3)
-                            } else if status?.state == "done" {
-                                Circle()
-                                    .fill(Color.done)
-                                    .frame(width: 6, height: 6)
-                                    .offset(x: 2, y: -2)
-                            }
-                        }
-                        .tileBounce(state: status?.state)
-
-                    FadingTabLabel(text: title, selected: selected)
-
-                    if hasStatusMark {
-                        ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
-                    }
-                }
-                .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
-                .frame(minHeight: 38)
-                .contentShape(Capsule())
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(Color.clear)
-                            .glassEffect(.regular, in: .capsule)
-                    }
-                }
             }
-            .buttonStyle(.plain)
             .hoverEffect(.highlight)
+            .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: title.asText, active: agentActive)))
-            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         }
         .contextMenu { tabContextMenu(host: host, session: session, window: window, title: title) }
     }

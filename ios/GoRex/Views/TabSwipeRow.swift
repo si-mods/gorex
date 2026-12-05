@@ -57,6 +57,13 @@ enum TabSwipeGeometry {
     }
 }
 
+/// Synchronous reference-backed tap gate so horizontal drag state transitions
+/// are visible immediately to tap handlers without waiting for a SwiftUI render pass.
+private final class SwipeTapGate {
+    var isDragging = false
+    var lastDragEnd: ContinuousClock.Instant?
+}
+
 /// Horizontal swipe-to-action wrapper for sidebar and host-list tab rows inside a `ScrollView`.
 ///
 /// Swiping left slides in two translucent iOS 26 Liquid Glass circular icons from the trailing
@@ -77,7 +84,7 @@ struct TabSwipeRow<Content: View>: View {
     @State private var isDragging = false
     @State private var crossedOpenThreshold = false
     @State private var isFullSwipeArmed = false
-    @State private var lastDragEnd: ContinuousClock.Instant?
+    @State private var tapGate = SwipeTapGate()
     @GestureState private var gestureActive = false
 
     private var currentOffset: CGFloat {
@@ -103,10 +110,6 @@ struct TabSwipeRow<Content: View>: View {
                 .offset(x: currentOffset)
                 .contentShape(Rectangle())
                 .simultaneousGesture(swipeGesture, including: enabled ? .all : .none)
-                .highPriorityGesture(
-                    TapGesture().onEnded { closeRow() },
-                    including: openRowID == rowID ? .all : .none
-                )
         }
         // Clip horizontally so off-screen icons slide cleanly from the right edge,
         // while leaving vertical headroom for Liquid Glass specular rims and shadows.
@@ -114,11 +117,12 @@ struct TabSwipeRow<Content: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         .onChange(of: gestureActive) { wasActive, nowActive in
             // If iOS cancels the DragGesture without calling onEnded, clean up drag state.
-            if wasActive && !nowActive && isDragging {
+            if wasActive && !nowActive && (isDragging || tapGate.isDragging) {
                 isDragging = false
+                tapGate.isDragging = false
                 crossedOpenThreshold = false
                 isFullSwipeArmed = false
-                lastDragEnd = ContinuousClock.now
+                tapGate.lastDragEnd = ContinuousClock.now
                 withAnimation(settleAnimation) { dragOffset = 0 }
             }
         }
@@ -179,9 +183,10 @@ struct TabSwipeRow<Content: View>: View {
 
     private func handleTap(_ action: () -> Void) {
         let isOpen = openRowID == rowID || baseOffset != 0
-        let sinceEnd = lastDragEnd.map { ContinuousClock.now - $0 }
-        if TabSwipeGeometry.shouldIgnoreTap(isDragging: isDragging, isOpen: isOpen, sinceDragEnded: sinceEnd) {
-            if isOpen && !isDragging && (sinceEnd.map { $0 >= TabSwipeGeometry.tapSuppressWindow } ?? true) {
+        let sinceEnd = tapGate.lastDragEnd.map { ContinuousClock.now - $0 }
+        let dragging = isDragging || tapGate.isDragging
+        if TabSwipeGeometry.shouldIgnoreTap(isDragging: dragging, isOpen: isOpen, sinceDragEnded: sinceEnd) {
+            if isOpen && !dragging && (sinceEnd.map { $0 >= TabSwipeGeometry.tapSuppressWindow } ?? true) {
                 closeRow()
             }
             return
@@ -201,6 +206,7 @@ struct TabSwipeRow<Content: View>: View {
                     // Only start a swipe left from closed, or either direction when already open.
                     guard baseOffset < 0 || dx < 0 else { return }
                     isDragging = true
+                    tapGate.isDragging = true
                     if openRowID != rowID { openRowID = rowID }
                 }
                 let raw = baseOffset + dx
@@ -222,9 +228,10 @@ struct TabSwipeRow<Content: View>: View {
             .onEnded { value in
                 guard isDragging else { return }
                 isDragging = false
+                tapGate.isDragging = false
                 crossedOpenThreshold = false
                 isFullSwipeArmed = false
-                lastDragEnd = ContinuousClock.now
+                tapGate.lastDragEnd = ContinuousClock.now
                 let finalOffset = min(0, baseOffset + dragOffset)
                 let predicted = min(0, baseOffset + value.predictedEndTranslation.width)
                 let outcome = TabSwipeGeometry.outcome(
