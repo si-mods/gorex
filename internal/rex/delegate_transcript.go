@@ -383,6 +383,8 @@ func (codexTranscript) ParseRow(b []byte) transcriptEvent {
 			ID      string          `json:"id"`
 			Role    string          `json:"role"`
 			Message string          `json:"message"`
+			Reason  string          `json:"reason"`
+			Error   string          `json:"error"`
 			Content json.RawMessage `json:"content"`
 		} `json:"payload"`
 	}
@@ -410,6 +412,20 @@ func (codexTranscript) ParseRow(b []byte) transcriptEvent {
 			}
 		case "task_complete", "turn_complete":
 			ev.TurnDone = true
+		case "error", "turn_aborted", "task_failed":
+			ev.TurnDone = true
+			ev.IsError = true
+			msg := strings.TrimSpace(r.Payload.Message)
+			if msg == "" {
+				msg = strings.TrimSpace(r.Payload.Error)
+			}
+			if msg == "" {
+				msg = strings.TrimSpace(r.Payload.Reason)
+			}
+			if msg == "" {
+				msg = "codex " + r.Payload.Type
+			}
+			ev.ErrorText = msg
 		}
 	}
 	return ev

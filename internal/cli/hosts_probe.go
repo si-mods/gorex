@@ -258,9 +258,13 @@ func agentsCmd(args []string, out, errOut io.Writer) (int, bool) {
 		return ExitOK, true
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME")
+	fmt.Fprintln(tw, "ID\tNAME\tAUTH")
 	for _, a := range agents {
-		fmt.Fprintf(tw, "%s\t%s\n", printable(a.ID), printable(a.Name))
+		auth := a.Auth
+		if auth == "" {
+			auth = "unknown"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", printable(a.ID), printable(a.Name), printable(auth))
 	}
 	tw.Flush()
 	return ExitOK, true

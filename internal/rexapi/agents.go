@@ -57,6 +57,7 @@ var agentsListEntry = map[string]any{
 						"id":      map[string]any{"type": "string", "description": "Canonical program key matching GoRex's brand tiles."},
 						"name":    map[string]any{"type": "string", "description": "Human-readable display name."},
 						"command": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Argv to pass as block options.command so exiting the agent closes the tab."},
+						"auth":    map[string]any{"type": "string", "enum": []any{"present", "missing", "unknown"}, "description": "Local-only credential presence heuristic."},
 					},
 					"required":             []any{"id", "name", "command"},
 					"additionalProperties": false,

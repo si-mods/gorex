@@ -3,8 +3,12 @@
 package rex
 
 import (
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
+
+	"gorex/internal/homedir"
 )
 
 // knownAgent is an agent CLI GoRex has a brand tile for (programs.go,
@@ -72,4 +76,103 @@ func cachedAgents(home, shell string) []AgentInfo {
 	serverAgentsCache.checked = time.Now()
 	serverAgentsCache.mu.Unlock()
 	return found
+}
+
+// Local-only credential presence heuristic values for AgentInfo.Auth.
+const (
+	AgentAuthPresent = "present"
+	AgentAuthMissing = "missing"
+	AgentAuthUnknown = "unknown"
+)
+
+// detectAgentAuthFunc is overridable in tests so auth preference does not
+// depend on the host's real home directory or environment.
+var detectAgentAuthFunc = detectAgentAuth
+
+// detectAgentAuth checks local environment variables and standard config paths
+// to estimate whether an agent CLI has credentials configured. It never spawns
+// subprocesses or makes network requests.
+func detectAgentAuth(agentID, home string) string {
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	hasEnv := func(keys ...string) bool {
+		for _, k := range keys {
+			if os.Getenv(k) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	hasNonEmptyFile := func(path string) bool {
+		if path == "" {
+			return false
+		}
+		st, err := os.Stat(path)
+		return err == nil && !st.IsDir() && st.Size() > 0
+	}
+	hasDir := func(path string) bool {
+		if path == "" {
+			return false
+		}
+		st, err := os.Stat(path)
+		return err == nil && st.IsDir()
+	}
+
+	switch canonicalAgentID(agentID) {
+	case "claude":
+		if hasEnv("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN") {
+			return AgentAuthPresent
+		}
+		if cfg, err := homedir.ClaudeConfigDir(home); err == nil && cfg != "" {
+			if hasNonEmptyFile(filepath.Join(cfg, ".credentials.json")) ||
+				hasNonEmptyFile(filepath.Join(cfg, "credentials.json")) {
+				return AgentAuthPresent
+			}
+			if !hasDir(cfg) && !hasNonEmptyFile(filepath.Join(home, ".claude.json")) {
+				return AgentAuthMissing
+			}
+		}
+		return AgentAuthUnknown
+	case "codex":
+		if hasEnv("OPENAI_API_KEY", "CODEX_API_KEY") {
+			return AgentAuthPresent
+		}
+		if cfg, err := homedir.CodexHome(home); err == nil && cfg != "" {
+			if hasNonEmptyFile(filepath.Join(cfg, "auth.json")) {
+				return AgentAuthPresent
+			}
+		}
+		return AgentAuthMissing
+	case "agy":
+		if hasEnv("GEMINI_API_KEY", "GOOGLE_API_KEY") {
+			return AgentAuthPresent
+		}
+		if home != "" {
+			agyDir := filepath.Join(home, ".gemini", "antigravity-cli")
+			if hasNonEmptyFile(filepath.Join(agyDir, "auth.json")) ||
+				hasNonEmptyFile(filepath.Join(agyDir, "credentials.json")) ||
+				hasNonEmptyFile(filepath.Join(agyDir, "oauth_creds.json")) ||
+				hasNonEmptyFile(filepath.Join(home, ".gemini", "oauth_creds.json")) {
+				return AgentAuthPresent
+			}
+			if !hasDir(agyDir) {
+				return AgentAuthMissing
+			}
+		}
+		return AgentAuthUnknown
+	case "omp":
+		if hasEnv("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY") {
+			return AgentAuthPresent
+		}
+		if home != "" {
+			if hasNonEmptyFile(filepath.Join(home, ".omp", "agent", "auth.json")) ||
+				hasNonEmptyFile(filepath.Join(home, ".pi", "agent", "auth.json")) {
+				return AgentAuthPresent
+			}
+		}
+		return AgentAuthUnknown
+	default:
+		return AgentAuthUnknown
+	}
 }

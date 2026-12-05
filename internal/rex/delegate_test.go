@@ -2,6 +2,7 @@ package rex
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1456,7 +1457,7 @@ func TestAgentAdapterLookupAndCaptureFallback(t *testing.T) {
 		if a == nil {
 			t.Fatalf("lookupAgentAdapter(%q) = nil, want %q", tc.in, tc.want)
 		}
-		cmd, _, err := a.Launch("", "full", "")
+		cmd, _, err := a.Launch("", "full", "", "")
 		if err != nil {
 			t.Fatalf("Launch(%q): %v", tc.in, err)
 		}
@@ -1472,7 +1473,7 @@ func TestAgentAdapterLookupAndCaptureFallback(t *testing.T) {
 
 	// Claude Launch generates a UUID --session-id when resumeID is empty and strips nested markers.
 	cl := lookupAgentAdapter("claude")
-	cmd, env, err := cl.Launch("", "read-only", "")
+	cmd, env, err := cl.Launch("", "read-only", "", "")
 	if err != nil {
 		t.Fatalf("claude Launch: %v", err)
 	}
@@ -1840,5 +1841,100 @@ sleep 30
 	}
 	if resAfter.Status != "taken_over" || !strings.Contains(resAfter.RawCapture, "WORKING_BEFORE_TAKEOVER") {
 		t.Fatalf("DelegateResult after takeover = %+v", resAfter)
+	}
+}
+
+func TestDelegateModelSelection(t *testing.T) {
+	if id, model := parseAgentSpec("agy:gemini-2.5-pro"); id != "agy" || model != "gemini-2.5-pro" {
+		t.Fatalf("parseAgentSpec = (%q, %q), want (agy, gemini-2.5-pro)", id, model)
+	}
+	if id, model := parseAgentSpec("claude"); id != "claude" || model != "" {
+		t.Fatalf("parseAgentSpec plain = (%q, %q)", id, model)
+	}
+
+	cases := []struct {
+		agent string
+		model string
+		want  []string
+	}{
+		{"claude", "sonnet", []string{"--model", "sonnet"}},
+		{"codex", "o3", []string{"--model", "o3"}},
+		{"agy", "gemini-2.5-pro", []string{"--model", "gemini-2.5-pro"}},
+		{"omp", "openai/gpt-5.2", []string{"--model=openai/gpt-5.2"}},
+	}
+	for _, tc := range cases {
+		args, _, err := buildDelegateLaunchWithModel(tc.agent, "full", "", "", tc.model)
+		if err != nil {
+			t.Fatalf("buildDelegateLaunchWithModel(%s, %s): %v", tc.agent, tc.model, err)
+		}
+		if strings.Join(args, " ") != strings.Join(tc.want, " ") {
+			t.Fatalf("buildDelegateLaunchWithModel(%s) = %v, want %v", tc.agent, args, tc.want)
+		}
+	}
+	if _, _, err := buildDelegateLaunchWithModel("devin", "full", "", "", "some-model"); err == nil {
+		t.Fatal("devin should reject --model")
+	}
+}
+
+func TestDelegateAuthWallFastFail(t *testing.T) {
+	pasted := 0
+	now := time.Now()
+	drv := promptDriver{
+		agent:      "claude",
+		hasAdapter: true,
+		now:        func() time.Time { return now },
+		sleep:      func(d time.Duration) { now = now.Add(d) },
+		sample: func() tuiSnapshot {
+			return tuiSnapshot{
+				rows:      24,
+				plainText: "Welcome to Claude Code\nNot logged in · Please run /login\n",
+			}
+		},
+		sendEscape: func() error { return nil },
+		paste: func(string) error {
+			pasted++
+			return nil
+		},
+		sendReturn: func() {},
+		accepted:   func() bool { return false },
+		waitAck:    func(time.Duration, snapshotStatus) bool { return false },
+	}
+	err := deliverPromptWith(drv, "hello")
+	if err == nil {
+		t.Fatal("expected auth wall fast-fail error, got nil")
+	}
+	if pasted != 0 {
+		t.Fatalf("expected 0 paste attempts on auth wall, got %d", pasted)
+	}
+	var failErr *delegateFailError
+	if !errors.As(err, &failErr) {
+		t.Fatalf("expected *delegateFailError, got %T: %v", err, err)
+	}
+	if failErr.code != "not_logged_in" || failErr.hint == "" {
+		t.Fatalf("unexpected failErr: %+v", failErr)
+	}
+}
+
+func TestDelegateCodexTranscriptErrorAndDiagnostics(t *testing.T) {
+	ev := (codexTranscript{}).ParseRow([]byte(`{"type":"event_msg","payload":{"type":"error","message":"invalid api key"}}`))
+	if !ev.TurnDone || !ev.IsError || ev.ErrorText != "invalid api key" {
+		t.Fatalf("codex error event = %+v", ev)
+	}
+	ev = (codexTranscript{}).ParseRow([]byte(`{"type":"event_msg","payload":{"type":"turn_aborted","reason":"rate limit"}}`))
+	if !ev.TurnDone || !ev.IsError || ev.ErrorText != "rate limit" {
+		t.Fatalf("codex turn_aborted event = %+v", ev)
+	}
+
+	code, msg, hint := synthesizeFailureDiagnostics("Not logged in · Please run /login", 1, "", "")
+	if code != "not_logged_in" || msg == "" || hint == "" {
+		t.Fatalf("synthesizeFailureDiagnostics auth = (%q, %q, %q)", code, msg, hint)
+	}
+	code, msg, _ = synthesizeFailureDiagnostics("", 2, "", "")
+	if code != "agent_exited" || !strings.Contains(msg, "code 2") {
+		t.Fatalf("synthesizeFailureDiagnostics exit = (%q, %q)", code, msg)
+	}
+	code, msg, _ = synthesizeFailureDiagnostics("", 0, "", "")
+	if code == "" || msg == "" {
+		t.Fatalf("synthesizeFailureDiagnostics fallback must never be empty: (%q, %q)", code, msg)
 	}
 }
