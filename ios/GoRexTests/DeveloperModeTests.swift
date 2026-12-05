@@ -129,4 +129,46 @@ nonisolated final class DeveloperModeTests: XCTestCase {
         XCTAssertTrue(report.contains("ping \(host.pingMs!) ms"))
         XCTAssertTrue(report.contains("Network\nWi-Fi"))
     }
+
+    @MainActor func testIPhoneDeveloperOverlayAlignsWithSpacePicker() {
+        // On the host list with a SpacePicker or Inbox header, the overlay and
+        // list share the 12 pt top offset so the 44 pt pill aligns vertically
+        // with the 44 pt SpacePicker capsule.
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: false),
+            IPhoneDeveloperOverlayLayout.listDefaultTopPad
+        )
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: true, hasTopLeadingHeader: true),
+            IPhoneDeveloperOverlayLayout.listDefaultTopPad
+        )
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: false, hasTopLeadingHeader: false),
+            IPhoneDeveloperOverlayLayout.listDefaultTopPad
+        )
+
+        // Without a SpacePicker or Inbox header, the list adds clearance so the
+        // top-trailing pill does not cover a host section's trailing buttons.
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: true, hasTopLeadingHeader: false),
+            IPhoneDeveloperOverlayLayout.listClearanceTopPad
+        )
+
+        // In Demo Mode, the overlay shifts by DemoBanner's height + 12 pt so it
+        // stays aligned with the SpacePicker below the banner.
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: true, demoBannerHeight: 0),
+            IPhoneDeveloperOverlayLayout.defaultDemoBannerHeight + IPhoneDeveloperOverlayLayout.listDefaultTopPad
+        )
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: true, demoBannerHeight: 74),
+            86
+        )
+
+        // Inside a pushed terminal, the overlay sits below the navigation bar.
+        XCTAssertEqual(
+            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: true, demoMode: false),
+            IPhoneDeveloperOverlayLayout.terminalTopOffset
+        )
+    }
 }

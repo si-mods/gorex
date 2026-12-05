@@ -425,3 +425,38 @@ struct DeveloperModeSummary: Equatable {
         return lines.joined(separator: "\n")
     }
 }
+
+/// Top-trailing Developer Mode HUD geometry on compact (iPhone) windows so the
+/// 44 pt collapsed pill aligns vertically with the top-leading SpacePicker row.
+enum IPhoneDeveloperOverlayLayout {
+    /// Standard top padding of the host list (and of SpacePicker inside it).
+    static let listDefaultTopPad: CGFloat = 12
+    /// Fallback height for DemoBanner before its first geometry measurement.
+    static let defaultDemoBannerHeight: CGFloat = 68
+    /// Top offset below the iPhone navigation bar while a terminal is pushed.
+    static let terminalTopOffset: CGFloat = 58
+    /// List top padding when no SpacePicker or Inbox header occupies the top-leading
+    /// slot, so the pill does not cover a HostSection's top-right action buttons.
+    static let listClearanceTopPad: CGFloat = 64
+
+    static func overlayTop(
+        inTerminal: Bool,
+        demoMode: Bool,
+        demoBannerHeight: CGFloat = 0
+    ) -> CGFloat {
+        if inTerminal { return terminalTopOffset }
+        if demoMode {
+            let banner = demoBannerHeight > 0 ? demoBannerHeight : defaultDemoBannerHeight
+            return banner + listDefaultTopPad
+        }
+        return listDefaultTopPad
+    }
+
+    static func listTopPad(
+        developerMode: Bool,
+        hasTopLeadingHeader: Bool
+    ) -> CGFloat {
+        guard developerMode else { return listDefaultTopPad }
+        return hasTopLeadingHeader ? listDefaultTopPad : listClearanceTopPad
+    }
+}
