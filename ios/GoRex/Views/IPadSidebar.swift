@@ -740,7 +740,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             rowID: swipeID,
             openRowID: $openSwipeRowID,
             onRename: {
-                renameText = window.name ?? ""
+                renameText = window.name ?? title
                 renamingTab = (host, session.id, window.window_id, title)
             },
             onClose: {
@@ -1024,7 +1024,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @ViewBuilder private func tabContextMenu(host: Host, session: Host.Session, window: SessionView.Window, title: String) -> some View {
         let id = window.window_id
         Button("Rename Tab…", systemImage: "pencil") {
-            renameText = window.name ?? ""
+            renameText = window.name ?? title
             renamingTab = (host, session.id, id, title)
         }
         if window.name != nil {
