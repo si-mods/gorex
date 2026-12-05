@@ -607,6 +607,9 @@ enum IPadColumnStrip {
     /// ends and `edgePeek` (10 pt) on both sides at middle positions, while
     /// keeping `columnWidth` constant across all scroll offsets (zero PTY resize).
     static let edgePeek: CGFloat = 10
+    static let minColumnWidthFraction: CGFloat = 0.30
+    static let maxColumnWidthFraction: CGFloat = 0.85
+    static let minColumnPixelWidth: CGFloat = 220
     static let flickVelocityThreshold: CGFloat = 450
     static let projectionSeconds: CGFloat = 0.18
     static let rubberBandFactor: CGFloat = 0.35
@@ -619,6 +622,20 @@ enum IPadColumnStrip {
         let blocks: [String]
         let cells: [PaneCell]
         let gutters: [PaneSplitGutter]
+
+        /// Stable identifier for persisting per-column width overrides across
+        /// neighboring splits/closes.
+        var key: String { blocks.first ?? "col-\(index)" }
+    }
+
+    /// Precomputed variable-width strip geometry for `columns`.
+    struct StripMetrics: Equatable {
+        let widths: [CGFloat]
+        let origins: [CGFloat]
+        let snapOffsets: [CGFloat]
+        let maxScrollOffset: CGFloat
+
+        var maxSnapIndex: Int { max(0, snapOffsets.count - 1) }
     }
 
     /// Whether a window with `columnCount` top-level columns uses the
@@ -711,6 +728,287 @@ enum IPadColumnStrip {
         gap: CGFloat = IPadPaneTile.gutter
     ) -> CGFloat {
         columnWidth(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap) + gap
+    }
+
+    /// Computes per-column pixel widths, strip origins, and snapped scroll
+    /// offsets honoring optional per-column width fractions (`widthFractions`
+    /// keyed by `Column.key`). When `widthFractions` is empty, matches the
+    /// uniform two-up peek layout identically.
+    static func metrics(
+        for columns: [Column],
+        widthFractions: [String: CGFloat] = [:],
+        in canvasSize: CGSize,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        gap: CGFloat = IPadPaneTile.gutter
+    ) -> StripMetrics {
+        guard !columns.isEmpty else {
+            return StripMetrics(widths: [], origins: [], snapOffsets: [0], maxScrollOffset: 0)
+        }
+        let usableW = max(1, canvasSize.width - trailingInset - 2 * padding - 2 * edgePeek)
+        let defaultW = max(1, (usableW - gap) / CGFloat(visibleColumnCount))
+        let minW = min(defaultW, max(minColumnPixelWidth, usableW * minColumnWidthFraction))
+        let maxW = max(defaultW, usableW * maxColumnWidthFraction)
+
+        var widths: [CGFloat] = []
+        widths.reserveCapacity(columns.count)
+        var origins: [CGFloat] = []
+        origins.reserveCapacity(columns.count)
+        var cursor = padding
+        for col in columns {
+            let w: CGFloat = if let frac = widthFractions[col.key] {
+                min(max(frac * usableW, minW), maxW)
+            } else {
+                defaultW
+            }
+            origins.append(cursor)
+            widths.append(w)
+            cursor += w + gap
+        }
+        let totalEnd = (origins.last ?? padding) + (widths.last ?? 0)
+        let viewportEnd = canvasSize.width - trailingInset - padding
+        let maxScroll = max(0, totalEnd - viewportEnd)
+
+        var snaps: [CGFloat] = [0]
+        if maxScroll > 0.5 {
+            for idx in 1..<columns.count {
+                let raw = max(0, origins[idx] - (padding + edgePeek))
+                let clamped = min(raw, maxScroll)
+                if let last = snaps.last, clamped - last > 0.5 {
+                    snaps.append(clamped)
+                }
+                if clamped >= maxScroll - 0.5 {
+                    break
+                }
+            }
+        }
+        return StripMetrics(widths: widths, origins: origins, snapOffsets: snaps, maxScrollOffset: maxScroll)
+    }
+
+    /// Computes the clamped width fraction (relative to strip usable width)
+    /// when dragging a column's trailing gutter horizontally by `translationX`.
+    static func resizedColumnFraction(
+        startWidth: CGFloat,
+        translationX: CGFloat,
+        in canvasSize: CGSize,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        gap: CGFloat = IPadPaneTile.gutter
+    ) -> CGFloat {
+        let usableW = max(1, canvasSize.width - trailingInset - 2 * padding - 2 * edgePeek)
+        let defaultW = max(1, (usableW - gap) / CGFloat(visibleColumnCount))
+        let minW = min(defaultW, max(minColumnPixelWidth, usableW * minColumnWidthFraction))
+        let maxW = max(defaultW, usableW * maxColumnWidthFraction)
+        let nextW = min(max(startWidth + translationX, minW), maxW)
+        return nextW / usableW
+    }
+
+    /// Interactive horizontal scroll offset using variable-width `metrics`.
+    static func interactiveOffset(
+        leadingIndex: Int,
+        dragTranslationX: CGFloat,
+        metrics: StripMetrics,
+        in canvasSize: CGSize,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        gap: CGFloat = IPadPaneTile.gutter
+    ) -> CGFloat {
+        let clamped = min(max(leadingIndex, 0), metrics.maxSnapIndex)
+        let base = metrics.snapOffsets.isEmpty ? 0 : metrics.snapOffsets[clamped]
+        let raw = base - dragTranslationX
+        let limit = max(1, columnWidth(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap) * rubberBandFactor)
+        if raw < 0 {
+            let over = -raw
+            return -(over * limit / (over + limit))
+        }
+        if raw > metrics.maxScrollOffset {
+            let over = raw - metrics.maxScrollOffset
+            return metrics.maxScrollOffset + (over * limit / (over + limit))
+        }
+        return raw
+    }
+
+    /// Snapped index into `metrics.snapOffsets` when a two-finger drag ends.
+    static func snappedLeading(
+        currentOffset: CGFloat,
+        velocityX: CGFloat,
+        startLeading: Int,
+        metrics: StripMetrics
+    ) -> Int {
+        let maxIdx = metrics.maxSnapIndex
+        guard maxIdx > 0 else { return 0 }
+        let projected = currentOffset - velocityX * projectionSeconds
+        var target = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for idx in 0...maxIdx {
+            let dist = abs(metrics.snapOffsets[idx] - projected)
+            if dist < bestDist {
+                bestDist = dist
+                target = idx
+            }
+        }
+        if velocityX < -flickVelocityThreshold {
+            target = max(target, startLeading + 1)
+        } else if velocityX > flickVelocityThreshold {
+            target = min(target, startLeading - 1)
+        }
+        return min(max(target, 0), maxIdx)
+    }
+
+    /// Minimal snap index adjustment to ensure `block`'s column is visible
+    /// inside `canvasSize` under variable-width `metrics`.
+    static func revealedLeading(
+        for block: String,
+        in columns: [Column],
+        metrics: StripMetrics,
+        currentLeading: Int,
+        in canvasSize: CGSize,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = IPadPaneTile.outerPadding
+    ) -> Int {
+        let maxIdx = metrics.maxSnapIndex
+        let clamped = min(max(currentLeading, 0), maxIdx)
+        guard let colIndex = columns.firstIndex(where: { $0.blocks.contains(block) }),
+              colIndex < metrics.origins.count, colIndex < metrics.widths.count else {
+            return clamped
+        }
+        let colStart = metrics.origins[colIndex]
+        let colEnd = colStart + metrics.widths[colIndex]
+        let currentOff = metrics.snapOffsets[clamped]
+        let viewLeft = currentOff + padding - 1
+        let viewRight = currentOff + canvasSize.width - trailingInset - padding + 1
+        if colStart >= viewLeft && colEnd <= viewRight {
+            return clamped
+        }
+        if colStart < viewLeft {
+            return min(colIndex, maxIdx)
+        }
+        // Column extends past the right edge: choose the earliest snap index
+        // that brings its trailing edge into view (or aligns its leading edge).
+        for idx in 0...maxIdx {
+            let off = metrics.snapOffsets[idx]
+            let right = off + canvasSize.width - trailingInset - padding + 1
+            if colEnd <= right {
+                return idx
+            }
+        }
+        return min(colIndex, maxIdx)
+    }
+
+    /// Maps a pane's local `[0, 1] x [0, 1]` rect inside `columnIndex` to
+    /// pixel coordinates using variable-width `metrics`.
+    static func paneFrame(
+        localRect: CGRect,
+        columnIndex: Int,
+        metrics: StripMetrics,
+        scrollOffsetX: CGFloat,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        bottomPadding: CGFloat? = nil,
+        gap: CGFloat = IPadPaneTile.gutter
+    ) -> CGRect {
+        guard columnIndex >= 0, columnIndex < metrics.origins.count, columnIndex < metrics.widths.count else {
+            return .zero
+        }
+        let bottomPad = bottomPadding ?? padding
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        let colW = metrics.widths[columnIndex]
+        guard colW > 0, usableH > 0 else { return .zero }
+
+        let halfGap = gap / 2
+        let leftGap: CGFloat = localRect.minX > 0.001 ? halfGap : 0
+        let rightGap: CGFloat = localRect.maxX < 0.999 ? halfGap : 0
+        let topGap: CGFloat = localRect.minY > 0.001 ? halfGap : 0
+        let bottomGap: CGFloat = localRect.maxY < 0.999 ? halfGap : 0
+
+        let colOriginX = metrics.origins[columnIndex] - scrollOffsetX
+        let x = colOriginX + localRect.minX * colW + leftGap
+        let y = topInset + padding + localRect.minY * usableH + topGap
+        let w = max(1, localRect.width * colW - leftGap - rightGap)
+        let h = max(1, localRect.height * usableH - topGap - bottomGap)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    /// Interactive hit strip frame for the horizontal drag-resize gutter right
+    /// after `columnIndex` (`0 ..< columns.count - 1`).
+    static func columnGutterFrame(
+        after columnIndex: Int,
+        metrics: StripMetrics,
+        scrollOffsetX: CGFloat,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        bottomPadding: CGFloat? = nil,
+        gap: CGFloat = IPadPaneTile.gutter,
+        hitBreadth: CGFloat = IPadPaneTile.gutterHitBreadth
+    ) -> CGRect {
+        guard columnIndex >= 0, columnIndex < metrics.origins.count - 1 else { return .zero }
+        let bottomPad = bottomPadding ?? padding
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        guard usableH > 0 else { return .zero }
+        let centerX = metrics.origins[columnIndex] + metrics.widths[columnIndex] + gap / 2 - scrollOffsetX
+        let y = topInset + padding
+        return CGRect(x: centerX - hitBreadth / 2, y: y, width: hitBreadth, height: usableH)
+    }
+
+    /// Maps an internal split gutter inside `columnIndex` to canvas coordinates
+    /// using variable-width `metrics`.
+    static func gutterFrame(
+        localGutter: PaneSplitGutter,
+        columnIndex: Int,
+        metrics: StripMetrics,
+        scrollOffsetX: CGFloat,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        bottomPadding: CGFloat? = nil,
+        hitBreadth: CGFloat = IPadPaneTile.gutterHitBreadth
+    ) -> CGRect {
+        guard columnIndex >= 0, columnIndex < metrics.origins.count, columnIndex < metrics.widths.count else {
+            return .zero
+        }
+        let bottomPad = bottomPadding ?? padding
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        let colW = metrics.widths[columnIndex]
+        guard colW > 0, usableH > 0 else { return .zero }
+
+        let colOriginX = metrics.origins[columnIndex] - scrollOffsetX
+        if localGutter.isVerticalSplit {
+            let centerY = topInset + padding + localGutter.boundary * usableH
+            let x = colOriginX + localGutter.spanStart * colW
+            let w = max(1, (localGutter.spanEnd - localGutter.spanStart) * colW)
+            return CGRect(x: x, y: centerY - hitBreadth / 2, width: w, height: hitBreadth)
+        } else {
+            let centerX = colOriginX + localGutter.boundary * colW
+            let y = topInset + padding + localGutter.spanStart * usableH
+            let h = max(1, (localGutter.spanEnd - localGutter.spanStart) * usableH)
+            return CGRect(x: centerX - hitBreadth / 2, y: y, width: hitBreadth, height: h)
+        }
+    }
+
+    /// Computes the clamped new ratio when dragging an internal gutter inside
+    /// a column whose current width is `columnWidth`.
+    static func resizedRatio(
+        for localGutter: PaneSplitGutter,
+        startRatio: CGFloat,
+        translation: CGSize,
+        columnWidth: CGFloat,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        bottomPadding: CGFloat? = nil
+    ) -> CGFloat {
+        let bottomPad = bottomPadding ?? padding
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        let span = localGutter.isVerticalSplit
+            ? localGutter.splitRect.height * usableH
+            : localGutter.splitRect.width * columnWidth
+        guard span > 1 else {
+            return min(max(startRatio, IPadPaneTile.minSplitRatio), IPadPaneTile.maxSplitRatio)
+        }
+        let delta = (localGutter.isVerticalSplit ? translation.height : translation.width) / span
+        return min(max(startRatio + delta, IPadPaneTile.minSplitRatio), IPadPaneTile.maxSplitRatio)
     }
 
     /// Snapped horizontal scroll offset for `leadingColumn` in `0 ... max(0, columnCount - 2)`:
