@@ -94,6 +94,7 @@ gorex close [-s SESSION] [-w TAB] [-b PANE] [--tab] [--json]
 gorex rename [-s SESSION] [-w TAB] [-b PANE] NAME [--json]
 gorex send [-s SESSION] [-w TAB] [-b PANE] [--key KEY]... [--enter] [--agent NAME] [TEXT...]
 gorex paste [-s SESSION] [-w TAB] [-b PANE] [--agent NAME] TEXT...
+gorex copy [-S HOST] [-c CLIENT] [--json] [TEXT...]
 gorex capture [-s SESSION] [-w TAB] [-b PANE] [--history BYTES] [--raw] [--json]
 gorex wait [-s SESSION] [-w TAB] [-b PANE] (--exit | --idle | --status STATE | --contains TEXT | --takeover) [--timeout D] [--json]
 gorex events
@@ -135,6 +136,11 @@ gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]
   the terminal's paste path, which programs can handle differently. Pass ` + "`--agent <name>`" + `
   (for example ` + "`claude`" + `, ` + "`codex`" + `, ` + "`agy`" + `, ` + "`omp`" + `, ` + "`devin`" + `) on ` + "`new`" + `, ` + "`split`" + `,
   ` + "`send`" + `, and ` + "`paste`" + ` so the tab badge and blue pane border identify the agent.
+- ` + "`copy`" + ` writes UTF-8 text (up to 256 KiB) to a connected device's clipboard,
+  such as a paired iPhone running Rex Go. Pass text as arguments or pipe it on
+  stdin (` + "`printf 'code' | gorex copy`" + `); pass ` + "`-c CLIENT`" + ` when more than one app
+  client is online. Requires Remote Control on the host and device, and Rex Go
+  in the foreground.
 - ` + "`capture`" + ` prints the screen as text. ` + "`--raw`" + ` keeps escape sequences,
   and ` + "`--history`" + ` asks for that many bytes of scrollback.
 - ` + "`wait`" + ` returns when the program exits (` + "`--exit`" + `), the shell is idle

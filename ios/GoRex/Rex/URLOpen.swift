@@ -134,8 +134,18 @@ nonisolated struct ClientPerform: Equatable {
     let action: String
     /// The link of a `url.open`; nil for another action.
     let url: String?
+    /// The text of a `clipboard.write`; nil for another action.
+    let text: String?
     /// How long the host waits; zero when it does not say.
     let timeout: TimeInterval
+
+    init(callID: String, action: String, url: String? = nil, text: String? = nil, timeout: TimeInterval = 0) {
+        self.callID = callID
+        self.action = action
+        self.url = url
+        self.text = text
+        self.timeout = timeout
+    }
 
     /// Reads a perform event's payload, or nil for an event without a call
     /// or an action, which cannot be answered at all.
@@ -144,7 +154,8 @@ nonisolated struct ClientPerform: Equatable {
               let action = payload["action"] as? String else { return nil }
         let args = payload["args"] as? [String: Any]
         let seconds = (payload["timeout_ms"] as? Int).map { TimeInterval($0) / 1000 } ?? 0
-        return ClientPerform(callID: callID, action: action, url: args?["url"] as? String, timeout: seconds)
+        return ClientPerform(callID: callID, action: action, url: args?["url"] as? String,
+                             text: args?["text"] as? String, timeout: seconds)
     }
 }
 
@@ -152,12 +163,14 @@ nonisolated struct ClientPerform: Equatable {
 /// nothing did.
 nonisolated enum ClientReply: Equatable {
     case opened(String)
+    case copied(bytes: Int)
     case failed(code: String, message: String)
 
     /// The `result` or `error` the call carries, beside its `call_id`.
     var body: [String: Any] {
         switch self {
         case .opened(let kind): return ["result": ["opened": kind]]
+        case .copied(let bytes): return ["result": ["copied": true, "bytes": bytes]]
         case .failed(let code, let message): return ["error": ["code": code, "message": message]]
         }
     }
@@ -227,7 +240,10 @@ nonisolated enum RemoteControl {
 enum URLOpenRunner {
     @MainActor
     static func run(_ call: ClientPerform, host: Host, replies: PerformCalls) {
-        guard call.action == "url.open" else {
+        switch call.action {
+        case "url.open", "clipboard.write":
+            break
+        default:
             replies.reply(call.callID, .failed(code: "not_supported",
                 message: String(localized: "This app cannot perform \(call.action).")))
             return
@@ -235,6 +251,18 @@ enum URLOpenRunner {
         guard RemoteControl.isOn else {
             replies.reply(call.callID, .failed(code: "remote_control_off", message: RemoteControl.hint))
             alert(title: String(localized: "Remote Control Is Off"), message: RemoteControl.localizedHint)
+            return
+        }
+        if call.action == "clipboard.write" {
+            switch ClipboardWrite.decide(call.text, isActive: UIApplication.shared.applicationState == .active) {
+            case .fail(let failure):
+                replies.reply(call.callID, .failed(code: failure.code, message: failure.message))
+            case .copy(let text, let bytes):
+                UIPasteboard.general.string = text
+                Toasts.shared.status(ClipboardWrite.toastMessage(hostName: host.config.name),
+                                     symbol: "doc.on.clipboard")
+                replies.reply(call.callID, .copied(bytes: bytes))
+            }
             return
         }
         switch URLOpen.decide(call.url ?? "") {
