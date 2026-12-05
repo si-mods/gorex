@@ -30,8 +30,12 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// The next attachment's staging folder's number.
     private var staged = 0
     private var attachments: [Attachment] = []
-    /// A send is up: Send spins and the attach menu holds still.
+    /// A send is up: blocks concurrent sends while attachments upload or the
+    /// 150 ms paste-burst window finishes.
     private var sending = false
+    /// Attachments are actively uploading: drives the Send button spinner so
+    /// text-only sends don't blink an activity indicator for 150 ms.
+    private var uploading = false
     /// The pickers' delegates, held while their picker is up.
     private var filePick: FilePick?
     private var shot: CameraShot?
@@ -248,9 +252,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         send.configurationUpdateHandler = { [weak self] btn in
             UIView.performWithoutAnimation {
                 guard var cfg = btn.configuration else { return }
-                let sending = self?.sending == true
-                cfg.showsActivityIndicator = sending
-                if sending {
+                let uploading = self?.uploading == true
+                cfg.showsActivityIndicator = uploading
+                if uploading {
                     cfg.image = nil
                     cfg.baseBackgroundColor = .tertiarySystemFill
                     cfg.baseForegroundColor = .secondaryLabel
@@ -1841,20 +1845,51 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
     /// Uploads the attachments as one batch — the server types their
     /// paths together once every file is up — then pastes the text and
-    /// sends Return. A failure alerts and keeps the message; a send that
-    /// went empties the bar for the next one.
+    /// sends Return. Text-only sends launch the send-flight overlay and clear
+    /// the field on tap so the 150 ms paste-burst window is hidden inside the
+    /// glide (IOS-048); attachment sends keep the draft intact until upload
+    /// succeeds so a failure lets the user retry.
     func sendNow() {
         guard let terminal, !sending else { return }
-        let hasContent = !(field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
-        guard hasContent else { return }
+        let text = field.text ?? ""
+        let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasAttachments = !attachments.isEmpty
+        guard hasText || hasAttachments else { return }
+
         sending = true
         attach.isEnabled = false
         update()
         terminal.bar.uploading += 1
+
+        if !hasAttachments {
+            launchFlightAndReset(text: text, to: terminal)
+            terminal.insert(text)
+            Task { [weak self] in
+                guard let self else { return }
+                defer {
+                    sending = false
+                    attach.isEnabled = true
+                    terminal.bar.uploading -= 1
+                    update()
+                }
+                // Separate Enter from the preceding bracketed paste so TUI
+                // agents (Devin CLI, Codex, Claude Code) don't swallow Return
+                // inside their paste-burst window, and clear any held key-bar
+                // modifiers so Enter is always an unmodified submit.
+                try? await Task.sleep(for: .milliseconds(150))
+                terminal.release()
+                terminal.send("enter")
+            }
+            return
+        }
+
+        uploading = true
+        update()
         Task { [weak self] in
             guard let self else { return }
             defer {
                 sending = false
+                uploading = false
                 attach.isEnabled = true
                 terminal.bar.uploading -= 1
                 update()
@@ -1870,22 +1905,78 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 failed(error)
                 return
             }
-            let text = field.text ?? ""
-            let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if hasText {
-                terminal.insert(text)
+            let currentText = field.text ?? ""
+            let currentHasText = !currentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            uploading = false
+            update()
+            if currentHasText {
+                launchFlightAndReset(text: currentText, to: terminal)
+                terminal.insert(currentText)
+            } else {
+                reset()
             }
             // Separate Enter from the preceding bracketed paste / attachment paths
             // so TUI agents (Devin CLI, Codex, Claude Code) don't swallow Return
             // inside their paste-burst window, and clear any held key-bar modifiers
             // so Enter is always an unmodified submit.
-            if hasText || !attachments.isEmpty {
-                try? await Task.sleep(for: .milliseconds(150))
-            }
+            try? await Task.sleep(for: .milliseconds(150))
             terminal.release()
             terminal.send("enter")
-            reset()
         }
+    }
+
+    /// Captures the field's text geometry and the active terminal's cursor in
+    /// window coordinates, clears the compose bar, and launches the flight
+    /// overlay toward the terminal's settled cursor position (IOS-048).
+    private func launchFlightAndReset(text: String, to terminal: TerminalView) {
+        guard let window = field.window else {
+            reset()
+            return
+        }
+        let sourceTextRect = field.convert(field.bounds.inset(by: field.textContainerInset), to: window)
+        let cursorRect = terminal.convert(terminal.cursor(width: nil), to: window)
+        let oldTy = terminal.transform.ty
+        let font = field.font ?? .systemFont(ofSize: 17)
+        let textColor = field.textColor ?? .label
+        let cellHeight = terminal.cell.height
+        let scrolledUp = terminal.scrolledUp
+
+        reset()
+        if !isReduceMotion {
+            hint.alpha = 0
+            UIView.animate(
+                withDuration: 0.14,
+                delay: 0.09,
+                options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
+            ) {
+                self.hint.alpha = 1
+            }
+        }
+
+        let slideDeltaY = terminal.needed() - oldTy
+        let hostView = terminal.superview ?? terminal
+        var visibleRect = hostView.convert(hostView.bounds, to: window)
+        let topInset = min(terminal.inset, visibleRect.height / 2)
+        visibleRect.origin.y += topInset
+        visibleRect.size.height = max(0, visibleRect.size.height - topInset)
+        let barTop = convert(bounds, to: window).minY
+        if barTop > visibleRect.minY, barTop < visibleRect.maxY {
+            visibleRect.size.height = barTop - visibleRect.minY
+        }
+
+        ComposerSendFlight.launch(
+            text: text,
+            font: font,
+            textColor: textColor,
+            sourceTextRect: sourceTextRect,
+            cursorRect: cursorRect,
+            terminalVisibleRect: visibleRect,
+            slideDeltaY: slideDeltaY,
+            cellHeight: cellHeight,
+            scrolledUp: scrolledUp,
+            in: window,
+            reduceMotion: isReduceMotion
+        )
     }
 
     /// A sent bar empties for the next message: its field, its strip and
