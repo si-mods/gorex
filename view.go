@@ -87,6 +87,132 @@ func (a *App) syncHostTheme(dark bool) {
 	go func() { _ = cl.SetTheme(th) }()
 }
 
+// viewShell mounts the outer window shell once per theme/placement change and
+// isolates the active tab's panes (a.panesRev) from sidebar/titlebar/overlay
+// updates (a.rev) so background tabs, status polls, and toasts never unmount
+// or full-redraw terminal.View.
+func (a *App) viewShell() {
+	c := ui.Current()
+	a.ctx = c
+	a.runPosted()
+	a.sidebarMoving = false
+	a.dividerHeld, a.dividerNow = a.dividerNow, false
+	k := a.colors()
+	a.syncHostTheme(c.Theme().Dark)
+	a.focusedWin = a.win == nil || a.win.IsFocused()
+	a.winR = 0
+	if a.win != nil && runtime.GOOS == "darwin" {
+		a.winR = a.win.CornerRadius()
+	}
+	unfocusedBreathing.Store(!a.focusedWin)
+	if a.win != nil {
+		onBattery.Store(shaderOnBattery())
+	}
+	if a.focusedWin {
+		a.syncHostItems()
+	}
+	a.claimFocus()
+	a.syncSizes()
+	c.SetThemes(
+		widgetTheme(ui.LightTheme(), paletteOf(false)).WithAccent(k.accent),
+		widgetTheme(ui.DarkTheme(), paletteOf(true)).WithAccent(k.accent),
+	)
+	setupMenus()
+	rootBackground(k.bgBottom)
+	wash, moves := backgroundAlpha(), themeShaderMoves()
+	dark := c.Theme().Dark
+	root := ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+	if k.windowBorder.A > 0 {
+		root.Style(ui.Style{BorderWidth: 3, BorderColor: k.windowBorder})
+	}
+	sw := windowShader(root)
+	root.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintBackground(p, r, k, wash, dark, moves, sw)
+	}).Children(func() {
+		switch p := tabPlacement(); p {
+		case placementLeft, placementRight:
+			a.sidebarLayoutReactive(k, p == placementRight)
+			return
+		case placementBelow:
+			a.belowLayoutReactive(k)
+			return
+		}
+		ui.Dynamic(func() {
+			_ = a.rev.Get()
+			_ = c.Size().Get()
+			ui.Untrack(func() struct{} {
+				a.titleBar(a.colors())
+				return struct{}{}
+			})
+		})
+		ui.Dynamic(func() {
+			_ = a.panesRev.Get()
+			ui.Untrack(func() struct{} {
+				a.panes(a.colors(), gap, gap)
+				return struct{}{}
+			})
+		})
+	})
+	ui.Overlay(func() {})
+	ui.Dynamic(func() {
+		_ = a.rev.Get()
+		ui.Untrack(func() struct{} {
+			a.viewOverlays(a.colors())
+			return struct{}{}
+		})
+	})
+}
+
+func (a *App) viewOverlays(k *colors) {
+	if a.err != "" || a.errMsg != nil {
+		a.errorBanner(k)
+	} else {
+		a.bannerTop = 0
+	}
+	a.shortcuts()
+	a.palette(k)
+	a.promptPanel(k)
+	a.workspaceConfirm(k)
+	a.closeAskFallback(k)
+	a.spaceDialog(k)
+	a.projectSheetView(k)
+	a.teleportConfirm(k)
+	a.quitConfirm(k)
+	a.toasts(k)
+}
+
+func (a *App) belowLayoutReactive(k *colors) {
+	c := ui.Current()
+	bar := c.TitleBar().Peek()
+	if bar.Left > 0 || ownControls || bar.Right > 0 {
+		top := ui.Row().Style(ui.Style{Height: style.Px(titleH), NoShrink: true, Padding: style.Pad(0, max(bar.Right, 10), 0, 12), Align: style.Center}).DragWindow()
+		if tk, face, ok := themedFace(k, roleTitleBarBackground); ok {
+			paintFace(top, tk, roleTitleBarBackground, face)
+		}
+		top.Children(func() {
+			ui.Spacer()
+			a.windowControls(k)
+		})
+	} else {
+		ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+	}
+	ui.Dynamic(func() {
+		_ = a.panesRev.Get()
+		ui.Untrack(func() struct{} {
+			a.panesWithBottom(a.colors(), gap, gap, 0)
+			return struct{}{}
+		})
+	})
+	ui.Dynamic(func() {
+		_ = a.rev.Get()
+		_ = c.Size().Get()
+		ui.Untrack(func() struct{} {
+			a.bottomBar(a.colors())
+			return struct{}{}
+		})
+	})
+}
+
 func (a *App) view() {
 	c := ui.Current()
 	a.ctx = c

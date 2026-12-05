@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -205,14 +207,116 @@ type App struct {
 	postMu sync.Mutex
 	posted []func()
 	// ctx and rev keep redraw requests available to menu callbacks and goroutines.
-	ctx         *ui.Context
-	rev         *ui.Signal[uint64]
-	invQueued   atomic.Bool
-	invDeferred bool
+	ctx          *ui.Context
+	rev          *ui.Signal[uint64]
+	shellRev     *ui.Signal[uint64]
+	panesRev     *ui.Signal[uint64]
+	lastShellSig string
+	lastPanesSig string
+	invQueued    atomic.Bool
+	invDeferred  bool
 	// pointerDrag is true while a float or canvas pointer drag holds capture.
 	pointerDrag bool
 	// roomEl is the current tab's room container, for live LayoutBounds() during drags.
 	roomEl ui.Element
+}
+
+// shellSignature returns a fingerprint of state that requires rebuilding the
+// outer window shell (placement, theme, glass, sidebar visibility).
+func (a *App) shellSignature() string {
+	dark := false
+	if a.ctx != nil {
+		dark = a.ctx.Theme().Dark
+	}
+	k := a.colors()
+	return fmt.Sprintf("%s|%v|%v|%v|%s|%s|%s|%s|%v",
+		tabPlacement(), prefs.SidebarHidden, dark, prefs.NoGlass,
+		prefs.Theme, prefs.TermTheme, prefs.Appearance, prefs.Ambience, k.accent)
+}
+
+// panesSignature returns a fingerprint of state that affects the active tab's
+// panes area. Background tabs, sidebar metadata, toasts, and popovers do not
+// change this signature, so terminal.View stays mounted without full redraws.
+func (a *App) panesSignature() string {
+	var b strings.Builder
+	t := a.tab()
+	fmt.Fprintf(&b, "ws=%p|act=%d|t=%p|home=%v|hdr=%v|foc=%v|find=%p:%s|ren=%p|dev=%v|freq=%p|cpan=%p|font=%s:%v|op=%v|anim=%s",
+		a.ws, a.active, t, a.homeProject == a.ws && a.ws != nil,
+		prefs.HidePaneHeaders, a.focusedWin, a.findPane, a.findText,
+		a.paneRenaming, a.dev.expanded, a.focusReq, a.canvasPan,
+		prefs.TermFont, prefs.FontSize, prefs.TermOpacity, prefs.Animation)
+	if t != nil {
+		fmt.Fprintf(&b, "|z=%p|f=%p", t.Zoom, t.Focus)
+		if t.canvas != nil {
+			fmt.Fprintf(&b, "|cv=%g,%g,%g,%g,%g", t.canvas.X, t.canvas.Y, t.canvas.W, t.canvas.H, t.canvas.Scale)
+		}
+		var walk func(*Node)
+		walk = func(n *Node) {
+			if n == nil {
+				b.WriteString("|nil")
+				return
+			}
+			if n.Pane != nil {
+				p := n.Pane
+				fmt.Fprintf(&b, "|p=%d:%s:%v:%v:%v:%v:%q:%q:%q:%v:%v:%s",
+					p.ID, p.SID, p.closed, p.ext != nil, p.term != nil, p.resume != nil,
+					p.title, p.info.Program, p.info.Dir, p.info.AgentActor.Active,
+					p.info.SizeLock, p.info.SizedBy)
+				return
+			}
+			fmt.Fprintf(&b, "|n=%d:%v:%g", n.ID, n.Vertical, n.Ratio)
+			walk(n.A)
+			walk(n.B)
+		}
+		walk(t.Root)
+		for _, fl := range t.Floats {
+			p := fl.Pane
+			pid := 0
+			if p != nil {
+				pid = p.ID
+			}
+			fmt.Fprintf(&b, "|fl=%d:%g,%g,%g,%g:%v:%v:%v",
+				pid, fl.X, fl.Y, fl.W, fl.H, fl.Hidden, fl.Zoom, fl.fling != nil)
+		}
+	}
+	return b.String()
+}
+
+// flushInvalidate applies posted mutations and bumps only the revision signals
+// whose subtrees actually need to rebuild.
+func (a *App) flushInvalidate() {
+	if a.rev == nil {
+		return
+	}
+	if a.edgeDrag || a.dividerNow || a.pointerDrag {
+		a.invDeferred = true
+		return
+	}
+	a.runPosted()
+	a.syncSizes()
+	a.claimFocus()
+	if a.saveDue && time.Since(a.lastSave) > saveDelay() && !a.gesturing() {
+		a.save()
+	}
+	if a.win != nil {
+		if title := a.windowTitle(); title != "" && title != a.title {
+			a.title = title
+			a.win.SetTitle(title)
+		}
+	}
+	sk := a.shellSignature()
+	pk := a.panesSignature()
+	if sk != a.lastShellSig {
+		a.lastShellSig = sk
+		a.lastPanesSig = pk
+		a.shellRev.Set(a.shellRev.Peek() + 1)
+		return
+	}
+	a.rev.Set(a.rev.Peek() + 1)
+	if pk != a.lastPanesSig {
+		a.lastPanesSig = pk
+		a.panesRev.Set(a.panesRev.Peek() + 1)
+	}
 }
 
 // invalidate bumps the window's revision signal so ui.Dynamic rebuilds.
@@ -233,15 +337,11 @@ func (a *App) invalidate() {
 		}
 		a.ctx.Post(func() {
 			a.invQueued.Store(false)
-			if a.edgeDrag || a.dividerNow || a.pointerDrag {
-				a.invDeferred = true
-				return
-			}
-			a.rev.Set(a.rev.Peek() + 1)
+			a.flushInvalidate()
 		})
 		return
 	}
-	a.rev.Set(a.rev.Peek() + 1)
+	a.flushInvalidate()
 }
 
 // viewRoot is the retained root view mounted once per window.
@@ -251,15 +351,22 @@ func (a *App) viewRoot() {
 	if a.rev == nil {
 		a.rev = ui.NewSignal(uint64(0))
 	}
+	if a.shellRev == nil {
+		a.shellRev = ui.NewSignal(uint64(0))
+	}
+	if a.panesRev == nil {
+		a.panesRev = ui.NewSignal(uint64(0))
+	}
 	off := mygo.Theme.OnUpdated(func() { a.invalidate() })
 	ui.OnCleanup(off)
 	ui.Dynamic(func() {
-		_ = a.rev.Get()
-		_ = c.Size().Get()
+		_ = a.shellRev.Get()
 		_ = c.TitleBar().Get()
 		_ = c.Locale()
 		ui.Untrack(func() struct{} {
-			a.view()
+			a.lastShellSig = a.shellSignature()
+			a.lastPanesSig = a.panesSignature()
+			a.viewShell()
 			return struct{}{}
 		})
 	})

@@ -274,6 +274,78 @@ func (a *App) syncSidebarItem() {
 	}
 }
 
+// sidebarLayoutReactive is sidebarLayout with the sidebar chrome (a.rev)
+// decoupled from the active tab's panes (a.panesRev) so sidebar updates
+// never unmount or full-redraw terminal.View.
+func (a *App) sidebarLayoutReactive(k *colors, right bool) {
+	c := ui.Current()
+	shown := !prefs.SidebarHidden
+	row := ui.Row().Key("sidebar-layout").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Align: style.Stretch})
+	var open float32
+	if shown {
+		open = 1
+	}
+	open = max(animated(row, "sidebar", open), 0)
+	bar := !shown || right || ownControls || c.TitleBar().Peek().Right > 0
+	barH := float32(gap)
+	if bar {
+		barH = titleH
+	}
+	barH = animated(row, "pane-bar", barH)
+	a.sidebarMoving = false
+	side := gap * (1 - min(open, 1))
+	left, end := float32(gap), float32(gap)
+	if right {
+		end = side
+	} else {
+		left = side
+	}
+	row.Children(func() {
+		if !right {
+			ui.Dynamic(func() {
+				_ = a.rev.Get()
+				_ = c.Size().Get()
+				ui.Untrack(func() struct{} {
+					a.sidebarDrawer(a.colors(), false, open)
+					return struct{}{}
+				})
+			})
+		}
+		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+			ui.Column().Style(ui.Style{Height: style.Px(max(barH, 0)), NoShrink: true, Overflow: style.Clip}).Children(func() {
+				if bar {
+					ui.Dynamic(func() {
+						_ = a.rev.Get()
+						ui.Untrack(func() struct{} {
+							a.paneBar(a.colors(), right, shown)
+							return struct{}{}
+						})
+					})
+				} else {
+					ui.Box().Style(ui.Style{Height: style.Px(gap), NoShrink: true}).DragWindow()
+				}
+			})
+			ui.Dynamic(func() {
+				_ = a.panesRev.Get()
+				ui.Untrack(func() struct{} {
+					a.panes(a.colors(), left, end)
+					return struct{}{}
+				})
+			})
+		})
+		if right {
+			ui.Dynamic(func() {
+				_ = a.rev.Get()
+				_ = c.Size().Get()
+				ui.Untrack(func() struct{} {
+					a.sidebarDrawer(a.colors(), true, open)
+					return struct{}{}
+				})
+			})
+		}
+	})
+}
+
 // sidebarLayout lays out the window with its tabs in a sidebar: the
 // sidebar, the edge that resizes it, and the panes, under a title bar
 // when the sidebar does not hold the window's controls: not when they are
