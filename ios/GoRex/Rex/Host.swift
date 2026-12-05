@@ -611,6 +611,8 @@ final class Host: Identifiable {
         var statuses: [ProgramStatus]?
         /// CLI or delegated agent ownership (`agentActor` from #1281).
         var agentActor: AgentActor?
+        /// Whether the session holds an active scheduled/loop task label (MOD-028).
+        var scheduled = false
         /// Whether the block's child process has exited.
         var exited = false
         /// Latched when the user types or uploads in this pane locally, so
@@ -1416,6 +1418,7 @@ final class Host: Identifiable {
                 let was = b.statuses ?? []
                 let now = (p["records"] as? [Any] ?? []).compactMap(ProgramStatus.init)
                 b.statuses = now
+                b.scheduled = (p["scheduled"] as? Bool) ?? false
                 b.raiseSeen(ProgramStatus.time(p["seen_at"]))
                 if let act = AgentActor(json: p["agentActor"] ?? p["agent_actor"]) {
                     b.applyAgentActor(act)
@@ -1535,6 +1538,11 @@ final class Host: Identifiable {
         blocks.compactMap { self.blocks[$0].flatMap { ProgramStatus.mostUrgent($0.statuses ?? [], seen: $0.seen) } }.max { $0.rank < $1.rank }
     }
 
+    /// Whether any block in `blocks` carries an active scheduled/loop task (MOD-028).
+    func isScheduled(_ blocks: [String]) -> Bool {
+        blocks.contains { self.blocks[$0]?.scheduled == true }
+    }
+
     /// Marks a block's done and error records seen, as the desktop's pane
     /// does when it shows, and tells the server, which tells every client.
     /// A server that keeps it is told first, and its answer marks them, so
@@ -1652,6 +1660,7 @@ final class Host: Identifiable {
             guard !Task.isCancelled else { return }
             if let p = try? await c.callBlock("program_status", session: session, block: block), let r = p["records"] as? [Any] {
                 b.raiseSeen(ProgramStatus.time(p["seen_at"]))
+                b.scheduled = (p["scheduled"] as? Bool) ?? false
                 if let act = AgentActor(json: p["agentActor"] ?? p["agent_actor"]) {
                     b.applyAgentActor(act)
                 }

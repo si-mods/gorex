@@ -851,6 +851,56 @@ func TestTileBounce(t *testing.T) {
 	})
 }
 
+func TestScheduledTileBadge(t *testing.T) {
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs = settings{Animation: "off"}
+
+	a := &App{}
+	render := func(tab *Tab) []byte {
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.tiles(c, colorsOf(c), tab)
+		}, 40, 40)
+		tt.Frame()
+		return slices.Clone(tt.Image().Pix)
+	}
+	idlePane := &Pane{info: rex.SessionInfo{Statuses: []rex.ProgramStatus{{State: "idle"}}}}
+	schedIdlePane := &Pane{info: rex.SessionInfo{
+		Labels:   map[string]string{"schedule": "1"},
+		Statuses: []rex.ProgramStatus{{State: "idle"}},
+	}}
+	schedDonePane := &Pane{info: rex.SessionInfo{
+		Labels:   map[string]string{"schedule": "1"},
+		Statuses: []rex.ProgramStatus{{State: "done", Updated: time.Now()}},
+	}}
+	idlePix := render(&Tab{Root: &Node{Pane: idlePane}, Focus: idlePane})
+	schedIdlePix := render(&Tab{Root: &Node{Pane: schedIdlePane}, Focus: schedIdlePane})
+	schedDonePix := render(&Tab{Root: &Node{Pane: schedDonePane}, Focus: schedDonePane})
+
+	if bytes.Equal(idlePix, schedIdlePix) {
+		t.Error("scheduled idle tile looks identical to plain idle; want top-right loop badge")
+	}
+	if !bytes.Equal(schedIdlePix, schedDonePix) {
+		t.Error("scheduled done tile differs from scheduled idle at rest; loop badge should replace done dot")
+	}
+
+	// With animations enabled, a scheduled done tab still bounces (MOD-027 + MOD-028).
+	prefs = settings{}
+	schedDoneTab := &Tab{Root: &Node{Pane: schedDonePane}, Focus: schedDonePane}
+	if m := schedDoneTab.tileMotion(); m != tileDone {
+		t.Errorf("scheduled done tileMotion = %v, want tileDone", m)
+	}
+
+	// savedTabScheduled detects schedule label on saved tabs.
+	st := savedTab{ID: "st1", Root: &savedNode{SID: "s1"}}
+	if savedTabScheduled(st, "", map[string]rex.SessionInfo{"s1": {}}) {
+		t.Error("savedTabScheduled = true for unlabeled session, want false")
+	}
+	if !savedTabScheduled(st, "", map[string]rex.SessionInfo{"s1": {Labels: map[string]string{"schedule": "1"}}}) {
+		t.Error("savedTabScheduled = false for scheduled session, want true")
+	}
+}
+
 // TestOverlaysAnimate: a popover grows from its anchor and a dialog comes
 // in as the palette does, and both go out with an exit of their own; with
 // Off, or while the desktop asks for less motion, they show and go at

@@ -145,11 +145,18 @@ func agentActorSignature(info *rex.SessionInfo) string {
 	return b.String()
 }
 
-// statusSignature names the records a program reported, and when they
-// were seen till, so that a later read can tell whether they changed.
+// statusSignature names the records a program reported, when they were seen
+// till, and whether the session has a scheduled task label (MOD-028), so that
+// a later read can tell whether they changed.
 func statusSignature(info *rex.SessionInfo) string {
 	var b strings.Builder
 	b.WriteString(info.StatusSeen.Format(time.RFC3339Nano))
+	b.WriteByte(1)
+	if isScheduled(info) {
+		b.WriteByte('1')
+	} else {
+		b.WriteByte('0')
+	}
 	b.WriteByte(1)
 	for _, r := range info.Statuses {
 		b.WriteString(r.ID)

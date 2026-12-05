@@ -729,6 +729,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         let selected = isSelected(host: host, session: session, window: window)
         let title = host.title(window)
         let status = host.status([block] + window.panes)
+        let scheduled = host.isScheduled([block] + window.panes)
         let agentActive = host.windowAgentState(window) != nil
         let hasStatusMark = agentActive
             || status?.state == "blocked"
@@ -754,7 +755,10 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
                         .frame(width: 22, height: 17)
                         .overlay(alignment: .topTrailing) {
-                            if status?.state == "done" {
+                            if scheduled {
+                                ScheduleTileBadge(size: 9.5)
+                                    .offset(x: 3, y: -3)
+                            } else if status?.state == "done" {
                                 Circle()
                                     .fill(Color.done)
                                     .frame(width: 6, height: 6)
@@ -947,7 +951,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 ProgramTile(program: .of(item.program), scale: 1.22, plate: false)
                     .frame(width: 26, height: 20)
                     .overlay(alignment: .topTrailing) {
-                        railStatusBadge(state: item.state, agent: item.agent)
+                        railStatusBadge(state: item.state, agent: item.agent, scheduled: item.scheduled)
                             .offset(x: 4, y: -4)
                     }
                     .tileBounce(state: item.state)
@@ -969,18 +973,29 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    @ViewBuilder private func railStatusBadge(state: String?, agent: Bool) -> some View {
-        let dotColor: Color? = switch state {
+    @ViewBuilder private func railStatusBadge(state: String?, agent: Bool, scheduled: Bool) -> some View {
+        let urgentColor: Color? = switch state {
         case "blocked": Color.attention
         case "error": Color.red
+        default: nil
+        }
+        let secondaryColor: Color? = switch state {
         case "done": Color.done
         case "working": Color.accentColor
         default: nil
         }
 
-        if let dotColor {
+        if let urgentColor {
             Circle()
-                .fill(dotColor)
+                .fill(urgentColor)
+                .frame(width: 7, height: 7)
+                .padding(1)
+                .background(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95)))
+        } else if scheduled {
+            ScheduleTileBadge(size: 10)
+        } else if let secondaryColor {
+            Circle()
+                .fill(secondaryColor)
                 .frame(width: 7, height: 7)
                 .padding(1)
                 .background(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95)))

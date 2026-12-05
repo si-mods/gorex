@@ -151,6 +151,22 @@ func (st *store) savedTabStatus(t savedTab, id string, infos map[string]rex.Sess
 	return rex.MostUrgent(all, time.Time{})
 }
 
+// savedTabScheduled reports whether any live session inside a saved tab carries
+// a non-empty "schedule" label (MOD-028).
+func savedTabScheduled(t savedTab, id string, infos map[string]rex.SessionInfo) bool {
+	for _, root := range t.Roots() {
+		for _, n := range layout.Leaves(root) {
+			if n.SID == "" || n.Host != id {
+				continue
+			}
+			if in, ok := infos[n.SID]; ok && sessionScheduled(in) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // listOf is the last session list of host h, nil for this machine, and
 // the id the layouts name the host by; not ok while a host is not
 // connected, whose list is old.

@@ -19,9 +19,16 @@ import (
 // when a block's status was seen (gorex.see_block, seen_at).
 const featureSeeBlock = "gorex.see_block"
 
+// isScheduled reports whether a session carries a non-empty "schedule" label
+// (MOD-028: active cron/loop task reported via `gorex label schedule=<val>`).
+func isScheduled(info *rex.SessionInfo) bool {
+	return info != nil && info.Labels["schedule"] != ""
+}
+
 // statusPayload is program_status's result and program_status_changed's
-// payload: the records, seen_at once a client saw some, and agentActor once an
-// agent created or drove the session.
+// payload: the records, seen_at once a client saw some, agentActor once an
+// agent created or drove the session, and scheduled while the session holds a
+// non-empty "schedule" label (MOD-028).
 func statusPayload(info *rex.SessionInfo) map[string]any {
 	out := map[string]any{"records": statusRecords(info)}
 	if !info.StatusSeen.IsZero() {
@@ -29,6 +36,9 @@ func statusPayload(info *rex.SessionInfo) map[string]any {
 	}
 	if act := agentActorPayload(info); act != nil {
 		out["agentActor"] = act
+	}
+	if isScheduled(info) {
+		out["scheduled"] = true
 	}
 	return out
 }
