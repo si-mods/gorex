@@ -40,9 +40,9 @@ private enum DeveloperModeStyle {
 }
 
 /// 44 pt Developer Mode glass pill button. On iPhone (`compact: true`) it
-/// renders a minimal status badge without host counts (e.g. `30m`, `12ms`, or
-/// dot + chevron) inline in the home header row; on iPad (`compact: false`) it
-/// renders the full summary in the top-trailing chrome bar.
+/// renders a minimal status badge without host counts or chevron (e.g. `30m`,
+/// `12ms`, or a 44×44 status dot circle) inline in the home header row; on iPad
+/// (`compact: false`) it renders the full summary in the top-trailing chrome bar.
 struct DeveloperModePillButton: View {
     var compact: Bool = false
     var horizontalPadding: CGFloat = 16
@@ -70,6 +70,7 @@ struct DeveloperModePillButton: View {
     private func pill(summary: DeveloperModeSummary) -> some View {
         let primary = compact ? summary.compactText : summary.primaryText
         let secondary = compact ? nil : summary.secondaryText
+        let hasText = primary != nil || secondary != nil
         return Button(action: onTap) {
             HStack(spacing: compact ? 6 : 8) {
                 DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(summary.tone), halo: true)
@@ -83,13 +84,15 @@ struct DeveloperModePillButton: View {
                         .font(.system(size: 13, weight: .regular).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                if !compact {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
             .lineLimit(1)
-            .padding(.horizontal, horizontalPadding)
-            .frame(height: 44)
+            .padding(.horizontal, hasText ? horizontalPadding : 0)
+            .frame(minWidth: 44, minHeight: 44, maxHeight: 44)
             .glassEffect(.regular.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
