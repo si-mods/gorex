@@ -854,4 +854,42 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertNil(coordinator.touchPan.view)
         XCTAssertNil(coordinator.scrollPan.view)
     }
+
+    @MainActor func testColumnStripVariableWidthsAndDragResize() {
+        let canvas = CGSize(width: 1024, height: 768)
+        let topInset: CGFloat = 78
+        let cols = IPadColumnStrip.columns(layout: nil, panes: ["b0", "b1", "b2"])
+        let defaultW = IPadColumnStrip.columnWidth(in: canvas)
+
+        // Default metrics with no overrides match uniform two-up peek geometry.
+        let base = IPadColumnStrip.metrics(for: cols, in: canvas)
+        XCTAssertEqual(base.widths.count, 3)
+        XCTAssertEqual(base.widths[0], defaultW, accuracy: 0.01)
+        XCTAssertEqual(base.widths[1], defaultW, accuracy: 0.01)
+        XCTAssertEqual(base.widths[2], defaultW, accuracy: 0.01)
+        XCTAssertEqual(base.maxScrollOffset, IPadColumnStrip.maxScrollOffset(columnCount: 3, in: canvas), accuracy: 0.01)
+
+        // Dragging column 0's trailing gutter right by +120 pt widens ONLY column 0 and shifts trailing columns right.
+        let nextFrac = IPadColumnStrip.resizedColumnFraction(startWidth: defaultW, translationX: 120, in: canvas)
+        let resized = IPadColumnStrip.metrics(for: cols, widthFractions: [cols[0].key: nextFrac], in: canvas)
+        XCTAssertEqual(resized.widths[0], defaultW + 120, accuracy: 0.5)
+        XCTAssertEqual(resized.widths[1], defaultW, accuracy: 0.01)
+        XCTAssertEqual(resized.widths[2], defaultW, accuracy: 0.01)
+        XCTAssertEqual(resized.origins[1] - base.origins[1], 120, accuracy: 0.5)
+        XCTAssertEqual(resized.origins[2] - base.origins[2], 120, accuracy: 0.5)
+
+        // Gutter frame sits centered in the 8 pt gap right after column 0.
+        let gutter = IPadColumnStrip.columnGutterFrame(after: 0, metrics: resized, scrollOffsetX: 0, in: canvas, topInset: topInset)
+        XCTAssertEqual(gutter.midX, resized.origins[0] + resized.widths[0] + IPadPaneTile.gutter / 2, accuracy: 0.01)
+        XCTAssertEqual(gutter.width, IPadPaneTile.gutterHitBreadth, accuracy: 0.01)
+
+        // Extreme drags clamp cleanly to [minColumnWidthFraction, maxColumnWidthFraction].
+        let minFrac = IPadColumnStrip.resizedColumnFraction(startWidth: defaultW, translationX: -900, in: canvas)
+        let maxFrac = IPadColumnStrip.resizedColumnFraction(startWidth: defaultW, translationX: 900, in: canvas)
+        let clamped = IPadColumnStrip.metrics(for: cols, widthFractions: [cols[0].key: minFrac, cols[1].key: maxFrac], in: canvas)
+        XCTAssertGreaterThanOrEqual(clamped.widths[0], IPadColumnStrip.minColumnPixelWidth)
+        XCTAssertLessThan(clamped.widths[0], defaultW)
+        XCTAssertGreaterThan(clamped.widths[1], defaultW)
+        XCTAssertLessThan(clamped.widths[1], canvas.width)
+    }
 }

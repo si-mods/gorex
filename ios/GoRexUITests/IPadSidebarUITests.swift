@@ -713,6 +713,25 @@ final class IPadSidebarUITests: XCTestCase {
         let windowFrame = app.windows.firstMatch.frame
         XCTAssertLessThan(logsPane.frame.minX, windowFrame.maxX, "Column 2 should peek into the trailing edge of the viewport")
 
+        // Horizontal drag-resize gutter between Column 0 and Column 1 must exist, widen only Column 0 on drag,
+        // and reset to default strip width on double-tap.
+        let hGutter = app.descendants(matching: .any)["ipad-split-gutter-horizontal"].firstMatch
+        XCTAssertTrue(hGutter.waitForExistence(timeout: 5), "Expected draggable horizontal column gutter in 3-column strip")
+        let gutterStart = hGutter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        gutterStart.press(forDuration: 0.05, thenDragTo: gutterStart.withOffset(CGVector(dx: 80, dy: 0)))
+        let widened = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in claudePane.frame.width > expectedStripWidth + 30 },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [widened], timeout: 5), .completed, "Dragging column gutter right should widen Column 0")
+        XCTAssertEqual(createdPane.frame.width, expectedStripWidth, accuracy: 2.0, "Trailing Column 1 width must stay unchanged when resizing Column 0")
+        hGutter.doubleTap()
+        let resetWidth = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in abs(claudePane.frame.width - expectedStripWidth) <= 2.5 },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [resetWidth], timeout: 5), .completed, "Double-tapping column gutter should reset Column 0 to default width")
+
         let shot3 = attachAndSave("ipad-scrollable-columns-3col")
         assertSafeAreaNotClipped(in: shot3)
 

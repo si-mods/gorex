@@ -135,6 +135,10 @@ struct TerminalScreen: View {
     @State private var stripDragX: CGFloat = 0
     @State private var stripDragStartLeading: Int = 0
     @State private var stripDragAxis: PaneAxis?
+    /// Per-column width fraction overrides in 3+ column strips, keyed by `IPadColumnStrip.Column.key`.
+    @State private var columnWidthOverrides: [String: CGFloat] = [:]
+    @State private var activeColumnResizeKey: String?
+    @State private var activeColumnStartWidth: CGFloat?
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
@@ -178,12 +182,15 @@ struct TerminalScreen: View {
                 let cols = stripColumns
                 let useStrip = tileAll && activeZoom == nil && IPadColumnStrip.isScrollable(columnCount: cols.count)
                 let winKey = window?.window_id ?? ""
-                let leadingCol = IPadColumnStrip.clampedLeading(columnLeadingByWindow[winKey] ?? 0, columnCount: cols.count)
+                let stripMetrics = useStrip
+                    ? IPadColumnStrip.metrics(for: cols, widthFractions: columnWidthOverrides, in: pageSize)
+                    : IPadColumnStrip.StripMetrics(widths: [], origins: [], snapOffsets: [0], maxScrollOffset: 0)
+                let leadingCol = min(max(columnLeadingByWindow[winKey] ?? 0, 0), stripMetrics.maxSnapIndex)
                 let scrollOffsetX = useStrip
                     ? IPadColumnStrip.interactiveOffset(
-                        leadingColumn: leadingCol,
+                        leadingIndex: leadingCol,
                         dragTranslationX: stripDragX,
-                        columnCount: cols.count,
+                        metrics: stripMetrics,
                         in: pageSize
                     )
                     : 0
@@ -204,6 +211,7 @@ struct TerminalScreen: View {
                                 IPadColumnStrip.paneFrame(
                                     localRect: placed.rect,
                                     columnIndex: placed.col,
+                                    metrics: stripMetrics,
                                     scrollOffsetX: scrollOffsetX,
                                     in: pageSize,
                                     topInset: topInset,
@@ -235,6 +243,7 @@ struct TerminalScreen: View {
                                     let gRect = IPadColumnStrip.gutterFrame(
                                         localGutter: gutter,
                                         columnIndex: col.index,
+                                        metrics: stripMetrics,
                                         scrollOffsetX: scrollOffsetX,
                                         in: pageSize,
                                         topInset: topInset,
@@ -245,7 +254,22 @@ struct TerminalScreen: View {
                                         rect: gRect,
                                         topInset: topInset,
                                         bottomPadding: bottomPad,
-                                        inColumnStrip: true
+                                        columnWidth: stripMetrics.widths[col.index]
+                                    )
+                                }
+                                if col.index < cols.count - 1 {
+                                    let cRect = IPadColumnStrip.columnGutterFrame(
+                                        after: col.index,
+                                        metrics: stripMetrics,
+                                        scrollOffsetX: scrollOffsetX,
+                                        in: pageSize,
+                                        topInset: topInset,
+                                        bottomPadding: bottomPad
+                                    )
+                                    stripColumnGutterHandle(
+                                        column: col,
+                                        currentWidth: stripMetrics.widths[col.index],
+                                        rect: cRect
                                     )
                                 }
                             }
@@ -267,7 +291,7 @@ struct TerminalScreen: View {
                                     rect: gRect,
                                     topInset: topInset,
                                     bottomPadding: bottomPad,
-                                    inColumnStrip: false
+                                    columnWidth: nil
                                 )
                             }
                         }
@@ -280,9 +304,9 @@ struct TerminalScreen: View {
                         enabled: useStrip,
                         topInset: topInset,
                         bottomInset: bottomPad,
-                        canBegin: { activeGutterID == nil && (terminal?.columnStripScrollAllowed ?? true) },
+                        canBegin: { activeGutterID == nil && activeColumnResizeKey == nil && (terminal?.columnStripScrollAllowed ?? true) },
                         onDrag: { state, translation, velocity in
-                            dragColumnStrip(state, translation, velocity, columnCount: cols.count, windowKey: winKey)
+                            dragColumnStrip(state, translation, velocity, metrics: stripMetrics, windowKey: winKey)
                         }
                     )
                 }
@@ -1039,7 +1063,16 @@ struct TerminalScreen: View {
         }
         let targetBlock = block ?? currentTarget.block
         let current = columnLeadingByWindow[wid] ?? 0
-        let next = IPadColumnStrip.revealedLeading(for: targetBlock, in: cols, currentLeading: current)
+        let metrics = IPadColumnStrip.metrics(for: cols, widthFractions: columnWidthOverrides, in: pageSize)
+        let next = pageSize.width > 0
+            ? IPadColumnStrip.revealedLeading(
+                for: targetBlock,
+                in: cols,
+                metrics: metrics,
+                currentLeading: current,
+                in: pageSize
+            )
+            : IPadColumnStrip.revealedLeading(for: targetBlock, in: cols, currentLeading: current)
         guard next != current else { return }
         let update = { columnLeadingByWindow[wid] = next }
         if animated && !reduceMotion {
@@ -1055,13 +1088,13 @@ struct TerminalScreen: View {
         _ state: UIGestureRecognizer.State,
         _ translation: CGPoint,
         _ velocity: CGPoint,
-        columnCount: Int,
+        metrics: IPadColumnStrip.StripMetrics,
         windowKey: String
     ) {
         switch state {
         case .began:
             stripDragAxis = nil
-            stripDragStartLeading = IPadColumnStrip.clampedLeading(columnLeadingByWindow[windowKey] ?? 0, columnCount: columnCount)
+            stripDragStartLeading = min(max(columnLeadingByWindow[windowKey] ?? 0, 0), metrics.maxSnapIndex)
             stripDragX = 0
         case .changed:
             if stripDragAxis == nil {
@@ -1078,17 +1111,16 @@ struct TerminalScreen: View {
                 return
             }
             let currentOffset = IPadColumnStrip.interactiveOffset(
-                leadingColumn: stripDragStartLeading,
+                leadingIndex: stripDragStartLeading,
                 dragTranslationX: translation.x,
-                columnCount: columnCount,
+                metrics: metrics,
                 in: pageSize
             )
             let target = IPadColumnStrip.snappedLeading(
                 currentOffset: currentOffset,
                 velocityX: velocity.x,
                 startLeading: stripDragStartLeading,
-                columnCount: columnCount,
-                in: pageSize
+                metrics: metrics
             )
             let settle = {
                 columnLeadingByWindow[windowKey] = target
@@ -1481,13 +1513,75 @@ struct TerminalScreen: View {
 
     /// Interactive split border between two tiled iPad panes: 24 pt hit strip
     /// centered over the 8 pt gap, live drag preview, and double-tap to reset to 50/50.
+    /// Interactive drag-to-resize gutter between adjacent columns in a 3+ column
+    /// scrollable strip (niri-style: resizes only `column`'s width and shifts
+    /// trailing columns smoothly; double-tap resets to the default two-up width).
+    @ViewBuilder
+    private func stripColumnGutterHandle(
+        column: IPadColumnStrip.Column,
+        currentWidth: CGFloat,
+        rect: CGRect
+    ) -> some View {
+        let active = activeColumnResizeKey == column.key
+        let pillW: CGFloat = active ? 4 : 3
+        let pillH: CGFloat = active ? 44 : 32
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(active ? Color.accentColor.opacity(0.85) : Color.primary.opacity(0.18))
+                .frame(width: pillW, height: pillH)
+                .animation(.easeOut(duration: 0.12), value: active)
+        }
+        .frame(width: rect.width, height: rect.height)
+        .contentShape(Rectangle())
+        .position(x: rect.midX, y: rect.midY)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named("ipadTiledCanvas"))
+                .onChanged { value in
+                    if activeColumnResizeKey != column.key {
+                        activeColumnResizeKey = column.key
+                        activeColumnStartWidth = currentWidth
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                    let startW = activeColumnStartWidth ?? currentWidth
+                    columnWidthOverrides[column.key] = IPadColumnStrip.resizedColumnFraction(
+                        startWidth: startW,
+                        translationX: value.translation.width,
+                        in: pageSize
+                    )
+                }
+                .onEnded { value in
+                    let startW = activeColumnStartWidth ?? currentWidth
+                    columnWidthOverrides[column.key] = IPadColumnStrip.resizedColumnFraction(
+                        startWidth: startW,
+                        translationX: value.translation.width,
+                        in: pageSize
+                    )
+                    activeColumnResizeKey = nil
+                    activeColumnStartWidth = nil
+                }
+        )
+        .onTapGesture(count: 2) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if reduceMotion {
+                columnWidthOverrides.removeValue(forKey: column.key)
+            } else {
+                withAnimation(.spring(duration: 0.28, bounce: 0.08)) {
+                    columnWidthOverrides.removeValue(forKey: column.key)
+                }
+            }
+        }
+        .accessibilityLabel("Resize Column Width")
+        .accessibilityIdentifier("ipad-split-gutter-horizontal")
+    }
+
     @ViewBuilder
     private func splitGutterHandle(
         gutter: PaneSplitGutter,
         rect: CGRect,
         topInset: CGFloat,
         bottomPadding: CGFloat,
-        inColumnStrip: Bool
+        columnWidth: CGFloat?
     ) -> some View {
         let active = activeGutterID == gutter.id
         let pillW: CGFloat = gutter.isVerticalSplit ? (active ? 44 : 32) : (active ? 4 : 3)
@@ -1511,8 +1605,18 @@ struct TerminalScreen: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                     let start = activeGutterStartRatio ?? gutter.ratio
-                    let next = inColumnStrip
-                        ? IPadColumnStrip.resizedRatio(
+                    let next = if let colW = columnWidth {
+                        IPadColumnStrip.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            columnWidth: colW,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
+                    } else {
+                        IPadPaneTile.resizedRatio(
                             for: gutter,
                             startRatio: start,
                             translation: value.translation,
@@ -1520,20 +1624,23 @@ struct TerminalScreen: View {
                             topInset: topInset,
                             bottomPadding: bottomPadding
                         )
-                        : IPadPaneTile.resizedRatio(
-                            for: gutter,
-                            startRatio: start,
-                            translation: value.translation,
-                            in: pageSize,
-                            topInset: topInset,
-                            bottomPadding: bottomPadding
-                        )
+                    }
                     splitRatioOverrides[gutter.id] = next
                 }
                 .onEnded { value in
                     let start = activeGutterStartRatio ?? gutter.ratio
-                    let finalRatio = inColumnStrip
-                        ? IPadColumnStrip.resizedRatio(
+                    let finalRatio = if let colW = columnWidth {
+                        IPadColumnStrip.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            columnWidth: colW,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
+                    } else {
+                        IPadPaneTile.resizedRatio(
                             for: gutter,
                             startRatio: start,
                             translation: value.translation,
@@ -1541,14 +1648,7 @@ struct TerminalScreen: View {
                             topInset: topInset,
                             bottomPadding: bottomPadding
                         )
-                        : IPadPaneTile.resizedRatio(
-                            for: gutter,
-                            startRatio: start,
-                            translation: value.translation,
-                            in: pageSize,
-                            topInset: topInset,
-                            bottomPadding: bottomPadding
-                        )
+                    }
                     activeGutterID = nil
                     activeGutterStartRatio = nil
                     commitSplitResize(gutter: gutter, ratio: finalRatio)
