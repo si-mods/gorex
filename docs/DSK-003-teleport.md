@@ -185,3 +185,39 @@ The server answers `{"ok":true}`, or the error, then a line of the manifest, the
   - The CLI names the host by the address that it dialed. The server matches this address against the hosts that the app keeps in `hosts.json` (the server only reads it, and a name may differ between them). The server refuses an address that none of the hosts has, or that two of them have.
   - The window can place a pane of the new session meanwhile, as a new session of a host. That pane moves to the new tab and does not show twice.
   - With no pane of the source in the layout, the CLI ends the source session itself. When the server cannot show the new session, both sessions stay. The CLI says so and exits 1.
+
+### OSC 7577 integration (planned)
+
+GoRex implements the Program Resume Protocol (OSC 7577) in [`MOD-024`](MOD-024-osc-7577-program-resume.md) so running programs report their own authenticated `argv` and `cwd`. Teleport can reuse these reports in three bounded ways without replacing local conversation migration.
+
+#### 1. Source conversation discovery (`SessionInfo.Resume` first)
+
+When `session.foreground` or `teleport.pack` resolves `AgentSession` and the session file path for a known local-state agent (`claude`, `omp`, `pi`, `codex`, `agy`), it checks the chosen OSC 7577 record (`SessionInfo.Resume` where `Chosen` is true) first, then falls back to process-argument, open-file, and directory heuristics.
+
+| Agent | OSC 7577 `argv` pattern | Extracted fields |
+| --- | --- | --- |
+| `claude` | `claude --resume <uuid>` | `AgentSession = <uuid>` |
+| `omp` | `omp --restore <path>` or `omp --resume <uuid>` | `agentFile = <path>`, `AgentSession = ompID(base)` or `<uuid>` |
+| `pi` | `pi --session <path\|uuid>` or `pi --session-id <uuid>` | `agentFile = <path>` (when path), `AgentSession = <uuid>` |
+| `codex` | `codex resume <uuid>` | `AgentSession = <uuid>` |
+| `agy` | `agy --resume <uuid>` or `agy --conversation <uuid>` | `AgentSession = <uuid>` |
+
+- This removes ambiguity on Windows (where `openFilePaths` is unavailable) and when multiple panes of the same agent share one working directory.
+- If the chosen OSC 7577 record names a session file path under the source machine's agent data dir, `pack` uses that exact file instead of scanning for the newest file in the directory.
+
+#### 2. Stateless and cloud-backed program teleport
+
+Some programs report a valid OSC 7577 record whose session state lives remotely or needs no local conversation files (for example `devin --cloud -r <id>`). Teleport can move these panes by packing only the Git work tree and scrollback, plus a portable resume command in `TeleportManifest` (gated behind a new `teleport.resume` capability).
+
+- **Portability rule:** GoRex never executes a raw source-machine absolute path on another host. `argv[0]` is normalized to its bare executable name (for example `/Users/alice/.local/bin/devin` becomes `devin`), and any path argument under the source work tree root is rewritten to the target work tree path.
+- **Safety boundary:** If an OSC 7577 `argv` references an absolute path outside the source work tree (other than `argv[0]`), or belongs to a local-state agent without a conversation packer (such as local `devin`), GoRex refuses the teleport up front in the UI instead of running a broken command on the target.
+- **Manifest addition:** When `Program` is `"resume"` (only sent to targets advertising `teleport.resume`), `TeleportManifest` carries `ResumeArgv []string` (already normalized to bare `argv[0]` and work-tree-relative or non-path arguments). The target quotes `ResumeArgv` for its shell via `FormatResumeCommand` and types it into the new session.
+
+#### 3. Post-start resume verification
+
+Today `teleportIn` types the resume command into the target shell and returns immediately. With OSC 7577, the target can watch `ResumeUpdates` on the new session (matching `verifyRestore` in [`MOD-024`](MOD-024-osc-7577-program-resume.md)) so the app can confirm the resumed agent started and surface a clear banner when the target lacks the binary or fails to resume.
+
+#### Boundaries
+
+- OSC 7577 carries only a local restart command and `cwd`, never conversation databases or JSONL transcripts. Local-state agents (`claude`, `omp`, `pi`, `codex`, `agy`) still require per-agent packing, unpacking, `cwd` rewriting, and round-trip divergence checks.
+- Rollout order: ship section 1 (source discovery from `SessionInfo.Resume`) first as a pure source-side improvement with no wire change; ship sections 2 and 3 behind `teleport.resume` in a follow-up PR.
