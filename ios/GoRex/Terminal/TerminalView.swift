@@ -132,16 +132,30 @@ final class TerminalView: UIView, TerminalOutput {
 
     /// The keyboard's height over the terminal.
     private var keys: CGFloat = 0
-    /// Set when tiled panels already shrink above an external `ComposerBar` + keyboard,
-    /// so `TerminalView` does not double-slide its grid up on keyboard notifications.
-    var suppressKeyboardSlide = false {
+    /// Last keyboard end frame in screen coordinates, kept so multi-line growth
+    /// of an external `ComposerBar` can re-slide without resizing any tiled panel.
+    private var lastKeyboardEnd: CGRect?
+    /// Whether an external `ComposerBar` rides above the docked keyboard on iPad
+    /// tiled canvases (instead of being hosted inline inside `TerminalHost`).
+    var usesExternalComposer = false {
         didSet {
-            guard suppressKeyboardSlide != oldValue else { return }
-            if suppressKeyboardSlide, keys != 0 {
-                keys = 0
-                slide(duration: 0)
-            }
+            guard usesExternalComposer != oldValue else { return }
+            if !usesExternalComposer { externalComposerExtra = 0 }
+            recomputeKeys(duration: 0.2, options: .curveEaseOut)
         }
+    }
+    /// Live height + gap of the external `ComposerBar` riding above the docked
+    /// keyboard (defaults to `ComposerBar.baseInset` when `usesExternalComposer`
+    /// is true; updated on multi-line compose growth).
+    var externalComposerExtra: CGFloat = 0 {
+        didSet {
+            guard abs(externalComposerExtra - oldValue) > 0.5 else { return }
+            recomputeKeys(duration: 0.2, options: .curveEaseOut)
+        }
+    }
+    private var effectiveExternalComposerHeight: CGFloat {
+        guard usesExternalComposer else { return 0 }
+        return externalComposerExtra > 0 ? externalComposerExtra : ComposerBar.baseInset
     }
     /// Whether the phone's key bar is hidden while Composer Mode shows its
     /// unified bar (IOS-030), without changing `band` (so no PTY resize runs).
@@ -447,19 +461,27 @@ final class TerminalView: UIView, TerminalOutput {
     /// draws in the scrollback, as an agent does, draw again, and what the
     /// terminal reflowed meanwhile leaves gaps. The terminal slides instead.
     @objc private func keyboard(_ n: Notification) {
-        guard let window, let superview = superview as? TerminalHost, let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let duration = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
         let curve = n.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+        lastKeyboardEnd = end
+        bar.keyboard.setNeedsUpdateConfiguration()
+        recomputeKeys(duration: duration, options: UIView.AnimationOptions(rawValue: curve << 16))
+    }
+
+    private func recomputeKeys(duration: Double, options: UIView.AnimationOptions) {
+        guard let window, let superview = superview as? TerminalHost, let end = lastKeyboardEnd else { return }
         // Measured on the host, which does not slide. Ignore floating/undocked
         // iPad keyboards so the terminal does not slide off the top of the screen.
-        if suppressKeyboardSlide {
-            keys = 0
-        } else {
-            let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
-            keys = KeyboardCover.dockedOverlap(end: end, screen: window.screen.bounds, convertedMinY: endInHost.minY, hostMaxY: superview.bounds.maxY)
-        }
-        bar.keyboard.setNeedsUpdateConfiguration()
-        slide(duration: duration, options: UIView.AnimationOptions(rawValue: curve << 16))
+        let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
+        keys = KeyboardCover.dockedOverlap(
+            end: end,
+            screen: window.screen.bounds,
+            convertedMinY: endInHost.minY,
+            hostMaxY: superview.bounds.maxY,
+            extraAboveKeyboard: effectiveExternalComposerHeight
+        )
+        slide(duration: duration, options: options)
     }
 
     /// Slides the terminal up over the keyboard, no farther than it is tall,

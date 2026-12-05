@@ -132,6 +132,11 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** SwiftUI wraps `.background` representables in an isolated sibling host behind foreground views, so `uiView.superview` never receives touches that hit foreground views. Attach to `uiView.window` (with `cancelsTouchesInView = false`) and hit-test against the anchor view's bounds, and verify with a test that asserts `recognizer.view === window` and detaches cleanly.
 - **Source:** #1542 attached `IPadColumnStripGestureHost`'s two-finger pan recognizer to `uiView.superview`, so two-finger horizontal scrolling never fired on device until fixed here.
 
+### Resizing iPad tiled panels for the software keyboard
+- **Trigger:** the diff feeds keyboard height or live `ComposerBar` vertical lift into SwiftUI `@State` or `IPadPaneTile.canvasBottomPadding`, resizing tiled pane frames when the software keyboard opens.
+- **Check:** never resize tiled panels or Ghostty surfaces on keyboard show/hide — resizing triggers PTY `SIGWINCH` and causes TUI agents to redraw and reflow with gaps. Keep panel frames fixed at their resting height and let `TerminalView.slide` translate the view via `CGAffineTransform` using `KeyboardCover.dockedOverlap`, matching iPhone.
+- **Source:** #1547 shrank iPad tiled panels above the raised `ComposerBar` on keyboard open, causing every tiled panel to redraw on keyboard popup; reverted in favor of transform-only sliding.
+
 ## Fixes
 
 ### A remote command read by its output alone

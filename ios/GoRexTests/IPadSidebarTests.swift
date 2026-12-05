@@ -640,62 +640,6 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             XCTAssertEqual(composerTopY - paneRect.maxY, IPadPaneTile.gutter, accuracy: 0.001)
             XCTAssertLessThan(paneRect.maxY, composerTopY)
         }
-
-        // Docked iPad software keyboard lifts ComposerBar to 394 pt from canvas bottom:
-        // panels shorten so they stay strictly 8 pt above the raised ComposerBar.
-        let liftedOccupied: CGFloat = 394
-        let liftedPad = IPadPaneTile.canvasBottomPadding(
-            bottomSafeArea: 20,
-            externalComposer: true,
-            composerRestingHeight: 48,
-            composerOccupiedBottom: liftedOccupied,
-            canvasHeight: canvas.height,
-            topInset: topInset
-        )
-        let liftedPane = IPadPaneTile.frame(
-            for: CGRect(x: 0, y: 0, width: 1, height: 1),
-            in: canvas,
-            topInset: topInset,
-            bottomPadding: liftedPad
-        )
-        let liftedComposerTopY = canvas.height - liftedOccupied
-        XCTAssertEqual(liftedComposerTopY - liftedPane.maxY, IPadPaneTile.gutter, accuracy: 0.001)
-        XCTAssertTrue(
-            IPadPaneTile.panelsClearExternalComposer(
-                bottomSafeArea: 20,
-                composerRestingHeight: 48,
-                composerOccupiedBottom: liftedOccupied,
-                canvasHeight: canvas.height,
-                topInset: topInset
-            )
-        )
-
-        // Compact-height landscape iPhone clamps panel height to minPanelAreaHeight when keyboard is tall.
-        let compactHeight: CGFloat = 419
-        let compactPad = IPadPaneTile.canvasBottomPadding(
-            bottomSafeArea: 21,
-            externalComposer: true,
-            composerRestingHeight: 48,
-            composerOccupiedBottom: 300,
-            canvasHeight: compactHeight,
-            topInset: 56
-        )
-        let compactPane = IPadPaneTile.frame(
-            for: CGRect(x: 0, y: 0, width: 1, height: 1),
-            in: CGSize(width: 774, height: compactHeight),
-            topInset: 56,
-            bottomPadding: compactPad
-        )
-        XCTAssertGreaterThanOrEqual(compactPane.height, IPadPaneTile.minPanelAreaHeight - 0.01)
-        XCTAssertFalse(
-            IPadPaneTile.panelsClearExternalComposer(
-                bottomSafeArea: 21,
-                composerRestingHeight: 48,
-                composerOccupiedBottom: 300,
-                canvasHeight: compactHeight,
-                topInset: 56
-            )
-        )
     }
 
     @MainActor func testColumnStripExtractionAndNestedVerticalSplit() {

@@ -48,5 +48,31 @@ nonisolated final class KeyboardCoverTests: XCTestCase {
             KeyboardCover.dockedOverlap(end: dismissed, screen: screen, convertedMinY: 768, hostMaxY: 768),
             0
         )
+        XCTAssertEqual(
+            KeyboardCover.dockedOverlap(end: dismissed, screen: screen, convertedMinY: 768, hostMaxY: 768, extraAboveKeyboard: 56),
+            0
+        )
+    }
+
+    @MainActor func testDockedKeyboardWithExternalComposerCoversHost() {
+        let screen = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        let docked = CGRect(x: 0, y: 500, width: 1180, height: 320)
+        // Tiled pane host ends at y = 730 (above resting ComposerBar); docked keyboard top is at 500
+        // and external ComposerBar (56 pt) sits above it at y = 444 -> overlap is 730 - 444 = 286.
+        XCTAssertEqual(
+            KeyboardCover.dockedOverlap(end: docked, screen: screen, convertedMinY: 420, hostMaxY: 650, extraAboveKeyboard: 56),
+            286
+        )
+        // Top-half split pane ending above ComposerBar (hostMaxY = 316, composer top at 364) stays at 0.
+        XCTAssertEqual(
+            KeyboardCover.dockedOverlap(end: docked, screen: screen, convertedMinY: 420, hostMaxY: 316, extraAboveKeyboard: 56),
+            0
+        )
+        // Floating iPad keyboard with external composer still returns 0.
+        let floating = CGRect(x: 570, y: 310, width: 320, height: 270)
+        XCTAssertEqual(
+            KeyboardCover.dockedOverlap(end: floating, screen: screen, convertedMinY: 230, hostMaxY: 650, extraAboveKeyboard: 56),
+            0
+        )
     }
 }
