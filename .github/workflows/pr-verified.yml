@@ -52,7 +52,7 @@ jobs:
             | { grep -Eoi '(/private/tmp/|/var/folders/|/tmp/|/Users/|file://|[a-z]:\\)' || true; } \
             | sort -u | paste -sd ' ' -)
           if [ -n "$cited" ]; then
-            msg="The pull request body cites local paths ($cited); attach images so a reviewer can open them (commit under docs/screenshots/ and link the raw URL, or upload to GitHub)."
+            msg="The pull request body cites local paths ($cited); attach images so a reviewer can open them (commit on a shots/pr-<n> branch and link the raw commit-SHA URL, or upload to GitHub)."
             if [ "$MODE" = enforce ]; then
               echo "::error::$msg"
             else

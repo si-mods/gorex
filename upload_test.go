@@ -718,8 +718,8 @@ func TestHostPath(t *testing.T) {
 		{"", "config.json", "config.json"},
 		{"/srv/app", "/etc/hosts", "/etc/hosts"},
 		{"/srv/app", "~/a", "~/a"},
-		{`C:\Users\yibo`, `a\b.txt`, `C:\Users\yibo\a\b.txt`},
-		{`C:\Users\yibo`, `D:\b.txt`, `D:\b.txt`},
+		{`C:\Users\alice`, `a\b.txt`, `C:\Users\alice\a\b.txt`},
+		{`C:\Users\alice`, `D:\b.txt`, `D:\b.txt`},
 	} {
 		if got := hostPath(c.dir, c.path); got != c.want {
 			t.Errorf("hostPath(%q, %q) = %q, want %q", c.dir, c.path, got, c.want)

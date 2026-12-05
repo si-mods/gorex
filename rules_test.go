@@ -436,3 +436,142 @@ func TestComponentizedControls(t *testing.T) {
 		t.Error("view.go does not call widgetTheme")
 	}
 }
+
+var (
+	userHomePathRe = regexp.MustCompile(`(?:/Users/|C:\\\\Users\\\\|C:\\Users\\|C:/Users/)([A-Za-z0-9._-]+)(?:[/\\]|$)`)
+	commentMdRefRe = regexp.MustCompile(`(?:docs/|\.agents/|\.claude/|ios/|web/)[A-Za-z0-9_./-]+\.md\b|\b(?:AGENTS|CLAUDE|DESIGN|REVIEW)\.md\b`)
+)
+
+// TestNoRealUserPaths enforces the public-repo hygiene rule: home directory
+// paths in tracked source, docs, skills and workflows must use neutral
+// placeholder usernames rather than real local account names.
+func TestNoRealUserPaths(t *testing.T) {
+	allowedUsers := map[string]bool{
+		"alice": true, "bob": true, "demo": true, "me": true,
+		"user": true, "test": true, "example": true, "runner": true,
+		"admin": true, "name": true, "you": true,
+	}
+	skipDirs := map[string]bool{
+		".git": true, ".claude": true, ".mygo": true,
+		"build": true, "node_modules": true,
+	}
+	skipFiles := map[string]bool{
+		"CHANGELOG.md":               true,
+		"ios/THIRD_PARTY_NOTICES.md": true,
+		"rules_test.go":              true,
+	}
+	exts := map[string]bool{
+		".go": true, ".swift": true, ".ts": true, ".tsx": true, ".js": true,
+		".md": true, ".yml": true, ".yaml": true, ".sh": true, ".py": true, ".json": true,
+	}
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(path)
+		if d.IsDir() {
+			if skipDirs[d.Name()] || slash == "web/dist" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if skipFiles[slash] || !exts[strings.ToLower(filepath.Ext(slash))] {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			for _, m := range userHomePathRe.FindAllStringSubmatch(line, -1) {
+				u := m[1]
+				if len(u) <= 1 || allowedUsers[strings.ToLower(u)] {
+					continue
+				}
+				t.Errorf("%s:%d: non-placeholder user path %q; use a placeholder such as alice", slash, i+1, m[0])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestStateGoLineCap enforces that state.go stays under 4000 lines; new
+// concerns belong in their own files.
+func TestStateGoLineCap(t *testing.T) {
+	data, err := os.ReadFile("state.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Count(string(data), "\n")
+	if lines > 4000 {
+		t.Errorf("state.go has %d lines (cap 4000); extract new behavior into its own file", lines)
+	}
+}
+
+// TestCommentMarkdownLinksExist ensures every repo-relative *.md file named
+// in a Go, Swift or TypeScript comment exists in the checkout.
+func TestCommentMarkdownLinksExist(t *testing.T) {
+	skipDirs := map[string]bool{
+		".git": true, ".claude": true, ".mygo": true,
+		"build": true, "node_modules": true,
+	}
+	skipFiles := map[string]bool{
+		"rules_test.go":          true,
+		"locales/catalog_gen.go": true,
+		"web/src/locales.gen.ts": true,
+	}
+	fset := token.NewFileSet()
+	checkComment := func(slash string, line int, text string) {
+		for _, ref := range commentMdRefRe.FindAllString(text, -1) {
+			if _, err := os.Stat(ref); err != nil {
+				t.Errorf("%s:%d: comment references missing file %q", slash, line, ref)
+			}
+		}
+	}
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(path)
+		if d.IsDir() {
+			if skipDirs[d.Name()] || slash == "web/dist" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if skipFiles[slash] {
+			return nil
+		}
+		switch filepath.Ext(slash) {
+		case ".go":
+			f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			for _, cg := range f.Comments {
+				for _, c := range cg.List {
+					checkComment(slash, fset.Position(c.Pos()).Line, c.Text)
+				}
+			}
+		case ".ts", ".swift":
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for i, line := range strings.Split(string(data), "\n") {
+				trimmed := strings.TrimSpace(line)
+				if !strings.HasPrefix(trimmed, "//") && !strings.HasPrefix(trimmed, "/*") && !strings.HasPrefix(trimmed, "*") {
+					continue
+				}
+				checkComment(slash, i+1, trimmed)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
