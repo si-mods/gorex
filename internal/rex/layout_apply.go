@@ -1394,7 +1394,11 @@ func (s *Server) split(p spot, c LayoutCommand, a *applying) LayoutCommand {
 		// Splitting the zoomed block leaves the zoom, and the focus, on
 		// it: the new pane is hidden behind it until focus moves there.
 		zoomedAnchor := t.Zoom && t.FocusFloat == 0 && layout.LeafIndex(t.Root, anchor.SID) == t.Focus
-		t.Replace(anchor, &layout.Node{Vertical: c.Vertical, Ratio: 0.5, A: anchor, B: n})
+		sp := &layout.Node{Vertical: c.Vertical, Ratio: 0.5, A: anchor, B: n}
+		t.Replace(anchor, sp)
+		if !c.Vertical && c.Ratio == 0 {
+			layout.EqualizeHorizontalChain(t.Root, sp)
+		}
 		if !zoomedAnchor {
 			t.Zoom, t.FocusFloat = false, 0
 			t.Focus = indexOf(t.Root, n)

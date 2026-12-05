@@ -8,7 +8,7 @@ struct PaneRecord: Equatable {
 
 /// A pane's place in a window, normalized to the window's room: the block,
 /// its box, its name and its record.
-struct PaneCell: Identifiable {
+struct PaneCell: Identifiable, Equatable {
     let block: String
     let rect: CGRect
     let name: String
@@ -75,21 +75,22 @@ func paneCells(
     name: (String) -> String,
     record: (String) -> PaneRecord?,
     agentActive: (String) -> Bool = { _ in false },
-    ratioOverrides: [String: CGFloat] = [:]
+    ratioOverrides: [String: CGFloat] = [:],
+    ignoreNodeRects: Bool = false
 ) -> [PaneCell] {
     guard !panes.isEmpty else { return [] }
     let held = Set(panes)
-    let liveOverride = !ratioOverrides.isEmpty
+    let useComputed = ignoreNodeRects || !ratioOverrides.isEmpty
     var out: [PaneCell] = []
     func walk(_ n: PaneLayout, _ rect: CGRect) {
         if let block = n.block_id {
             guard held.contains(block) else { return }
-            let box = liveOverride ? rect : (norm(n.rect) ?? rect)
+            let box = useComputed ? rect : (norm(n.rect) ?? rect)
             out.append(PaneCell(block: block, rect: box, name: name(block), record: record(block), agentActive: agentActive(block)))
             return
         }
         guard let split = n.split else { return }
-        let r = liveOverride ? rect : (norm(n.rect) ?? rect)
+        let r = useComputed ? rect : (norm(n.rect) ?? rect)
         let rawRatio: CGFloat
         if let before = trailingHeldLeaf(split.before, held: held),
            let after = leadingHeldLeaf(split.after, held: held),
@@ -127,15 +128,16 @@ func paneCells(
 func paneSplitGutters(
     layout: PaneLayout?,
     panes: [String],
-    ratioOverrides: [String: CGFloat] = [:]
+    ratioOverrides: [String: CGFloat] = [:],
+    ignoreNodeRects: Bool = false
 ) -> [PaneSplitGutter] {
     guard panes.count > 1, let layout else { return [] }
     let held = Set(panes)
-    let liveOverride = !ratioOverrides.isEmpty
+    let useComputed = ignoreNodeRects || !ratioOverrides.isEmpty
     var out: [PaneSplitGutter] = []
     func walk(_ n: PaneLayout, _ rect: CGRect) {
         guard let split = n.split else { return }
-        let r = liveOverride ? rect : (norm(n.rect) ?? rect)
+        let r = useComputed ? rect : (norm(n.rect) ?? rect)
         let beforeLeaf = trailingHeldLeaf(split.before, held: held)
         let afterLeaf = leadingHeldLeaf(split.after, held: held)
         let key = (beforeLeaf != nil && afterLeaf != nil)

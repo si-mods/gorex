@@ -641,4 +641,144 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             XCTAssertLessThan(paneRect.maxY, composerTopY)
         }
     }
+
+    @MainActor func testColumnStripExtractionAndNestedVerticalSplit() {
+        // 3 top-level horizontal columns where column 1 has an internal vertical split (0.3 / 0.7),
+        // and each node carries window-normalized rects (as sent by the server).
+        let layout = PaneLayout(
+            rect: [0, 0, 1, 1],
+            split: PaneSplit(
+                direction: "horizontal",
+                ratio: 1.0 / 3.0,
+                before: PaneLayout(rect: [0, 0, 1.0 / 3.0, 1], block_id: "b0"),
+                after: PaneLayout(
+                    rect: [1.0 / 3.0, 0, 2.0 / 3.0, 1],
+                    split: PaneSplit(
+                        direction: "horizontal",
+                        ratio: 0.5,
+                        before: PaneLayout(
+                            rect: [1.0 / 3.0, 0, 1.0 / 3.0, 1],
+                            split: PaneSplit(
+                                direction: "vertical",
+                                ratio: 0.3,
+                                before: PaneLayout(rect: [1.0 / 3.0, 0, 1.0 / 3.0, 0.3], block_id: "b1a"),
+                                after: PaneLayout(rect: [1.0 / 3.0, 0.3, 1.0 / 3.0, 0.7], block_id: "b1b")
+                            )
+                        ),
+                        after: PaneLayout(rect: [2.0 / 3.0, 0, 1.0 / 3.0, 1], block_id: "b2")
+                    )
+                )
+            )
+        )
+
+        let cols = IPadColumnStrip.columns(layout: layout, panes: ["b0", "b1a", "b1b", "b2"])
+        XCTAssertEqual(cols.count, 3)
+        XCTAssertTrue(IPadColumnStrip.isScrollable(columnCount: cols.count))
+        XCTAssertEqual(cols[0].blocks, ["b0"])
+        XCTAssertEqual(cols[1].blocks, ["b1a", "b1b"])
+        XCTAssertEqual(cols[2].blocks, ["b2"])
+
+        // Column-local rects must ignore server window-normalized rects and span [0, 1] width.
+        XCTAssertEqual(cols[0].cells[0].rect, CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertEqual(cols[1].cells[0].rect.minX, 0, accuracy: 0.001)
+        XCTAssertEqual(cols[1].cells[0].rect.width, 1, accuracy: 0.001)
+        XCTAssertEqual(cols[1].cells[0].rect.height, 0.3, accuracy: 0.001)
+        XCTAssertEqual(cols[1].cells[1].rect.minY, 0.3, accuracy: 0.001)
+        XCTAssertEqual(cols[1].cells[1].rect.height, 0.7, accuracy: 0.001)
+        XCTAssertEqual(cols[1].gutters.count, 1)
+        XCTAssertTrue(cols[1].gutters[0].isVerticalSplit)
+        XCTAssertEqual(cols[2].cells[0].rect, CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    @MainActor func testColumnStripMatchesTwoUpFramesExactly() {
+        let canvas = CGSize(width: 1024, height: 768)
+        let topInset: CGFloat = 78
+
+        // Compare column 0 and column 1 at scrollOffsetX == 0 against a 2-column 50/50 IPadPaneTile split.
+        let twoUpLeft = IPadPaneTile.frame(for: CGRect(x: 0, y: 0, width: 0.5, height: 1), in: canvas, topInset: topInset)
+        let twoUpRight = IPadPaneTile.frame(for: CGRect(x: 0.5, y: 0, width: 0.5, height: 1), in: canvas, topInset: topInset)
+
+        let strip0 = IPadColumnStrip.paneFrame(
+            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
+            columnIndex: 0,
+            scrollOffsetX: 0,
+            in: canvas,
+            topInset: topInset
+        )
+        let strip1 = IPadColumnStrip.paneFrame(
+            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
+            columnIndex: 1,
+            scrollOffsetX: 0,
+            in: canvas,
+            topInset: topInset
+        )
+        XCTAssertEqual(strip0.minX, twoUpLeft.minX, accuracy: 0.01)
+        XCTAssertEqual(strip0.width, twoUpLeft.width, accuracy: 0.01)
+        XCTAssertEqual(strip1.minX, twoUpRight.minX, accuracy: 0.01)
+        XCTAssertEqual(strip1.width, twoUpRight.width, accuracy: 0.01)
+
+        // When scrolled to leadingColumn = 1, columns 1 and 2 land on those exact same frames.
+        let stride = IPadColumnStrip.columnStride(in: canvas)
+        let scrolled1 = IPadColumnStrip.paneFrame(
+            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
+            columnIndex: 1,
+            scrollOffsetX: stride,
+            in: canvas,
+            topInset: topInset
+        )
+        let scrolled2 = IPadColumnStrip.paneFrame(
+            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
+            columnIndex: 2,
+            scrollOffsetX: stride,
+            in: canvas,
+            topInset: topInset
+        )
+        XCTAssertEqual(scrolled1.minX, twoUpLeft.minX, accuracy: 0.01)
+        XCTAssertEqual(scrolled2.minX, twoUpRight.minX, accuracy: 0.01)
+    }
+
+    @MainActor func testColumnStripScrollSnapRubberBandAndReveal() {
+        let canvas = CGSize(width: 1024, height: 768)
+        let stride = IPadColumnStrip.columnStride(in: canvas)
+        let maxX = IPadColumnStrip.maxScrollOffset(columnCount: 4, in: canvas)
+        XCTAssertEqual(maxX, stride * 2, accuracy: 0.01)
+
+        // Rubber-band past leading edge stays negative and bounded.
+        let overLeft = IPadColumnStrip.interactiveOffset(leadingColumn: 0, dragTranslationX: 300, columnCount: 4, in: canvas)
+        XCTAssertLessThan(overLeft, 0)
+        XCTAssertGreaterThan(overLeft, -IPadColumnStrip.columnWidth(in: canvas) * IPadColumnStrip.rubberBandFactor)
+
+        // Rubber-band past trailing edge stays > maxX and bounded.
+        let overRight = IPadColumnStrip.interactiveOffset(leadingColumn: 2, dragTranslationX: -300, columnCount: 4, in: canvas)
+        XCTAssertGreaterThan(overRight, maxX)
+        XCTAssertLessThan(overRight, maxX + IPadColumnStrip.columnWidth(in: canvas) * IPadColumnStrip.rubberBandFactor)
+
+        // Slow drag past half a column snaps to next column; small drag snaps back.
+        XCTAssertEqual(
+            IPadColumnStrip.snappedLeading(currentOffset: stride * 0.6, velocityX: 0, startLeading: 0, columnCount: 4, in: canvas),
+            1
+        )
+        XCTAssertEqual(
+            IPadColumnStrip.snappedLeading(currentOffset: stride * 0.2, velocityX: 0, startLeading: 0, columnCount: 4, in: canvas),
+            0
+        )
+        // Fast left flick advances at least one column even on a short drag.
+        XCTAssertEqual(
+            IPadColumnStrip.snappedLeading(currentOffset: stride * 0.1, velocityX: -600, startLeading: 0, columnCount: 4, in: canvas),
+            1
+        )
+        // Fast right flick steps back one column.
+        XCTAssertEqual(
+            IPadColumnStrip.snappedLeading(currentOffset: stride * 1.9, velocityX: 600, startLeading: 2, columnCount: 4, in: canvas),
+            1
+        )
+
+        // Auto-reveal keeps visible columns stationary and minimally scrolls off-screen columns into view.
+        let cols = IPadColumnStrip.columns(layout: nil, panes: ["b0", "b1", "b2", "b3"])
+        XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b0", in: cols, currentLeading: 0), 0)
+        XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b1", in: cols, currentLeading: 0), 0)
+        XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b2", in: cols, currentLeading: 0), 1)
+        XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b3", in: cols, currentLeading: 0), 2)
+        XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b0", in: cols, currentLeading: 2), 0)
+    }
 }

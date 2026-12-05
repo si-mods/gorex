@@ -542,7 +542,11 @@ func (a *App) splitWith(old, p *Pane, vertical bool) {
 			return
 		}
 	}
-	a.splitNode(t, old.Node, p, true, vertical, 0.5)
+	target := old.Node
+	a.splitNode(t, target, p, true, vertical, 0.5)
+	if !vertical {
+		equalizeHorizontalChain(target)
+	}
 	t.setFocus(p)
 	a.changed()
 }
@@ -1036,6 +1040,53 @@ func equalizeTree(root *Node) {
 		return ac + bc, max(ar, br)
 	}
 	walk(root)
+}
+
+func horizontalNodeCols(n *Node) int {
+	if n == nil {
+		return 0
+	}
+	if n.Pane != nil || n.Vertical {
+		return 1
+	}
+	return horizontalNodeCols(n.A) + horizontalNodeCols(n.B)
+}
+
+// equalizeHorizontalChain matches layout.EqualizeHorizontalChain on the
+// desktop tree: splitting inside an already-equalized horizontal chain keeps
+// column shares even without disturbing custom-resized ancestors.
+func equalizeHorizontalChain(split *Node) {
+	if split == nil || split.Pane != nil || split.Vertical {
+		return
+	}
+	const tol float32 = 0.015
+	chain := []*Node{split}
+	for cur := split; cur.Parent != nil; cur = cur.Parent {
+		p := cur.Parent
+		if p.Vertical {
+			break
+		}
+		aBefore, bBefore := horizontalNodeCols(p.A), horizontalNodeCols(p.B)
+		if p.A == cur {
+			aBefore--
+		} else {
+			bBefore--
+		}
+		if aBefore <= 0 || bBefore <= 0 {
+			break
+		}
+		diff := p.Ratio - float32(aBefore)/float32(aBefore+bBefore)
+		if diff < -tol || diff > tol {
+			break
+		}
+		chain = append(chain, p)
+	}
+	for _, n := range chain {
+		a, b := horizontalNodeCols(n.A), horizontalNodeCols(n.B)
+		if a+b > 0 {
+			n.Ratio = float32(a) / float32(a+b)
+		}
+	}
 }
 
 func (a *App) toggleZoom() { _ = a.zoomFocused("toggle") }
