@@ -1165,6 +1165,14 @@ func placeCodexConversation(from, config string, m *TeleportManifest, tree strin
 			if err != nil {
 				return nil, done, err
 			}
+			if len(here) == 0 {
+				a, err1 := os.ReadFile(path)
+				b, err2 := os.ReadFile(srcFile)
+				if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
+					return nil, done, errDiverged
+				}
+				continue
+			}
 			for k := range here {
 				if !incoming[k] {
 					return nil, done, errDiverged

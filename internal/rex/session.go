@@ -1352,7 +1352,7 @@ func (s *session) foreground(in *SessionInfo) {
 	case strings.EqualFold(in.Program, "pi"):
 		in.AgentSession, in.AgentConfigDir, in.agentFile = piSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
 	case strings.EqualFold(in.Program, "codex"):
-		in.AgentSession, in.AgentConfigDir, in.agentFile = codexSession(fg, p.dir, p.args, s.home)
+		in.AgentSession, in.AgentConfigDir, in.agentFile = codexSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
 	case strings.EqualFold(in.Program, "agy"):
 		in.AgentSession, in.AgentConfigDir = agySession(fg, p.args, s.home)
 	}

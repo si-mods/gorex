@@ -50,8 +50,8 @@ type TeleportManifest struct {
 	Version int `json:"version"`
 	// Host is the source machine's name.
 	Host string `json:"host,omitempty"`
-	// Program is "claude", "omp", "agy" or "shell"; Session is the agent's
-	// conversation id.
+	// Program is "claude", "omp", "pi", "codex", "agy" or "shell"; Session is
+	// the agent's conversation id.
 	Program string `json:"program"`
 	Session string `json:"session,omitempty"`
 	// Remotes are the repo's remote URLs, origin's first; Branch the branch

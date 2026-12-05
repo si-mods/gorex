@@ -1650,13 +1650,25 @@ func TestCodexIDAndSession(t *testing.T) {
 	rollout := filepath.Join(home, ".codex", "sessions", "2026", "12", "05", name)
 	writeFile(t, rollout, "{\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\",\"cwd\":"+jsonString(work)+"}}\n")
 
-	id, data, file := codexSession(0, work, []string{"codex"}, home)
+	id, data, file := codexSession(0, nil, work, []string{"codex"}, home)
 	if id != convID || data != filepath.Join(home, ".codex") || file != rollout {
 		t.Fatalf("codexSession(dir) = (%q, %q, %q)", id, data, file)
 	}
-	id2, _, file2 := codexSession(0, "", []string{"codex", "resume", convID}, home)
+	id2, _, file2 := codexSession(0, nil, "", []string{"codex", "resume", convID}, home)
 	if id2 != convID || file2 != rollout {
 		t.Fatalf("codexSession(resume) = (%q, %q)", id2, file2)
+	}
+	custom := filepath.Join(home, "custom-codex")
+	customRollout := filepath.Join(custom, "sessions", "2026", "12", "05", name)
+	writeFile(t, customRollout, "{\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\",\"cwd\":"+jsonString(work)+"}}\n")
+	id3, data3, file3 := codexSession(0, func(k string) string {
+		if k == "CODEX_HOME" {
+			return custom
+		}
+		return ""
+	}, work, []string{"codex"}, home)
+	if id3 != convID || data3 != custom || file3 != customRollout {
+		t.Fatalf("codexSession(env CODEX_HOME) = (%q, %q, %q)", id3, data3, file3)
 	}
 	if cmd, ok := CodexResume("bash", convID); !ok || cmd != "codex resume "+convID {
 		t.Errorf("CodexResume(bash) = (%q, %v)", cmd, ok)
@@ -1726,6 +1738,20 @@ func TestPackAndPlacePi(t *testing.T) {
 		t.Fatalf("undo did not remove %s", dstFile)
 	}
 
+	// Round-trip: incoming is strictly ahead of local copy -> succeeds and undo restores local.
+	writeFile(t, dstFile, line1)
+	undo, done, err = placeConversation(from, dstData, m, targetTree, targetTree, "")
+	if err != nil {
+		t.Fatalf("ahead pi: %v", err)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	done()
+	if got, _ := os.ReadFile(dstFile); string(got) != line1 {
+		t.Fatalf("ahead pi undo = %q, want %q", string(got), line1)
+	}
+
 	// Diverged local copy is refused.
 	writeFile(t, dstFile, "{\"type\":\"session\",\"id\":\""+convID+"\"}\n{\"type\":\"message\",\"id\":\"m-local\"}\n")
 	if _, _, err := placeConversation(from, dstData, m, targetTree, targetTree, ""); !errors.Is(err, errDiverged) {
@@ -1777,8 +1803,22 @@ func TestPackAndPlaceCodex(t *testing.T) {
 		t.Fatalf("undo did not remove %s", dstFile)
 	}
 
-	// Diverged local copy is refused.
-	writeFile(t, dstFile, "{\"ordinal\":0,\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\"}}\n{\"ordinal\":1,\"type\":\"response_item\",\"payload\":{\"id\":\"msg_local\",\"role\":\"user\"}}\n")
+	// Round-trip: incoming is strictly ahead of local copy -> succeeds and undo restores local.
+	writeFile(t, dstFile, line1)
+	undo, done, err = placeConversation(from, dstData, m, targetTree, targetTree, "")
+	if err != nil {
+		t.Fatalf("ahead codex: %v", err)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	done()
+	if got, _ := os.ReadFile(dstFile); string(got) != line1 {
+		t.Fatalf("ahead codex undo = %q, want %q", string(got), line1)
+	}
+
+	// Diverged local copy (without ordinal or payload.id) is refused via content hash.
+	writeFile(t, dstFile, "{\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\"}}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"diverged\"}}\n")
 	if _, _, err := placeConversation(from, dstData, m, targetTree, targetTree, ""); !errors.Is(err, errDiverged) {
 		t.Fatalf("diverged codex err = %v, want errDiverged", err)
 	}

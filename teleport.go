@@ -21,9 +21,9 @@ type teleportRun struct {
 }
 
 // teleportBlocked says why pane p cannot teleport now, "" when it can:
-// a shell at its prompt, or Claude Code, omp or Antigravity waiting for
-// the user (docs/DSK-003-teleport.md). A remote pane's host must be
-// connected and support remote packing (CapabilityTeleportPack).
+// a shell at its prompt, or Claude Code, omp, pi, Codex or Antigravity
+// waiting for the user (docs/DSK-003-teleport.md). A remote pane's host
+// must be connected and support remote packing (CapabilityTeleportPack).
 func teleportBlocked(p *Pane) string {
 	switch {
 	case p.teleport != nil:

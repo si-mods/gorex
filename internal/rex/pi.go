@@ -60,9 +60,6 @@ func piSlug(dir string) string {
 // piSession returns the conversation pi's process pid has open, its data
 // dir, and the session file path.
 func piSession(pid int, env func(string) string, dir string, args []string, home string) (id, data, file string) {
-	if dir == "" {
-		return "", "", ""
-	}
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}
@@ -91,7 +88,11 @@ func piSession(pid int, env func(string) string, dir string, args []string, home
 			return val, data, ""
 		}
 		if got := ompID(filepath.Base(val)); got != "" {
-			return got, data, val
+			resolved := val
+			if !filepath.IsAbs(resolved) && dir != "" {
+				resolved = filepath.Join(dir, resolved)
+			}
+			return got, data, resolved
 		}
 	}
 	// 2. Open session JSONL file held by pid.
@@ -107,7 +108,11 @@ func piSession(pid int, env func(string) string, dir string, args []string, home
 		}
 	}
 	// 3. Newest session file for dir.
-	entries, err := os.ReadDir(filepath.Join(sessions, piSlug(dir)))
+	if dir == "" {
+		return "", data, ""
+	}
+	slugDir := filepath.Join(sessions, piSlug(dir))
+	entries, err := os.ReadDir(slugDir)
 	if err != nil {
 		return "", data, ""
 	}
@@ -119,7 +124,7 @@ func piSession(pid int, env func(string) string, dir string, args []string, home
 		}
 		if st, err := e.Info(); err == nil && st.ModTime().UnixNano() >= bestTime {
 			bestTime = st.ModTime().UnixNano()
-			best = filepath.Join(sessions, piSlug(dir), e.Name())
+			best = filepath.Join(slugDir, e.Name())
 		}
 	}
 	if best == "" {

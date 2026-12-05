@@ -5,12 +5,14 @@ package rex
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gorex/internal/homedir"
@@ -35,12 +37,19 @@ func codexID(name string) string {
 
 // codexSession returns the conversation Codex's process pid has open,
 // CODEX_HOME (data dir), and the rollout JSONL file path.
-func codexSession(pid int, dir string, args []string, home string) (id, data, file string) {
-	base, err := homedir.CodexHome(home)
-	if err != nil || base == "" {
-		return "", "", ""
+func codexSession(pid int, env func(string) string, dir string, args []string, home string) (id, data, file string) {
+	if env != nil {
+		if v := env("CODEX_HOME"); v != "" && filepath.IsAbs(v) {
+			data = v
+		}
 	}
-	data = base
+	if data == "" {
+		base, err := homedir.CodexHome(home)
+		if err != nil || base == "" {
+			return "", "", ""
+		}
+		data = base
+	}
 	sessions := filepath.Join(data, "sessions")
 	// 1. Explicit `codex resume <uuid>` in args.
 	for i, a := range args {
@@ -69,29 +78,35 @@ func codexSession(pid int, dir string, args []string, home string) (id, data, fi
 	if dir == "" {
 		return "", data, ""
 	}
-	var best string
-	var bestTime int64
+	type candidate struct {
+		path    string
+		modTime int64
+	}
+	var cands []candidate
 	filepath.WalkDir(sessions, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || codexID(d.Name()) == "" {
 			return nil
 		}
-		if codexID(d.Name()) == "" {
-			return nil
-		}
-		st, err := d.Info()
-		if err != nil || st.ModTime().UnixNano() < bestTime {
-			return nil
-		}
-		if cwd := codexRolloutCwd(path); cwd != "" && samePath(cwd, dir) {
-			bestTime = st.ModTime().UnixNano()
-			best = path
+		if st, err := d.Info(); err == nil {
+			cands = append(cands, candidate{path: path, modTime: st.ModTime().UnixNano()})
 		}
 		return nil
 	})
-	if best == "" {
-		return "", data, ""
+	slices.SortFunc(cands, func(a, b candidate) int {
+		if a.modTime > b.modTime {
+			return -1
+		}
+		if a.modTime < b.modTime {
+			return 1
+		}
+		return 0
+	})
+	for _, c := range cands {
+		if cwd := codexRolloutCwd(c.path); cwd != "" && samePath(cwd, dir) {
+			return codexID(filepath.Base(c.path)), data, c.path
+		}
 	}
-	return codexID(filepath.Base(best)), data, best
+	return "", data, ""
 }
 
 // findCodexRollout locates the rollout file for conversation id under sessions.
@@ -178,7 +193,9 @@ func rewriteCodexCwd(line []byte, root, to string) []byte {
 }
 
 // codexTurnKeys returns the set of turn entry keys in a Codex rollout JSONL
-// file for round-trip divergence checks.
+// file for round-trip divergence checks. Entries with payload.id key by that
+// id; entries without payload.id key by the SHA-256 of the trimmed JSON line
+// so distinct turns at the same ordinal never collide.
 func codexTurnKeys(path string) (map[string]bool, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -186,16 +203,17 @@ func codexTurnKeys(path string) (map[string]bool, error) {
 	}
 	keys := map[string]bool{}
 	for _, line := range bytes.Split(b, []byte("\n")) {
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) == 0 {
+			continue
+		}
 		var row struct {
-			Ordinal *int   `json:"ordinal"`
 			Type    string `json:"type"`
 			Payload struct {
-				ID   string `json:"id"`
-				Type string `json:"type"`
-				Role string `json:"role"`
+				ID string `json:"id"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal(line, &row) != nil {
+		if json.Unmarshal(trimmed, &row) != nil {
 			continue
 		}
 		if row.Type != "response_item" && row.Type != "event_msg" {
@@ -203,8 +221,9 @@ func codexTurnKeys(path string) (map[string]bool, error) {
 		}
 		if row.Payload.ID != "" {
 			keys["id:"+row.Payload.ID] = true
-		} else if row.Ordinal != nil {
-			keys[fmt.Sprintf("ord:%d:%s:%s:%s", *row.Ordinal, row.Type, row.Payload.Type, row.Payload.Role)] = true
+		} else {
+			sum := sha256.Sum256(trimmed)
+			keys["sha:"+hex.EncodeToString(sum[:])] = true
 		}
 	}
 	return keys, nil
