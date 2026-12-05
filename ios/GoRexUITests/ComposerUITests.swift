@@ -637,21 +637,14 @@ final class ComposerUITests: XCTestCase {
         XCTAssertEqual(message.value as? String, "omp --resume \"fix\"")
     }
 
-    /// Tapping Send in Composer Mode (IOS-050) immediately clears the field,
-    /// launches the send-flight glide into the terminal, and collapses a
-    /// multi-line draft back to the 48 pt single-row pill.
+    /// Tapping Send in Composer Mode (IOS-050) with Send Animation enabled
+    /// immediately clears the field, launches the send-flight glide into the
+    /// terminal, and collapses a multi-line draft back to the 48 pt single-row pill.
     func testSendFlightClearsFieldAndRestoresSingleRow() throws {
-        if !message.waitForExistence(timeout: 3) {
-            let compose = app.buttons["keybar.compose"]
-            if compose.waitForExistence(timeout: 5) {
-                compose.tap()
-            } else {
-                app.terminate()
-                app.launchArguments = ["-composerMode", "YES"]
-                app.launch()
-                try terminal()
-            }
-        }
+        app.terminate()
+        app.launchArguments = ["-composerMode", "YES", "-composerSendFlight", "YES"]
+        app.launch()
+        try terminal()
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         let bar = app.otherElements["composer"]
         let sendBtn = app.buttons.matching(identifier: "Send").firstMatch

@@ -430,6 +430,7 @@ private struct TerminalSettings: View {
     @AppStorage("fontLigatures") private var ligatures = true
     @AppStorage("minimumContrast") private var contrast = 0.0
     @AppStorage(ComposerBar.modeKey) private var composerMode = false
+    @AppStorage(ComposerSendFlight.enabledKey) private var sendFlight = false
     @AppStorage(ComposerQuickKey.storageKey) private var quickKeysRaw = ComposerQuickKey.defaultRaw
 
     /// The minimum contrasts offered, 0 the default, off; a stored one not
@@ -487,6 +488,9 @@ private struct TerminalSettings: View {
             }
             Section {
                 Toggle("Composer Mode", isOn: $composerMode)
+                    .listRowBackground(Color.card)
+                Toggle("Send Animation", isOn: $sendFlight)
+                    .accessibilityIdentifier("settings.composer.sendFlight")
                     .listRowBackground(Color.card)
                 let keys = ComposerQuickKey.decode(quickKeysRaw)
                 NavigationLink {

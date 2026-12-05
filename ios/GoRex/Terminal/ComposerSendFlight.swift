@@ -4,6 +4,15 @@ import UIKit
 /// to the active `TerminalView`'s cursor position in window coordinates
 /// (`docs/IOS-050-composer-send-flight.md`).
 enum ComposerSendFlight {
+    /// UserDefaults / iCloud KVS key for Settings > Terminal > Send Animation.
+    /// Defaults to `false` (off).
+    static let enabledKey = "composerSendFlight"
+
+    /// Whether the user enabled the send flight animation in Settings > Terminal.
+    static var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: enabledKey)
+    }
+
     /// Distance-adaptive glide bounds: crisp for short hops, unhurried for
     /// full-screen travel so the text never feels jumpy.
     static let minDuration: TimeInterval = 0.28

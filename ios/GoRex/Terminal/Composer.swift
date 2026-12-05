@@ -1862,7 +1862,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         terminal.bar.uploading += 1
 
         if !hasAttachments {
-            let insertDelay = launchFlightAndReset(text: text, to: terminal)
+            let flightEnabled = ComposerSendFlight.isEnabled
+            let insertDelay = flightEnabled ? launchFlightAndReset(text: text, to: terminal) : 0
             Task { [weak self] in
                 guard let self else { return }
                 defer {
@@ -1882,6 +1883,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 try? await Task.sleep(for: .milliseconds(150))
                 terminal.release()
                 terminal.send("enter")
+                if !flightEnabled {
+                    reset()
+                }
             }
             return
         }
@@ -1910,10 +1914,13 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             }
             let currentText = field.text ?? ""
             let currentHasText = !currentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let flightEnabled = ComposerSendFlight.isEnabled
             uploading = false
             update()
             if currentHasText {
-                launchFlightAndReset(text: currentText, to: terminal)
+                if flightEnabled {
+                    launchFlightAndReset(text: currentText, to: terminal)
+                }
                 terminal.insert(currentText)
             } else {
                 reset()
@@ -1925,6 +1932,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             try? await Task.sleep(for: .milliseconds(150))
             terminal.release()
             terminal.send("enter")
+            if currentHasText && !flightEnabled {
+                reset()
+            }
         }
     }
 

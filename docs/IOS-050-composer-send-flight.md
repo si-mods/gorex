@@ -18,6 +18,7 @@ In `ComposerBar.sendNow` (`ios/GoRex/Terminal/Composer.swift`), tapping Send cal
 
 ## Goal
 
+- Gate the animation behind an opt-in `Settings > Terminal > Send Animation` toggle (`composerSendFlight` in `UserDefaults` / iCloud KVS), off by default.
 - Clear `ComposerBar.field` on the tap frame for text-only sends and glide the pure drafted text continuously from `field` to the active terminal's cursor position (`280 ms` to `420 ms`, scaled by travel distance), without any pill or glass box behind the text.
 - Work identically for iPhone's inline `ComposerBar` (`TerminalHost`) and iPad's external `ComposerBar` below tiled panels by animating in `UIWindow` coordinates.
 - Preserve attachment error recovery (`IOS-025`): keep drafts and attachments intact while uploading, and launch the flight once uploads succeed and text submission begins.
@@ -68,9 +69,10 @@ Tap Send ─▶ [attachments?] ─yes─▶ upload batch (keep draft on error) �
 
 ### Code
 
-- `ios/GoRex/Terminal/ComposerSendFlight.swift`: `ComposerSendFlight.Plan` (pure geometry, scale, and visible-bounds clamping) and `ComposerSendFlight.launch(...)` (window overlay animation + Reduce Motion fallback).
-- `ios/GoRex/Terminal/Composer.swift`: `ComposerBar.sendNow()` captures source geometry, triggers `ComposerSendFlight.launch`, and calls `reset()` immediately on text-only sends or right after attachment uploads complete.
-- `ios/GoRexTests/ComposerSendFlightTests.swift`: unit tests for `ComposerSendFlight.Plan` covering single-line and multi-line targets, multi-line collapse `slideDeltaY` compensation, scrolled-up / off-screen cursor clamping, scale clamping, and text truncation rules.
+- `ios/GoRex/Terminal/ComposerSendFlight.swift`: `ComposerSendFlight.enabledKey` / `isEnabled`, `ComposerSendFlight.Plan` (pure geometry, distance-adaptive duration, scale, and visible-bounds clamping), and `ComposerSendFlight.launch(...)` (window overlay animation + Reduce Motion fallback).
+- `ios/GoRex/Terminal/Composer.swift`: `ComposerBar.sendNow()` checks `ComposerSendFlight.isEnabled`; when enabled, captures source geometry, triggers `ComposerSendFlight.launch`, and calls `reset()` immediately on text-only sends or right after attachment uploads complete.
+- `ios/GoRex/Views/SettingsView.swift`, `ios/GoRex/Rex/CloudSettings.swift`, `ios/GoRex/Localizable.xcstrings`: `Send Animation` toggle under `Settings > Terminal` (`settings.composer.sendFlight`), default off, synced via iCloud KVS.
+- `ios/GoRexTests/ComposerSendFlightTests.swift`: unit tests for `ComposerSendFlight.Plan` and the default-off setting.
 
 ## Failure modes
 

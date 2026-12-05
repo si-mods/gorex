@@ -205,4 +205,25 @@ nonisolated final class ComposerSendFlightTests: XCTestCase {
         ))
         XCTAssertEqual(zeroCell.scale, ComposerSendFlight.defaultScale, accuracy: 0.001)
     }
+
+    @MainActor func testDefaultSettingIsOffAndReflectsUserDefaults() {
+        let key = ComposerSendFlight.enabledKey
+        let prev = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let prev {
+                UserDefaults.standard.set(prev, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertFalse(ComposerSendFlight.isEnabled)
+
+        UserDefaults.standard.set(true, forKey: key)
+        XCTAssertTrue(ComposerSendFlight.isEnabled)
+
+        UserDefaults.standard.set(false, forKey: key)
+        XCTAssertFalse(ComposerSendFlight.isEnabled)
+    }
 }
