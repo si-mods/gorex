@@ -2026,7 +2026,8 @@ final class Host: Identifiable {
         guard let i = sessions.firstIndex(where: { $0.id == session }),
               var view = sessions[i].view, var windows = view.windows,
               let w = windows.firstIndex(where: { $0.holds(beforeBlock) && $0.holds(afterBlock) }),
-              let root = windows[w].layout else { return }
+              var layer = windows[w].layers?.first,
+              let root = layer.layout else { return }
         func contains(_ n: PaneLayout, _ id: String) -> Bool {
             if n.block_id == id { return true }
             guard let s = n.split else { return false }
@@ -2056,7 +2057,8 @@ final class Host: Identifiable {
         }
         guard update(root) else { return }
         place(root, [0, 0, 1, 1])
-        windows[w].layout = root
+        layer.layout = root
+        windows[w].layers = [layer] + (windows[w].layers ?? []).dropFirst()
         view.windows = windows
         sessions[i].view = view
     }
