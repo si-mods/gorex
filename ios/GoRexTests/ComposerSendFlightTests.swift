@@ -1,9 +1,9 @@
 import UIKit
 import XCTest
 
-/// Unit tests for `ComposerSendFlight.Plan` geometry, terminal-slide
-/// compensation, scrolled-up / off-screen cursor clamping, and scale bounds
-/// (`docs/IOS-048-composer-send-flight.md`).
+/// Unit tests for `ComposerSendFlight.Plan` geometry, distance-adaptive timing,
+/// terminal-slide compensation, scrolled-up / off-screen cursor clamping, and
+/// scale bounds (`docs/IOS-050-composer-send-flight.md`).
 nonisolated final class ComposerSendFlightTests: XCTestCase {
     private let visible = CGRect(x: 0, y: 96, width: 393, height: 420)
     private let source = CGRect(x: 54, y: 540, width: 240, height: 22)
@@ -58,11 +58,43 @@ nonisolated final class ComposerSendFlightTests: XCTestCase {
         ))
 
         XCTAssertEqual(plan.text, "git status")
-        // Label inside pill must sit at the exact source text origin so frame 0 has no flash.
-        XCTAssertEqual(plan.sourcePillFrame.minX + plan.labelFrame.minX, source.minX, accuracy: 0.01)
-        XCTAssertEqual(plan.sourcePillFrame.minY + plan.labelFrame.minY, source.minY, accuracy: 0.01)
-        XCTAssertEqual(plan.labelFrame.width, 82, accuracy: 0.01)
+        // Pure-text label sits at the exact source text origin so frame 0 has no flash.
+        XCTAssertEqual(plan.sourceFrame.minX, source.minX, accuracy: 0.01)
+        XCTAssertEqual(plan.sourceFrame.minY, source.minY, accuracy: 0.01)
+        XCTAssertEqual(plan.sourceFrame.width, 82, accuracy: 0.01)
         XCTAssertEqual(plan.scale, 17.0 / 20.0, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(plan.duration, ComposerSendFlight.minDuration)
+        XCTAssertLessThanOrEqual(plan.duration, ComposerSendFlight.maxDuration)
+        XCTAssertGreaterThanOrEqual(plan.insertDelay, 0.11)
+        XCTAssertLessThanOrEqual(plan.insertDelay, 0.16)
+    }
+
+    @MainActor func testDurationScalesWithTravelDistance() throws {
+        let near = try XCTUnwrap(ComposerSendFlight.plan(
+            text: "pwd",
+            fittedTextSize: CGSize(width: 30, height: 20),
+            fontLineHeight: 20,
+            sourceTextRect: source,
+            cursorRect: CGRect(x: 54, y: 480, width: 9, height: 17),
+            terminalVisibleRect: visible,
+            slideDeltaY: 0,
+            cellHeight: 17,
+            scrolledUp: false
+        ))
+        let far = try XCTUnwrap(ComposerSendFlight.plan(
+            text: "pwd",
+            fittedTextSize: CGSize(width: 30, height: 20),
+            fontLineHeight: 20,
+            sourceTextRect: source,
+            cursorRect: CGRect(x: 20, y: 110, width: 9, height: 17),
+            terminalVisibleRect: visible,
+            slideDeltaY: 0,
+            cellHeight: 17,
+            scrolledUp: false
+        ))
+
+        XCTAssertGreaterThan(far.duration, near.duration)
+        XCTAssertLessThanOrEqual(far.duration, ComposerSendFlight.maxDuration)
     }
 
     @MainActor func testSlideDeltaYCompensatesForMultiLineCollapse() throws {
@@ -105,8 +137,8 @@ nonisolated final class ComposerSendFlightTests: XCTestCase {
             cellHeight: 17,
             scrolledUp: true
         ))
-        let scaledH = scrolled.sourcePillFrame.height * scrolled.scale
-        let scaledW = scrolled.sourcePillFrame.width * scrolled.scale
+        let scaledH = scrolled.sourceFrame.height * scrolled.scale
+        let scaledW = scrolled.sourceFrame.width * scrolled.scale
         XCTAssertEqual(
             scrolled.targetCenter.y + scaledH / 2,
             visible.maxY - ComposerSendFlight.visibleInsetY,

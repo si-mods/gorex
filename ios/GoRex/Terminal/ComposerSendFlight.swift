@@ -2,39 +2,42 @@ import UIKit
 
 /// Plans and animates the continuous send transition from `ComposerBar.field`
 /// to the active `TerminalView`'s cursor position in window coordinates
-/// (`docs/IOS-048-composer-send-flight.md`).
+/// (`docs/IOS-050-composer-send-flight.md`).
 enum ComposerSendFlight {
-    /// Spring flight duration (long enough to hide the 150 ms TUI paste-burst
-    /// window inside the glide so the field clears on tap with no stall).
-    static let flightDuration: TimeInterval = 0.30
-    static let flightDamping: CGFloat = 0.88
+    /// Distance-adaptive glide bounds: crisp for short hops, unhurried for
+    /// full-screen travel so the text never feels jumpy.
+    static let minDuration: TimeInterval = 0.28
+    static let maxDuration: TimeInterval = 0.42
+    static let durationPointsPerSecond: Double = 2400.0
+    static let baseDuration: TimeInterval = 0.26
     /// In-place cross-fade duration under Reduce Motion (`DESIGN.md`, Motion).
     static let reduceMotionDuration: TimeInterval = 0.15
     static let maxLines = 3
     static let minScale: CGFloat = 0.78
     static let maxScale: CGFloat = 0.94
     static let defaultScale: CGFloat = 0.88
-    static let pillHorizontalPad: CGFloat = 10
-    static let pillVerticalPad: CGFloat = 5
-    static let pillCornerRadius: CGFloat = 14
     static let visibleInsetX: CGFloat = 12
     static let visibleInsetY: CGFloat = 8
 
     /// Pure geometry plan in `UIWindow` coordinates, computed before launching
     /// the overlay so layout math is unit-testable without a live Ghostty surface.
     struct Plan: Equatable {
-        /// Text shown in the flying pill (leading/trailing blank lines trimmed).
+        /// Text shown in the flying label (leading/trailing blank lines trimmed).
         let text: String
-        /// Initial pill frame in window coordinates; the label inside sits at
-        /// the exact source text origin so frame 0 matches `field` with no flash.
-        let sourcePillFrame: CGRect
-        /// Initial label frame inside the pill.
-        let labelFrame: CGRect
+        /// Initial label frame in window coordinates, matching `field`'s text
+        /// origin so frame 0 has no flash or shift.
+        let sourceFrame: CGRect
         /// Target center in window coordinates after compensating for terminal
         /// slide and clamping inside the visible terminal viewport.
         let targetCenter: CGPoint
         /// Target uniform scale factor, matched to `terminal.cell.height`.
         let scale: CGFloat
+        /// Distance-adaptive glide duration in seconds.
+        let duration: TimeInterval
+        /// Lead delay before calling `terminal.insert(text)` so the terminal
+        /// echo arrives as the flying text approaches the cursor instead of
+        /// appearing twice mid-flight.
+        let insertDelay: TimeInterval
     }
 
     /// Computes a flight plan in window coordinates, returning `nil` when the
@@ -61,19 +64,14 @@ enum ComposerSendFlight {
 
         let maxTextHeight = max(fontLineHeight, fontLineHeight * CGFloat(maxLines))
         let textW = min(sourceTextRect.width, max(1, ceil(fittedTextSize.width)))
-        let textH = min(max(sourceTextRect.height, fontLineHeight), min(maxTextHeight, max(fontLineHeight, ceil(fittedTextSize.height))))
-
-        let pillW = textW + pillHorizontalPad * 2
-        let pillH = textH + pillVerticalPad * 2
-        let sourcePillFrame = CGRect(
-            x: sourceTextRect.minX - pillHorizontalPad,
-            y: sourceTextRect.minY - pillVerticalPad,
-            width: pillW,
-            height: pillH
+        let textH = min(
+            max(sourceTextRect.height, fontLineHeight),
+            min(maxTextHeight, max(fontLineHeight, ceil(fittedTextSize.height)))
         )
-        let labelFrame = CGRect(
-            x: pillHorizontalPad,
-            y: pillVerticalPad,
+
+        let sourceFrame = CGRect(
+            x: sourceTextRect.minX,
+            y: sourceTextRect.minY,
             width: textW,
             height: textH
         )
@@ -85,8 +83,8 @@ enum ComposerSendFlight {
             scale = defaultScale
         }
 
-        let scaledW = pillW * scale
-        let scaledH = pillH * scale
+        let scaledW = textW * scale
+        let scaledH = textH * scale
         let usable = terminalVisibleRect.insetBy(
             dx: min(visibleInsetX, terminalVisibleRect.width / 4),
             dy: min(visibleInsetY, terminalVisibleRect.height / 4)
@@ -98,24 +96,34 @@ enum ComposerSendFlight {
             rawMinX = usable.minX
             rawMinY = usable.maxY - scaledH
         } else {
-            rawMinX = cursorRect.minX - pillHorizontalPad * scale
-            rawMinY = (cursorRect.minY + slideDeltaY) - pillVerticalPad * scale
+            rawMinX = cursorRect.minX
+            rawMinY = cursorRect.minY + slideDeltaY
         }
 
         let clampedMinX = min(max(rawMinX, usable.minX), max(usable.minX, usable.maxX - scaledW))
         let clampedMinY = min(max(rawMinY, usable.minY), max(usable.minY, usable.maxY - scaledH))
         let targetCenter = CGPoint(x: clampedMinX + scaledW / 2, y: clampedMinY + scaledH / 2)
 
+        let dx = targetCenter.x - sourceFrame.midX
+        let dy = targetCenter.y - sourceFrame.midY
+        let distance = hypot(dx, dy)
+        let duration = min(maxDuration, max(minDuration, baseDuration + Double(distance) / durationPointsPerSecond))
+        let insertDelay = min(0.16, max(0.11, duration * 0.42))
+
         return Plan(
             text: trimmed,
-            sourcePillFrame: sourcePillFrame,
-            labelFrame: labelFrame,
+            sourceFrame: sourceFrame,
             targetCenter: targetCenter,
-            scale: scale
+            scale: scale,
+            duration: duration,
+            insertDelay: insertDelay
         )
     }
 
-    /// Launches a self-cleaning non-interactive flight overlay on `window`.
+    /// Launches a self-cleaning non-interactive pure-text flight overlay on
+    /// `window` and returns the lead delay before `terminal.insert(text)`
+    /// (or `0` when skipped / Reduce Motion).
+    @discardableResult
     static func launch(
         text: String,
         font: UIFont,
@@ -128,9 +136,9 @@ enum ComposerSendFlight {
         scrolledUp: Bool,
         in window: UIWindow,
         reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
-    ) {
+    ) -> TimeInterval {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, sourceTextRect.width > 1, sourceTextRect.height > 1 else { return }
+        guard !trimmed.isEmpty, sourceTextRect.width > 1, sourceTextRect.height > 1 else { return 0 }
 
         let label = UILabel()
         label.text = trimmed
@@ -141,6 +149,7 @@ enum ComposerSendFlight {
         label.backgroundColor = .clear
         label.isUserInteractionEnabled = false
         label.isAccessibilityElement = false
+        label.accessibilityIdentifier = "composer.sendFlight"
 
         let fitted = label.sizeThatFits(CGSize(
             width: sourceTextRect.width,
@@ -158,30 +167,11 @@ enum ComposerSendFlight {
             cellHeight: cellHeight,
             scrolledUp: scrolledUp
         ) else {
-            return
+            return 0
         }
 
-        let container = UIView(frame: plan.sourcePillFrame)
-        container.backgroundColor = .clear
-        container.isUserInteractionEnabled = false
-        container.isAccessibilityElement = false
-        container.accessibilityIdentifier = "composer.sendFlight"
-
-        let pillBg = UIView(frame: container.bounds)
-        pillBg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        pillBg.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.90)
-        pillBg.layer.cornerRadius = pillCornerRadius
-        pillBg.layer.cornerCurve = .continuous
-        pillBg.layer.borderWidth = 0.5
-        pillBg.layer.borderColor = UIColor.separator.withAlphaComponent(0.35).cgColor
-        pillBg.alpha = 0
-        pillBg.isUserInteractionEnabled = false
-        pillBg.isAccessibilityElement = false
-        container.addSubview(pillBg)
-
-        label.frame = plan.labelFrame
-        container.addSubview(label)
-        window.addSubview(container)
+        label.frame = plan.sourceFrame
+        window.addSubview(label)
 
         if reduceMotion {
             UIView.animate(
@@ -189,35 +179,35 @@ enum ComposerSendFlight {
                 delay: 0,
                 options: [.curveEaseOut, .allowUserInteraction]
             ) {
-                container.alpha = 0
+                label.alpha = 0
             } completion: { _ in
-                container.removeFromSuperview()
+                label.removeFromSuperview()
             }
-            return
+            return 0
         }
 
-        let moveAnimator = UIViewPropertyAnimator(duration: flightDuration, dampingRatio: flightDamping) {
-            container.center = plan.targetCenter
-            container.transform = CGAffineTransform(scaleX: plan.scale, y: plan.scale)
+        let moveAnimator = UIViewPropertyAnimator(
+            duration: plan.duration,
+            controlPoint1: CGPoint(x: 0.18, y: 0.92),
+            controlPoint2: CGPoint(x: 0.28, y: 1.0)
+        ) {
+            label.center = plan.targetCenter
+            label.transform = CGAffineTransform(scaleX: plan.scale, y: plan.scale)
         }
         moveAnimator.isUserInteractionEnabled = true
         moveAnimator.addCompletion { _ in
-            container.removeFromSuperview()
+            label.removeFromSuperview()
         }
 
-        UIView.animateKeyframes(
-            withDuration: flightDuration,
-            delay: 0,
-            options: [.allowUserInteraction, .calculationModeCubic]
+        UIView.animate(
+            withDuration: plan.duration * 0.34,
+            delay: plan.duration * 0.66,
+            options: [.curveEaseIn, .allowUserInteraction]
         ) {
-            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.32) {
-                pillBg.alpha = 1
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.62, relativeDuration: 0.38) {
-                container.alpha = 0
-            }
+            label.alpha = 0
         }
 
         moveAnimator.startAnimation()
+        return plan.insertDelay
     }
 }

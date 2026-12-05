@@ -1847,7 +1847,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// paths together once every file is up — then pastes the text and
     /// sends Return. Text-only sends launch the send-flight overlay and clear
     /// the field on tap so the 150 ms paste-burst window is hidden inside the
-    /// glide (IOS-048); attachment sends keep the draft intact until upload
+    /// glide (IOS-050); attachment sends keep the draft intact until upload
     /// succeeds so a failure lets the user retry.
     func sendNow() {
         guard let terminal, !sending else { return }
@@ -1862,8 +1862,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         terminal.bar.uploading += 1
 
         if !hasAttachments {
-            launchFlightAndReset(text: text, to: terminal)
-            terminal.insert(text)
+            let insertDelay = launchFlightAndReset(text: text, to: terminal)
             Task { [weak self] in
                 guard let self else { return }
                 defer {
@@ -1872,6 +1871,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                     terminal.bar.uploading -= 1
                     update()
                 }
+                if insertDelay > 0 {
+                    try? await Task.sleep(for: .milliseconds(Int(insertDelay * 1000)))
+                }
+                terminal.insert(text)
                 // Separate Enter from the preceding bracketed paste so TUI
                 // agents (Devin CLI, Codex, Claude Code) don't swallow Return
                 // inside their paste-burst window, and clear any held key-bar
@@ -1927,11 +1930,12 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
     /// Captures the field's text geometry and the active terminal's cursor in
     /// window coordinates, clears the compose bar, and launches the flight
-    /// overlay toward the terminal's settled cursor position (IOS-048).
-    private func launchFlightAndReset(text: String, to terminal: TerminalView) {
+    /// overlay toward the terminal's settled cursor position (IOS-050).
+    @discardableResult
+    private func launchFlightAndReset(text: String, to terminal: TerminalView) -> TimeInterval {
         guard let window = field.window else {
             reset()
-            return
+            return 0
         }
         let sourceTextRect = field.convert(field.bounds.inset(by: field.textContainerInset), to: window)
         let cursorRect = terminal.convert(terminal.cursor(width: nil), to: window)
@@ -1964,7 +1968,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             visibleRect.size.height = barTop - visibleRect.minY
         }
 
-        ComposerSendFlight.launch(
+        return ComposerSendFlight.launch(
             text: text,
             font: font,
             textColor: textColor,

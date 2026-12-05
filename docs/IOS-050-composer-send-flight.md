@@ -1,12 +1,12 @@
 ---
-name: IOS-048
+name: IOS-050
 description: "When a user taps Send in Rex Go's ComposerBar, the drafted text lifts out of the compose field and glides into the active terminal's cursor position without stalling or flashing. Use when you change ComposerBar's send flow, its send animation, or how sent text transitions into TerminalView."
 metadata:
   created: "2026-12-05"
   updated: "2026-12-05"
 ---
 
-# IOS-048: Composer send flight animation
+# IOS-050: Composer send flight animation
 
 Status: accepted. Not implemented.
 
@@ -18,7 +18,7 @@ In `ComposerBar.sendNow` (`ios/GoRex/Terminal/Composer.swift`), tapping Send cal
 
 ## Goal
 
-- Clear `ComposerBar.field` on the tap frame for text-only sends and glide the drafted text continuously from `field` to the active terminal's cursor position in `300 ms`, hiding the `150 ms` paste-burst delay inside the flight.
+- Clear `ComposerBar.field` on the tap frame for text-only sends and glide the pure drafted text continuously from `field` to the active terminal's cursor position (`280 ms` to `420 ms`, scaled by travel distance), without any pill or glass box behind the text.
 - Work identically for iPhone's inline `ComposerBar` (`TerminalHost`) and iPad's external `ComposerBar` below tiled panels by animating in `UIWindow` coordinates.
 - Preserve attachment error recovery (`IOS-025`): keep drafts and attachments intact while uploading, and launch the flight once uploads succeed and text submission begins.
 - Respect `UIAccessibility.isReduceMotionEnabled` with a `150 ms` in-place cross-fade and no movement or scale.
@@ -38,7 +38,7 @@ Tap Send ─▶ [attachments?] ─yes─▶ upload batch (keep draft on error) �
                                                     │
                   ┌─────────────────────────────────┴─────────────────────────────────┐
                   ▼                                                                   ▼
-   Window overlay flight (300 ms spring)                         terminal.insert(text) → 150 ms → send("enter")
+   Window pure-text flight (280-420 ms)              110-160 ms lead → terminal.insert(text) → 150 ms → send("enter")
    sourceRect ──▶ settled cursorRect (clamped) ──▶ soften out
 ```
 
@@ -57,13 +57,14 @@ Tap Send ─▶ [attachments?] ─yes─▶ upload batch (keep draft on error) �
 - If the terminal is scrolled up (`scrolledUp == true`) or the cursor falls outside `terminalVisibleRect`, the planner clamps the target inside `terminalVisibleRect` (targeting the lower-left input band when scrolled up) so the flight never leaves the active pane.
 - Converting both `field` and `terminal.cursor(width: nil)` into `window` coordinates makes the same code path glide from iPad's external `ComposerBar` straight into whichever tiled pane is focused.
 
-### Glide as a subtle pill and dissolve into the cursor
+### Glide as pure text and dissolve into the cursor
 
-- The flight overlay is a standalone non-interactive `UIView` (`isUserInteractionEnabled = false`, `isAccessibilityElement = false`) added to `window` so it never blocks touches or steals first responder.
-- The text label matches `field.font` (`17 pt`) and `.label` color, capped at `3` lines (`byTruncatingTail`) so long pastes never cover the screen.
-- At frame `0`, the overlay sits at `sourceRect` with transparent pill background (`alpha = 0`) and `scale = 1.0`, matching the text that just left `field` with no flash.
-- A `UIViewPropertyAnimator(duration: 0.30, dampingRatio: 0.88)` moves the overlay to the target rect and scales it gently toward the terminal's line height (clamped to `[0.78, 0.94]`). During the first `32%` of travel, a subtle translucent pill fill fades in for legibility over dark or light terminal themes; during the final `38%`, the overlay fades to `alpha = 0` as it reaches the cursor so it blends into the arriving PTY echo, then removes itself from `window`.
-- Under `UIAccessibility.isReduceMotionEnabled`, the overlay stays at `sourceRect` with no scale or travel and fades to `alpha = 0` over `150 ms` (`DESIGN.md`, Motion).
+- The flight overlay is a standalone non-interactive `UILabel` (`backgroundColor = .clear`, no glass or pill fill, `isUserInteractionEnabled = false`, `isAccessibilityElement = false`) added to `window` so it never blocks touches or steals first responder.
+- The label matches `field.font` (`17 pt`) and `.label` color, capped at `3` lines (`byTruncatingTail`) so long pastes never cover the screen.
+- At frame `0`, the label sits at `sourceTextRect` with `scale = 1.0` and `alpha = 1.0`, matching the text that just left `field` with no flash.
+- A `UIViewPropertyAnimator` with a fluid deceleration curve (`controlPoint1: (0.18, 0.92)`, `controlPoint2: (0.28, 1.0)`) and distance-adaptive duration (`280 ms` to `420 ms`) moves the text to the target cursor position while scaling gently toward the terminal's line height (clamped to `[0.78, 0.94]`). During the final `34%` of travel, the label fades to `alpha = 0` as it reaches the cursor so it blends smoothly into the arriving PTY echo, then removes itself from `window`.
+- On text-only sends (with Reduce Motion off), `terminal.insert(text)` waits `110 ms` to `160 ms` (`42%` of flight duration) before pasting so the terminal echo arrives right as the flying text reaches the cursor instead of duplicating the text mid-flight.
+- Under `UIAccessibility.isReduceMotionEnabled`, the label stays at `sourceTextRect` with no scale, travel, or insert delay and fades to `alpha = 0` over `150 ms` (`DESIGN.md`, Motion).
 
 ### Code
 

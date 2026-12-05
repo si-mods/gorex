@@ -637,7 +637,7 @@ final class ComposerUITests: XCTestCase {
         XCTAssertEqual(message.value as? String, "omp --resume \"fix\"")
     }
 
-    /// Tapping Send in Composer Mode (IOS-048) immediately clears the field,
+    /// Tapping Send in Composer Mode (IOS-050) immediately clears the field,
     /// launches the send-flight glide into the terminal, and collapses a
     /// multi-line draft back to the 48 pt single-row pill.
     func testSendFlightClearsFieldAndRestoresSingleRow() throws {
