@@ -87,4 +87,4 @@ tool (
 	golang.org/x/mobile/cmd/gomobile
 )
 
-replace github.com/egoist/mygo => github.com/si-mods/mygo v0.7.4-0.20261205161106-9be631d00aaf
+replace github.com/egoist/mygo => github.com/si-mods/mygo v0.7.4-0.20261205172044-901dd1c3a0be
