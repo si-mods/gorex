@@ -240,6 +240,7 @@ targets:
       - GoRex/Views/AgentHighlightView.swift
       - GoRex/Views/TopAlertPresenter.swift
       - GoRex/Views/Toast.swift
+      - GoRex/Views/TabSwipeRow.swift
       - GoRex/Share/WebClientSync.swift
       - GoRex/Share/ShareCalls.swift
       - GoRex/Share/ShareHosts.swift

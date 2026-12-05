@@ -616,6 +616,7 @@ final class IPadSidebarActions {
     var toggleCompact: () -> Void = {}
     var toggleInbox: () -> Void = {}
     var focusSearch: () -> Void = {}
+    var undoClose: () -> Void = {}
 }
 
 /// Sidebar-level actions exposed to the iPadOS 26 system menu bar (`View` menu).

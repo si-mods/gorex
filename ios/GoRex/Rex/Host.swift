@@ -2063,14 +2063,33 @@ final class Host: Identifiable {
         sessions[i].view = view
     }
 
+    /// Minimum Rex API revision that supports `undoable` closes and `client.undo_close`.
+    static let undoCloseRevision = 20
+
+    /// Whether the connected host supports undoable closes (`client.undo_close`).
+    var canUndoClose: Bool {
+        isDemo || (control?.apiRevision ?? 0) >= Self.undoCloseRevision
+    }
+
+    /// Snapshot of a demo close so demo mode mirrors server-side `client.undo_close`.
+    private struct DemoUndo {
+        let sessions: [Session]
+        let blocks: [String: Block]
+        let result: UndoCloseResult
+    }
+    @ObservationIgnored private var demoUndoStack: [DemoUndo] = []
+
     /// Closes a pane of a window, as the server would: its neighbor takes
     /// its place in the layout, and the window's focus moves off it.
-    private func demoClosePane(_ block: String, in session: String) {
+    private func demoClosePane(_ block: String, in session: String, undoable: Bool) {
         guard let i = sessions.firstIndex(where: { $0.id == session }),
               var view = sessions[i].view, var windows = view.windows,
               let w = windows.firstIndex(where: { $0.holds(block) }),
               var layer = windows[w].layers?.first, var tiled = layer.blocks,
               let at = tiled.firstIndex(where: { $0.block_id == block }), tiled.count > 1 else { return }
+        if undoable {
+            demoPushUndo(UndoCloseResult(sessionID: session, windowID: windows[w].window_id, blockID: block))
+        }
         tiled.remove(at: at)
         layer.blocks = tiled
         // The kept side fills the room both had, laid out again from it.
@@ -2107,10 +2126,19 @@ final class Host: Identifiable {
         blocks[block] = nil
     }
 
+    private func demoPushUndo(_ result: UndoCloseResult) {
+        demoUndoStack.append(DemoUndo(sessions: sessions, blocks: blocks, result: result))
+        if demoUndoStack.count > UndoCloseStore.maxEntries {
+            demoUndoStack.removeFirst(demoUndoStack.count - UndoCloseStore.maxEntries)
+        }
+    }
+
     /// Closes a pane and ends its program; the window's last pane stays.
-    func closePane(_ block: String, in session: String) async throws {
-        if isDemo { return demoClosePane(block, in: session) }
-        try await live().call("block.close", ["session_id": session, "block_id": block, "keep_last": true])
+    func closePane(_ block: String, in session: String, undoable: Bool = false) async throws {
+        if isDemo { return demoClosePane(block, in: session, undoable: undoable) }
+        var params: [String: Any] = ["session_id": session, "block_id": block, "keep_last": true]
+        if undoable && canUndoClose { params["undoable"] = true }
+        try await live().call("block.close", params)
     }
 
     /// Makes a session, named by `label` or by the server, with a window
@@ -2443,23 +2471,32 @@ final class Host: Identifiable {
     }
 
     /// Closes a session, its windows and their panes.
-    func closeSession(_ session: String) async throws {
+    func closeSession(_ session: String, undoable: Bool = false) async throws {
         if isDemo {
             guard let i = sessions.firstIndex(where: { $0.id == session }) else { return }
+            if undoable {
+                let activeWin = sessions[i].view?.windows?.first
+                demoPushUndo(UndoCloseResult(sessionID: session, windowID: activeWin?.window_id, blockID: activeWin?.block))
+            }
             let held = Self.demoBlocks(sessions[i])
             sessions.remove(at: i)
             for b in held { blocks[b] = nil }
             return
         }
-        try await live().call("session.destroy", ["session_id": session])
+        var params: [String: Any] = ["session_id": session]
+        if undoable && canUndoClose { params["undoable"] = true }
+        try await live().call("session.destroy", params)
     }
 
     /// Closes a window and its panes.
-    func closeWindow(_ window: String, in session: String) async throws {
+    func closeWindow(_ window: String, in session: String, undoable: Bool = false) async throws {
         if isDemo {
             guard let i = sessions.firstIndex(where: { $0.id == session }), var view = sessions[i].view,
                   var windows = view.windows, let j = windows.firstIndex(where: { $0.window_id == window })
             else { return }
+            if undoable {
+                demoPushUndo(UndoCloseResult(sessionID: session, windowID: window, blockID: windows[j].block))
+            }
             let closed = windows.remove(at: j)
             view.windows = windows
             view.revision += 1
@@ -2469,7 +2506,37 @@ final class Host: Identifiable {
             }
             return
         }
-        try await live().call("session.close_window", ["session_id": session, "window_id": window])
+        var params: [String: Any] = ["session_id": session, "window_id": window]
+        if undoable && canUndoClose { params["undoable"] = true }
+        try await live().call("session.close_window", params)
+    }
+
+    /// Reopens the newest undoable close held by this host (`client.undo_close`, rev 20+).
+    func undoClose() async throws -> UndoCloseResult? {
+        if isDemo {
+            guard let item = demoUndoStack.popLast() else {
+                throw RexError(code: "not_found", message: String(localized: "Nothing to undo"))
+            }
+            sessions = item.sessions
+            blocks = item.blocks
+            return item.result
+        }
+        let c = try live()
+        guard c.apiRevision >= Self.undoCloseRevision else {
+            throw RexError(code: "not_supported", message: String(localized: "Server does not support Undo Close"))
+        }
+        let response = try await c.call("client.undo_close")
+        guard let result = UndoCloseResult(payload: response.payload) else { return nil }
+        // Ensure the restored session's view is up to date for immediate navigation.
+        if let raw = try? await c.call("session.view", ["session_id": result.sessionID]).raw,
+           let view = try? SessionView(response: raw) {
+            if !sessions.contains(where: { $0.id == result.sessionID }) {
+                sessions.append(Session(id: result.sessionID, label: view.label ?? "", view: view))
+            } else {
+                setView(view)
+            }
+        }
+        return result
     }
 }
 

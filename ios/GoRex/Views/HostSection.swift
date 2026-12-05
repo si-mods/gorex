@@ -52,6 +52,7 @@ struct HostSection: View {
     @State private var order: [String] = []
     /// Each lift, for its feel.
     @State private var lifts = 0
+    @State private var openSwipeRowID: String?
     /// Whether a new session or tab with no project is on its way.
     @State private var creating = false
     /// The tab being renamed, and the name being typed.
@@ -142,13 +143,18 @@ struct HostSection: View {
             Button("Close Project", role: .destructive) {
                 let closing = current
                 let outcome = IPadTabClose.outcome(closingSession: s.id, on: host.id, current: closing)
+                let label = s.label
+                let canUndo = host.canUndoClose
                 change("Can't Close the Project") {
-                    try await host.closeSession(s.id)
+                    try await host.closeSession(s.id, undoable: true)
                     onClose(outcome, closing)
+                    if canUndo {
+                        UndoCloseStore.shared.record(hostID: host.id, kind: .session, label: label)
+                    }
                 }
             }
         } message: { s in
-            Text("Close \(s.label) and every tab in it? The programs in its tabs end.")
+            Text(UndoCloseStore.closeSessionMessage(name: s.label, tabCount: s.view?.windows?.count ?? 0))
         }
         .alert("Folder Not Found", isPresented: Binding { missing != nil } set: { if !$0 { missing = nil } }, presenting: missing) { s in
             Button("Close Project…", role: .destructive) { closingProject = s }
@@ -778,11 +784,20 @@ struct HostSection: View {
             if host.hasProjects, s.project != nil { newProjectTab(s) } else { newWindow(s) }
         }
         Button("Close Tab", systemImage: "xmark", role: .destructive) {
-            let closing = current
-            let outcome = IPadTabClose.outcome(closingWindow: w, in: s, on: host, current: closing)
-            change("Can't Close the Tab") {
-                try await host.closeWindow(id, in: s.id)
-                onClose(outcome, closing)
+            closeTab(s, w)
+        }
+    }
+
+    private func closeTab(_ s: Host.Session, _ w: SessionView.Window) {
+        let closing = current
+        let outcome = IPadTabClose.outcome(closingWindow: w, in: s, on: host, current: closing)
+        let title = host.title(w)
+        let canUndo = host.canUndoClose
+        change("Can't Close the Tab") {
+            try await host.closeWindow(w.window_id, in: s.id, undoable: true)
+            onClose(outcome, closing)
+            if canUndo {
+                UndoCloseStore.shared.record(hostID: host.id, kind: .tab, label: title)
             }
         }
     }
@@ -924,13 +939,29 @@ struct HostSection: View {
             let shown = shownBy[w.session.id] ?? []
             let place = RowPlace(host: host.id, session: w.session.id, window: w.window.window_id)
             let lifted = drag.map { !$0.dropped && $0.session.id == w.session.id && $0.window == w.window.window_id } ?? false
-            row.onDrag { lift(w, shown: shown) }
-                .contextMenu { menu(w.session, w.window, shown: shown) }
-                .onDrop(of: [.text], delegate: RowDrop(
-                    pass: { hostDrop?.active() == true ? hostDrop?.pass() ?? () : pass(over: w) },
-                    drop: { hostDrop?.active() == true ? hostDrop?.drop($0) ?? false : drop($0) }))
-                .opacity(lifted ? 0.4 : 1)
-                .modifier(MatchedPlace(place: place, own: .tab(place), namespace: places))
+            let swipeID = "\(w.session.id):\(w.window.window_id)"
+            TabSwipeRow(
+                rowID: swipeID,
+                openRowID: $openSwipeRowID,
+                enabled: drag == nil,
+                clipShape: RoundedRectangle(cornerRadius: 12, style: .continuous),
+                onRename: {
+                    name = w.window.name ?? ""
+                    renaming = (w.session.id, w.window.window_id, host.title(w.window))
+                },
+                onClose: {
+                    closeTab(w.session, w.window)
+                }
+            ) {
+                row
+            }
+            .onDrag { lift(w, shown: shown) }
+            .contextMenu { menu(w.session, w.window, shown: shown) }
+            .onDrop(of: [.text], delegate: RowDrop(
+                pass: { hostDrop?.active() == true ? hostDrop?.pass() ?? () : pass(over: w) },
+                drop: { hostDrop?.active() == true ? hostDrop?.drop($0) ?? false : drop($0) }))
+            .opacity(lifted ? 0.4 : 1)
+            .modifier(MatchedPlace(place: place, own: .tab(place), namespace: places))
         }
     }
 }
@@ -1125,13 +1156,18 @@ private struct SessionMenu: ViewModifier {
                 Button("Close Session", role: .destructive) {
                     let closingTarget = current
                     let outcome = IPadTabClose.outcome(closingSession: session.id, on: host.id, current: closingTarget)
+                    let label = session.label
+                    let canUndo = host.canUndoClose
                     change("Can't Close the Session") { [host, session] in
-                        try await host.closeSession(session.id)
+                        try await host.closeSession(session.id, undoable: true)
                         onClose(outcome, closingTarget)
+                        if canUndo {
+                            UndoCloseStore.shared.record(hostID: host.id, kind: .session, label: label)
+                        }
                     }
                 }
             } message: {
-                Text("Close \(session.label) and every tab in it?")
+                Text(UndoCloseStore.closeSessionMessage(name: session.label, tabCount: session.view?.windows?.count ?? 0))
             }
             .alert("Rename Session", isPresented: $renaming) {
                 TextField(session.label, text: $name)

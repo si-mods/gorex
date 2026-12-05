@@ -464,17 +464,25 @@ struct TerminalScreen: View {
             .confirmationDialog("Close Session", isPresented: $closingSession) {
                 Button("Close Session", role: .destructive) {
                     guard let s = activeSession else { return }
+                    let label = s.label
+                    let canUndo = host.canUndoClose
                     Task {
                         do {
-                            try await host.closeSession(s.id)
+                            try await host.closeSession(s.id, undoable: true)
                             go(nil)
+                            if canUndo {
+                                UndoCloseStore.shared.record(hostID: host.id, kind: .session, label: label)
+                            }
                         } catch {
                             Toasts.shared.fail("Can't Close the Session", error)
                         }
                     }
                 }
             } message: {
-                Text("Close \(activeSession?.label ?? "") and every tab in it?")
+                Text(UndoCloseStore.closeSessionMessage(
+                    name: activeSession?.label ?? "",
+                    tabCount: activeSession?.view?.windows?.count ?? 0
+                ))
             }
             // The title is read in a body of its own, as the pill's is: a
             // terminal's title that changes does not draw the screen again.
@@ -1867,6 +1875,8 @@ struct TerminalScreen: View {
         let left = w.panes.filter { !closing.contains($0) }
         guard left.count > 1, let i = left.firstIndex(of: block) else { return }
         let session = currentTarget.session
+        let paneLabel = host.blocks[block]?.title ?? ""
+        let canUndo = host.canUndoClose
         closing.insert(block)
         if block == currentTarget.block { selectPane(left[i > 0 ? i - 1 : 1]) }
         Task {
@@ -1879,7 +1889,10 @@ struct TerminalScreen: View {
             }
             guard currentTarget.block != block else { return }
             do {
-                try await host.closePane(block, in: session)
+                try await host.closePane(block, in: session, undoable: true)
+                if canUndo {
+                    UndoCloseStore.shared.record(hostID: host.id, kind: .pane, label: paneLabel)
+                }
             } catch {
                 Toasts.shared.fail("Can't Close the Pane", error)
             }
@@ -1909,10 +1922,15 @@ struct TerminalScreen: View {
     /// goes back to the list.
     private func closeTab() {
         guard let w = window else { return }
+        let title = host.title(w)
+        let canUndo = host.canUndoClose
         Task {
             do {
-                try await host.closeWindow(w.window_id, in: currentTarget.session)
+                try await host.closeWindow(w.window_id, in: currentTarget.session, undoable: true)
                 go(nil)
+                if canUndo {
+                    UndoCloseStore.shared.record(hostID: host.id, kind: .tab, label: title)
+                }
             } catch {
                 Toasts.shared.fail("Can't Close the Tab", error)
             }

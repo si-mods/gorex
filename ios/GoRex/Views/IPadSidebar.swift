@@ -39,6 +39,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @State private var opening: Set<String> = []
     @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
     @State private var renameText = ""
+    @State private var openSwipeRowID: String?
 
     private static var headerButtonSize: CGFloat { 44 }
     private static var buttonSize: CGFloat { IPadSidebarMetrics.footerButtonSize }
@@ -554,42 +555,56 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             || status?.state == "error"
             || status?.state == "working"
 
-        return Button {
-            onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
-        } label: {
-            HStack(spacing: 9) {
-                ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
-                    .frame(width: 22, height: 17)
-                    .overlay(alignment: .topTrailing) {
-                        if status?.state == "done" {
-                            Circle()
-                                .fill(Color.done)
-                                .frame(width: 6, height: 6)
-                                .offset(x: 2, y: -2)
+        let swipeID = "\(host.id.uuidString):\(session.id):\(window.window_id)"
+        return TabSwipeRow(
+            rowID: swipeID,
+            openRowID: $openSwipeRowID,
+            clipShape: Capsule(),
+            onRename: {
+                renameText = window.name ?? ""
+                renamingTab = (host, session.id, window.window_id, title)
+            },
+            onClose: {
+                closeTab(host: host, session: session, window: window, title: title)
+            }
+        ) {
+            Button {
+                onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
+            } label: {
+                HStack(spacing: 9) {
+                    ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
+                        .frame(width: 22, height: 17)
+                        .overlay(alignment: .topTrailing) {
+                            if status?.state == "done" {
+                                Circle()
+                                    .fill(Color.done)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 2, y: -2)
+                            }
                         }
+
+                    FadingTabLabel(text: title, selected: selected)
+
+                    if hasStatusMark {
+                        ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
                     }
-
-                FadingTabLabel(text: title, selected: selected)
-
-                if hasStatusMark {
-                    ProgramStatusMark(state: status?.state, progress: status?.progress, agent: agentActive, dotSize: 6.5)
+                }
+                .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
+                .frame(minHeight: 38)
+                .contentShape(Capsule())
+                .background {
+                    if selected {
+                        Capsule()
+                            .fill(Color.clear)
+                            .glassEffect(.regular, in: .capsule)
+                    }
                 }
             }
-            .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
-            .frame(minHeight: 38)
-            .contentShape(Capsule())
-            .background {
-                if selected {
-                    Capsule()
-                        .fill(Color.clear)
-                        .glassEffect(.regular, in: .capsule)
-                }
-            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: title.asText, active: agentActive)))
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityLabel(Text(AgentHighlight.accessibilityLabel(for: title.asText, active: agentActive)))
-        .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { tabContextMenu(host: host, session: session, window: window, title: title) }
     }
 
@@ -851,15 +866,23 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
         }
         Button("Close Tab", systemImage: "xmark", role: .destructive) {
-            let closing = current
-            let outcome = IPadTabClose.outcome(closingWindow: window, in: session, on: host, current: closing)
-            Task {
-                do {
-                    try await host.closeWindow(id, in: session.id)
-                    onClose(outcome, closing)
-                } catch {
-                    Toasts.shared.fail("Can't Close the Tab", error)
+            closeTab(host: host, session: session, window: window, title: title)
+        }
+    }
+
+    private func closeTab(host: Host, session: Host.Session, window: SessionView.Window, title: String) {
+        let closing = current
+        let outcome = IPadTabClose.outcome(closingWindow: window, in: session, on: host, current: closing)
+        let canUndo = host.canUndoClose
+        Task {
+            do {
+                try await host.closeWindow(window.window_id, in: session.id, undoable: true)
+                onClose(outcome, closing)
+                if canUndo {
+                    UndoCloseStore.shared.record(hostID: host.id, kind: .tab, label: title)
                 }
+            } catch {
+                Toasts.shared.fail("Can't Close the Tab", error)
             }
         }
     }
