@@ -507,20 +507,20 @@ func TestStampAfterRun(t *testing.T) {
 	_, dir := testShell()
 	one := command(t, c, LayoutCommand{Op: "tab.create", Dir: dir, Command: []string{"/bin/sh"}})
 	st := storeOf(t, c)
-	st.Sessions[0].Tabs[0].Root.Prog, st.Sessions[0].Tabs[0].Root.Args = "vim", []string{"vim"}
+	st.Sessions[0].Tabs[0].Root.Prog, st.Sessions[0].Tabs[0].Root.ResumeCommand = "vim", []string{"vim"}
 	raw, _ := json.Marshal(st)
 	if err := c.SetLayout(raw); err != nil {
 		t.Fatal(err)
 	}
 	c.Input(one.New, []byte("echo hi\n"))
 	time.Sleep(300 * time.Millisecond)
-	if n := storeOf(t, c).Sessions[0].Tabs[0].Root; n.Prog != "vim" {
+	if n := storeOf(t, c).Sessions[0].Tabs[0].Root; n.Prog != "vim" || len(n.ResumeCommand) != 1 {
 		t.Fatalf("a shell that ran nothing lost the program: %+v", n)
 	}
 	c.Input(one.New, []byte("sleep 1\n"))
 	waitStore(t, c, "the program run to go", func(st layout.Store) bool {
 		n := st.Sessions[0].Tabs[0].Root
-		return n.Prog == "" && len(n.Args) == 0
+		return n.Prog == "" && len(n.ResumeCommand) == 0
 	})
 	rev, lines := must(c.LayoutState()).Revision, journalLines()
 	c.Input(one.New, []byte("i=0; while [ $i -lt 20 ]; do printf '\\033]2;t%s\\007' $i; i=$((i+1)); sleep 0.05; done\n"))

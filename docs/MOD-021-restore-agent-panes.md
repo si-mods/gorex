@@ -3,12 +3,12 @@ name: MOD-021
 description: "Automatically resume coding-agent panes after a server restart via a single server-owned restore engine, surface failed resumes, expose gorex restore and snapshot commands, and preserve project-less workspaces across restarts. Use when changing agent resume hints, server restore logic, restore.run, or layout snapshots."
 metadata:
   created: "2026-11-30"
-  updated: "2026-11-30"
+  updated: "2026-12-05"
 ---
 
 # MOD-021: Automatic restore of agent panes
 
-Status: accepted. Not implemented.
+Status: replaced by [MOD-024](MOD-024-osc-7577-program-resume.md).
 
 This document specifies a single server-owned engine that resumes coding-agent panes after a session server restart, surfaces failed resumes, exposes `gorex restore` and `gorex snapshot`, and preserves project-less workspaces across restarts.
 

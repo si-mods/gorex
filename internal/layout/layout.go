@@ -268,25 +268,18 @@ type Node struct {
 	// NotePreview whether it shows its text as Markdown.
 	NoteSize    float32 `json:"noteSize,omitempty"`
 	NotePreview bool    `json:"notePreview,omitempty"`
-	// Prog is what ran in the pane's session, with Args, when the layout
-	// was saved: the program in the foreground, not the shell at its
-	// prompt. A pane whose session is lost offers to run it again.
-	Prog     string   `json:"prog,omitempty"`
-	Args     []string `json:"args,omitempty"`
-	Cols     int      `json:"cols,omitempty"`
-	Rows     int      `json:"rows,omitempty"`
-	Vertical bool     `json:"vertical,omitempty"`
-	Ratio    float32  `json:"ratio,omitempty"`
-	A        *Node    `json:"a,omitempty"`
-	B        *Node    `json:"b,omitempty"`
+	// Prog is the foreground program name last seen in the pane's session,
+	// used for sidebar icons and tab labels.
+	Prog     string  `json:"prog,omitempty"`
+	Cols     int     `json:"cols,omitempty"`
+	Rows     int     `json:"rows,omitempty"`
+	Vertical bool    `json:"vertical,omitempty"`
+	Ratio    float32 `json:"ratio,omitempty"`
+	A        *Node   `json:"a,omitempty"`
+	B        *Node   `json:"b,omitempty"`
 	// Unavailable marks a pane the server would not share with this
 	// client: its SID and host are gone, but its place in the layout stays.
 	Unavailable bool `json:"unavailable,omitempty"`
-	// AgentSession is the conversation Claude Code had open as Prog, which
-	// the pane resumes, and AgentConfigDir its config dir when not the
-	// default.
-	AgentSession   string `json:"agentSession,omitempty"`
-	AgentConfigDir string `json:"agentConfigDir,omitempty"`
 	// ResumeCommand, ResumeCwd, and ResumeCwdExplicit persist the chosen
 	// OSC 7577 Program Resume record (docs/MOD-024-osc-7577-program-resume.md).
 	ResumeCommand     []string `json:"resumeCommand,omitempty"`

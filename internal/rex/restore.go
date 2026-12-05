@@ -10,8 +10,8 @@ import (
 	"gorex/internal/layout"
 )
 
-// Restore timing budgets (docs/MOD-021-restore-agent-panes.md). Vars so tests
-// can shorten waits without changing production defaults.
+// Restore timing budgets (docs/MOD-024-osc-7577-program-resume.md). Vars so
+// tests can shorten waits without changing production defaults.
 var (
 	restorePromptTimeout  = 5 * time.Second
 	restorePromptSettle   = 200 * time.Millisecond
@@ -20,94 +20,32 @@ var (
 	restoreNoSessionGrace = 3 * time.Second
 )
 
-// agentContinueCommands maps known coding-agent binary names to their generic
-// continue commands when no conversation UUID is recorded.
-var agentContinueCommands = map[string]string{
-	"claude": "claude --continue",
-	"codex":  "codex resume --last",
-	"omp":    "omp --continue",
-	"pi":     "pi --continue",
-	"agy":    "agy --continue",
-}
-
-// AgentKind returns the canonical coding-agent name of program path or name,
-// or "" when the program is not a known coding agent.
-func AgentKind(name string) string {
-	k := ShellName(name)
-	if _, ok := agentContinueCommands[k]; ok {
-		return k
-	}
-	return ""
-}
-
-// AgentContinue returns the fallback continue command for the named coding
-// agent, or "" when name is not a known coding agent.
-func AgentContinue(name string) string {
-	return agentContinueCommands[ShellName(name)]
-}
-
-// BuildResumeCommand builds the shell-quoted resume command for a saved pane
-// node when it has a persisted OSC 7577 Program Resume command or ran a known
-// coding agent and shell quoting is supported.
-// It returns the command, canonical agent or program name, resumed conversation
-// UUID (empty for OSC 7577 or --continue fallback), and whether a resume
+// BuildResumeCommand builds the shell-quoted OSC 7577 resume command for a
+// saved pane node when it has a persisted ResumeCommand and shell quoting is
+// supported. It returns the command, the program name, and whether a resume
 // command applies.
-func BuildResumeCommand(shell string, n layout.Node) (cmd, agent, conversation string, ok bool) {
-	if QuoterOf(shell) == nil {
-		return "", "", "", false
+func BuildResumeCommand(shell string, n layout.Node) (cmd, program string, ok bool) {
+	if QuoterOf(shell) == nil || len(n.ResumeCommand) == 0 {
+		return "", "", false
 	}
-	if len(n.ResumeCommand) > 0 {
-		// OSC 7577 Revision 0.6: if the report explicitly specified cwd and
-		// that directory no longer exists, do not resume the record.
-		cwdPrefix := ""
-		if n.ResumeCwd != "" {
-			st, err := os.Stat(n.ResumeCwd)
-			if err != nil || !st.IsDir() {
-				if n.ResumeCwdExplicit {
-					return "", "", "", false
-				}
-			} else if !layout.SameDir(n.ResumeCwd, n.Dir) {
-				cwdPrefix = n.ResumeCwd
+	// OSC 7577 Revision 0.6: if the report explicitly specified cwd and that
+	// directory no longer exists, do not resume the record.
+	cwdPrefix := ""
+	if n.ResumeCwd != "" {
+		st, err := os.Stat(n.ResumeCwd)
+		if err != nil || !st.IsDir() {
+			if n.ResumeCwdExplicit {
+				return "", "", false
 			}
-		}
-		if c, cok := FormatResumeCommand(shell, n.ResumeCommand, cwdPrefix); cok {
-			prog := AgentKind(n.ResumeCommand[0])
-			if prog == "" {
-				prog = ShellName(n.ResumeCommand[0])
-			}
-			return c, prog, "", true
-		}
-		return "", "", "", false
-	}
-	agent = AgentKind(n.Prog)
-	if agent == "" {
-		return "", "", "", false
-	}
-	switch agent {
-	case "claude":
-		if IsUUID(n.AgentSession) {
-			var exe string
-			if len(n.Args) > 0 {
-				exe = n.Args[0]
-			}
-			if c, cok := ClaudeResumeExe(shell, exe, n.AgentSession, n.AgentConfigDir); cok {
-				return c, agent, n.AgentSession, true
-			}
-		}
-	case "omp":
-		if IsUUID(n.AgentSession) {
-			if c, ook := OmpResume(shell, n.AgentSession); ook {
-				return c, agent, n.AgentSession, true
-			}
-		}
-	case "agy":
-		if IsUUID(n.AgentSession) {
-			if c, aok := AgyResume(shell, n.AgentSession); aok {
-				return c, agent, n.AgentSession, true
-			}
+		} else if !layout.SameDir(n.ResumeCwd, n.Dir) {
+			cwdPrefix = n.ResumeCwd
 		}
 	}
-	return agentContinueCommands[agent], agent, "", true
+	c, cok := FormatResumeCommand(shell, n.ResumeCommand, cwdPrefix)
+	if !cok {
+		return "", "", false
+	}
+	return c, ShellName(n.ResumeCommand[0]), true
 }
 
 // StripANSI removes ANSI/VT escape sequences from terminal text.
@@ -272,7 +210,7 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 	if ss.dir != "" {
 		nodeForCmd.Dir = ss.dir
 	}
-	cmd, agent, conv, ok := BuildResumeCommand(ss.shell, nodeForCmd)
+	cmd, prog, ok := BuildResumeCommand(ss.shell, nodeForCmd)
 	if !ok {
 		return RestorePaneResult{
 			Pane:   paneID,
@@ -282,13 +220,12 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 	}
 	if opts.DryRun {
 		return RestorePaneResult{
-			Pane:         paneID,
-			SID:          n.SID,
-			Agent:        agent,
-			Conversation: conv,
-			Command:      cmd,
-			Status:       "resumed",
-			Detail:       "dry-run",
+			Pane:    paneID,
+			SID:     n.SID,
+			Agent:   prog,
+			Command: cmd,
+			Status:  "resumed",
+			Detail:  "dry-run",
 		}
 	}
 
@@ -315,32 +252,30 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 			return res
 		default:
 			return RestorePaneResult{
-				Pane:         paneID,
-				SID:          n.SID,
-				Agent:        agent,
-				Conversation: conv,
-				Command:      cmd,
-				Status:       "resumed",
+				Pane:    paneID,
+				SID:     n.SID,
+				Agent:   prog,
+				Command: cmd,
+				Status:  "resumed",
 			}
 		}
 	}
 	state := &paneRestoreState{
 		done: make(chan struct{}),
 		result: RestorePaneResult{
-			Pane:         paneID,
-			SID:          n.SID,
-			Agent:        agent,
-			Conversation: conv,
-			Command:      cmd,
-			Status:       "resumed",
+			Pane:    paneID,
+			SID:     n.SID,
+			Agent:   prog,
+			Command: cmd,
+			Status:  "resumed",
 		},
 	}
 	s.restored[n.SID] = state
 	s.mu.Unlock()
 
 	run := func() RestorePaneResult {
-		res := s.execAndVerifyRestore(ss, paneID, agent, conv, cmd)
-		if res.Status == "failed" && len(n.ResumeCommand) > 0 {
+		res := s.execAndVerifyRestore(ss, paneID, prog, cmd)
+		if res.Status == "failed" {
 			s.clearNodeResume(n.SID)
 		}
 		s.mu.Lock()
@@ -354,12 +289,11 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 	}
 	go run()
 	return RestorePaneResult{
-		Pane:         paneID,
-		SID:          n.SID,
-		Agent:        agent,
-		Conversation: conv,
-		Command:      cmd,
-		Status:       "resumed",
+		Pane:    paneID,
+		SID:     n.SID,
+		Agent:   prog,
+		Command: cmd,
+		Status:  "resumed",
 	}
 }
 
@@ -391,13 +325,12 @@ func (s *Server) clearNodeResume(sid string) {
 	s.writeLayout(rev, false)
 }
 
-func (s *Server) execAndVerifyRestore(ss *session, paneID, agent, conv, cmd string) RestorePaneResult {
+func (s *Server) execAndVerifyRestore(ss *session, paneID, prog, cmd string) RestorePaneResult {
 	base := RestorePaneResult{
-		Pane:         paneID,
-		SID:          ss.id,
-		Agent:        agent,
-		Conversation: conv,
-		Command:      cmd,
+		Pane:    paneID,
+		SID:     ss.id,
+		Agent:   prog,
+		Command: cmd,
 	}
 	if !waitShellReady(ss) {
 		base.Status = "failed"
@@ -405,12 +338,13 @@ func (s *Server) execAndVerifyRestore(ss *session, paneID, agent, conv, cmd stri
 		return base
 	}
 	before := ss.plainText()
+	_, beforeResumeUpdates := ss.chosenResume()
 	if err := ss.inputFromActor([]byte(cmd+"\r"), ActorHuman, "", "", "restore"); err != nil {
 		base.Status = "failed"
 		base.Detail = err.Error()
 		return base
 	}
-	return verifyRestore(ss, base, before)
+	return verifyRestore(ss, base, before, beforeResumeUpdates)
 }
 
 // waitShellReady waits up to restorePromptTimeout for the shell to be idle
@@ -442,17 +376,15 @@ func waitShellReady(ss *session) bool {
 	return !in.Exited && in.Idle
 }
 
-// verifyRestore monitors ss after typing the resume command for up to
+// verifyRestore monitors ss after typing the OSC 7577 resume command for up to
 // restoreVerifyTimeout:
-//   - SessionInfo.AgentSession becoming non-empty marks "resumed".
-//   - Transitioning !Idle -> Idle without AgentSession marks "failed" immediately.
-//   - Agents without AgentSession reporting staying !Idle for restoreNoSessionGrace
-//     mark "resumed".
+//   - A new OSC 7577 report from the resumed program marks "resumed" at once.
+//   - Staying !Idle for restoreNoSessionGrace marks "resumed".
+//   - Transitioning !Idle -> Idle marks "failed" immediately.
 //   - On failure, Detail is the last non-empty non-prompt line from new output.
-func verifyRestore(ss *session, base RestorePaneResult, before string) RestorePaneResult {
+func verifyRestore(ss *session, base RestorePaneResult, before string, beforeResumeUpdates uint64) RestorePaneResult {
 	start := time.Now()
 	deadline := start.Add(restoreVerifyTimeout)
-	reportsSession := base.Agent == "claude" || base.Agent == "omp"
 	sawBusy := false
 	var busySince time.Time
 
@@ -467,9 +399,8 @@ func verifyRestore(ss *session, base RestorePaneResult, before string) RestorePa
 			}
 			return base
 		}
-		if in.AgentSession != "" {
+		if in.ResumeUpdates > beforeResumeUpdates && len(in.Resume) > 0 {
 			base.Status = "resumed"
-			base.Conversation = in.AgentSession
 			return base
 		}
 		if !in.Idle {
@@ -477,7 +408,7 @@ func verifyRestore(ss *session, base RestorePaneResult, before string) RestorePa
 				sawBusy = true
 				busySince = time.Now()
 			}
-			if !reportsSession && time.Since(busySince) >= restoreNoSessionGrace {
+			if time.Since(busySince) >= restoreNoSessionGrace {
 				base.Status = "resumed"
 				return base
 			}
@@ -511,9 +442,8 @@ func verifyRestore(ss *session, base RestorePaneResult, before string) RestorePa
 	}
 
 	in := ss.info()
-	if in.AgentSession != "" {
+	if in.ResumeUpdates > beforeResumeUpdates && len(in.Resume) > 0 {
 		base.Status = "resumed"
-		base.Conversation = in.AgentSession
 		return base
 	}
 	if !in.Exited && !in.Idle {

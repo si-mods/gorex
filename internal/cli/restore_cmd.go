@@ -22,9 +22,6 @@ type snapshotPane struct {
 	SID               string   `json:"sid"`
 	Dir               string   `json:"dir,omitempty"`
 	Prog              string   `json:"prog,omitempty"`
-	Args              []string `json:"args,omitempty"`
-	AgentSession      string   `json:"agentSession,omitempty"`
-	AgentConfigDir    string   `json:"agentConfigDir,omitempty"`
 	ResumeCommand     []string `json:"resumeCommand,omitempty"`
 	ResumeCwd         string   `json:"resumeCwd,omitempty"`
 	ResumeCwdExplicit bool     `json:"resumeCwdExplicit,omitempty"`
@@ -69,9 +66,6 @@ func snapshotCmd(args []string, out, errOut io.Writer) (int, bool) {
 						SID:               n.SID,
 						Dir:               n.Dir,
 						Prog:              n.Prog,
-						Args:              n.Args,
-						AgentSession:      n.AgentSession,
-						AgentConfigDir:    n.AgentConfigDir,
 						ResumeCommand:     n.ResumeCommand,
 						ResumeCwd:         n.ResumeCwd,
 						ResumeCwdExplicit: n.ResumeCwdExplicit,

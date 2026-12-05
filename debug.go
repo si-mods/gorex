@@ -624,14 +624,10 @@ func (a *App) debug(dir, line string) {
 			})
 		case "close":
 			win.Close()
-		case "resume": // run or continue: the focused pane's resume strip button
+		case "resume": // run the focused pane's OSC 7577 resume command
 			win.Update(func() {
 				if t := a.tab(); t != nil && t.Focus != nil && t.Focus.resume != nil {
-					cmd := t.Focus.resume.cmd
-					if arg == "continue" {
-						cmd = t.Focus.resume.cont
-					}
-					a.runResume(t.Focus, cmd)
+					a.runResume(t.Focus, t.Focus.resume.exec)
 				}
 			})
 		case "zoom":

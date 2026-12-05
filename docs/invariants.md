@@ -80,13 +80,11 @@ killed goes at once. Closing a host's space kills the sessions it held.
   (`internal/rex/layout_life_test.go`).
 - `TestCloseKillsHostSessions` (`internal/rex/layout_apply_test.go`).
 
-## 7. Resume offers the program that ran
+## 7. Resume offers the program that reported OSC 7577
 
-A pane restored after a crash offers the command that ran there, and a
-Claude Code session offers `--continue`.
+A pane restored after a crash offers the OSC 7577 command its program reported, and automatically runs it when `restoreAgents` is enabled.
 
-- `TestRestoreOffersRun`, `TestRestoreOffersRunOfResumedSession`,
-  `TestClaudeSessionRecorded` (`resume_test.go`).
+- `TestRestoreOffersRun`, `TestResumeHintOSC7577` (`resume_test.go`), `TestRestoreOSC7577AcrossRestart` (`internal/rex/restore_restart_test.go`).
 
 ## 8. Workspaces, tabs and layouts are saved
 
