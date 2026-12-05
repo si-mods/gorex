@@ -5,8 +5,9 @@ import UIKit
 enum TabSwipeGeometry {
     static let buttonSize: CGFloat = 36
     static let buttonSpacing: CGFloat = 8
-    static let trailingPadding: CGFloat = 6
-    static let revealedWidth: CGFloat = buttonSize * 2 + buttonSpacing + trailingPadding * 2
+    static let leadingGap: CGFloat = 8
+    static let trailingPadding: CGFloat = 4
+    static let revealedWidth: CGFloat = leadingGap + buttonSize * 2 + buttonSpacing + trailingPadding
     static let openThreshold: CGFloat = 48
     static let fullSwipeFraction: CGFloat = 0.55
     static let fastFullSwipeFraction: CGFloat = 0.45
@@ -25,11 +26,10 @@ enum TabSwipeGeometry {
         rowWidth > 0 && -offset >= fullSwipeDistance(rowWidth: rowWidth)
     }
 
-    /// Smooth 0...1 reveal progress for scaling and fading the circular Liquid Glass icons.
-    static func revealProgress(revealWidth: CGFloat) -> CGFloat {
-        let start: CGFloat = 10
-        guard revealedWidth > start else { return 0 }
-        return min(1, max(0, (revealWidth - start) / (revealedWidth - start)))
+    /// Horizontal offset for the trailing action strip so it slides in cleanly from the
+    /// right edge attached behind the row, never overlapping underneath the sliding pill.
+    static func slideOffset(revealWidth: CGFloat) -> CGFloat {
+        max(0, revealedWidth - max(0, revealWidth))
     }
 
     static func outcome(offset: CGFloat, predictedEndOffset: CGFloat, rowWidth: CGFloat) -> ReleaseOutcome {
@@ -50,9 +50,9 @@ enum TabSwipeGeometry {
 
 /// Horizontal swipe-to-action wrapper for sidebar and host-list tab rows inside a `ScrollView`.
 ///
-/// Swiping left reveals two floating iOS 26 Liquid Glass circular icons: a blue **Rename**
-/// button beside a red **Close** button. Swiping all the way across morphs **Close** into a
-/// red Liquid Glass capsule with haptic feedback and closes the tab on release.
+/// Swiping left slides in two translucent iOS 26 Liquid Glass circular icons from the trailing
+/// edge: a blue **Rename** button beside a red **Close** button. Swiping all the way across
+/// morphs **Close** into a red Liquid Glass capsule with haptic feedback and closes the tab.
 struct TabSwipeRow<Content: View>: View {
     let rowID: String
     @Binding var openRowID: String?
@@ -77,13 +77,14 @@ struct TabSwipeRow<Content: View>: View {
     }
 
     private var settleAnimation: Animation {
-        still ? .easeInOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.15)
+        still ? .easeInOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.14)
     }
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if revealWidth > 2 {
+            if revealWidth > 0.5 {
                 actionStrip
+                    .offset(x: TabSwipeGeometry.slideOffset(revealWidth: revealWidth))
             }
 
             content()
@@ -95,6 +96,9 @@ struct TabSwipeRow<Content: View>: View {
                     including: openRowID == rowID ? .all : .none
                 )
         }
+        // Clip horizontally so off-screen icons slide cleanly from the right edge,
+        // while leaving vertical headroom for Liquid Glass specular rims and shadows.
+        .mask { Rectangle().padding(.vertical, -10) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         .onChange(of: openRowID) { _, next in
             if next != rowID, baseOffset != 0 {
@@ -107,10 +111,8 @@ struct TabSwipeRow<Content: View>: View {
     }
 
     private var actionStrip: some View {
-        let progress = TabSwipeGeometry.revealProgress(revealWidth: revealWidth)
-        let iconScale: CGFloat = still ? 1 : (0.4 + 0.6 * progress)
         let closeWidth = isFullSwipeArmed
-            ? max(TabSwipeGeometry.buttonSize, revealWidth - TabSwipeGeometry.trailingPadding * 2)
+            ? max(TabSwipeGeometry.buttonSize, revealWidth - TabSwipeGeometry.leadingGap - TabSwipeGeometry.trailingPadding)
             : TabSwipeGeometry.buttonSize
 
         return GlassEffectContainer(spacing: TabSwipeGeometry.buttonSpacing) {
@@ -125,12 +127,10 @@ struct TabSwipeRow<Content: View>: View {
                             .foregroundStyle(.white)
                             .frame(width: TabSwipeGeometry.buttonSize, height: TabSwipeGeometry.buttonSize)
                             .contentShape(Circle())
-                            .glassEffect(.regular.tint(.blue).interactive(), in: .circle)
+                            .glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .scaleEffect(iconScale)
-                    .opacity(progress)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    .transition(.opacity)
                     .accessibilityLabel("Rename Tab")
                 }
 
@@ -143,16 +143,14 @@ struct TabSwipeRow<Content: View>: View {
                         .foregroundStyle(.white)
                         .frame(width: closeWidth, height: TabSwipeGeometry.buttonSize)
                         .contentShape(Capsule())
-                        .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
+                        .glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
-                .scaleEffect(isFullSwipeArmed ? 1 : iconScale)
-                .opacity(progress)
                 .accessibilityLabel("Close Tab")
             }
             .padding(.trailing, TabSwipeGeometry.trailingPadding)
         }
-        .animation(still ? .easeInOut(duration: 0.15) : .spring(duration: 0.26, bounce: 0.18), value: isFullSwipeArmed)
+        .animation(still ? .easeInOut(duration: 0.15) : .spring(duration: 0.26, bounce: 0.16), value: isFullSwipeArmed)
     }
 
     private var swipeGesture: some Gesture {
