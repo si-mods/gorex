@@ -133,7 +133,7 @@ struct TerminalScreen: View {
     @State private var splitRatioOverrides: [String: CGFloat] = [:]
     @State private var activeGutterID: String?
     @State private var activeGutterStartRatio: CGFloat?
-    /// Leading column index per window for the iPad 3+ column scrollable strip (docs/IOS-048).
+    /// Leading column index per window for the iPad 3+ column scrollable strip (docs/IOS-050).
     @State private var columnLeadingByWindow: [String: Int] = [:]
     /// Live horizontal drag translation during a two-finger or trackpad column-strip scroll.
     @State private var stripDragX: CGFloat = 0
@@ -285,7 +285,9 @@ struct TerminalScreen: View {
                 .background {
                     IPadColumnStripGestureHost(
                         enabled: useStrip,
-                        canBegin: { activeGutterID == nil && (terminal?.paneSwipeAllowed ?? true) },
+                        topInset: topInset,
+                        bottomInset: bottomPad,
+                        canBegin: { activeGutterID == nil && (terminal?.columnStripScrollAllowed ?? true) },
                         onDrag: { state, translation, velocity in
                             dragColumnStrip(state, translation, velocity, columnCount: cols.count, windowKey: winKey)
                         }
@@ -3225,132 +3227,5 @@ private struct TiledPaneMenu: View, Equatable {
         .buttonStyle(.plain)
         .accessibilityLabel("Pane Actions")
         .accessibilityIdentifier("ipad-pane-menu-\(block)")
-    }
-}
-
-/// Attaches a non-cancelling two-finger pan recognizer and a trackpad
-/// continuous-scroll recognizer to the tiled canvas's hosting `UIView`,
-/// allowing horizontal strip scrolling over focused panes, unfocused panes,
-/// and gutters without interfering with single-finger terminal gestures.
-private struct IPadColumnStripGestureHost: UIViewRepresentable {
-    let enabled: Bool
-    let canBegin: () -> Bool
-    let onDrag: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(enabled: enabled, canBegin: canBegin, onDrag: onDrag)
-    }
-
-    func makeUIView(context: Context) -> AnchorView {
-        let v = AnchorView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        v.onSuperviewChange = { [weak coordinator = context.coordinator] parent in
-            coordinator?.attach(to: parent)
-        }
-        return v
-    }
-
-    func updateUIView(_ uiView: AnchorView, context: Context) {
-        let c = context.coordinator
-        c.enabled = enabled
-        c.canBegin = canBegin
-        c.onDrag = onDrag
-        c.attach(to: uiView.superview)
-        c.syncEnabled()
-    }
-
-    static func dismantleUIView(_ uiView: AnchorView, coordinator: Coordinator) {
-        uiView.onSuperviewChange = nil
-        coordinator.detach()
-    }
-
-    final class AnchorView: UIView {
-        var onSuperviewChange: ((UIView?) -> Void)?
-
-        override func didMoveToSuperview() {
-            super.didMoveToSuperview()
-            onSuperviewChange?(superview)
-        }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var enabled: Bool
-        var canBegin: () -> Bool
-        var onDrag: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
-
-        private weak var attachedView: UIView?
-        private let touchPan = UIPanGestureRecognizer()
-        private let scrollPan = UIPanGestureRecognizer()
-
-        init(
-            enabled: Bool,
-            canBegin: @escaping () -> Bool,
-            onDrag: @escaping (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
-        ) {
-            self.enabled = enabled
-            self.canBegin = canBegin
-            self.onDrag = onDrag
-            super.init()
-
-            touchPan.addTarget(self, action: #selector(handlePan(_:)))
-            touchPan.minimumNumberOfTouches = 2
-            touchPan.maximumNumberOfTouches = 2
-            touchPan.cancelsTouchesInView = false
-            touchPan.delaysTouchesBegan = false
-            touchPan.delegate = self
-
-            scrollPan.addTarget(self, action: #selector(handlePan(_:)))
-            scrollPan.allowedTouchTypes = []
-            scrollPan.allowedScrollTypesMask = .continuous
-            scrollPan.cancelsTouchesInView = false
-            scrollPan.delaysTouchesBegan = false
-            scrollPan.delegate = self
-
-            syncEnabled()
-        }
-
-        func attach(to view: UIView?) {
-            guard attachedView !== view else { return }
-            detach()
-            guard let view else { return }
-            view.addGestureRecognizer(touchPan)
-            view.addGestureRecognizer(scrollPan)
-            attachedView = view
-            syncEnabled()
-        }
-
-        func detach() {
-            if let v = attachedView {
-                v.removeGestureRecognizer(touchPan)
-                v.removeGestureRecognizer(scrollPan)
-            }
-            attachedView = nil
-        }
-
-        func syncEnabled() {
-            touchPan.isEnabled = enabled
-            scrollPan.isEnabled = enabled
-        }
-
-        @objc private func handlePan(_ g: UIPanGestureRecognizer) {
-            guard let host = g.view else { return }
-            if g.state == .changed, !enabled || !canBegin() {
-                onDrag(.cancelled, g.translation(in: host), .zero)
-                g.isEnabled = false
-                g.isEnabled = enabled
-                return
-            }
-            onDrag(g.state, g.translation(in: host), g.velocity(in: host))
-        }
-
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard g === touchPan || g === scrollPan else { return true }
-            return enabled && canBegin()
-        }
-
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
-        }
     }
 }

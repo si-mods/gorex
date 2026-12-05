@@ -602,6 +602,14 @@ final class TerminalView: UIView, TerminalOutput {
         return !showsSelection && !pinching && !ghostty_surface_mouse_captured(s)
     }
 
+    /// Whether a two-finger horizontal drag may scroll the iPad column strip:
+    /// yields to an active text selection or font-size pinch, but stays active
+    /// when a TUI program (such as Claude Code, tmux, or vim) captures the mouse.
+    var columnStripScrollAllowed: Bool {
+        let pinching = gestureRecognizers?.contains { $0 is UIPinchGestureRecognizer && ($0.state == .began || $0.state == .changed) } ?? false
+        return !showsSelection && !pinching
+    }
+
     /// A tap that clears no selection opens the link under it (even when a
     /// TUI captures the mouse, matching Cmd/Ctrl+click on desktop/web), else
     /// forwards the click to a mouse-capturing program and shows the keyboard.

@@ -1,12 +1,12 @@
 ---
-name: IOS-048
+name: IOS-050
 description: "Scrollable horizontal column strip for iPad multi-pane windows with 3 or more columns, plus equalized horizontal split ratios on the server and desktop. Use when changing iPad multi-pane tiling, column scrolling, or horizontal split ratio defaults."
 metadata:
   created: "2026-12-05"
   updated: "2026-12-05"
 ---
 
-# IOS-048: iPad scrollable column strip
+# IOS-050: iPad scrollable column strip
 
 Status: accepted.
 
