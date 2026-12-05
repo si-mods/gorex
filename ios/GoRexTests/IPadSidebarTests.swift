@@ -872,4 +872,45 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(host.blocks[blockID]?.program, "codex")
         XCTAssertEqual(host.blocks[blockID]?.title, "Codex")
     }
+
+    @MainActor func testColumnStripGestureHostAttachesToWindowAndRespectsCanvasBounds() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        // Simulate SwiftUI `.background`: AnchorView lives inside an isolated background wrapper
+        // behind a foreground sibling container holding the TerminalViews.
+        let backgroundHost = UIView(frame: CGRect(x: 64, y: 0, width: 960, height: 768))
+        let anchor = IPadColumnStripGestureHost.AnchorView(frame: backgroundHost.bounds)
+        let foregroundPanes = UIView(frame: CGRect(x: 64, y: 0, width: 960, height: 768))
+        backgroundHost.addSubview(anchor)
+        window.addSubview(backgroundHost)
+        window.addSubview(foregroundPanes)
+
+        let coordinator = IPadColumnStripGestureHost.Coordinator(
+            enabled: true,
+            topInset: 78,
+            bottomInset: 64,
+            canBegin: { true },
+            onDrag: { _, _, _ in }
+        )
+        coordinator.attach(to: anchor.window, anchor: anchor)
+
+        // Must attach to UIWindow (not backgroundHost) so touches hitting foregroundPanes reach touchPan.
+        XCTAssertTrue(coordinator.attachedWindow === window)
+        XCTAssertTrue(coordinator.touchPan.view === window)
+        XCTAssertTrue(coordinator.scrollPan.view === window)
+        XCTAssertEqual(coordinator.touchPan.minimumNumberOfTouches, 2)
+        XCTAssertEqual(coordinator.touchPan.maximumNumberOfTouches, 2)
+        XCTAssertFalse(coordinator.touchPan.cancelsTouchesInView)
+
+        // Points inside the active tiled canvas are accepted; sidebar, header, and bottom composer are rejected.
+        XCTAssertTrue(coordinator.containsTouch(at: CGPoint(x: 300, y: 200)))
+        XCTAssertFalse(coordinator.containsTouch(at: CGPoint(x: -20, y: 200)))
+        XCTAssertFalse(coordinator.containsTouch(at: CGPoint(x: 300, y: 40)))
+        XCTAssertFalse(coordinator.containsTouch(at: CGPoint(x: 300, y: 740)))
+
+        // Detaching cleans up recognizers from UIWindow so none leak after leaving TerminalScreen.
+        coordinator.detach()
+        XCTAssertNil(coordinator.attachedWindow)
+        XCTAssertNil(coordinator.touchPan.view)
+        XCTAssertNil(coordinator.scrollPan.view)
+    }
 }

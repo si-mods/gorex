@@ -127,6 +127,11 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** keep interactive buttons at `y >= safeAreaInsets.top`; iOS's status-bar / top-edge gesture region intercepts touches inside `0 ..< safeAreaInsets.top`, making buttons placed there untappable on device.
 - **Source:** #1463 set `duoPortraitTopInset = 18` when `safeAreaInsets.top` was `59 pt` on unfolded iPhone Duo portrait, which placed the top-left sidebar toggle inside the status-bar hit-test band and broke taps on it.
 
+### Attaching a `UIGestureRecognizer` to `uiView.superview` inside SwiftUI `.background`
+- **Trigger:** a `UIViewRepresentable` inside `.background { ... }` attaches a `UIGestureRecognizer` to `uiView.superview` intending to observe touches over foreground views.
+- **Check:** SwiftUI wraps `.background` representables in an isolated sibling host behind foreground views, so `uiView.superview` never receives touches that hit foreground views. Attach to `uiView.window` (with `cancelsTouchesInView = false`) and hit-test against the anchor view's bounds, and verify with a test that asserts `recognizer.view === window` and detaches cleanly.
+- **Source:** #1542 attached `IPadColumnStripGestureHost`'s two-finger pan recognizer to `uiView.superview`, so two-finger horizontal scrolling never fired on device until fixed here.
+
 ## Fixes
 
 ### A remote command read by its output alone
