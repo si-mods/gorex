@@ -43,12 +43,23 @@ var (
 // pane while automation is delivering a prompt.
 var errDelegateTakenOver = errors.New("rex: delegated session taken over by user")
 
+// delegateFailError carries a machine-readable errorCode and remediation hint
+// from TUI delivery or pre-turn checks.
+type delegateFailError struct {
+	code string
+	msg  string
+	hint string
+}
+
+func (e *delegateFailError) Error() string { return e.msg }
+
 // delegatedRun tracks one delegated session's live turn state and
 // transcript tailing on the server (docs/MOD-016-peer-delegation.md).
 type delegatedRun struct {
 	mu            sync.Mutex
 	sid           string
 	agent         string
+	model         string
 	mode          string
 	dir           string
 	home          string
@@ -56,6 +67,9 @@ type delegatedRun struct {
 	resumed       bool
 	startedAt     time.Time
 	turnStartedAt time.Time
+	readyMs       int64
+	deliverMs     int64
+	turnMs        int64
 	agentAdapter  AgentAdapter
 	adapter       agentTranscript
 	excludeFiles  map[string]struct{}
@@ -68,6 +82,8 @@ type delegatedRun struct {
 	status      string // "running", "completed", "blocked", "failed", "timeout", "taken_over"
 	result      string
 	errText     string
+	errCode     string
+	hint        string
 	turnDone    chan struct{}
 	stopCh      chan struct{}
 	stopOnce    sync.Once
@@ -92,15 +108,22 @@ func (d *delegatedRun) beginTurn() chan struct{} {
 	defer d.mu.Unlock()
 	d.turnSeq++
 	d.turnStartedAt = time.Now()
+	d.turnMs = 0
 	d.status = "running"
 	d.result = ""
 	d.errText = ""
+	d.errCode = ""
+	d.hint = ""
 	ch := make(chan struct{})
 	d.turnDone = ch
 	return ch
 }
 
 func (d *delegatedRun) finishTurn(status, result, errText string) bool {
+	return d.finishTurnWithDetails(status, result, "", errText, "")
+}
+
+func (d *delegatedRun) finishTurnWithDetails(status, result, errCode, errText, hint string) bool {
 	d.mu.Lock()
 	changed := false
 	// Allow a blocked turn to transition to completed/failed/taken_over once
@@ -108,13 +131,26 @@ func (d *delegatedRun) finishTurn(status, result, errText string) bool {
 	if d.status == "running" || (d.status == "blocked" && (status == "completed" || status == "failed" || status == "taken_over")) {
 		d.status = status
 		changed = true
+		if !d.turnStartedAt.IsZero() && status != "running" {
+			d.turnMs = time.Since(d.turnStartedAt).Milliseconds()
+		}
 		if result != "" {
 			d.result = result
 		}
 		if status == "completed" || status == "taken_over" {
 			d.errText = ""
-		} else if errText != "" {
-			d.errText = errText
+			d.errCode = ""
+			d.hint = ""
+		} else {
+			if errText != "" {
+				d.errText = errText
+			}
+			if errCode != "" {
+				d.errCode = errCode
+			}
+			if hint != "" {
+				d.hint = hint
+			}
 		}
 		if d.turnDone != nil {
 			close(d.turnDone)
@@ -131,21 +167,36 @@ func (d *delegatedRun) snapshot(ss *session) DelegateResult {
 	result, agentSession, rawCapture := adapter.ReadResult(d, ss)
 
 	d.mu.Lock()
+	var timing *DelegateTiming
+	if d.readyMs > 0 || d.deliverMs > 0 || d.turnMs > 0 {
+		timing = &DelegateTiming{
+			ReadyMs:   d.readyMs,
+			DeliverMs: d.deliverMs,
+			TurnMs:    d.turnMs,
+		}
+	}
 	res := DelegateResult{
 		Session:      d.sid,
 		Agent:        d.agent,
+		Model:        d.model,
 		Mode:         d.mode,
 		Status:       status,
 		AgentSession: agentSession,
 		Result:       result,
 		RawCapture:   rawCapture,
 		Error:        d.errText,
+		ErrorCode:    d.errCode,
+		Hint:         d.hint,
+		Timing:       timing,
 	}
 	d.mu.Unlock()
 	if ss != nil {
 		if in := ss.info(); in.Exited {
 			res.ExitCode = in.ExitCode
 		}
+	}
+	if res.Status == "failed" && res.Error == "" {
+		res.ErrorCode, res.Error, res.Hint = synthesizeFailureDiagnostics(res.RawCapture, res.ExitCode, res.ErrorCode, res.Hint)
 	}
 	return res
 }
@@ -180,7 +231,16 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 		dir = home
 	}
 
-	agentID, resolvedPath, err := resolveDelegateAgent(opt.Agent, mode, home, shell)
+	agentReq, specModel := parseAgentSpec(opt.Agent)
+	model := strings.TrimSpace(opt.Model)
+	if specModel != "" {
+		if model != "" && model != specModel {
+			return nil, fmt.Errorf("rex: conflicting models in --agent %q and --model %q", opt.Agent, opt.Model)
+		}
+		model = specModel
+	}
+
+	agentID, resolvedPath, err := resolveDelegateAgent(agentReq, mode, model, home, shell)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +249,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 		return nil, fmt.Errorf("rex: unsupported delegate agent %q", agentID)
 	}
 
-	launchCmd, extraEnv, err := agentAdapter.Launch(dir, mode, opt.Resume)
+	launchCmd, extraEnv, err := agentAdapter.Launch(dir, mode, opt.Resume, model)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +280,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	run := &delegatedRun{
 		sid:          ss.id,
 		agent:        agentID,
+		model:        model,
 		mode:         mode,
 		dir:          dir,
 		home:         home,
@@ -238,9 +299,18 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 
 	// Wait for the interactive TUI to finish drawing its input prompt before
 	// pasting so Windows PowerShell / ConPTY init bytes do not trigger early paste.
+	readyStart := time.Now()
 	waitTUIReady(ss, agentID, delegateReadyWait)
+	run.mu.Lock()
+	run.readyMs = time.Since(readyStart).Milliseconds()
+	run.mu.Unlock()
 	if in := ss.info(); in.Exited {
-		run.finishTurn("failed", "", "delegated agent exited before accepting prompt")
+		code, detail, hint := synthesizeFailureDiagnostics(sessionPlainText(ss), in.ExitCode, "agent_exited", "")
+		msg := "delegated agent exited before accepting prompt"
+		if detail != "" {
+			msg = fmt.Sprintf("%s (%s)", msg, detail)
+		}
+		run.finishTurnWithDetails("failed", "", code, msg, hint)
 		res := run.snapshot(ss)
 		s.closeDelegatedTab(ss.id)
 		return res, nil
@@ -253,12 +323,22 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 	}
 
 	go s.tailDelegate(run, ss)
-	if err := agentAdapter.Deliver(run, ss, opt.Prompt); err != nil {
+	deliverStart := time.Now()
+	err = agentAdapter.Deliver(run, ss, opt.Prompt)
+	run.mu.Lock()
+	run.deliverMs = time.Since(deliverStart).Milliseconds()
+	run.mu.Unlock()
+	if err != nil {
 		if errors.Is(err, errDelegateTakenOver) {
 			run.finishTurn("taken_over", "", "")
 			return run.snapshot(ss), nil
 		}
-		run.finishTurn("failed", "", err.Error())
+		var failErr *delegateFailError
+		if errors.As(err, &failErr) {
+			run.finishTurnWithDetails("failed", "", failErr.code, failErr.msg, failErr.hint)
+		} else {
+			run.finishTurnWithDetails("failed", "", "prompt_delivery_failed", err.Error(), "")
+		}
 		res := run.snapshot(ss)
 		s.closeDelegatedTab(ss.id)
 		return res, nil
@@ -273,7 +353,7 @@ func (s *Server) doDelegate(req Request, peer string, kept *keptConn) (any, erro
 		timeout = time.Duration(opt.TimeoutMs) * time.Millisecond
 	}
 	res := s.waitDelegateTurn(run, ss, turnDone, timeout, opt.CancelOnTimeout)
-	if res.Status == "completed" && !opt.Keep {
+	if (res.Status == "completed" || res.Status == "failed") && !opt.Keep {
 		s.closeDelegatedTab(ss.id)
 	}
 	return res, nil
@@ -306,12 +386,22 @@ func (s *Server) doDelegateSend(req Request, _ string, _ *keptConn) (any, error)
 		run = s.attachDelegate(ss, agentID)
 	}
 	turnDone := run.beginTurn()
-	if err := run.getAgentAdapter().Deliver(run, ss, opt.Prompt); err != nil {
+	deliverStart := time.Now()
+	err = run.getAgentAdapter().Deliver(run, ss, opt.Prompt)
+	run.mu.Lock()
+	run.deliverMs = time.Since(deliverStart).Milliseconds()
+	run.mu.Unlock()
+	if err != nil {
 		if errors.Is(err, errDelegateTakenOver) {
 			run.finishTurn("taken_over", "", "")
 			return run.snapshot(ss), nil
 		}
-		run.finishTurn("failed", "", err.Error())
+		var failErr *delegateFailError
+		if errors.As(err, &failErr) {
+			run.finishTurnWithDetails("failed", "", failErr.code, failErr.msg, failErr.hint)
+		} else {
+			run.finishTurnWithDetails("failed", "", "prompt_delivery_failed", err.Error(), "")
+		}
 		return run.snapshot(ss), nil
 	}
 	if opt.Async {
@@ -442,13 +532,16 @@ func (s *Server) getDelegate(sid string) *delegatedRun {
 }
 
 // resolveDelegateAgent picks the installed agent binary on this host.
-func resolveDelegateAgent(requested, mode, home, shell string) (id, binPath string, err error) {
+func resolveDelegateAgent(requested, mode, model, home, shell string) (id, binPath string, err error) {
 	if requested != "" && requested != "auto" {
 		if mode == "read-only" && !agentSupportsReadOnly(requested) {
 			return "", "", fmt.Errorf("rex: agent %q has no read-only flag; refusing --mode read-only", requested)
 		}
 		if mode == "yolo" && !agentSupportsYolo(requested) {
 			return "", "", fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", requested)
+		}
+		if model != "" && !agentSupportsModel(requested) {
+			return "", "", fmt.Errorf("rex: agent %q does not support --model", requested)
 		}
 		p, ok := findAgentBinary(requested, home, shell)
 		if !ok {
@@ -457,6 +550,12 @@ func resolveDelegateAgent(requested, mode, home, shell string) (id, binPath stri
 		return requested, p, nil
 	}
 	order := []string{"claude", "omp", "codex", "agy", "devin"}
+	type candidate struct {
+		id   string
+		path string
+		rank int // 0=present, 1=unknown, 2=missing
+	}
+	var eligible []candidate
 	for _, cand := range order {
 		if mode == "read-only" && !agentSupportsReadOnly(cand) {
 			continue
@@ -464,15 +563,37 @@ func resolveDelegateAgent(requested, mode, home, shell string) (id, binPath stri
 		if mode == "yolo" && !agentSupportsYolo(cand) {
 			continue
 		}
-		if p, ok := findAgentBinary(cand, home, shell); ok {
-			return cand, p, nil
+		if model != "" && !agentSupportsModel(cand) {
+			continue
 		}
+		if p, ok := findAgentBinary(cand, home, shell); ok {
+			rank := 1
+			switch detectAgentAuthFunc(cand, home) {
+			case AgentAuthPresent:
+				rank = 0
+			case AgentAuthMissing:
+				rank = 2
+			}
+			eligible = append(eligible, candidate{id: cand, path: p, rank: rank})
+		}
+	}
+	if len(eligible) > 0 {
+		best := eligible[0]
+		for _, c := range eligible[1:] {
+			if c.rank < best.rank {
+				best = c
+			}
+		}
+		return best.id, best.path, nil
 	}
 	if mode == "read-only" {
 		return "", "", errors.New("rex: no installed agent on this host supports --mode read-only")
 	}
 	if mode == "yolo" {
 		return "", "", errors.New("rex: no installed agent on this host supports --mode yolo")
+	}
+	if model != "" {
+		return "", "", errors.New("rex: no installed agent on this host supports --model")
 	}
 	return "", "", errors.New("rex: no known coding agent CLI is installed on this host")
 }
@@ -487,9 +608,18 @@ func agentSupportsYolo(agentID string) bool {
 	return a != nil && a.supportsYolo
 }
 
+func agentSupportsModel(agentID string) bool {
+	a := defaultAgentAdapters[canonicalAgentID(agentID)]
+	return a != nil && a.supportsModel
+}
+
 // buildDelegateLaunch returns the extra CLI arguments and environment
 // overrides for launching agentID in interactive TUI mode.
 func buildDelegateLaunch(agentID, mode, resume, agentSession string) (args []string, env []string, err error) {
+	return buildDelegateLaunchWithModel(agentID, mode, resume, agentSession, "")
+}
+
+func buildDelegateLaunchWithModel(agentID, mode, resume, agentSession, model string) (args []string, env []string, err error) {
 	a := defaultAgentAdapters[canonicalAgentID(agentID)]
 	if a == nil {
 		if mode == "read-only" {
@@ -498,9 +628,12 @@ func buildDelegateLaunch(agentID, mode, resume, agentSession string) (args []str
 		if mode == "yolo" {
 			return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", agentID)
 		}
+		if model != "" {
+			return nil, nil, fmt.Errorf("rex: agent %q does not support --model", agentID)
+		}
 		return nil, nil, nil
 	}
-	return a.launchWithSession(mode, resume, agentSession)
+	return a.launchWithSession(mode, resume, agentSession, model)
 }
 
 func delegateTabName(agentID, from, explicitName, prompt string) string {
@@ -716,6 +849,9 @@ func waitTUIReadyWith(sample func() tuiSnapshot, agentID string, maxWait time.Du
 
 			quiet := now.Sub(lastChange)
 			promptReady := hasPromptIndicator(txt) || hasDismissHint(snap)
+			if _, msg, _ := detectFatalScreen(screenTail(txt, snap.rows)); msg != "" && quiet >= delegateReadyQuiet {
+				return
+			}
 
 			if agentID == "claude" {
 				if (snap.idle || promptReady) && quiet >= delegateReadyQuiet {
@@ -775,6 +911,92 @@ func screenTail(txt string, rows int) string {
 		lines = lines[len(lines)-rows:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// fatalAuthScreen matches unrecoverable authentication walls rendered by an
+// agent TUI before it can accept prompts (for example Claude Code's
+// "Not logged in · Please run /login").
+var fatalAuthScreen = regexp.MustCompile(`(?i)\bnot logged in\b|please run\s+/login|\bauthentication required\b|\binvalid api key\b|\bapi key not found\b|\bnot authenticated\b`)
+
+// detectFatalScreen inspects visible terminal text for an unrecoverable
+// startup/auth screen so delegation can fail fast with a structured code
+// instead of retrying prompt pastes until timeout.
+func detectFatalScreen(txt string) (code, msg, hint string) {
+	if strings.TrimSpace(txt) == "" {
+		return "", "", ""
+	}
+	if m := fatalAuthScreen.FindString(txt); m != "" {
+		line := matchingScreenLine(txt, m)
+		if line == "" {
+			line = m
+		}
+		return "not_logged_in", line, "run the agent interactively to authenticate (for example /login) or select another --agent / --model"
+	}
+	return "", "", ""
+}
+
+func matchingScreenLine(txt, needle string) string {
+	lowerNeedle := strings.ToLower(needle)
+	lines := strings.Split(txt, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" && strings.Contains(strings.ToLower(line), lowerNeedle) {
+			return truncateDiagLine(line, 180)
+		}
+	}
+	return ""
+}
+
+func lastNonEmptyLine(txt string) string {
+	lines := strings.Split(txt, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" {
+			return truncateDiagLine(line, 180)
+		}
+	}
+	return ""
+}
+
+func truncateDiagLine(s string, maxRunes int) string {
+	rs := []rune(s)
+	if len(rs) <= maxRunes {
+		return s
+	}
+	return strings.TrimSpace(string(rs[:maxRunes])) + "…"
+}
+
+func synthesizeFailureDiagnostics(rawCapture string, exitCode int, existingCode, existingHint string) (code, msg, hint string) {
+	code, hint = existingCode, existingHint
+	if fc, fm, fh := detectFatalScreen(rawCapture); fc != "" {
+		if code == "" {
+			code = fc
+		}
+		if hint == "" {
+			hint = fh
+		}
+		return code, fm, hint
+	}
+	tail := lastNonEmptyLine(rawCapture)
+	if exitCode != 0 {
+		if code == "" {
+			code = "agent_exited"
+		}
+		if tail != "" {
+			return code, fmt.Sprintf("agent exited with code %d: %s", exitCode, tail), hint
+		}
+		return code, fmt.Sprintf("agent exited with code %d", exitCode), hint
+	}
+	if tail != "" {
+		if code == "" {
+			code = "agent_error"
+		}
+		return code, tail, hint
+	}
+	if code == "" {
+		code = "agent_error"
+	}
+	return code, "delegated turn failed", hint
 }
 
 // hasDismissHint reports whether the screen shows a notice that Escape
@@ -1006,12 +1228,15 @@ func submitPromptWith(drv promptDriver, preSt snapshotStatus, preHint bool) bool
 
 func deliverPromptWith(drv promptDriver, prompt string) error {
 	if drv.sample().exited {
-		return errors.New("rex: delegated agent exited before accepting prompt")
+		return &delegateFailError{code: "agent_exited", msg: "rex: delegated agent exited before accepting prompt"}
 	}
 	dismissNoticesWith(drv)
 	initial := drv.sample()
 	if initial.exited {
-		return errors.New("rex: delegated agent exited before accepting prompt")
+		return &delegateFailError{code: "agent_exited", msg: "rex: delegated agent exited before accepting prompt"}
+	}
+	if code, msg, hint := detectFatalScreen(screenTail(initial.plainText, initial.rows)); code != "" {
+		return &delegateFailError{code: code, msg: fmt.Sprintf("rex: delegated %s cannot accept prompt: %s", drv.agent, msg), hint: hint}
 	}
 
 	tries := max(delegatePromptTries, 1)
@@ -1027,15 +1252,22 @@ func deliverPromptWith(drv promptDriver, prompt string) error {
 			if drv.accepted() {
 				return nil
 			}
-			if drv.sample().exited {
-				return errors.New("rex: delegated agent exited before accepting prompt")
+			snap := drv.sample()
+			if snap.exited {
+				return &delegateFailError{code: "agent_exited", msg: "rex: delegated agent exited before accepting prompt"}
+			}
+			if code, msg, hint := detectFatalScreen(screenTail(snap.plainText, snap.rows)); code != "" {
+				return &delegateFailError{code: code, msg: fmt.Sprintf("rex: delegated %s cannot accept prompt: %s", drv.agent, msg), hint: hint}
 			}
 			dismissNoticesWith(drv)
 		}
 
 		pre := drv.sample()
 		if pre.exited {
-			return errors.New("rex: delegated agent exited before accepting prompt")
+			return &delegateFailError{code: "agent_exited", msg: "rex: delegated agent exited before accepting prompt"}
+		}
+		if code, msg, hint := detectFatalScreen(screenTail(pre.plainText, pre.rows)); code != "" {
+			return &delegateFailError{code: code, msg: fmt.Sprintf("rex: delegated %s cannot accept prompt: %s", drv.agent, msg), hint: hint}
 		}
 		preSt := statusOf(pre)
 		preHint := hasDismissHint(pre)
@@ -1110,10 +1342,19 @@ func deliverPromptWith(drv promptDriver, prompt string) error {
 	}
 
 	last := drv.sample()
-	if hasDismissHint(last) {
-		return fmt.Errorf("rex: delegated %s prompt blocked by undismissed startup notice after %d attempts", drv.agent, tries)
+	if code, msg, hint := detectFatalScreen(screenTail(last.plainText, last.rows)); code != "" {
+		return &delegateFailError{code: code, msg: fmt.Sprintf("rex: delegated %s cannot accept prompt: %s", drv.agent, msg), hint: hint}
 	}
-	return fmt.Errorf("rex: delegated %s did not accept prompt after %d attempts", drv.agent, tries)
+	if hasDismissHint(last) {
+		return &delegateFailError{
+			code: "startup_notice_blocked",
+			msg:  fmt.Sprintf("rex: delegated %s prompt blocked by undismissed startup notice after %d attempts", drv.agent, tries),
+		}
+	}
+	return &delegateFailError{
+		code: "prompt_delivery_failed",
+		msg:  fmt.Sprintf("rex: delegated %s did not accept prompt after %d attempts", drv.agent, tries),
+	}
 }
 
 // deliverTurnPrompt types a prompt into the agent's TUI, verifies it
@@ -1219,10 +1460,12 @@ func (s *Server) tailDelegate(d *delegatedRun, ss *session) {
 			s.pollTranscriptOnce(d, ss, &partial)
 			in := ss.info()
 			status := "completed"
+			errCode, errMsg, hint := "", "", ""
 			if in.ExitCode != 0 {
 				status = "failed"
+				errCode, errMsg, hint = synthesizeFailureDiagnostics(sessionPlainText(ss), in.ExitCode, "agent_exited", "")
 			}
-			if d.finishTurn(status, partial.String(), "") && ss != nil {
+			if d.finishTurnWithDetails(status, partial.String(), errCode, errMsg, hint) && ss != nil {
 				ss.notify()
 			}
 			return
@@ -1250,7 +1493,11 @@ func (s *Server) tailDelegate(d *delegatedRun, ss *session) {
 				if st := ss.info().Status; st != nil {
 					msg = st.Message()
 				}
-				if d.finishTurn("failed", partial.String(), msg) && ss != nil {
+				errCode, hint := "", ""
+				if msg == "" {
+					errCode, msg, hint = synthesizeFailureDiagnostics(sessionPlainText(ss), ss.info().ExitCode, "", "")
+				}
+				if d.finishTurnWithDetails("failed", partial.String(), errCode, msg, hint) && ss != nil {
 					ss.notify()
 				}
 			}

@@ -24,7 +24,11 @@ var probeShellPathFunc = probeShellPath
 func detectAgents(home, shell string) []AgentInfo {
 	sh := resolveUserShell(shell)
 	dirs := agentSearchDirs(home, sh)
-	return detectAgentsInDirs(dirs, sh)
+	out := detectAgentsInDirs(dirs, sh)
+	for i := range out {
+		out[i].Auth = detectAgentAuthFunc(out[i].ID, home)
+	}
+	return out
 }
 
 func resolveUserShell(shell string) string {

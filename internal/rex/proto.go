@@ -417,6 +417,7 @@ type RestorePaneResult struct {
 // (docs/MOD-016-peer-delegation.md).
 type DelegateOptions struct {
 	Agent           string            `json:"agent,omitempty"`
+	Model           string            `json:"model,omitempty"`
 	Dir             string            `json:"dir,omitempty"`
 	Name            string            `json:"name,omitempty"`
 	Prompt          string            `json:"prompt"`
@@ -439,18 +440,29 @@ type DelegateSendOptions struct {
 	TimeoutMs int    `json:"timeoutMs,omitempty"`
 }
 
+// DelegateTiming breaks down a delegated turn's wall-clock latency by phase.
+type DelegateTiming struct {
+	ReadyMs   int64 `json:"readyMs,omitempty"`
+	DeliverMs int64 `json:"deliverMs,omitempty"`
+	TurnMs    int64 `json:"turnMs,omitempty"`
+}
+
 // DelegateResult is the answer to "delegate", "delegate.send", and
 // "delegate.result".
 type DelegateResult struct {
-	Session      string `json:"session"`
-	Agent        string `json:"agent"`
-	Mode         string `json:"mode,omitempty"`
-	Status       string `json:"status"`
-	ExitCode     int    `json:"exitCode,omitempty"`
-	AgentSession string `json:"agentSession,omitempty"`
-	Result       string `json:"result,omitempty"`
-	RawCapture   string `json:"rawCapture,omitempty"`
-	Error        string `json:"error,omitempty"`
+	Session      string          `json:"session"`
+	Agent        string          `json:"agent"`
+	Model        string          `json:"model,omitempty"`
+	Mode         string          `json:"mode,omitempty"`
+	Status       string          `json:"status"`
+	ExitCode     int             `json:"exitCode,omitempty"`
+	AgentSession string          `json:"agentSession,omitempty"`
+	Result       string          `json:"result,omitempty"`
+	RawCapture   string          `json:"rawCapture,omitempty"`
+	Error        string          `json:"error,omitempty"`
+	ErrorCode    string          `json:"errorCode,omitempty"`
+	Hint         string          `json:"hint,omitempty"`
+	Timing       *DelegateTiming `json:"timing,omitempty"`
 }
 
 // CommandTimeout is how long the server waits for the app to make a
@@ -1470,6 +1482,9 @@ type AgentInfo struct {
 	// Command is the argv that launches the agent directly so exiting it
 	// ends the session.
 	Command []string `json:"command"`
+	// Auth is a fast local-only credential heuristic ("present", "missing",
+	// or "unknown") derived from env vars and standard config files.
+	Auth string `json:"auth,omitempty"`
 }
 
 // AgentsResult is the answer to "agents.list".

@@ -97,3 +97,36 @@ func TestAgentsListRPC(t *testing.T) {
 		t.Fatalf("AgentsList = %+v, want claude present", res.Agents)
 	}
 }
+
+func TestResolveDelegateAgentPrefersAuthenticated(t *testing.T) {
+	binDir := t.TempDir()
+	for _, name := range []string{"claude", "agy"} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", binDir)
+	origProbe := probeShellPathFunc
+	probeShellPathFunc = func(string) string { return binDir }
+	t.Cleanup(func() { probeShellPathFunc = origProbe })
+
+	origAuth := detectAgentAuthFunc
+	detectAgentAuthFunc = func(agentID, _ string) string {
+		if agentID == "claude" {
+			return AgentAuthMissing
+		}
+		if agentID == "agy" {
+			return AgentAuthPresent
+		}
+		return AgentAuthUnknown
+	}
+	t.Cleanup(func() { detectAgentAuthFunc = origAuth })
+
+	id, _, err := resolveDelegateAgent("auto", "full", "", t.TempDir(), "/bin/sh")
+	if err != nil {
+		t.Fatalf("resolveDelegateAgent: %v", err)
+	}
+	if id != "agy" {
+		t.Fatalf("resolveDelegateAgent(auto) = %q, want agy (authenticated over missing claude)", id)
+	}
+}

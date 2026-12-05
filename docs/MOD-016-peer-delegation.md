@@ -3,7 +3,7 @@ name: MOD-016
 description: "Cross-host agent delegation over existing peer links: peer capability probing, gorex delegate over the MOD-010 quick launcher, visible layout tabs, and gorexGuide workflow rules. Use when adding or changing gorex hosts --probe, gorex -S HOST agents, or gorex delegate."
 metadata:
   created: "2026-11-26"
-  updated: "2026-11-28"
+  updated: "2026-12-06"
 ---
 
 # MOD-016: Peer delegation for coding agents
@@ -71,7 +71,9 @@ gorex -S build-linux delegate --session <SESSION> --json -- "Fix the failing tes
 gorex -S build-linux delegate --resume <AGENT_SESSION> --dir ~/repos/app --json -- "Verify the fix on a clean build"
 ```
 
-- `--agent` accepts `auto` (default) or a known agent ID (`claude`, `codex`, `agy`, `omp`, `devin`). With `auto`, the server picks the first installed agent that supports delegation in display order (`knownAgents`).
+- `--agent` accepts `auto` (default) or a known agent ID (`claude`, `codex`, `agy`, `omp`, `devin`), optionally with a `:model` suffix (`agy:gemini-2.5-pro`). With `auto`, the server prefers installed agents whose local auth heuristic is not `"missing"` (`present` before `unknown` before `missing`, preserving display order within each tier).
+- `--model` selects a backend model for multi-model CLIs (`claude --model`, `codex --model`, `agy --model`, `omp --model=<value>`). Agents without model-flag support refuse `--model` fast rather than silently ignoring it.
+- `--progress` writes concise phase updates (`launching`, `delivered`, `done`) to stderr during synchronous waits without polluting `--json` stdout.
 - `--dir` sets the working directory on the target host. When omitted, the target host uses its home directory.
 - `--mode` accepts `full` (default), `read-only`, or `yolo` (opt-in only, never default). `read-only` passes the agent's read-only flag (`--permission-mode plan` for `claude`, `--sandbox read-only` for `codex`). `yolo` passes the agent's auto-approve flag (`--permission-mode bypassPermissions` for `claude`, `--full-auto` for `codex`). Agents without the requested flag are refused.
 - `--session` sends a follow-up prompt to a live delegated session without restarting the process (warm multi-turn, preserving prompt cache).
@@ -79,11 +81,12 @@ gorex -S build-linux delegate --resume <AGENT_SESSION> --dir ~/repos/app --json 
 - `--timeout` bounds synchronous waits (default `10m`, `0` waits until exit).
 - `--cancel-on-timeout` sends `kill` to stop the remote session when `--timeout` expires. Without it, a timeout or network drop leaves the remote session running and prints `{host, session, status: "running", error: "..."}` so the caller can reconnect with `gorex -S HOST wait -s SESSION --exit` and `gorex -S HOST delegate --result SESSION --json` (or cancel with `gorex -S HOST close -s SESSION`) instead of spawning a duplicate task.
 - Pressing `Ctrl-C` (`SIGINT`) during a synchronous `delegate` sends `kill` to stop the remote session so it does not keep burning tokens.
-- `--keep` keeps the created tab open after a synchronous run finishes (required when the caller plans to send warm follow-up turns with `--session`). Without `--keep`, synchronous `delegate` closes the tab on clean exit (exit code 0) and leaves it open on failure so the user can inspect the screen.
+- `--keep` keeps the created tab open after a synchronous run finishes (required when the caller plans to send warm follow-up turns with `--session`). Without `--keep`, synchronous `delegate` closes the tab after capturing the final result on clean exit (`completed`) or unrecoverable failure (`failed`), and leaves it open on `blocked` or `taken_over` so the user can intervene.
 - On the target host, `delegate` opens the session through the layout engine (`tab.create`) under the project whose folder matches `--dir` (or under ungrouped tabs when no project matches). Desktop, iOS, and web clients show the live tab immediately with a `DelegatedFrom` label.
 - Human-readable progress streams in the PTY so users can watch live. Machine-readable result text is captured off-band by the server so terminal line wrapping, ANSI escape sequences, and shell banners never corrupt the caller's JSON output.
 - If the remote session enters GoRex's `blocked` status (for example, an unexpected login or interactive confirmation prompt), synchronous `delegate` surfaces `{host, session, status: "blocked", rawCapture: "..."}` promptly instead of hanging until `--timeout`.
-- In synchronous mode, `delegate` waits for the turn or process to complete and prints one JSON object: `host`, `session`, `agent`, `mode`, `status`, `exitCode`, `agentSession` (when reported, for `--resume` or human takeover), `result`, and `rawCapture` (fallback plain text when no structured result exists).
+- In synchronous mode, `delegate` waits for the turn or process to complete and prints one JSON object: `host`, `session`, `agent`, `model` (when set), `mode`, `status`, `exitCode`, `agentSession` (when reported, for `--resume` or human takeover), `result`, `rawCapture` (fallback plain text when no structured result exists), `error`, `errorCode`, `hint`, and `timing` (`readyMs`, `deliverMs`, `turnMs`). Every `failed` result populates a non-empty `error`.
+- `agents.list` (`AgentInfo`) includes an optional local-only `auth` heuristic (`"present"`, `"missing"`, or `"unknown"`) derived from environment variables and standard credential files without spawning agent subprocesses or making network calls.
 - In asynchronous mode (`--async`), `delegate` returns `{host, session, agent, mode, status: "running"}` immediately. The caller tracks completion with `gorex -S HOST wait -s SESSION --exit` and reads output with `gorex -S HOST capture -s SESSION --history 65536` or `gorex -S HOST delegate --result SESSION --json`.
 
 #### 3. Agent skill guidance and standard workflow
@@ -134,7 +137,7 @@ Every agent shares the same TUI driver (launch via `MOD-010` + `tab.create`, rea
 2. **Dismiss a notice**: when the visible screen (the last `rows` lines) shows an `esc … dismiss/close` hint or an `┃ Introducing …` startup banner, the server presses Escape through the `key` encoder. When the notice disappears within `1.5 s`, it waits for readiness again and checks for a next notice, at most 3 times. When the text stays after Escape (such as conversation text), it presses no more.
 3. **Paste and verify echo**: the server pastes the prompt (`ss.pasteFromActor`) and polls up to `600 ms` for the prompt's first or last 24 non-space/non-box characters (or a collapsed `[Pasted…` marker) to appear on screen or in scrollback beyond what was already present before the paste (or for transcript `PromptAccepted` / OSC 7501 `working`). In bracketed-paste TUIs, if nothing appeared in the input box, the paste was swallowed (for example by a late splash modal): the server skips pressing Return, backs off (`300 ms × attempt`), dismisses any newly painted notice, and retries up to 3 total attempts.
 4. **Submit and confirm**: once the prompt is in the input box (after `200 ms` paste settle, clearing any notice that painted in between), the server presses Return up to 4 times (`2 s` apart) until the transcript records `PromptAccepted` or OSC 7501 transitions to `working`/`blocked`/`done`. Non-bracketed sessions with echo disabled (`stty -echo`) still submit via Return and also accept output growth past twice the prompt length plus 1 KiB when no notice or `idle` status is present, avoiding duplicate execution when a non-status agent's long answer scrolls the prompt off screen.
-5. **Fail loudly after retries**: if all 3 attempts fail to deliver and submit the prompt, `deliverTurnPrompt` returns an explicit error, `delegate` marks the run `status: "failed"` with `error` and `rawCapture` (CLI exit code 1), and never reports `status: "running"` for an unaccepted prompt.
+5. **Fail fast on auth walls and loudly after retries**: when the visible screen shows an unrecoverable authentication screen (such as `Not logged in` / `Please run /login`), `waitTUIReady` and `deliverTurnPrompt` abort immediately with `errorCode: "not_logged_in"` and a remediation `hint` instead of retrying for a minute. If all 3 attempts still fail, `deliverTurnPrompt` returns an explicit error, `delegate` marks the run `status: "failed"` with `error`, `errorCode`, and `rawCapture` (CLI exit code 1), and never reports `status: "running"` for an unaccepted prompt.
 
 Every wait is bounded by tunable package variables in `internal/rex/delegate.go` (shortened in tests).
 

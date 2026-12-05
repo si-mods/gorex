@@ -251,3 +251,97 @@ done
 		t.Fatalf("prompt run output = %+v", got)
 	}
 }
+
+func TestPromptRunInterspersedFlagsDryRunAndJSONErrors(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOREX_DIR", dir)
+
+	// 1. prompt show accepts --json after the positional prompt name.
+	code, _, out, errOut := runMain(t, "prompt", "show", "audit-docs", "--json")
+	if code != ExitOK {
+		t.Fatalf("prompt show audit-docs --json: code=%d err=%q", code, errOut)
+	}
+	var shown promptTemplate
+	if err := json.Unmarshal([]byte(out), &shown); err != nil {
+		t.Fatalf("unmarshal show JSON: %v", err)
+	}
+	if shown.Name != "audit-docs" || !strings.Contains(shown.Body, "DO NOT delete files") {
+		t.Fatalf("unexpected audit-docs template: %+v", shown)
+	}
+
+	// 2. prompt run accepts flags after the positional prompt name and never
+	// leaks CLI flags into the resolved prompt body.
+	constraintsPath := filepath.Join(dir, "constraints.txt")
+	if err := os.WriteFile(constraintsPath, []byte("Read-only evidence directory.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repoDir := filepath.Join(dir, "sample-repo")
+	code, _, out, errOut = runMain(t,
+		"prompt", "run", "audit-docs",
+		"--dir", repoDir,
+		"--agent", "agy",
+		"--model", "gemini-2.5-pro",
+		"--name", "docs-audit",
+		"--mode", "full",
+		"--timeout", "0",
+		"--constraints-file", constraintsPath,
+		"--dry-run",
+		"--json",
+		"--", "focus on docs",
+	)
+	if code != ExitOK {
+		t.Fatalf("prompt run interspersed dry-run: code=%d out=%q err=%q", code, out, errOut)
+	}
+	var dry delegateDryRunOutput
+	if err := json.Unmarshal([]byte(out), &dry); err != nil {
+		t.Fatalf("unmarshal dry-run JSON %q: %v", out, err)
+	}
+	if dry.Status != "dry_run" || dry.Agent != "agy" || dry.Model != "gemini-2.5-pro" || dry.Dir != repoDir || dry.Name != "docs-audit" {
+		t.Fatalf("dry-run fields = %+v", dry)
+	}
+	if strings.Contains(dry.Prompt, "--agent") || strings.Contains(dry.Prompt, "--dir") {
+		t.Fatalf("CLI flags leaked into prompt body: %q", dry.Prompt)
+	}
+	if !strings.Contains(dry.Prompt, "Read-only evidence directory.") || !strings.Contains(dry.Prompt, "focus on docs") {
+		t.Fatalf("missing constraints or extra args in prompt: %q", dry.Prompt)
+	}
+
+	// 3. Unknown flag before -- fails with ExitUsage and valid JSON.
+	code, _, out, _ = runMain(t, "prompt", "run", "audit-docs", "--no-such-flag", "--json")
+	if code != ExitUsage {
+		t.Fatalf("unknown flag: code=%d, want %d", code, ExitUsage)
+	}
+	var errPayload delegateOutput
+	if err := json.Unmarshal([]byte(out), &errPayload); err != nil {
+		t.Fatalf("unknown flag with --json produced invalid JSON %q: %v", out, err)
+	}
+	if errPayload.Status != "failed" || errPayload.ErrorCode != "invalid_usage" || errPayload.Error == "" {
+		t.Fatalf("unknown flag JSON = %+v", errPayload)
+	}
+
+	// 4. Unknown prompt with --json returns ExitTarget and structured JSON.
+	code, _, out, _ = runMain(t, "prompt", "run", "no-such-prompt", "--agent", "agy", "--json")
+	if code != ExitTarget {
+		t.Fatalf("unknown prompt: code=%d, want %d", code, ExitTarget)
+	}
+	errPayload = delegateOutput{}
+	if err := json.Unmarshal([]byte(out), &errPayload); err != nil {
+		t.Fatalf("unknown prompt with --json produced invalid JSON %q: %v", out, err)
+	}
+	if errPayload.Status != "failed" || errPayload.ErrorCode != "unknown_prompt" || errPayload.Agent != "agy" {
+		t.Fatalf("unknown prompt JSON = %+v", errPayload)
+	}
+
+	// 5. Missing --constraints-file returns ExitFailed and valid JSON.
+	code, _, out, _ = runMain(t, "prompt", "run", "audit-docs", "--constraints-file", filepath.Join(dir, "missing.txt"), "--json")
+	if code != ExitFailed {
+		t.Fatalf("missing constraints file: code=%d, want %d", code, ExitFailed)
+	}
+	errPayload = delegateOutput{}
+	if err := json.Unmarshal([]byte(out), &errPayload); err != nil {
+		t.Fatalf("missing constraints file JSON %q: %v", out, err)
+	}
+	if errPayload.Status != "failed" || errPayload.ErrorCode != "constraints_file_error" {
+		t.Fatalf("missing constraints JSON = %+v", errPayload)
+	}
+}

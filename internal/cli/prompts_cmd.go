@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -26,18 +27,23 @@ type promptTemplate struct {
 var builtinPrompts = []promptTemplate{
 	{
 		Name:        "audit-docs",
-		Description: "Audit agent-facing docs, convert enforceable rules to lints/tests, and prune via blinded ablation eval",
+		Description: "Audit agent-facing docs, convert enforceable rules to lints/tests, and propose safe pruning",
 		Source:      "builtin",
 		Body: `Audit all unstructured agent-facing text in this repo (AGENTS.md, skills, cursor rules, architecture/spec markdown docs) and replace as much of it as possible with executable code, types, lints, and tests. Then prove empirically what text actually earns its context window.
 
+0. Workspace check & safety default:
+   - First inspect whether this directory is a git repository and whether it has automated CI/lints/tests.
+   - If git or CI/tests are absent (for example a standalone docs or evidence directory), adapt steps 2 and 3 into a read-only audit with concrete recommendations rather than requiring git commits, CI wiring, or multi-replicate ablation runs.
+   - Default to report-only: DO NOT delete files unless the caller's additional instructions explicitly authorize deletion.
+
 1. Inventory: list every doc, rule, and skill file, its byte size, and classify each claim into:
-   - Restates code or types (delete)
-   - Mechanically enforceable (convert into a linter, compiler check, typed API, or test, then delete the prose)
+   - Restates code or types (candidate to delete)
+   - Mechanically enforceable (convert into a linter, compiler check, typed API, or test, then propose deleting the prose)
    - Irreducible judgment call (candidate to keep, only if concise)
 
-2. Prune and enforce: move enforceable rules into CI/lints/tests first, delete the dead prose, and shrink root instructions to only what automated checks cannot catch.
+2. Prune and enforce: when tests/lints exist, propose or move enforceable rules into CI/lints/tests first and shrink root instructions to only what automated checks cannot catch.
 
-3. Run a blinded ablation eval before keeping any remaining instructions/skills:
+3. Run a blinded ablation eval before keeping any remaining instructions/skills (when git + automated verification are available):
    - Pick 1 to 2 representative real tasks from this repo with an objective rubric and stress tests.
    - Pre-register a prune rule before running (for example: drop the larger text set unless its median beats the smaller set by at least 2 points).
    - Run 3 fresh isolated replicates per condition on clean commits that differ ONLY in the text under test:
@@ -47,7 +53,7 @@ var builtinPrompts = []promptTemplate{
    - Audit transcripts for leaks (verify which files were actually opened vs just sitting in the system prompt).
    - Grade blinded diffs + built artifacts only (strip branch names, SHAs, and notes) using a separate judge model + automated probe tests.
 
-4. Report the scorecard, which docs/skills were never opened, where extra text hurt or helped, and delete everything that fails the pre-registered prune rule. Turn any recurring failure modes into tests or lints, not new prose.`,
+4. Report the scorecard, which docs/skills were never opened, where extra text hurt or helped, and a concrete prune list (deleting files only if explicitly authorized). Turn any recurring failure modes into tests or lints, not new prose.`,
 	},
 }
 
@@ -256,6 +262,67 @@ func promptListCmd(args []string, out, errOut io.Writer) (int, bool) {
 	return ExitOK, true
 }
 
+// parseInterspersed reorders flags appearing after positional arguments (up to
+// "--") before calling Go's flag.FlagSet.Parse, so commands like
+// `gorex prompt run audit-docs --agent agy --json` honor every flag and reject
+// unknown flags before "--" instead of concatenating them into the prompt.
+func parseInterspersed(fs *flag.FlagSet, args []string) (int, bool) {
+	reordered := reorderInterspersedArgs(fs, args)
+	return parse(fs, reordered)
+}
+
+func reorderInterspersedArgs(fs *flag.FlagSet, args []string) []string {
+	type boolFlag interface {
+		IsBoolFlag() bool
+	}
+	var flagArgs, positionals, afterDashDash []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			afterDashDash = args[i:]
+			break
+		}
+		if strings.HasPrefix(a, "-") && a != "-" {
+			flagArgs = append(flagArgs, a)
+			name := strings.TrimLeft(a, "-")
+			if strings.Contains(name, "=") || name == "" {
+				continue
+			}
+			f := fs.Lookup(name)
+			if f == nil {
+				// Leave unknown flag in flagArgs so fs.Parse reports ExitUsage.
+				continue
+			}
+			if bf, ok := f.Value.(boolFlag); ok && bf.IsBoolFlag() {
+				continue
+			}
+			if i+1 < len(args) {
+				i++
+				flagArgs = append(flagArgs, args[i])
+			}
+			continue
+		}
+		positionals = append(positionals, a)
+	}
+	out := make([]string, 0, len(args))
+	out = append(out, flagArgs...)
+	out = append(out, positionals...)
+	out = append(out, afterDashDash...)
+	return out
+}
+
+func hasJSONFlagBeforeDashDash(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "--json" || a == "-json" || a == "--json=true" || a == "-json=true" {
+			return true
+		}
+	}
+	return false
+}
+
 func promptShowCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if serverTarget != "" {
 		fmt.Fprintln(errOut, "gorex prompt show: -S is only supported for prompt run")
@@ -263,7 +330,7 @@ func promptShowCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	fs := flagSet("prompt show", errOut)
 	asJSON := fs.Bool("json", false, "print JSON")
-	if code, stop := parse(fs, args); stop {
+	if code, stop := parseInterspersed(fs, args); stop {
 		return code, true
 	}
 	if fs.NArg() != 1 {
@@ -284,38 +351,62 @@ func promptShowCmd(args []string, out, errOut io.Writer) (int, bool) {
 }
 
 func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
+	wantJSON := hasJSONFlagBeforeDashDash(args)
 	fs := flagSet("prompt run", errOut)
-	agent := fs.String("agent", "auto", "agent CLI ID (auto, claude, omp, codex, agy, devin)")
+	agent := fs.String("agent", "auto", "agent CLI ID (auto, claude, omp, codex, agy, devin, or id:model)")
+	model := fs.String("model", "", "model name for multi-model agent CLIs")
 	project := fs.String("project", "", "GoRex project name, ID, or dir to run in")
 	dir := fs.String("dir", "", "working directory on the target host")
 	name := fs.String("name", "", "tab label on the target host (defaults to the prompt name)")
 	mode := fs.String("mode", "full", "execution mode hint (full, read-only, or yolo)")
 	sessionID := fs.String("session", "", "existing delegated session ID for a warm follow-up turn")
 	resume := fs.String("resume", "", "agent conversation ID for a cold follow-up")
+	constraintsFile := fs.String("constraints-file", "", "append extra instructions from file path (or - for stdin)")
 	var labelPairs stringList
 	fs.Var(&labelPairs, "label", "attach KEY=VALUE label to the delegated session (repeatable)")
 	async := fs.Bool("async", false, "return immediately after starting the turn")
-	keep := fs.Bool("keep", false, "keep the delegated tab open after clean synchronous exit")
+	keep := fs.Bool("keep", false, "keep the delegated tab open after synchronous exit")
+	dryRun := fs.Bool("dry-run", false, "print the resolved prompt and launch options without starting an agent")
+	progress := fs.Bool("progress", false, "print phase progress updates to stderr")
 	timeout := fs.Duration("timeout", 10*time.Minute, "synchronous wait timeout (0 waits indefinitely)")
 	cancelOnTimeout := fs.Bool("cancel-on-timeout", false, "kill the remote session if --timeout expires")
 	asJSON := fs.Bool("json", false, "print JSON")
-	if code, stop := parse(fs, args); stop {
+	var flagErr strings.Builder
+	if wantJSON {
+		fs.SetOutput(&flagErr)
+	}
+	if code, stop := parseInterspersed(fs, args); stop {
+		if wantJSON && code != ExitOK {
+			msg := strings.TrimSpace(flagErr.String())
+			if msg == "" {
+				msg = "invalid flags"
+			}
+			emitDelegateError(out, errOut, true, "", "", "", "", "invalid_usage", msg, "")
+		} else if flagErr.Len() > 0 {
+			fmt.Fprint(errOut, flagErr.String())
+		}
 		return code, true
 	}
 
 	labels, err := parseLabelMap(labelPairs)
 	if err != nil {
-		fmt.Fprintln(errOut, "gorex prompt run:", err)
+		emitDelegateError(out, errOut, *asJSON, "", "", *agent, *model, "invalid_usage", "gorex prompt run: "+err.Error(), "")
 		return ExitUsage, true
 	}
 	rest := fs.Args()
 	if len(rest) == 0 {
-		fmt.Fprintln(errOut, "gorex prompt run: prompt name required")
+		emitDelegateError(out, errOut, *asJSON, "", "", *agent, *model, "invalid_usage", "gorex prompt run: prompt name required", "")
 		return ExitUsage, true
 	}
 	tpl, code, err := loadPrompt(promptsDir(), rest[0])
 	if err != nil {
-		fmt.Fprintf(errOut, "gorex prompt run: %v\n", err)
+		errCode := "prompt_load_failed"
+		if code == ExitTarget {
+			errCode = "unknown_prompt"
+		} else if code == ExitUsage {
+			errCode = "invalid_usage"
+		}
+		emitDelegateError(out, errOut, *asJSON, "", "", *agent, *model, errCode, "gorex prompt run: "+err.Error(), "")
 		return code, true
 	}
 
@@ -324,6 +415,25 @@ func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
 		extraArgs = extraArgs[1:]
 	}
 	prompt := tpl.Body
+	if *constraintsFile != "" {
+		var raw []byte
+		if *constraintsFile == "-" {
+			raw, err = io.ReadAll(os.Stdin)
+		} else {
+			raw, err = os.ReadFile(*constraintsFile)
+		}
+		if err != nil {
+			emitDelegateError(out, errOut, *asJSON, "", "", *agent, *model, "constraints_file_error", fmt.Sprintf("gorex prompt run: reading --constraints-file: %v", err), "")
+			return ExitFailed, true
+		}
+		if extra := strings.TrimSpace(string(raw)); extra != "" {
+			if prompt != "" {
+				prompt = prompt + "\n\n" + extra
+			} else {
+				prompt = extra
+			}
+		}
+	}
 	if extra := strings.TrimSpace(strings.Join(extraArgs, " ")); extra != "" {
 		if prompt != "" {
 			prompt = prompt + "\n\n" + extra
@@ -332,7 +442,7 @@ func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
 		}
 	}
 	if strings.TrimSpace(prompt) == "" {
-		fmt.Fprintf(errOut, "gorex prompt run: prompt %q has an empty body\n", tpl.Name)
+		emitDelegateError(out, errOut, *asJSON, "", "", *agent, *model, "invalid_usage", fmt.Sprintf("gorex prompt run: prompt %q has an empty body", tpl.Name), "")
 		return ExitUsage, true
 	}
 
@@ -343,9 +453,11 @@ func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
 
 	return runDelegate(delegateParams{
 		Agent:           *agent,
+		Model:           *model,
 		Project:         *project,
 		Dir:             *dir,
 		Name:            tabName,
+		PromptName:      tpl.Name,
 		Prompt:          prompt,
 		Mode:            *mode,
 		SessionID:       *sessionID,
@@ -353,6 +465,8 @@ func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
 		Labels:          labels,
 		Async:           *async,
 		Keep:            *keep,
+		DryRun:          *dryRun,
+		Progress:        *progress,
 		Timeout:         *timeout,
 		CancelOnTimeout: *cancelOnTimeout,
 		AsJSON:          *asJSON,

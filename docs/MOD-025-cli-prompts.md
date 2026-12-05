@@ -3,7 +3,7 @@ name: MOD-025
 description: "GoRex CLI manages built-in and user-defined Markdown prompt templates under gorex prompt and dispatches them through gorex delegate. Use when adding built-in prompts, changing prompt discovery in GOREX_DIR/prompts, or updating gorex prompt ls, show, or run."
 metadata:
   created: "2026-12-05"
-  updated: "2026-12-05"
+  updated: "2026-12-06"
 ---
 
 # MOD-025: Reusable CLI prompt templates
@@ -19,9 +19,9 @@ Users repeat long, multi-step prompts across projects, such as auditing and prun
 ## Goal
 
 - `gorex prompt ls [--json]` lists every available prompt template, showing its name, source (`builtin` or `user`), and one-line description.
-- `gorex prompt show [--json] NAME` prints the raw prompt body for piping or inspection, or JSON metadata plus body with `--json`.
-- `gorex [-S HOST] prompt run [delegate flags...] [--project PROJECT] NAME [-- EXTRA...]` resolves the template, optionally resolves `--project` to a working directory via the server layout, appends optional extra instructions, and delegates through `gorex delegate`.
-- Built-in templates ship inside the binary starting with `audit-docs` (auditing agent-facing docs, converting enforceable rules to lints or tests, and pruning via blinded ablation eval).
+- `gorex prompt show [--json] NAME` prints the raw prompt body for piping or inspection, or JSON metadata plus body with `--json`. Flags may appear before or after `NAME`.
+- `gorex [-S HOST] prompt run [delegate flags...] [--project PROJECT] NAME [delegate flags...] [-- EXTRA...]` resolves the template, optionally resolves `--project` to a working directory via the server layout, appends optional `--constraints-file` and trailing extra instructions, supports `--dry-run` to inspect the resolved payload without launching, and delegates through `gorex delegate`.
+- Built-in templates ship inside the binary starting with `audit-docs` (auditing agent-facing docs, auto-adapting when git/CI is absent, and defaulting to report-only without deleting files unless explicitly authorized).
 - User templates live as plain Markdown files at `<dataDir>/prompts/<name>.md` (`~/.gorex/prompts/` or `$GOREX_DIR/prompts/`) and override built-in templates of the same name.
 
 ## Non-goals
@@ -48,7 +48,10 @@ Users repeat long, multi-step prompts across projects, such as auditing and prun
 
 ### Reuse `gorex delegate` for `gorex prompt run`
 
-- Extract the delegation execution core from `delegateCmd` (`internal/cli/delegate.go`) into a shared `runDelegate` helper so `gorex prompt run` and `gorex delegate` share validation, `-S HOST` routing, `--async`, `--keep`, `--timeout`, `--cancel-on-timeout`, `--mode`, `--agent`, `--session`, `--resume`, `--label`, and `--json`.
+- Extract the delegation execution core from `delegateCmd` (`internal/cli/delegate.go`) into a shared `runDelegate` helper so `gorex prompt run` and `gorex delegate` share validation, `-S HOST` routing, `--async`, `--keep`, `--timeout`, `--cancel-on-timeout`, `--mode`, `--agent`, `--model`, `--session`, `--resume`, `--label`, `--progress`, and `--json`.
+- Parse interspersed flags before `--` in `prompt run` and `prompt show` so `gorex prompt run audit-docs --agent agy --json` honors every flag instead of letting Go's `flag.FlagSet` stop at `audit-docs`. Unknown `--flag` tokens before `--` fail with `ExitUsage` instead of leaking into the prompt text.
+- Support `--dry-run` on `prompt run` to emit the resolved `{promptName, agent, model, mode, dir, name, prompt}` payload (plain text or `--json`) without launching a session, and `--constraints-file <path>` (`-` for stdin) to append extra constraints cleanly.
+- When `--json` is set, every error path (usage, missing prompt, connection, or failed turn) emits valid JSON on stdout with `status: "failed"`, `error`, and optional `errorCode`/`hint`.
 - Allow `--project PROJECT` on `gorex prompt run` to look up the project directory through `resolveProject` (`internal/cli/projects_cmd.go`). Reject passing both `--project` and `--dir` with `ExitUsage` (2).
 - Default `--name` to the prompt name when the caller does not pass `--name` and is not continuing an existing `--session`.
 - Append any extra positional arguments after `NAME` (for example `gorex prompt run audit-docs -- focus on internal/cli`) to the template body separated by a blank line.

@@ -13,7 +13,7 @@ import (
 // reporting, and result extraction behind four small methods
 // (docs/MOD-020-orthogonal-primitives.md).
 type AgentAdapter interface {
-	Launch(dir, mode, resumeID string) (cmd []string, env []string, err error)
+	Launch(dir, mode, resumeID, model string) (cmd []string, env []string, err error)
 	Deliver(d *delegatedRun, ss *session, prompt string) error
 	Status(d *delegatedRun, ss *session) string
 	ReadResult(d *delegatedRun, ss *session) (result, agentSession, rawCapture string)
@@ -23,9 +23,10 @@ type cliAgentAdapter struct {
 	id               string
 	supportsReadOnly bool
 	supportsYolo     bool
+	supportsModel    bool
 	trustSessionInfo bool
 	transcript       agentTranscript
-	launchArgs       func(mode, resumeID, agentSession string) (args []string, env []string, err error)
+	launchArgs       func(mode, resumeID, agentSession, model string) (args []string, env []string, err error)
 	sessionFromFile  func(filePath string) string
 }
 
@@ -34,13 +35,17 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		id:               "claude",
 		supportsReadOnly: true,
 		supportsYolo:     true,
+		supportsModel:    true,
 		trustSessionInfo: true,
 		transcript:       claudeTranscript{},
-		launchArgs: func(mode, resumeID, agentSession string) (args []string, env []string, err error) {
+		launchArgs: func(mode, resumeID, agentSession, model string) (args []string, env []string, err error) {
 			if resumeID != "" {
 				args = append(args, "--resume", resumeID)
 			} else if agentSession != "" {
 				args = append(args, "--session-id", agentSession)
+			}
+			if model != "" {
+				args = append(args, "--model", model)
 			}
 			switch mode {
 			case "read-only":
@@ -58,10 +63,14 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		id:               "codex",
 		supportsReadOnly: true,
 		supportsYolo:     true,
+		supportsModel:    true,
 		transcript:       codexTranscript{},
-		launchArgs: func(mode, resumeID, _ string) (args []string, env []string, err error) {
+		launchArgs: func(mode, resumeID, _, model string) (args []string, env []string, err error) {
 			if resumeID != "" {
 				args = append(args, "resume", resumeID)
+			}
+			if model != "" {
+				args = append(args, "--model", model)
 			}
 			switch mode {
 			case "read-only":
@@ -73,11 +82,15 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		},
 	},
 	"omp": {
-		id:         "omp",
-		transcript: ompTranscript{},
-		launchArgs: func(_, resumeID, _ string) (args []string, env []string, err error) {
+		id:            "omp",
+		supportsModel: true,
+		transcript:    ompTranscript{},
+		launchArgs: func(_, resumeID, _, model string) (args []string, env []string, err error) {
 			if resumeID != "" {
 				args = append(args, "--resume", resumeID)
+			}
+			if model != "" {
+				args = append(args, "--model="+model)
 			}
 			return args, nil, nil
 		},
@@ -86,11 +99,15 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 		},
 	},
 	"agy": {
-		id:         "agy",
-		transcript: agyTranscript{},
-		launchArgs: func(_, resumeID, _ string) (args []string, env []string, err error) {
+		id:            "agy",
+		supportsModel: true,
+		transcript:    agyTranscript{},
+		launchArgs: func(_, resumeID, _, model string) (args []string, env []string, err error) {
 			if resumeID != "" {
 				args = append(args, "--resume", resumeID)
+			}
+			if model != "" {
+				args = append(args, "--model", model)
 			}
 			return args, nil, nil
 		},
@@ -98,10 +115,20 @@ var defaultAgentAdapters = map[string]*cliAgentAdapter{
 	"devin": {
 		id:         "devin",
 		transcript: devinTranscript{},
-		launchArgs: func(_, _, _ string) ([]string, []string, error) {
+		launchArgs: func(_, _, _, _ string) ([]string, []string, error) {
 			return nil, []string{"DEVIN_SESSION_STORE=files"}, nil
 		},
 	},
+}
+
+// parseAgentSpec splits an optional "agent:model" selector into its agent ID
+// and model parts. Plain agent names return (spec, "").
+func parseAgentSpec(spec string) (agentID, model string) {
+	s := strings.TrimSpace(spec)
+	if idx := strings.IndexByte(s, ':'); idx > 0 {
+		return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx+1:])
+	}
+	return s, ""
 }
 
 // canonicalAgentID maps a program name, OSC 7501 app name, or agent label to
@@ -175,12 +202,12 @@ func detectSessionAgent(ss *session, explicitAgent string) string {
 	return ""
 }
 
-func (a *cliAgentAdapter) Launch(_ string, mode, resumeID string) ([]string, []string, error) {
+func (a *cliAgentAdapter) Launch(_ string, mode, resumeID, model string) ([]string, []string, error) {
 	agentSession := ""
 	if a.id == "claude" && resumeID == "" {
 		agentSession = newDelegateUUID()
 	}
-	args, env, err := a.launchWithSession(mode, resumeID, agentSession)
+	args, env, err := a.launchWithSession(mode, resumeID, agentSession, model)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -190,7 +217,7 @@ func (a *cliAgentAdapter) Launch(_ string, mode, resumeID string) ([]string, []s
 	return cmd, env, nil
 }
 
-func (a *cliAgentAdapter) launchWithSession(mode, resumeID, agentSession string) ([]string, []string, error) {
+func (a *cliAgentAdapter) launchWithSession(mode, resumeID, agentSession, model string) ([]string, []string, error) {
 	if mode == "" {
 		mode = "full"
 	}
@@ -200,10 +227,13 @@ func (a *cliAgentAdapter) launchWithSession(mode, resumeID, agentSession string)
 	if mode == "yolo" && !a.supportsYolo {
 		return nil, nil, fmt.Errorf("rex: agent %q has no auto-approve flag; refusing --mode yolo", a.id)
 	}
+	if model != "" && !a.supportsModel {
+		return nil, nil, fmt.Errorf("rex: agent %q does not support --model", a.id)
+	}
 	if a.launchArgs == nil {
 		return nil, nil, nil
 	}
-	return a.launchArgs(mode, resumeID, agentSession)
+	return a.launchArgs(mode, resumeID, agentSession, model)
 }
 
 func (a *cliAgentAdapter) Deliver(d *delegatedRun, ss *session, prompt string) error {

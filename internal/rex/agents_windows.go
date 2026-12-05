@@ -19,13 +19,13 @@ func detectAgents(home, shell string) []AgentInfo {
 	for _, a := range knownAgents {
 		if path, err := exec.LookPath(a.ID); err == nil {
 			if cmd, ok := windowsAgentCommand(path, shell); ok {
-				out = append(out, AgentInfo{ID: a.ID, Name: a.Name, Command: cmd})
+				out = append(out, AgentInfo{ID: a.ID, Name: a.Name, Command: cmd, Auth: detectAgentAuthFunc(a.ID, home)})
 				continue
 			}
 		}
 		if path, ok := findWindowsTool(extraDirs, a.ID); ok {
 			if cmd, ok := windowsAgentCommand(path, shell); ok {
-				out = append(out, AgentInfo{ID: a.ID, Name: a.Name, Command: cmd})
+				out = append(out, AgentInfo{ID: a.ID, Name: a.Name, Command: cmd, Auth: detectAgentAuthFunc(a.ID, home)})
 			}
 		}
 	}
