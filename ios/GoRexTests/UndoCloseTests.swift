@@ -119,28 +119,31 @@ nonisolated final class UndoCloseTests: XCTestCase {
     }
 
     @MainActor func testTabSwipeGeometryThresholds() {
+        let width: CGFloat = 250
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -20, predictedEndOffset: -30),
+            TabSwipeGeometry.outcome(offset: -20, predictedEndOffset: -30, rowWidth: width),
             .closed
         )
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -70, predictedEndOffset: -100),
+            TabSwipeGeometry.outcome(offset: -70, predictedEndOffset: -100, rowWidth: width),
             .open
         )
-        // Swiping all the way across never auto-closes; it rubber-bands and snaps open.
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -220, predictedEndOffset: -300),
-            .open
+            TabSwipeGeometry.outcome(offset: -170, predictedEndOffset: -190, rowWidth: width),
+            .fullSwipeClose
         )
-        XCTAssertEqual(TabSwipeGeometry.clampedOffset(raw: 20), 0)
-        XCTAssertEqual(TabSwipeGeometry.clampedOffset(raw: -50), -50)
         XCTAssertEqual(
-            TabSwipeGeometry.clampedOffset(raw: -(TabSwipeGeometry.revealedWidth + 40)),
-            -(TabSwipeGeometry.revealedWidth + 10)
+            TabSwipeGeometry.outcome(offset: -120, predictedEndOffset: -180, rowWidth: width),
+            .fullSwipeClose
         )
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: 0), TabSwipeGeometry.revealedWidth)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth / 2), TabSwipeGeometry.revealedWidth / 2)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth), 0)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth + 40), 0)
+        XCTAssertFalse(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: true, isOpen: false, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: true, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(50)))
+        XCTAssertFalse(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(400)))
     }
 }
