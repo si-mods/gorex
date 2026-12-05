@@ -921,4 +921,32 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         )
         XCTAssertEqual(snappedAtEnd, lastResized.maxSnapIndex)
     }
+
+    @MainActor func testDemoHostMovePaneToProjectCreatesNewTab() async throws {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let targetProject = host.sessions.first(where: { $0.project != nil && $0.id != work.id }),
+              let multiPaneWindow = work.view?.windows?.first(where: { $0.panes.count == 3 }) else {
+            return XCTFail("Demo host missing multi-pane window or second project")
+        }
+        let targetTabsBefore = targetProject.view?.windows?.count ?? 0
+        let movedBlock = "b-logs"
+
+        try await host.movePane(movedBlock, in: work.id, window: multiPaneWindow, to: targetProject.id)
+
+        // Source window keeps the remaining 2 panes without the moved block.
+        let updatedSource = host.sessions.first(where: { $0.id == work.id })?.view?.windows?.first(where: { $0.window_id == multiPaneWindow.window_id })
+        XCTAssertEqual(updatedSource?.panes.count, 2)
+        XCTAssertFalse(updatedSource?.panes.contains(movedBlock) ?? true)
+
+        // Target project automatically gains a new tab holding the moved block, keeping its block metadata alive.
+        let updatedTargetTabs = host.sessions.first(where: { $0.id == targetProject.id })?.view?.windows ?? []
+        XCTAssertEqual(updatedTargetTabs.count, targetTabsBefore + 1)
+        let createdTab = try XCTUnwrap(updatedTargetTabs.last)
+        XCTAssertEqual(createdTab.panes, [movedBlock])
+        XCTAssertNotNil(host.blocks[movedBlock])
+    }
 }
