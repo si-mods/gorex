@@ -850,6 +850,12 @@ final class Host: Identifiable {
     /// Whether the LAN token of a refused ssh host is being read again,
     /// once, until the host is online or settles.
     @ObservationIgnored private var tokenRelearned = false
+    /// Sessions attached on the current control connection (via
+    /// `session.bootstrap`'s selected session or a completed `session.attach`).
+    @ObservationIgnored private var attachedSessions: Set<String> = []
+    /// In-flight `session.attach` tasks on the current control connection,
+    /// keyed by session ID, so concurrent callers share one RPC.
+    @ObservationIgnored private var attaching: [String: Task<Void, Error>] = [:]
 
     init(_ config: HostConfig) {
         self.config = config
@@ -936,6 +942,9 @@ final class Host: Identifiable {
         let sent = config.lanToken
         let c = ControlConnection(base: config.url, auth: config.auth, session: session)
         control = c
+        attachedSessions.removeAll()
+        attaching.values.forEach { $0.cancel() }
+        attaching.removeAll()
         describes.cancelAll()
         gate = EventGate()
         c.onPing = { [weak self, weak c] rtt in
@@ -950,6 +959,9 @@ final class Host: Identifiable {
             guard let self, c === self.control else { return }
             ConnectionLog.note("\(name): closed: \(error?.diagnosis ?? "by the app")\(c?.peerClose.map { ", \($0)" } ?? "")")
             self.control = nil
+            self.attachedSessions.removeAll()
+            self.attaching.values.forEach { $0.cancel() }
+            self.attaching.removeAll()
             self.describes.cancelAll()
             self.pingMs = nil
             self.prompt = nil
@@ -1047,6 +1059,9 @@ final class Host: Identifiable {
         unregisterPush()
         Self.pushTokens().drop(host: id)
         control?.close()
+        attachedSessions.removeAll()
+        attaching.values.forEach { $0.cancel() }
+        attaching.removeAll()
         describes.cancelAll()
         proxySession?.session.invalidateAndCancel()
         proxySession = nil
@@ -1127,6 +1142,42 @@ final class Host: Identifiable {
         }
     }
 
+    /// The control connection, once the host is online and `sessionID` is
+    /// attached on it (`session.bootstrap` or `session.attach`), so calls
+    /// such as `data.connect` and `session.own_block` cannot race deferred
+    /// or background attaches.
+    func online(attaching sessionID: String) async throws -> ControlConnection {
+        let c = try await online()
+        try await ensureAttached(sessionID, on: c)
+        return c
+    }
+
+    /// Ensures `id` is attached on `c`, deduplicating concurrent attaches.
+    private func ensureAttached(_ id: String, on c: ControlConnection) async throws {
+        guard c === control else {
+            throw RexError(code: "offline", message: String(localized: "Connection closed"))
+        }
+        if attachedSessions.contains(id) { return }
+        if let pending = attaching[id] {
+            try await pending.value
+            return
+        }
+        let task = Task<Void, Error> { [weak self, weak c] in
+            guard let self, let c else { throw CancellationError() }
+            let raw = try await c.call("session.attach", ["session_id": id]).raw
+            guard c === self.control else { return }
+            self.attachedSessions.insert(id)
+            if let view = try? SessionView.attached(response: raw) {
+                self.setView(view)
+            }
+        }
+        attaching[id] = task
+        defer {
+            if attaching[id] == task { attaching.removeValue(forKey: id) }
+        }
+        try await task.value
+    }
+
     private func cancelWaiter(_ id: UUID) {
         guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
         waiters.remove(at: i).continuation.resume(throwing: CancellationError())
@@ -1144,7 +1195,11 @@ final class Host: Identifiable {
     /// background attaches and metadata lists wait briefly so the active
     /// terminal's RESUME and own_block get the pipe first.
     private func bootstrap(_ c: ControlConnection, isReconnect: Bool = false) async throws {
-        let (seq, r, raw) = try await c.call("session.bootstrap", ["event_scope": "all"])
+        var params: [String: Any] = ["event_scope": "all"]
+        if let preferred = pushTarget?.session {
+            params["preferred_session_id"] = preferred
+        }
+        let (seq, r, raw) = try await c.call("session.bootstrap", params)
         let all = (r["attach_all"] as? [String: Any])?["sessions"] as? [[String: Any]] ?? []
         sessions = all.compactMap { s in
             (s["session_id"] as? String).map { Session(id: $0, label: s["label"] as? String ?? "", project: .of(s["project"])) }
@@ -1153,13 +1208,14 @@ final class Host: Identifiable {
         // the background; each session's view reads it again in place.
         reread = Set(sessions.map(\.id))
         if let view = try SessionView.selected(response: raw) {
+            attachedSessions.insert(view.session_id)
             setView(view)
         }
         for e in gate.open(at: seq) { apply(e) }
         registerPush()
         let deferred = { [weak self, weak c] in
             guard let self, let c, c === self.control else { return }
-            for s in self.sessions where s.view == nil { self.attach(s.id) }
+            for s in self.sessions where s.view == nil && !self.attachedSessions.contains(s.id) { self.attach(s.id) }
             self.listSpaces()
             self.listAgents()
         }
@@ -1290,11 +1346,8 @@ final class Host: Identifiable {
     var cacheKey: String { "host:\(id.uuidString)" }
 
     private func attach(_ id: String) {
-        Task {
-            guard let raw = try? await control?.call("session.attach", ["session_id": id]).raw,
-                  let view = try? SessionView.attached(response: raw) else { return }
-            setView(view)
-        }
+        guard let c = control else { return }
+        Task { try? await ensureAttached(id, on: c) }
     }
 
     private func apply(_ e: RexEvent) {
@@ -1308,7 +1361,11 @@ final class Host: Identifiable {
         case "session_destroyed":
             let id = e.payload["session_id"] as? String ?? e.sessionID
             sessions.removeAll { $0.id == id }
-            id.map { reread.remove($0) }
+            if let id {
+                reread.remove(id)
+                attachedSessions.remove(id)
+                attaching.removeValue(forKey: id)?.cancel()
+            }
             prune()
         case "session_label_changed":
             if let i = sessions.firstIndex(where: { $0.id == e.sessionID }) {
