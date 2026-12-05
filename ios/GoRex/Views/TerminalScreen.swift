@@ -699,6 +699,9 @@ struct TerminalScreen: View {
             .onChange(of: keptPanes, initial: true) { _, panes in
                 if let panes { keep(panes) }
             }
+            .onChange(of: ownsAllTiledPanes, initial: true) { _, _ in
+                syncPaneOwnership()
+            }
             // The mic's, here, as the one in the key bar can't show them.
             .alert("Download the Speech Model?", isPresented: $asking) {
                 Button("Download") { Dictation.shared.download(Dictation.shared.model) }
@@ -1021,6 +1024,30 @@ struct TerminalScreen: View {
         }
     }
 
+    /// Whether all panes in the current window should hold server size ownership
+    /// simultaneously (all tiled panes visible on screen without zoom).
+    private var ownsAllTiledPanes: Bool {
+        guard isIPadTiled, canTileSimultaneously else { return false }
+        if let z = zoomedPane, window?.panes.contains(z) == true { return false }
+        return true
+    }
+
+    /// Synchronizes `TerminalSession.own(_:)` across live panes so every
+    /// simultaneously visible tiled pane retains size ownership while
+    /// off-screen kept panes stay disowned.
+    private func syncPaneOwnership(focusedBlock: String? = nil) {
+        let focused = focusedBlock ?? currentTarget.block
+        let owned = paneOwnedBlocks(
+            focused: focused,
+            panes: window?.panes ?? [],
+            simultaneousTiled: isIPadTiled && canTileSimultaneously,
+            zoomed: zoomedPane
+        )
+        for pane in pages where !pane.leaving {
+            pane.session.own(owned.contains(pane.block))
+        }
+    }
+
     /// Promotes an already-visible tiled pane to focused in place without sliding or reconnecting.
     private func focusTiledPane(_ block: String) {
         guard let w = window, w.panes.contains(block), block != currentTarget.block else { return }
@@ -1037,9 +1064,8 @@ struct TerminalScreen: View {
         if let key = viewedKey { ViewedBlockStore.shared.set(block, for: key) }
         terminal?.stopDictating()
         host.see(session: currentTarget.session, block: currentTarget.block)
-        session?.own(false)
         let nextSession = pages[idx].session
-        nextSession.own(true)
+        syncPaneOwnership(focusedBlock: block)
         Notifier.shared.onScreen = next
         host.see(session: next.session, block: next.block)
         withAnimation(.easeInOut(duration: 0.16)) {
@@ -1965,10 +1991,11 @@ struct TerminalScreen: View {
         for p in pages where p.kept && change.close.contains(p.block) { p.session.close() }
         var t = Transaction()
         t.disablesAnimations = true
+        let ownNew = ownsAllTiledPanes
         withTransaction(t) {
             pages.removeAll { $0.kept && change.close.contains($0.block) }
             for block in change.open {
-                let s = TerminalSession(host: host, session: currentTarget.session, block: block, owns: false)
+                let s = TerminalSession(host: host, session: currentTarget.session, block: block, owns: ownNew)
                 s.start()
                 pages.append(Pane(session: s, block: block, x: 1, kept: true))
             }
@@ -2077,7 +2104,9 @@ struct TerminalScreen: View {
         host.see(session: currentTarget.session, block: currentTarget.block)
         let paneSwitch = next.session == currentTarget.session && (window?.panes.contains(next.block) ?? false)
         if paneSwitch {
-            session?.own(false)
+            if !ownsAllTiledPanes {
+                session?.own(false)
+            }
         } else {
             for j in pages.indices where pages[j].id != id && !pages[j].leaving {
                 pages[j].session.close()

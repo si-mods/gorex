@@ -372,6 +372,25 @@ func showsFloatingVoicePreview(hasBar: Bool, composerMode: Bool) -> Bool {
     !hasBar && !composerMode
 }
 
+/// Which blocks of the current window should hold server size ownership
+/// (`session.own_block`). When multiple panes are tiled simultaneously on
+/// screen (iPad / unfolded Duo / landscape iPhone without an active zoom),
+/// every visible pane keeps ownership so shifting focus never disowns an
+/// unfocused pane or lets another client resize it. Otherwise only the
+/// focused pane owns its block while off-screen kept panes stay disowned.
+func paneOwnedBlocks(
+    focused: String,
+    panes: [String],
+    simultaneousTiled: Bool,
+    zoomed: String?
+) -> Set<String> {
+    let activeZoom = zoomed.flatMap { panes.contains($0) ? $0 : nil }
+    guard simultaneousTiled, activeZoom == nil else { return [focused] }
+    var owned = Set(panes)
+    owned.insert(focused)
+    return owned
+}
+
 /// Inputs that require refreshing hosted `Mic` / `VoiceCapsule` SwiftUI views
 /// inside `TerminalRepresentable` and `ExternalComposerRepresentable`.
 /// Tracking `terminalID` ensures hosted closures refresh when the active

@@ -265,4 +265,35 @@ nonisolated final class PaneSwitcherTests: XCTestCase {
         // Switching to another split pane or tab: must refresh closures for the new terminal.
         XCTAssertTrue(gate.update(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: ObjectIdentifier(paneB))))
     }
+
+    @MainActor func testPaneOwnedBlocksKeepsAllSimultaneousTiledPanesOwnedAcrossFocusChanges() {
+        let panes = ["block:a", "block:b", "block:c"]
+        // Simultaneous tiling without zoom: every visible pane stays owned regardless of focus.
+        let ownedFocusA = paneOwnedBlocks(focused: "block:a", panes: panes, simultaneousTiled: true, zoomed: nil)
+        let ownedFocusB = paneOwnedBlocks(focused: "block:b", panes: panes, simultaneousTiled: true, zoomed: nil)
+        XCTAssertEqual(ownedFocusA, Set(panes))
+        XCTAssertEqual(ownedFocusB, Set(panes))
+
+        // Active zoom hides sibling panes: only the focused zoomed pane owns its block.
+        XCTAssertEqual(
+            paneOwnedBlocks(focused: "block:a", panes: panes, simultaneousTiled: true, zoomed: "block:a"),
+            ["block:a"]
+        )
+
+        // Stale zoomed block no longer in window falls back to owning all tiled panes.
+        XCTAssertEqual(
+            paneOwnedBlocks(focused: "block:a", panes: panes, simultaneousTiled: true, zoomed: "block:gone"),
+            Set(panes)
+        )
+
+        // Single-pane paging (iPhone / compact fallback): only the focused pane owns its block.
+        XCTAssertEqual(
+            paneOwnedBlocks(focused: "block:a", panes: panes, simultaneousTiled: false, zoomed: nil),
+            ["block:a"]
+        )
+        XCTAssertEqual(
+            paneOwnedBlocks(focused: "block:b", panes: panes, simultaneousTiled: false, zoomed: nil),
+            ["block:b"]
+        )
+    }
 }
