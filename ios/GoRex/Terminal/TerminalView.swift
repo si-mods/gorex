@@ -1197,7 +1197,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     /// indicator's) without it. The bottom edge reaches over them too.
     var aboveBar: CGFloat = 0 { didSet { if aboveBar != oldValue { placeBottomEdge() } } }
 
-    init(_ terminal: TerminalView) {
+    init(_ terminal: TerminalView, inlineComposer: Bool = TerminalView.composerMode) {
         self.terminal = terminal
         super.init(frame: .zero)
         addSubview(terminal)
@@ -1261,7 +1261,7 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
         // Composer Mode keeps the bar up from the start, before scrollDown so
         // scrollDown anchors above it instead of hiding behind it.
         barAnchor = anchor
-        if TerminalView.composerMode { openComposer() }
+        if inlineComposer { openComposer() }
 
         addSubview(scrollDown)
         let sdBottom = scrollDown.bottomAnchor.constraint(equalTo: composer?.topAnchor ?? anchor, constant: -12)
@@ -1291,6 +1291,9 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
 
     /// The compose bar while Composer Mode has it up (Composer.swift).
     private var composer: ComposerBar?
+    /// External compose bar hosted below the tiled panels on regular-width screens
+    /// (iPad / unfolded Duo / landscape iPhone), attached while this pane is focused.
+    private weak var externalComposer: ComposerBar?
     /// Trailing constraint of `composer`, inset when an inline `PaneBar` shares
     /// the bottom row on wide screens.
     private var composerTrailing: NSLayoutConstraint?
@@ -1366,15 +1369,36 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     /// compose bar when Composer Mode is on, else in the key bar.
     var voiceTarget: UIView { composer?.voiceHolder ?? terminal.bar.voice }
     /// The pinned bar's field, for the terminal's keyboard redirect.
-    var composerField: UITextView? { composer?.field }
+    var composerField: UITextView? { composer?.field ?? externalComposer?.field }
+    /// Whether this host itself (its terminal or its own inline compose bar,
+    /// not a shared external composer) currently owns the keyboard.
+    var hasOwnKeyboard: Bool { terminal.isFirstResponder || composer?.field.isFirstResponder == true }
     /// Whether the compose bar is mid-upload or mid-dictation.
-    var composerBusy: Bool { composer?.isBusy == true }
+    var composerBusy: Bool { composer?.isBusy == true || externalComposer?.isBusy == true }
+
+    /// Binds an external `ComposerBar` hosted outside the tiled pane card so keyboard
+    /// focus, dictation, and share delivery target it without covering this terminal.
+    func attachExternalComposer(_ bar: ComposerBar) {
+        externalComposer = bar
+        terminal.composerCover = 0
+        placeBottomEdge()
+    }
+
+    /// Detaches an external `ComposerBar` when focus moves to another pane or Composer closes.
+    func detachExternalComposer(_ bar: ComposerBar) {
+        guard externalComposer === bar else { return }
+        externalComposer = nil
+        terminal.composerCover = 0
+        placeBottomEdge()
+    }
 
     /// Transitions either the inline compose bar or the key bar to the voice
     /// dictation state.
     func setVoice(active: Bool) {
         if let composer {
             composer.setVoice(active: active)
+        } else if let externalComposer {
+            externalComposer.setVoice(active: active)
         } else {
             terminal.bar.setVoice(active: active)
         }
@@ -1383,8 +1407,8 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     /// Delivers a share transfer from GoRexShare into ComposerBar (or pastes
     /// plain text directly when Composer Mode is off and there are no files).
     func deliverShare(files: [(url: URL, isImage: Bool)], text: String?, autoSend: Bool, onCopied: (() -> Void)? = nil) {
-        if let composer {
-            composer.importShare(files: files, text: text, autoSend: autoSend, onCopied: onCopied)
+        if let active = composer ?? externalComposer {
+            active.importShare(files: files, text: text, autoSend: autoSend, onCopied: onCopied)
             return
         }
         if files.isEmpty, let text, !text.isEmpty, !autoSend {

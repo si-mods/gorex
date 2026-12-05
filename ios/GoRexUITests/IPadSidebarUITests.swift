@@ -484,4 +484,92 @@ final class IPadSidebarUITests: XCTestCase {
         XCTAssertEqual(inboxButton.frame.midY, baselineInboxY, accuracy: 4, "Inbox button must stay anchored at bottom when keyboard opens")
         XCTAssertEqual(settingsButton.frame.midY, baselineSettingsY, accuracy: 4, "Settings button must stay anchored at bottom when keyboard opens")
     }
+
+    @MainActor
+    func testExternalComposerBelowTiledPanels() throws {
+        let app = XCUIApplication()
+        if let scheme = ProcessInfo.processInfo.environment["GOREX_TEST_SCHEME"], !scheme.isEmpty {
+            app.launchArguments += ["-scheme", scheme]
+        }
+        app.launchArguments += ["-composerMode", "YES"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        addUIInterruptionMonitor(withDescription: "system alerts") { alert in
+            for b in ["Don't Allow", "Allow", "OK"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notifAlert = springboard.alerts.firstMatch
+        if notifAlert.waitForExistence(timeout: 2) {
+            for b in ["Don’t Allow", "Don't Allow", "Allow"] where notifAlert.buttons[b].exists {
+                notifAlert.buttons[b].tap()
+                break
+            }
+        }
+
+        if app.windows.firstMatch.frame.height < 500 {
+            throw XCTSkip("External composer below tiled panels test is for regular×regular screens (iPad / unfolded Duo)")
+        }
+
+        let showButton = app.buttons["ipad-sidebar-show"]
+        if showButton.waitForExistence(timeout: 2) {
+            showButton.tap()
+        }
+        let expandButton = app.buttons["ipad-sidebar-expand"]
+        if expandButton.waitForExistence(timeout: 2) {
+            expandButton.tap()
+        }
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
+        if demo.waitForExistence(timeout: 6) {
+            demo.tap()
+        }
+
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
+            gorexProject.tap()
+        }
+        XCTAssertTrue(claudeRow.waitForExistence(timeout: 15), "Expected Claude Code tab in expanded sidebar")
+        claudeRow.tap()
+
+        // Collapse sidebar to compact rail so multi-pane split + external composer are cleanly framed.
+        let collapseButton = app.buttons["ipad-sidebar-collapse"]
+        if collapseButton.waitForExistence(timeout: 5) {
+            collapseButton.tap()
+        }
+
+        let composer = app.otherElements["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "Expected external ComposerBar on iPad")
+
+        let tiledPanes = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'ipad-tiled-pane-'"))
+        XCTAssertTrue(tiledPanes.firstMatch.waitForExistence(timeout: 10), "Expected tiled pane cards on iPad")
+
+        let composerFrame = composer.frame
+        XCTAssertGreaterThan(composerFrame.height, 40)
+        XCTAssertGreaterThan(composerFrame.width, 300)
+
+        let count = tiledPanes.count
+        XCTAssertGreaterThanOrEqual(count, 2, "Expected multi-pane split in Demo Claude Code tab")
+        for i in 0..<count {
+            let paneFrame = tiledPanes.element(boundBy: i).frame
+            XCTAssertLessThan(
+                paneFrame.maxY,
+                composerFrame.minY,
+                "Tiled pane \(i) (\(paneFrame)) must end strictly above external ComposerBar (\(composerFrame))"
+            )
+            XCTAssertFalse(
+                paneFrame.intersects(composerFrame),
+                "Tiled pane \(i) (\(paneFrame)) must not overlap external ComposerBar (\(composerFrame))"
+            )
+        }
+
+        attachAndSave("ipad-composer-below-split-panels")
+    }
 }

@@ -73,6 +73,9 @@ struct TerminalScreen: View {
     @State private var composerInset: CGFloat = TerminalView.composerMode
         ? (TerminalView.hasBar ? ComposerBar.baseInset - KeyBar.height : ComposerBar.baseInset)
         : 0
+    /// Live `TerminalView` of the focused pane, updated on first mount so the
+    /// iPad external `ComposerBar` binds on frame 0 without waiting for another redraw.
+    @State private var focusedTerminal: TerminalView?
     /// The ports the pane listens on, for the bar's button.
     @State private var ports: Ports?
     /// Whether the ports sheet shows.
@@ -159,7 +162,11 @@ struct TerminalScreen: View {
             if isIPadTiled {
                 let cellsByBlock = Dictionary(uniqueKeysWithValues: paneCellList.map { ($0.block, $0) })
                 let topInset = iPadHeaderTop + 48
-                let bottomPad = IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom)
+                let bottomPad = IPadPaneTile.canvasBottomPadding(
+                    bottomSafeArea: resolvedSafeAreaBottom,
+                    externalComposer: usesExternalComposer,
+                    composerRestingHeight: ComposerBar.baseHeight
+                )
                 let tileAll = canTileSimultaneously
                 let activeZoom = tileAll ? zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil } : nil
                 ForEach(pages) { pane in
@@ -305,7 +312,40 @@ struct TerminalScreen: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.trailing, pushedTrailingOverflow)
-                .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 10)
+                .padding(.bottom, max(0, (hasBar && !usesExternalComposer ? KeyBar.height : 0) + composerInset) + 10)
+            }
+            // On regular-width tiled screens (iPad, unfolded Duo, landscape iPhone),
+            // ComposerBar lives outside and below all tiled pane cards instead of inside
+            // the focused pane card.
+            .overlay {
+                if usesExternalComposer {
+                    let showsFallbackPaneBar = paneCount > 1 && !canTileSimultaneously
+                    let trailingReserve = pushedTrailingOverflow + (showsFallbackPaneBar ? composerTrailingReserve : 0)
+                    let bottomOffset = IPadPaneTile.externalComposerBottomOffset(bottomSafeArea: resolvedSafeAreaBottom)
+                    ExternalComposerRepresentable(
+                        terminal: activeExternalTerminal,
+                        placeholderKey: currentBlockPlaceholderKey,
+                        mic: mic,
+                        voice: voiceCapsule,
+                        dictating: said != nil,
+                        bottomOffset: bottomOffset,
+                        trailingReserve: trailingReserve,
+                        onClose: {
+                            if let t = activeExternalTerminal {
+                                t.setComposerEnabled(false)
+                            } else {
+                                UserDefaults.standard.set(false, forKey: ComposerBar.modeKey)
+                            }
+                        },
+                        onComposerHeight: { h in
+                            let reported = h + bottomOffset
+                            if composerInset != reported { composerInset = reported }
+                        },
+                        onHoldVoiceStart: { still in startHoldDictation(stillHolding: still) },
+                        onHoldVoiceFinish: { finishDictation() },
+                        onHoldVoiceCancel: { terminal?.stopDictating() }
+                    )
+                }
             }
             // The window's panes: inline beside KeyBar/ComposerBar on wide screens,
             // or a vertical trailing rail on narrow screens, claiming zero extra height.
@@ -566,6 +606,9 @@ struct TerminalScreen: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in terminal?.stopDictating() }
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect).merge(with: NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect))) { _ in hasBar = TerminalView.hasBar }
+            .onChange(of: composerMode) { _, on in
+                if !on, isIPadTiled, composerInset != 0 { composerInset = 0 }
+            }
             .onChange(of: phase) { _, p in
                 // Inactive, as under Control Center or an alert, keeps it.
                 if p == .background {
@@ -618,6 +661,27 @@ struct TerminalScreen: View {
         isIPadRegular
     }
 
+    /// Whether ComposerBar lives outside and below all tiled pane cards on regular-width
+    /// windows instead of inside the focused pane card.
+    private var usesExternalComposer: Bool {
+        isIPadTiled && composerMode
+    }
+
+    /// Live `TerminalView` for the currently focused pane, preferring the session's own
+    /// output view and falling back to `focusedTerminal` when matching the active session.
+    private var activeExternalTerminal: TerminalView? {
+        if let t = session?.output as? TerminalView { return t }
+        if let f = focusedTerminal, f.session === session { return f }
+        return nil
+    }
+
+    /// Key combining the focused block id and its title/program so the external
+    /// ComposerBar updates its placeholder whenever the focused pane or its program changes.
+    private var currentBlockPlaceholderKey: String {
+        let block = host.blocks[currentTarget.block]
+        return "\(currentTarget.block)|\(block?.title ?? "")|\(block?.program ?? "")"
+    }
+
     /// Whether multi-pane layouts render all panes simultaneously on this canvas.
     /// Always `true` on `regular × regular` (iPad / unfolded Duo); on `regular × compact`
     /// (large iPhone landscape), requires every pane to meet minimum readable dimensions.
@@ -626,7 +690,11 @@ struct TerminalScreen: View {
             rects: paneCellList.map(\.rect),
             in: pageSize,
             topInset: iPadHeaderTop + 48,
-            bottomPadding: IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom),
+            bottomPadding: IPadPaneTile.canvasBottomPadding(
+                bottomSafeArea: resolvedSafeAreaBottom,
+                externalComposer: usesExternalComposer,
+                composerRestingHeight: ComposerBar.baseHeight
+            ),
             compactHeight: isCompactHeight
         )
     }
@@ -725,13 +793,13 @@ struct TerminalScreen: View {
                     mic: mic,
                     voice: voiceCapsule,
                     dictating: said != nil && current,
-                    composerMode: composerMode && current,
+                    composerMode: usesExternalComposer ? false : (composerMode && current),
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
                     keyBarShift: effectiveKeyBarShift,
                     composerTrailingReserve: effectiveComposerReserve,
                     paneRailVisible: showsFallbackPaneBar && paneRailVisible,
-                    hideKeyBar: !current,
+                    hideKeyBar: !current || usesExternalComposer,
                     inTiledCard: true,
                     onPage: true,
                     current: current,
@@ -740,7 +808,10 @@ struct TerminalScreen: View {
                         if readyShare?.id == id { readyShare = nil }
                         ShareIntake.shared.finish(id: id)
                     },
-                    onComposerHeight: { h in if current, composerInset != h { composerInset = h } },
+                    onComposerHeight: { h in if current, !usesExternalComposer, composerInset != h { composerInset = h } },
+                    onCurrentTerminal: { term in
+                        if current, focusedTerminal !== term { focusedTerminal = term }
+                    },
                     onHoldVoiceStart: { still in if current { startHoldDictation(stillHolding: still) } },
                     onHoldVoiceFinish: { if current { finishDictation() } },
                     onHoldVoiceCancel: { if current { terminal?.stopDictating() } },
@@ -750,7 +821,7 @@ struct TerminalScreen: View {
                 .allowsHitTesting(current)
                 .padding(.horizontal, IPadPaneTile.innerPaddingHorizontal)
                 .padding(.top, IPadPaneTile.innerPaddingVertical)
-                .padding(.bottom, (hasBar || composerMode) ? 4 : IPadPaneTile.innerPaddingVertical)
+                .padding(.bottom, (hasBar && !usesExternalComposer) ? 4 : IPadPaneTile.innerPaddingVertical)
                 .opacity(rimSpec.contentOpacity)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: current)
 
@@ -985,8 +1056,8 @@ struct TerminalScreen: View {
                     maxHorizontalWidth: maxWidth
                 )
             }
-            .padding(.trailing, 10 + tiledCardHorizontalInset)
-            .padding(.bottom, ComposerBar.gap + max(0, (ComposerBar.baseHeight - PaneBar.height) / 2) + tiledCardBottomLift)
+            .padding(.trailing, usesExternalComposer ? (IPadPaneTile.outerPadding + pushedTrailingOverflow) : (10 + tiledCardHorizontalInset))
+            .padding(.bottom, (usesExternalComposer ? IPadPaneTile.externalComposerBottomOffset(bottomSafeArea: resolvedSafeAreaBottom) : (ComposerBar.gap + tiledCardBottomLift)) + max(0, (ComposerBar.baseHeight - PaneBar.height) / 2))
             .transition(.opacity.combined(with: .scale(scale: 0.94)))
         case .trailingRail:
             OwnBody {
@@ -1001,7 +1072,7 @@ struct TerminalScreen: View {
                 )
             }
             .padding(.trailing, paneRailTrailingPadding(sideBar: sideBar, rightInset: sideRightInset) + tiledCardHorizontalInset)
-            .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 12 + tiledCardBottomLift)
+            .padding(.bottom, max(0, (hasBar && !usesExternalComposer ? KeyBar.height : 0) + composerInset) + 12 + (usesExternalComposer ? 0 : tiledCardBottomLift))
             .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
     }
@@ -2470,6 +2541,8 @@ private struct TerminalRepresentable: UIViewRepresentable {
     var onDeliverShare: ((UUID) -> Void)? = nil
     /// Reports the compose bar's live height + gap so PaneBar sits above it.
     let onComposerHeight: (CGFloat) -> Void
+    /// Reports this pane's live `TerminalView` when it is the current pane.
+    var onCurrentTerminal: ((TerminalView) -> Void)? = nil
     /// Press-and-hold on the compose bar starts dictation and converts to text on release.
     let onHoldVoiceStart: (_ stillHolding: @escaping () -> Bool) -> Void
     let onHoldVoiceFinish: () -> Void
@@ -2491,6 +2564,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         /// as they run, so the ones first given stay right.
         var shown: ChangeGate<DictationShown>
         var lastDeliveredShareID: UUID?
+        weak var lastReportedTerminal: TerminalView?
 
         init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationShown) {
             self.mic = mic
@@ -2513,7 +2587,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
     /// The view lands without the keyboard, and on a phone with its key
     /// bar: a tap gives it the keyboard, as one does in the terminal.
     func makeUIView(context: Context) -> TerminalHost {
-        let host = TerminalHost(TerminalView(session: session))
+        let host = TerminalHost(TerminalView(session: session), inlineComposer: composerMode)
         for (sub, container) in [(context.coordinator.mic.view!, host.micTarget),
                                  (context.coordinator.voice.view!, host.voiceTarget)] {
             sub.frame = container.bounds
@@ -2553,8 +2627,16 @@ private struct TerminalRepresentable: UIViewRepresentable {
         // the keys at once.
         let arrived = current && !v.current
         v.current = current
-        if !current, v.terminal.keyboardUp { _ = v.terminal.resignFirstResponder() }
+        if !current, v.hasOwnKeyboard { _ = v.terminal.resignFirstResponder() }
         if arrived, GCKeyboard.coalesced != nil { _ = v.terminal.becomeFirstResponder() }
+        if current, context.coordinator.lastReportedTerminal !== v.terminal {
+            context.coordinator.lastReportedTerminal = v.terminal
+            let term = v.terminal
+            let report = onCurrentTerminal
+            Task { @MainActor in report?(term) }
+        } else if !current {
+            context.coordinator.lastReportedTerminal = nil
+        }
         v.onComposerHeight = onComposerHeight
         v.onHoldVoiceStart = onHoldVoiceStart
         v.onHoldVoiceFinish = onHoldVoiceFinish
@@ -2584,6 +2666,143 @@ private struct TerminalRepresentable: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ v: TerminalHost, coordinator: Coordinator) { v.terminal.close() }
+}
+
+/// Transparent passthrough host that pins a single `ComposerBar` below all
+/// tiled pane cards on regular-width screens (iPad, unfolded Duo, landscape iPhone)
+/// while still tracking `keyboardLayoutGuide` when a soft keyboard rises.
+private final class ExternalComposerHost: UIView {
+    let composer: ComposerBar
+    private var trailingConstraint: NSLayoutConstraint!
+    private var bottomConstraint: NSLayoutConstraint!
+
+    var trailingReserve: CGFloat = 0 {
+        didSet {
+            guard trailingReserve != oldValue else { return }
+            trailingConstraint.constant = -(IPadPaneTile.outerPadding + trailingReserve)
+        }
+    }
+
+    var bottomOffset: CGFloat = IPadPaneTile.externalComposerBottomGap {
+        didSet {
+            guard bottomOffset != oldValue else { return }
+            bottomConstraint.constant = -bottomOffset
+        }
+    }
+
+    init(terminal: TerminalView?, bottomOffset: CGFloat, trailingReserve: CGFloat) {
+        composer = ComposerBar(terminal: nil)
+        self.bottomOffset = bottomOffset
+        self.trailingReserve = trailingReserve
+        super.init(frame: .zero)
+        composer.attach(to: terminal)
+        backgroundColor = .clear
+        composer.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(composer)
+        trailingConstraint = composer.trailingAnchor.constraint(
+            equalTo: trailingAnchor,
+            constant: -(IPadPaneTile.outerPadding + trailingReserve)
+        )
+        bottomConstraint = composer.bottomAnchor.constraint(
+            equalTo: keyboardLayoutGuide.topAnchor,
+            constant: -bottomOffset
+        )
+        NSLayoutConstraint.activate([
+            composer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: IPadPaneTile.outerPadding),
+            trailingConstraint,
+            bottomConstraint,
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        composer.frame.contains(point)
+    }
+}
+
+private struct ExternalComposerRepresentable: UIViewRepresentable {
+    let terminal: TerminalView?
+    let placeholderKey: String
+    let mic: Mic
+    let voice: VoiceCapsule
+    let dictating: Bool
+    let bottomOffset: CGFloat
+    let trailingReserve: CGFloat
+    let onClose: () -> Void
+    let onComposerHeight: (CGFloat) -> Void
+    let onHoldVoiceStart: (_ stillHolding: @escaping () -> Bool) -> Void
+    let onHoldVoiceFinish: () -> Void
+    let onHoldVoiceCancel: () -> Void
+
+    final class Coordinator {
+        let mic: UIHostingController<Mic>
+        let voice: UIHostingController<VoiceCapsule>
+        var shown: ChangeGate<DictationShown>
+        var lastPlaceholderKey = ""
+
+        init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationShown) {
+            self.mic = mic
+            self.voice = voice
+            self.shown = ChangeGate(shown)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        let m = UIHostingController(rootView: mic)
+        m.safeAreaRegions = []
+        m.view.backgroundColor = .clear
+        let v = UIHostingController(rootView: voice)
+        v.safeAreaRegions = []
+        v.view.backgroundColor = .clear
+        return Coordinator(mic: m, voice: v, shown: DictationShown(said: voice.said, busy: voice.busy, composerMode: true))
+    }
+
+    func makeUIView(context: Context) -> ExternalComposerHost {
+        let host = ExternalComposerHost(
+            terminal: terminal,
+            bottomOffset: bottomOffset,
+            trailingReserve: trailingReserve
+        )
+        for (sub, container) in [(context.coordinator.mic.view!, host.composer.micHolder),
+                                 (context.coordinator.voice.view!, host.composer.voiceHolder)] {
+            sub.frame = container.bounds
+            sub.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            container.addSubview(sub)
+        }
+        host.composer.attach(to: terminal)
+        updateUIView(host, context: context)
+        let report = onComposerHeight
+        Task { @MainActor in report(ComposerBar.baseHeight) }
+        return host
+    }
+
+    func updateUIView(_ host: ExternalComposerHost, context: Context) {
+        host.bottomOffset = bottomOffset
+        host.trailingReserve = trailingReserve
+        host.composer.attach(to: terminal)
+        if context.coordinator.lastPlaceholderKey != placeholderKey {
+            context.coordinator.lastPlaceholderKey = placeholderKey
+            host.composer.updatePlaceholder()
+        }
+        host.composer.onClose = onClose
+        host.composer.onHeightChange = { h in
+            let report = onComposerHeight
+            Task { @MainActor in report(h) }
+        }
+        host.composer.onHoldVoiceStart = onHoldVoiceStart
+        host.composer.onHoldVoiceFinish = onHoldVoiceFinish
+        host.composer.onHoldVoiceCancel = onHoldVoiceCancel
+        if context.coordinator.shown.update(DictationShown(said: voice.said, busy: voice.busy, composerMode: true)) {
+            context.coordinator.mic.rootView = mic
+            context.coordinator.voice.rootView = voice
+        }
+        host.composer.setVoice(active: dictating)
+    }
+
+    static func dismantleUIView(_ host: ExternalComposerHost, coordinator: Coordinator) {
+        host.composer.attach(to: nil)
+    }
 }
 
 extension View {
