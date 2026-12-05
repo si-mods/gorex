@@ -776,13 +776,8 @@ struct TerminalScreen: View {
         isIPadTiled && composerMode
     }
 
-    /// Live `TerminalView` for the currently focused pane, preferring the session's own
-    /// output view and falling back to `focusedTerminal` when matching the active session.
-    private var activeExternalTerminal: TerminalView? {
-        if let t = session?.output as? TerminalView { return t }
-        if let f = focusedTerminal, f.session === session { return f }
-        return nil
-    }
+    /// Live `TerminalView` for the currently focused pane.
+    private var activeExternalTerminal: TerminalView? { terminal }
 
     /// Key combining the focused block id and its title/program so the external
     /// ComposerBar updates its placeholder whenever the focused pane or its program changes.
@@ -1433,8 +1428,13 @@ struct TerminalScreen: View {
         }
     }
 
-    /// The terminal showing the session.
-    private var terminal: TerminalView? { session?.output as? TerminalView }
+    /// The terminal showing the active session, preferring the session's own
+    /// output view and falling back to `focusedTerminal` when matching the active session.
+    private var terminal: TerminalView? {
+        if let t = session?.output as? TerminalView { return t }
+        if let f = focusedTerminal, f.session === session { return f }
+        return nil
+    }
 
     /// The session of the window open, as the host has it.
     private var hostSession: Host.Session? {
@@ -2746,14 +2746,6 @@ private struct TitledGalleryCover: ViewModifier {
     }
 }
 
-/// What the mic and the voice capsule in the key bar show of the screen's
-/// state: their views are given again only when it changes.
-private struct DictationShown: Equatable {
-    let said: Dictation.Said?
-    let busy: Bool
-    let composerMode: Bool
-}
-
 private struct TerminalRepresentable: UIViewRepresentable {
     let session: TerminalSession
     let newTab: () -> Void
@@ -2808,14 +2800,13 @@ private struct TerminalRepresentable: UIViewRepresentable {
         let voice: UIHostingController<VoiceCapsule>
         /// What the two were last given to show. Each update of the screen,
         /// as a frame of a two-finger drag, makes them again; given again
-        /// only on a change, they do not lay out for nothing. Their
-        /// closures and bindings reach the screen's state, which they read
-        /// as they run, so the ones first given stay right.
-        var shown: ChangeGate<DictationShown>
+        /// only on a change, they do not lay out for nothing. Tracking the
+        /// terminal's identity ensures closures stay bound to the live pane.
+        var shown: ChangeGate<DictationHostState>
         var lastDeliveredShareID: UUID?
         weak var lastReportedTerminal: TerminalView?
 
-        init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationShown) {
+        init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationHostState) {
             self.mic = mic
             self.voice = voice
             self.shown = ChangeGate(shown)
@@ -2830,7 +2821,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         let v = UIHostingController(rootView: voice)
         v.safeAreaRegions = []
         v.view.backgroundColor = .clear
-        return Coordinator(mic: m, voice: v, shown: DictationShown(said: voice.said, busy: voice.busy, composerMode: composerMode))
+        return Coordinator(mic: m, voice: v, shown: DictationHostState(said: voice.said, busy: voice.busy, composerMode: composerMode, terminalID: nil))
     }
 
     /// The view lands without the keyboard, and on a phone with its key
@@ -2898,7 +2889,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         v.onPaneDrag = onPaneDrag
         v.canSwipe = canSwipe
         v.setBottomEdgeColor(UIColor(cgColor: (session.background ?? .black).cgColor))
-        if context.coordinator.shown.update(DictationShown(said: voice.said, busy: voice.busy, composerMode: composerMode)) {
+        if context.coordinator.shown.update(DictationHostState(said: voice.said, busy: voice.busy, composerMode: composerMode, terminalID: ObjectIdentifier(v.terminal))) {
             context.coordinator.mic.rootView = mic
             context.coordinator.voice.rootView = voice
         }
@@ -3038,10 +3029,10 @@ private struct ExternalComposerRepresentable: UIViewRepresentable {
     final class Coordinator {
         let mic: UIHostingController<Mic>
         let voice: UIHostingController<VoiceCapsule>
-        var shown: ChangeGate<DictationShown>
+        var shown: ChangeGate<DictationHostState>
         var lastPlaceholderKey = ""
 
-        init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationShown) {
+        init(mic: UIHostingController<Mic>, voice: UIHostingController<VoiceCapsule>, shown: DictationHostState) {
             self.mic = mic
             self.voice = voice
             self.shown = ChangeGate(shown)
@@ -3055,7 +3046,16 @@ private struct ExternalComposerRepresentable: UIViewRepresentable {
         let v = UIHostingController(rootView: voice)
         v.safeAreaRegions = []
         v.view.backgroundColor = .clear
-        return Coordinator(mic: m, voice: v, shown: DictationShown(said: voice.said, busy: voice.busy, composerMode: true))
+        return Coordinator(
+            mic: m,
+            voice: v,
+            shown: DictationHostState(
+                said: voice.said,
+                busy: voice.busy,
+                composerMode: true,
+                terminalID: terminal.map(ObjectIdentifier.init)
+            )
+        )
     }
 
     func makeUIView(context: Context) -> ExternalComposerHost {
@@ -3095,7 +3095,12 @@ private struct ExternalComposerRepresentable: UIViewRepresentable {
         host.composer.onHoldVoiceStart = onHoldVoiceStart
         host.composer.onHoldVoiceFinish = onHoldVoiceFinish
         host.composer.onHoldVoiceCancel = onHoldVoiceCancel
-        if context.coordinator.shown.update(DictationShown(said: voice.said, busy: voice.busy, composerMode: true)) {
+        if context.coordinator.shown.update(DictationHostState(
+            said: voice.said,
+            busy: voice.busy,
+            composerMode: true,
+            terminalID: terminal.map(ObjectIdentifier.init)
+        )) {
             context.coordinator.mic.rootView = mic
             context.coordinator.voice.rootView = voice
         }
