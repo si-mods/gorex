@@ -574,6 +574,14 @@ final class IPadSidebarUITests: XCTestCase {
 
         attachAndSave("ipad-composer-below-split-panels")
 
+        // Tapping the focused terminal view on iPad must not automatically raise the software keyboard.
+        XCTAssertFalse(app.keyboards.element.exists, "Expected software keyboard to start dismissed")
+        tiledPanes.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertFalse(
+            app.keyboards.element.waitForExistence(timeout: 2),
+            "Tapping the terminal view on iPad must not automatically raise the software keyboard"
+        )
+
         // Tap the compose field to raise the iPad software keyboard and verify every
         // tiled pane keeps its exact resting frame (no panel resize or PTY redraw,
         // matching iPhone's transform-only TerminalView.slide).

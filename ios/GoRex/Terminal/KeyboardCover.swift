@@ -18,4 +18,13 @@ enum KeyboardCover {
         guard end.minY < screen.maxY - 1 else { return 0 }
         return max(0, hostMaxY - (convertedMinY - extraAboveKeyboard))
     }
+
+    /// Whether a plain tap on `TerminalView` should call `becomeFirstResponder()`
+    /// to claim keyboard focus. On iPad without a hardware keyboard, tapping the
+    /// terminal must not automatically pop up the software keyboard (users tap the
+    /// composer field instead); with a hardware keyboard attached, claiming focus
+    /// routes keystrokes without raising a software keyboard.
+    static func shouldBecomeFirstResponderOnTap(isPad: Bool, hasHardwareKeyboard: Bool) -> Bool {
+        !isPad || hasHardwareKeyboard
+    }
 }

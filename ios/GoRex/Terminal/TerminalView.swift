@@ -647,9 +647,17 @@ final class TerminalView: UIView, TerminalOutput {
         return !showsSelection && !selectionGesture.active && !pinching
     }
 
+    private static var shouldBecomeFirstResponderOnTap: Bool {
+        KeyboardCover.shouldBecomeFirstResponderOnTap(
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            hasHardwareKeyboard: GCKeyboard.coalesced != nil
+        )
+    }
+
     /// A tap that clears no selection opens the link under it (even when a
     /// TUI captures the mouse, matching Cmd/Ctrl+click on desktop/web), else
-    /// forwards the click to a mouse-capturing program and shows the keyboard.
+    /// forwards the click to a mouse-capturing program and shows the keyboard
+    /// (except on iPad without a hardware keyboard).
     /// A tap on a link leaves the keyboard as it is: the link may open a
     /// preview that takes it away, and gives it back as it closes.
     @objc private func tap(_ g: UITapGestureRecognizer) {
@@ -673,7 +681,9 @@ final class TerminalView: UIView, TerminalOutput {
                             if let s = self.surface, ghostty_surface_mouse_captured(s) {
                                 self.click(at: p)
                             }
-                            if !self.keyboardUp { self.becomeFirstResponder() }
+                            if !self.keyboardUp, Self.shouldBecomeFirstResponderOnTap {
+                                self.becomeFirstResponder()
+                            }
                         }
                         if let link = FileLink.tappedLink(rows: rows, row: tapRow, column: tapCol, columns: columns) {
                             self.typingBeforeLink = typing
@@ -704,7 +714,9 @@ final class TerminalView: UIView, TerminalOutput {
         if let s = surface, ghostty_surface_mouse_captured(s) {
             click(at: p)
         }
-        if !keyboardUp { becomeFirstResponder() }
+        if !keyboardUp, Self.shouldBecomeFirstResponderOnTap {
+            becomeFirstResponder()
+        }
     }
 
     /// A left click at a point, as a mouse makes it, plain unless keys are

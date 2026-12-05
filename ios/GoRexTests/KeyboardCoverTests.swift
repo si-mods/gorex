@@ -75,4 +75,23 @@ nonisolated final class KeyboardCoverTests: XCTestCase {
             0
         )
     }
+
+    @MainActor func testShouldBecomeFirstResponderOnTap() {
+        XCTAssertFalse(
+            KeyboardCover.shouldBecomeFirstResponderOnTap(isPad: true, hasHardwareKeyboard: false),
+            "Tapping the terminal view on iPad without a hardware keyboard must not auto-raise the software keyboard"
+        )
+        XCTAssertTrue(
+            KeyboardCover.shouldBecomeFirstResponderOnTap(isPad: true, hasHardwareKeyboard: true),
+            "Tapping the terminal view on iPad with a hardware keyboard should claim focus"
+        )
+        XCTAssertTrue(
+            KeyboardCover.shouldBecomeFirstResponderOnTap(isPad: false, hasHardwareKeyboard: false),
+            "Tapping the terminal view on iPhone should still raise the keyboard"
+        )
+        XCTAssertTrue(
+            KeyboardCover.shouldBecomeFirstResponderOnTap(isPad: false, hasHardwareKeyboard: true),
+            "Tapping the terminal view on iPhone with a hardware keyboard should claim focus"
+        )
+    }
 }
