@@ -73,10 +73,17 @@ func settingsInvalidate() {
 	settingsUI.rev.Set(settingsUI.rev.Peek() + 1)
 }
 
+var activeSettingsFieldValue *string
+
 // settingsTextField builds a textField backed by a signal that runs onChange
-// whenever the user edits the text.
+// whenever the user edits the text, preserving focus across ui.Dynamic rebuilds.
 func settingsTextField(k *colors, value *string, size fieldSize, onChange func()) *ui.TextInputElement {
-	in := ui.TextInputBase(stringSig(value, onChange))
+	in := ui.TextInputBase(stringSig(value, func() {
+		activeSettingsFieldValue = value
+		if onChange != nil {
+			onChange()
+		}
+	}))
 	in.Style(ui.Style{
 		TextColor:        k.text,
 		SelectionColor:   k.accent.Alpha(0.3),
@@ -84,6 +91,16 @@ func settingsTextField(k *colors, value *string, size fieldSize, onChange func()
 		CaretWidth:       1.5,
 		Radius:           k.radius(radiusS),
 		PlaceholderColor: k.textMuted.Alpha(0.72),
+	})
+	if activeSettingsFieldValue == value {
+		in.AutoFocus()
+	}
+	in.OnFocus(func(on bool) {
+		if on {
+			activeSettingsFieldValue = value
+		} else if activeSettingsFieldValue == value {
+			activeSettingsFieldValue = nil
+		}
 	})
 	applyFieldChrome(in.Element, k, in.Focused())
 	switch size {

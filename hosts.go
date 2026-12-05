@@ -569,6 +569,11 @@ func (a *App) hostRedraw() func(func()) {
 			mygo.RunOnMain(func() {
 				fn()
 				st.redraw()
+				if w := settingsUI.win; w != nil {
+					w.Update(func() { settingsInvalidate() })
+				} else {
+					settingsInvalidate()
+				}
 			})
 		}
 	}
@@ -589,6 +594,8 @@ func (a *App) hostRedraw() func(func()) {
 			})
 		default:
 			a.post(fn)
+			a.invalidate()
+			settingsInvalidate()
 		}
 	}
 }
@@ -898,6 +905,8 @@ func (a *App) addHost(s savedHost) *hostConn {
 	a.syncHosts()
 	a.saveHosts()
 	a.startHost(h)
+	a.invalidate()
+	settingsInvalidate()
 	return h
 }
 
@@ -946,6 +955,8 @@ func (a *App) removeHost(h *hostConn) {
 		saveSettings()
 	}
 	a.syncHosts()
+	a.invalidate()
+	settingsInvalidate()
 	h.close()
 	if rex.IsSSHAddress(h.Address) {
 		rex.CloseSSHHost(h.Address)
