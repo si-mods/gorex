@@ -47,20 +47,23 @@ func teleportBlocked(p *Pane) string {
 }
 
 // teleportAgentCap returns the target capability required for pane p's
-// running coding agent, or "" when base CapabilityTeleport suffices.
+// running program, or "" when base CapabilityTeleport suffices.
 func teleportAgentCap(p *Pane) string {
 	if p.info.Idle {
 		return ""
 	}
 	switch strings.ToLower(p.info.Program) {
+	case "claude", "omp":
+		return ""
 	case "agy":
 		return rex.CapabilityTeleportAgy
 	case "pi":
 		return rex.CapabilityTeleportPi
 	case "codex":
 		return rex.CapabilityTeleportCodex
+	default:
+		return rex.CapabilityTeleportResume
 	}
-	return ""
 }
 
 // teleportTargets are the hosts pane p may teleport to: this machine
