@@ -308,10 +308,9 @@ struct DeveloperModeSummary: Equatable {
     let tone: Tone
     let primaryText: String
     let secondaryText: String?
-    /// Compact badge text for the iPhone home header row (Option C):
-    /// e.g. "1/5" + "· 30m", "1/5" + "offline", "5" + "· 12ms", or "0".
-    let compactPrimaryText: String
-    let compactSecondaryText: String?
+    /// Minimal badge text for the iPhone home header row without host counts:
+    /// e.g. "30m", "offline", "12ms", or nil (status dot + chevron only).
+    let compactText: String?
     let hasActiveTimer: Bool
 
     static func formatDuration(_ seconds: TimeInterval) -> String {
@@ -338,12 +337,10 @@ struct DeveloperModeSummary: Equatable {
                 tone: .idle,
                 primaryText: "No hosts",
                 secondaryText: nil,
-                compactPrimaryText: "0",
-                compactSecondaryText: nil,
+                compactText: nil,
                 hasActiveTimer: false
             )
         }
-        let total = hosts.count
         var ready = 0
         var reconnecting = 0
         var offline = 0
@@ -371,26 +368,22 @@ struct DeveloperModeSummary: Equatable {
             var parts = [formatDuration(maxReconnectElapsed)]
             if ready > 0 { parts.append("+\(ready) ready") }
             if offline > 0 { parts.append("+\(offline) offline") }
-            let count = total > 1 ? "\(reconnecting)/\(total)" : "\(reconnecting)"
             return DeveloperModeSummary(
                 tone: .reconnecting,
                 primaryText: "\(reconnecting) reconnecting",
                 secondaryText: parts.joined(separator: " "),
-                compactPrimaryText: count,
-                compactSecondaryText: "· \(formatCompactDuration(maxReconnectElapsed))",
+                compactText: formatCompactDuration(maxReconnectElapsed),
                 hasActiveTimer: true
             )
         }
 
         if offline > 0 {
             let secondary = ready > 0 ? "+\(ready) ready" : nil
-            let count = total > 1 ? "\(offline)/\(total)" : "\(offline)"
             return DeveloperModeSummary(
                 tone: .offline,
                 primaryText: "\(offline) offline",
                 secondaryText: secondary,
-                compactPrimaryText: count,
-                compactSecondaryText: "offline",
+                compactText: "offline",
                 hasActiveTimer: false
             )
         }
@@ -400,8 +393,7 @@ struct DeveloperModeSummary: Equatable {
             tone: .ready,
             primaryText: "\(ready) ready",
             secondaryText: secondary,
-            compactPrimaryText: "\(ready)",
-            compactSecondaryText: maxPingMs.map { "· \($0)ms" },
+            compactText: maxPingMs.map { "\($0)ms" },
             hasActiveTimer: false
         )
     }
