@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.3
+
+### Features & Upgrades
+
+* **desktop:** rebase `si-mods/mygo` onto latest upstream MyGo 1.0 (`a888632e`) and migrate GoRex to typed style attributes
+
+### Bug Fixes
+
+* **desktop:** decouple active panes (`panesRev`) from sidebar, title bar, and overlay updates (`rev`) so background tabs, remote host polls, status badges, and toasts never unmount or full-redraw `terminal.View`
+* **desktop:** preserve input focus across rebuilds in `settingsTextField` and refresh Settings > Remote Hosts live on host add, remove, and connection state changes
+
 ## 1.0.0-beta.2
 
 ### Bug Fixes
