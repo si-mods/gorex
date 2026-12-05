@@ -1318,10 +1318,6 @@ func (a *App) errorBanner(k *colors) {
 		}
 		banner.Children(func() {
 			panel := toastShadow(ui.Row().Style(ui.Style{Gap: 10, Padding: style.Pad(8, 10, 8, 14), Radius: k.radius(radiusL), Background: k.panel, BorderWidth: k.borderW(), BorderColor: k.panelBorder}), k).Style(ui.Style{Align: style.Center})
-			if top := panel.Bounds().Y; top != a.bannerTop {
-				a.bannerTop = top
-				a.invalidate()
-			}
 			panel.Children(func() {
 				dot := k.danger
 				if n != nil && (n.wait || n.info) {

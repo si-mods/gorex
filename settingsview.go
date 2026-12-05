@@ -972,6 +972,7 @@ func (a *App) saveSettingsJSON() {
 	next, ok := decodeSettings([]byte(text))
 	if !ok {
 		j.invalid = true
+		settingsInvalidate()
 		return
 	}
 	j.invalid = false
@@ -986,6 +987,7 @@ func (a *App) saveSettingsJSON() {
 		a.st.applySettingsFile(next)
 	}
 	j.saved, j.conflict, j.savedAt = j.st.Buffer.Version(), false, time.Now()
+	settingsInvalidate()
 }
 
 // revertSettingsJSON reads the file into the editor's buffer and clears
@@ -997,6 +999,7 @@ func (a *App) revertSettingsJSON() {
 	}
 	j.st.Buffer.Set(settingsFileText())
 	j.saved, j.conflict, j.invalid, j.savedAt = j.st.Buffer.Version(), false, false, time.Time{}
+	settingsInvalidate()
 }
 
 // jsonSettings is the settings.json page: a bar over a code editor of the
@@ -1022,6 +1025,7 @@ func (a *App) jsonSettings(k *colors) {
 				status = locales.SettingsJSONUnsaved()
 			case !j.savedAt.IsZero() && time.Since(j.savedAt) < 2*time.Second:
 				status = locales.SettingsJSONSaved()
+				ui.Current().After(2*time.Second-time.Since(j.savedAt)+20*time.Millisecond, settingsInvalidate)
 			}
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if status != "" {
@@ -1038,7 +1042,13 @@ func (a *App) jsonSettings(k *colors) {
 			})
 		})
 		ui.Box().Style(ui.Style{Height: 0.5, NoShrink: true, Background: k.tabSep})
-		editor.View(j.st).Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0), Width: mygostyle.Fill, Height: mygostyle.Fill})
+		// Use a fresh editor.State sharing j.st.Buffer on each mount so
+		// ui.Dynamic's deferred OnCleanup from the previous mount cannot
+		// clobber the newly mounted editor's root/rows.
+		editor.View(&editor.State{
+			Buffer: j.st.Buffer,
+			Label:  locales.SettingsJSON(),
+		}).Style(ui.Style{Grow: 1, MinHeight: mygostyle.Px(0), Width: mygostyle.Fill, Height: mygostyle.Fill})
 	})
 }
 

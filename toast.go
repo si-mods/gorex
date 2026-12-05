@@ -103,7 +103,13 @@ func settingsToastError(text string) {
 }
 
 // toasts shows the window's toast, above the banner while that shows.
-func (a *App) toasts(k *colors) { a.toast.build(k, a.bannerTop) }
+func (a *App) toasts(k *colors) {
+	offset := float32(0)
+	if a.err != "" || a.errMsg != nil || a.note() != nil {
+		offset = 48
+	}
+	a.toast.build(k, offset)
+}
 
 // build shows the slot's toast: the one asked for since the last frame,
 // in place of the one there. It sits at the bottom centre, as the banner,
@@ -126,11 +132,7 @@ func (s *toastSlot) build(k *colors, bannerTop float32) {
 		})
 	}
 	ui.ToastViewportBase(func(viewport ui.Element) {
-		bottom := float32(bannerBottom)
-		if bannerTop > 0 {
-			h := c.Size().Peek().Height
-			bottom = h - bannerTop + 8
-		}
+		bottom := float32(bannerBottom) + bannerTop
 		// Auto top/horizontal margins pin the viewport to the bottom center
 		// and shrink-wrap it to the toast pill so it never intercepts clicks
 		// on the title bar or pane header buttons.

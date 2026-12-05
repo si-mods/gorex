@@ -65,7 +65,24 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 	default:
 		h, padX, gap, searchIconSize, clearBtnSize, clearIconSize = 28, 10, 6, 13, 18, 10
 	}
-	box = ui.Row().Style(ui.Style{Height: s.Px(h), Padding: s.Pad(0, padX), Gap: gap, Align: s.Center, Radius: k.capsule(h)})
+	focused := ui.NewSignal(activeSearchValue == value)
+	box = ui.Row().Style(func() ui.Style {
+		st := ui.Style{
+			Height:      s.Px(h),
+			Padding:     s.Pad(0, padX),
+			Gap:         gap,
+			Align:       s.Center,
+			Radius:      k.capsule(h),
+			Background:  k.field,
+			BorderWidth: k.borderW(),
+			BorderColor: k.fieldBorder,
+		}
+		if focused.Get() {
+			st.BorderColor = k.accent
+			st.Shadow = s.Shadow{Spread: 3, Color: k.accent.Alpha(0.35)}
+		}
+		return st
+	})
 	box.Children(func() {
 		glyphIcon("search", searchIconSize, k.iconMuted).Style(ui.Style{NoShrink: true})
 		var sig *ui.Signal[string]
@@ -92,6 +109,7 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 			in.AutoFocus()
 		}
 		in.OnFocus(func(on bool) {
+			focused.Set(on)
 			if on {
 				activeSearchValue = value
 			} else if activeSearchValue == value {
@@ -110,7 +128,7 @@ func searchField(k *colors, value *string, size fieldSize, onClear func()) (box 
 		}
 	})
 	box.OnClick(func() { in.Focus() })
-	applyFieldChrome(box, k, in.Focused())
+	fieldBevelShadow(box, k)
 	return box, in
 }
 
