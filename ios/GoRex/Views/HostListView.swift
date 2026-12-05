@@ -419,6 +419,7 @@ struct HostListView: View {
                         description: Text("Choose a tab in the list.")
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.trailing, pushedTrailingOverflow)
                     .background { Color.page.ignoresSafeArea() }
                     .toolbar {
                         if let toggle {
