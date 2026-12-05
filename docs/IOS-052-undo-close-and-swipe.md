@@ -37,7 +37,7 @@ Status: built.
 
 - Because `IPadSidebar` and `HostSection` use `ScrollView` + `LazyVStack` (not `List`), `TabSwipeRow` provides a horizontal-only `DragGesture` that yields to vertical scrolling:
   - Swiping left snaps open (`92 pt`) and slides in two translucent iOS 26 Liquid Glass circular icons from the trailing edge (`GlassEffectContainer(spacing: 8)`): blue `Rename` (`.glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)`, 36 pt) beside red `Close` (`.glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .circle)`, 36 pt), traveling right behind the row without ever overlapping under the sliding pill.
-  - Dragging further rubber-bands past `92 pt` and snaps open rather than auto-deleting; tapping the red `Close` button presents a `Close Tab` confirmation dialog before closing.
+  - Full left swipe (past 55% of row width) morphs the red `Close` circle into a red Liquid Glass capsule with haptic feedback and closes the tab immediately on release, backed by the top-of-screen Undo Close toast. Tapping the red `Close` circle also closes immediately with Undo Close.
   - Parent views bind `openID: String?` so only one row stays open at a time.
 
 ### Close Session Confirmation

@@ -44,7 +44,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @FocusState private var searchFocused: Bool
     @State private var opening: Set<String> = []
     @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
-    @State private var closingTab: (host: Host, session: Host.Session, window: SessionView.Window, title: String)?
     @State private var renameText = ""
     @State private var openSwipeRowID: String?
     @State private var configuringLaunchers: LauncherConfigTarget?
@@ -87,13 +86,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     }
                 }
             }
-        }
-        .confirmationDialog("Close Tab", isPresented: Binding { closingTab != nil } set: { if !$0 { closingTab = nil } }, presenting: closingTab) { target in
-            Button("Close Tab", role: .destructive) {
-                closeTab(host: target.host, session: target.session, window: target.window, title: target.title)
-            }
-        } message: { target in
-            Text("Close \"\(target.title)\"?")
         }
         .sheet(item: $configuringLaunchers) { target in
             ProjectLaunchersSheet(host: target.host, sessionID: target.session.id, projectName: target.session.label) { why in
@@ -748,7 +740,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                 renamingTab = (host, session.id, window.window_id, title)
             },
             onClose: {
-                closingTab = (host, session, window, title)
+                closeTab(host: host, session: session, window: window, title: title)
             }
         ) {
             HStack(spacing: 9) {
