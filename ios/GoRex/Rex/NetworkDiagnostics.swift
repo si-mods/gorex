@@ -240,6 +240,62 @@ final class NetworkDiagnostics {
     }
 }
 
+/// Built-in Tailscale status row for the Network Diagnostics card and report
+/// (docs/IOS-049-tailnet-diagnostics.md).
+struct TailnetDiagnosticRow: Equatable {
+    let tone: DeveloperModeSummary.Tone
+    let subtitle: String
+    let metric: String?
+
+    var reportLine: String {
+        if let metric, !metric.isEmpty {
+            return "Built-in Tailscale: \(subtitle) (\(metric))"
+        }
+        return "Built-in Tailscale: \(subtitle)"
+    }
+
+    static func compute(
+        enabled: Bool,
+        state: String,
+        signingIn: Bool,
+        hasAuthURL: Bool,
+        loginSheetOpen: Bool,
+        ip: String?,
+        tailnetName: String?,
+        failure: String?
+    ) -> TailnetDiagnosticRow? {
+        guard enabled || state != "Stopped" || (failure?.isEmpty == false) else { return nil }
+        if let failure, !failure.isEmpty {
+            return TailnetDiagnosticRow(tone: .offline, subtitle: failure, metric: "error")
+        }
+        switch state {
+        case "Running":
+            let parts = [ip, tailnetName].compactMap { $0?.isEmpty == false ? $0 : nil }
+            let detail = parts.isEmpty ? "Running" : parts.joined(separator: " · ")
+            return TailnetDiagnosticRow(tone: .ready, subtitle: detail, metric: "running")
+        case "Starting":
+            return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Starting engine…", metric: "starting")
+        case "NeedsLogin":
+            if loginSheetOpen {
+                return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Sign-in sheet open…", metric: "signing in")
+            }
+            if signingIn && !hasAuthURL {
+                return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Requesting sign-in URL…", metric: "signing in")
+            }
+            if hasAuthURL {
+                return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Waiting for sign-in", metric: "sign in")
+            }
+            return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Not signed in", metric: "sign in")
+        case "NeedsMachineAuth":
+            return TailnetDiagnosticRow(tone: .reconnecting, subtitle: "Awaiting admin approval", metric: "approval")
+        case "Stopped":
+            return TailnetDiagnosticRow(tone: .idle, subtitle: "Stopped", metric: "stopped")
+        default:
+            return TailnetDiagnosticRow(tone: .reconnecting, subtitle: state, metric: state.lowercased())
+        }
+    }
+}
+
 /// Pure summary & report helpers for the Developer Mode overlay.
 struct DeveloperModeSummary: Equatable {
     enum Tone: Equatable {
@@ -324,6 +380,7 @@ struct DeveloperModeSummary: Equatable {
         networkLine: String,
         hosts: [Host],
         entries: [ConnectionLog.Entry],
+        tailnet: TailnetDiagnosticRow? = nil,
         now: Date = .now
     ) -> String {
         var lines: [String] = []
@@ -332,6 +389,9 @@ struct DeveloperModeSummary: Equatable {
         lines.append("")
         lines.append("Network")
         lines.append(networkLine)
+        if let tailnet {
+            lines.append(tailnet.reportLine)
+        }
         lines.append("")
         lines.append("Hosts (\(hosts.count))")
         for h in hosts {

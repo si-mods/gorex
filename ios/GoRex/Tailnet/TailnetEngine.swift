@@ -49,6 +49,8 @@ final class TailnetEngine {
     private(set) var renameFailure: String?
     /// Whether the login page shows, or will once the engine has one.
     private(set) var signingIn = false
+    /// Whether the system sign-in sheet is currently on screen.
+    private(set) var loginSheetOpen = false
     @ObservationIgnored private var login: ASWebAuthenticationSession?
     /// The login page's window, kept while it shows: the session holds it weakly.
     @ObservationIgnored private var anchor: Anchor?
@@ -701,6 +703,7 @@ final class TailnetEngine {
             if !hasTailcat && !hasSSH { paths.stop() }
             failure = error.localizedDescription
             log.error("start: \(error.localizedDescription, privacy: .public)")
+            ConnectionLog.note("tailscale: start failed (\(error.localizedDescription))")
         }
     }
 
@@ -718,6 +721,8 @@ final class TailnetEngine {
         proxy = nil
         status = Status(state: "Starting")
         starting = true
+        let mode = authKey.isEmpty ? "interactive" : "auth-key"
+        ConnectionLog.note("tailscale: starting as \(hostname) (\(mode))")
         defer { starting = false }
         // The phone's network, before the engine's first look at it.
         await paths.start()
@@ -733,6 +738,7 @@ final class TailnetEngine {
         guard r == run else { return }
         proxy = p
         log.notice("proxy on 127.0.0.1:\(p.port)")
+        ConnectionLog.note("tailscale: proxy ready on 127.0.0.1:\(p.port)")
     }
 
     /// The engine's proxy of the moment, for run: a new one when the last
@@ -752,6 +758,7 @@ final class TailnetEngine {
         if !hasTailcat && !hasSSH { paths.stop() }
         status = Status(state: "Stopped")
         cancelLogin()
+        ConnectionLog.note("tailscale: stopped")
         await Task.detached { TailnetStop() }.value
     }
 
@@ -783,6 +790,7 @@ final class TailnetEngine {
     /// when the device runs. A stopped engine starts first.
     func signIn() async {
         signingIn = true
+        ConnectionLog.note("tailscale: sign-in started")
         if proxy == nil { await apply() }
         guard proxy != nil else { signingIn = false; return }
         if status.auth_url == nil || status.auth_url == shown {
@@ -790,6 +798,7 @@ final class TailnetEngine {
             // page shown before. Tailscale keeps that page while control
             // holds it valid, else asks control for a new one, which comes
             // as the status changes.
+            ConnectionLog.note("tailscale: requesting sign-in URL")
             _ = await Task.detached { TailnetLogin(nil) }.value
             await refresh()
             if status.auth_url == shown { shown = nil }
@@ -823,8 +832,18 @@ final class TailnetEngine {
     fileprivate func changed(_ json: String, run r: Int? = nil) {
         guard r == nil || r == run,
               let s = try? JSONDecoder().decode(Status.self, from: Data(json.utf8)), s != status else { return }
+        let prev = status
         status = s
         log.notice("status \(s.state, privacy: .public) \(s.name ?? "", privacy: .public) \(s.ips ?? [], privacy: .public)")
+        if s.state != prev.state || (s.auth_url != nil && prev.auth_url == nil) || s.ips?.first != prev.ips?.first {
+            var detail = "tailscale: \(s.state)"
+            if let ip = s.ips?.first, !ip.isEmpty {
+                detail += " (\(ip))"
+            } else if s.needsLogin, s.auth_url != nil {
+                detail += " (sign-in URL ready)"
+            }
+            ConnectionLog.note(detail)
+        }
         if s.isRunning { cancelLogin() } else { present() }
     }
 
@@ -837,20 +856,27 @@ final class TailnetEngine {
         let session = ASWebAuthenticationSession(url: url, callback: .customScheme("rexgo")) { [weak self] _, _ in
             self?.login = nil
             self?.anchor = nil
+            self?.loginSheetOpen = false
             self?.signingIn = false
+            ConnectionLog.note("tailscale: sign-in sheet closed")
         }
         anchor = Anchor(window)
         session.presentationContextProvider = anchor
         login = session
+        loginSheetOpen = true
+        ConnectionLog.note("tailscale: opening sign-in sheet")
         if !session.start() {
             login = nil
             anchor = nil
+            loginSheetOpen = false
             signingIn = false
+            ConnectionLog.note("tailscale: sign-in sheet failed to open")
         }
     }
 
     private func cancelLogin() {
         signingIn = false
+        loginSheetOpen = false
         login?.cancel()
         login = nil
         anchor = nil

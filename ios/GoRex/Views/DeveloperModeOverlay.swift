@@ -115,8 +115,18 @@ struct DeveloperModeOverlay: View {
             tailnetState: tailnet.status.state,
             tailnetIP: tailnet.status.ips?.first
         )
+        let tailnetRow = TailnetDiagnosticRow.compute(
+            enabled: tailnetOn,
+            state: tailnet.status.state,
+            signingIn: tailnet.signingIn,
+            hasAuthURL: tailnet.status.auth_url != nil,
+            loginSheetOpen: tailnet.loginSheetOpen,
+            ip: tailnet.status.ips?.first,
+            tailnetName: tailnet.status.suffix,
+            failure: tailnet.failure ?? tailnet.status.error
+        )
         let entries = logStore.entries
-        let report = makeReport(networkLine: networkLine, entries: entries, now: now)
+        let report = makeReport(networkLine: networkLine, tailnetRow: tailnetRow, entries: entries, now: now)
 
         return VStack(alignment: .leading, spacing: 12) {
             // Header row
@@ -154,9 +164,15 @@ struct DeveloperModeOverlay: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Hosts list card
-            if !store.hosts.isEmpty {
+            // Built-in Tailscale + hosts list card
+            if tailnetRow != nil || !store.hosts.isEmpty {
                 VStack(spacing: 0) {
+                    if let tailnetRow {
+                        tailnetStatusRow(tailnetRow)
+                        if !store.hosts.isEmpty {
+                            Divider().overlay(Color.primary.opacity(0.08))
+                        }
+                    }
                     ForEach(Array(store.hosts.enumerated()), id: \.element.id) { index, host in
                         if index > 0 {
                             Divider().overlay(Color.primary.opacity(0.08))
@@ -273,6 +289,31 @@ struct DeveloperModeOverlay: View {
         .accessibilityIdentifier("developer-mode-panel")
     }
 
+    private func tailnetStatusRow(_ row: TailnetDiagnosticRow) -> some View {
+        HStack(spacing: 12) {
+            statusDot(color: toneColor(row.tone), halo: false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Built-in Tailscale")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(row.subtitle)
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let metric = row.metric {
+                Text(metric)
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(toneColor(row.tone))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .accessibilityIdentifier("developer-mode-tailnet-row")
+    }
+
     private func hostRow(_ host: Host, now: Date) -> some View {
         let metric = hostMetric(host, now: now)
         return HStack(spacing: 12) {
@@ -370,7 +411,12 @@ struct DeveloperModeOverlay: View {
         }
     }
 
-    private func makeReport(networkLine: String, entries: [ConnectionLog.Entry], now: Date) -> String {
+    private func makeReport(
+        networkLine: String,
+        tailnetRow: TailnetDiagnosticRow?,
+        entries: [ConnectionLog.Entry],
+        now: Date
+    ) -> String {
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
         let system = "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
         return DeveloperModeSummary.diagnosticReport(
@@ -380,6 +426,7 @@ struct DeveloperModeOverlay: View {
             networkLine: networkLine,
             hosts: store.hosts,
             entries: entries,
+            tailnet: tailnetRow,
             now: now
         )
     }
