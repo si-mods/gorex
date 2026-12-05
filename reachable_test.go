@@ -108,7 +108,7 @@ func serverPage(t *testing.T, st rex.RemoteStatus) (*App, *ui.Tester, *recording
 	settingsUI.section = "server"
 	remoteUI.stop = make(chan struct{}) // the page is shown; no poll runs
 	remoteUI.loaded, remoteUI.st, remoteUI.err = true, st, nil
-	tt := ui.NewTester(a.settingsView, 780, 1600)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 	tt.Frame()
 	return a, tt, rs
 }
@@ -131,7 +131,7 @@ func clickSwitch(t *testing.T, tt *ui.Tester, title string, done func() bool) {
 	}
 	for y := at.Y + at.H/2; y < at.Y+at.H+24; y += 6 {
 		for _, x := range []float32{760, 748, 736, 724, 712, 700, 688} {
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			tt.Frame()
 			for i := 0; i < 30; i++ {
 				if done() {

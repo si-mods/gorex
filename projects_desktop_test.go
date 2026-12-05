@@ -1220,13 +1220,13 @@ func TestSidebarEdgeDragsAcrossItsWidth(t *testing.T) {
 					dx = -dx
 				}
 				x, y := edge.X+off, edge.Y+edge.H/2
-				tt.Press(x, y)
+				tt.Press(ui.Point{X: x, Y: y}, 0)
 				tt.Frame()
-				tt.Move(x+dx/2, y)
+				tt.MoveTo(ui.Point{X: x+dx/2, Y: y})
 				tt.Frame()
-				tt.Move(x+dx, y)
+				tt.MoveTo(ui.Point{X: x+dx, Y: y})
 				tt.Frame()
-				tt.Release(x+dx, y)
+				tt.Release(ui.Point{X: x+dx, Y: y})
 				tt.Frame()
 				if got := sidebarWidth(); got != sidebarDefaultW+30 {
 					t.Errorf("a drag from %v px into the edge: width %v, want %v", off, got, sidebarDefaultW+30)

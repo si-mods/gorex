@@ -134,7 +134,7 @@ func TestRestoreOffersRun(t *testing.T) {
 	if p.resume.cont != "claude --continue" {
 		t.Errorf("continue command %q", p.resume.cont)
 	}
-	tt := ui.NewTester(b.view, 1000, 620)
+	tt := ui.NewTester(b.viewRoot, 1000, 620)
 	waitFor(t, tt, "the strip of the last run", func() bool {
 		return strings.Contains(strings.Join(tt.Texts(), "\n"), locales.ResumeRun())
 	})
@@ -515,7 +515,7 @@ func TestAutoResumeFailedShowsLastLine(t *testing.T) {
 	if !b.reconcile(st.Sessions[0].Layout) {
 		t.Fatal("nothing restored")
 	}
-	tt := ui.NewTester(b.view, 1000, 620)
+	tt := ui.NewTester(b.viewRoot, 1000, 620)
 	waitFor(t, tt, "did not resume strip with error line", func() bool {
 		return strings.Contains(strings.Join(tt.Texts(), "\n"), "did not resume: auth token expired")
 	})

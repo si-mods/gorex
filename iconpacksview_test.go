@@ -108,7 +108,7 @@ func TestIconPacksSettingsView(t *testing.T) {
 	t.Setenv("GOREX_PACK_REGISTRY", srv.URL)
 
 	settingsUI.section = "icons"
-	tt := ui.NewTester(a.settingsView, 780, 900)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 900)
 	tt.Frame()
 	wait := func(what string, done func() bool) {
 		t.Helper()
@@ -306,7 +306,7 @@ func TestExtensionsUpdate(t *testing.T) {
 	a.useTheme("harbor-whale")
 
 	settingsUI.section = "icons"
-	tt := ui.NewTester(a.settingsView, 780, 900)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 900)
 	tt.Frame()
 	wait := func(what string, done func() bool) {
 		t.Helper()

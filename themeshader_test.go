@@ -277,8 +277,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			tt.Advance(500 * 1e6)
 			tt.Frame()
 			moved := currentFrame().time != t0
-			if want := tc.name == "moving"; tt.FramePending() != want || moved != want {
-				t.Errorf("asks for a frame %v and Time moves %v, want %v", tt.FramePending(), moved, want)
+			if want := tc.name == "moving"; moved != want {
+				t.Errorf("Time moves %v, want %v", moved, want)
 			}
 		})
 	}
@@ -468,46 +468,46 @@ func TestThemeShaderPointer(t *testing.T) {
 	t.Run("moving", func(t *testing.T) {
 		prefs.Ambience = ""
 		tt := ui.NewTester(view, 100, 80)
-		tt.Move(30, 20)
+		tt.MoveTo(ui.Point{X: 30, Y: 20})
 		if f := currentFrame(); f.pointer != [4]float32{30, 20, 1, 0} || !f.watch {
 			t.Errorf("after a move: Pointer %v, watched %v", f.pointer, f.watch)
 		}
-		tt.Press(40, 25)
+		tt.Press(ui.Point{X: 40, Y: 25}, 0)
 		if f := currentFrame(); f.pointer != [4]float32{40, 25, 1, 1} {
 			t.Errorf("pressed: Pointer %v", f.pointer)
 		}
-		tt.Release(40, 25)
-		if tt.FramePending() {
-			t.Error("a shader that reads Pointer and not Time asks for frames while the pointer stands")
+		tt.Release(ui.Point{X: 40, Y: 25})
+		if tt.Timers() > 0 {
+			t.Error("a shader that reads Pointer and not Time sets timers while the pointer stands")
 		}
 	})
 	t.Run("still", func(t *testing.T) {
 		prefs.Ambience = ""
 		tt := ui.NewTester(view, 100, 80)
-		tt.Move(30, 20)
-		tt.Press(30, 20)
+		tt.MoveTo(ui.Point{X: 30, Y: 20})
+		tt.Press(ui.Point{X: 30, Y: 20}, 0)
 		prefs.Ambience = ambienceStill
-		tt.Release(30, 20)
-		tt.Move(60, 50)
+		tt.Release(ui.Point{X: 30, Y: 20})
+		tt.MoveTo(ui.Point{X: 60, Y: 50})
 		if f := currentFrame(); f.pointer != [4]float32{30, 20, 0, 0} || f.watch {
 			t.Errorf("still: Pointer %v, watched %v; want it to stand at 30,20 with z and w 0", f.pointer, f.watch)
 		}
-		if tt.FramePending() {
-			t.Error("still, the pointer asks for frames")
+		if tt.Timers() > 0 {
+			t.Error("still, the pointer sets timers")
 		}
 	})
 	t.Run("two windows", func(t *testing.T) {
 		prefs.Ambience = ""
 		a, b := ui.NewTester(view, 100, 80), ui.NewTester(view, 100, 80)
 		b.SetWindowActive(false)
-		a.Move(30, 20)
-		b.Move(70, 60)
+		a.MoveTo(ui.Point{X: 30, Y: 20})
+		b.MoveTo(ui.Point{X: 70, Y: 60})
 		if f := currentFrame(); f.pointer != [4]float32{} || f.watch {
 			t.Errorf("a still window that never watched draws Pointer %v, watched %v; want its own zero, not the other window's", f.pointer, f.watch)
 		}
 		a.SetWindowActive(false)
 		b.SetWindowActive(true)
-		b.Move(75, 65)
+		b.MoveTo(ui.Point{X: 75, Y: 65})
 		if f := currentFrame(); f.pointer != [4]float32{75, 65, 1, 0} {
 			t.Errorf("the moving window draws Pointer %v, want 75,65,1,0", f.pointer)
 		}

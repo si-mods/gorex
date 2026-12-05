@@ -47,7 +47,7 @@ func TestIntegrationsSettingsView(t *testing.T) {
 	registerFonts()
 	a := &App{st: &store{}}
 	settingsUI.section = "appearance"
-	tt := ui.NewTester(a.settingsView, 780, 540)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 540)
 	tt.Frame()
 
 	// Navigate via the sidebar Integrations tab.
@@ -55,7 +55,7 @@ func TestIntegrationsSettingsView(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Integrations tab in sidebar; texts %q", tt.Texts())
 	}
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tab.Bounds.X+tab.Bounds.W/2, Y: tab.Bounds.Y+tab.Bounds.H/2})
 	tt.Frame()
 
 	for _, want := range []string{
@@ -75,7 +75,7 @@ func TestIntegrationsSettingsView(t *testing.T) {
 		if !ok {
 			t.Fatalf("no switch %q; texts %q", label, tt.Texts())
 		}
-		tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sw.Bounds.X+sw.Bounds.W/2, Y: sw.Bounds.Y+sw.Bounds.H/2})
 		tt.Frame()
 	}
 

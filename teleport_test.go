@@ -263,13 +263,13 @@ func TestTabDropTeleportAsks(t *testing.T) {
 				if place != placementAbove {
 					x, y = r.X+r.W/2, r.Y+r.H*at
 				}
-				tt.Press(f.X+f.W/2, f.Y+f.H/2)
+				tt.Press(ui.Point{X: f.X+f.W/2, Y: f.Y+f.H/2}, 0)
 				tt.Frame()
-				tt.Move(f.X+f.W/2+5, f.Y+f.H/2+5)
+				tt.MoveTo(ui.Point{X: f.X+f.W/2+5, Y: f.Y+f.H/2+5})
 				tt.Frame()
-				tt.Move(x, y)
+				tt.MoveTo(ui.Point{X: x, Y: y})
 				tt.Frame()
-				tt.Release(x, y)
+				tt.Release(ui.Point{X: x, Y: y})
 				tt.Frame()
 			}
 			drag("source", "target", 0.5)
@@ -316,13 +316,13 @@ func TestTeleportDropDialog(t *testing.T) {
 			t.Fatalf("no tab or header in %q", tt.Texts())
 		}
 		x, y := f.X+f.W/2, f.Y+f.H/2
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
 		for _, yy := range []float32{y + 4, y + 10, y + 20, header.Y + header.H/2} {
-			tt.Move(x, yy)
+			tt.MoveTo(ui.Point{X: x, Y: yy})
 			tt.Frame()
 		}
-		tt.Release(x, header.Y+header.H/2)
+		tt.Release(ui.Point{X: x, Y: header.Y+header.H/2})
 		tt.Frame()
 		if ask := a.teleportAsk; !ask.open || ask.tab != tab || ask.host != h {
 			t.Fatalf("dropped on the header: ask %+v", ask)

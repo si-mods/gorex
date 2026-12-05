@@ -661,15 +661,15 @@ func throwApp(t *testing.T, style string, reduce bool) (*App, *ui.Tester, *Float
 func throwBy(tt *ui.Tester, f *Float, dx, dy float32, n int, step, pause time.Duration) {
 	b := f.Pane.bounds
 	x, y := b.X+b.W*0.3, b.Y+8
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= n; i++ {
 		tt.Advance(step)
-		tt.Move(x+dx*float32(i)/float32(n), y+dy*float32(i)/float32(n))
+		tt.MoveTo(ui.Point{X: x+dx*float32(i)/float32(n), Y: y+dy*float32(i)/float32(n)})
 		tt.Frame()
 	}
 	tt.Advance(pause)
-	tt.Release(x+dx, y+dy)
+	tt.Release(ui.Point{X: x+dx, Y: y+dy})
 	tt.Frame()
 }
 
@@ -766,12 +766,12 @@ func TestFloatClickDoesNotMove(t *testing.T) {
 	_, tt, f := throwApp(t, "", false)
 	b := f.Pane.bounds
 	x, y := b.X+b.W*0.3, b.Y+8
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	tt.Advance(8 * time.Millisecond)
-	tt.Move(x+1, y+1)
+	tt.MoveTo(ui.Point{X: x+1, Y: y+1})
 	tt.Frame()
-	tt.Release(x+1, y+1)
+	tt.Release(ui.Point{X: x+1, Y: y+1})
 	tt.Frame()
 	if f.X != 0.3 || f.Y != 0.3 || f.gliding || f.dragging {
 		t.Fatalf("clicked, it went to %v, %v (gliding %v)", f.X, f.Y, f.gliding)
@@ -802,14 +802,14 @@ func TestFloatThrowStaysNearRoom(t *testing.T) {
 		r := a.floatRoom
 		b := f.Pane.bounds
 		x, y := b.X+b.W*0.3, b.Y+8
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
 		for i := 1; i <= 4; i++ {
 			tt.Advance(8 * time.Millisecond)
-			tt.Move(x+float32(i)*40, y+float32(i)*40)
+			tt.MoveTo(ui.Point{X: x+float32(i)*40, Y: y+float32(i)*40})
 			tt.Frame()
 		}
-		tt.Release(x+160, y+160)
+		tt.Release(ui.Point{X: x+160, Y: y+160})
 		tt.Frame()
 		if !f.gliding {
 			t.Fatalf("%q: thrown, it does not glide", style)
@@ -837,11 +837,11 @@ func TestFloatRubberBandsBack(t *testing.T) {
 	room := a.floatRoom
 	b := f.Pane.bounds
 	x, y := b.X+b.W*0.3, b.Y+8
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 10; i++ {
 		tt.Advance(50 * time.Millisecond)
-		tt.Move(x+room.W*0.08*float32(i), y)
+		tt.MoveTo(ui.Point{X: x+room.W*0.08*float32(i), Y: y})
 		tt.Frame()
 	}
 	if f.X != 0.7 || f.overX <= 0 {
@@ -851,7 +851,7 @@ func TestFloatRubberBandsBack(t *testing.T) {
 		t.Fatalf("dragged %v past the edge, it shows %v past it", f.overX, past)
 	}
 	tt.Advance(200 * time.Millisecond)
-	tt.Release(x+room.W*0.8, y)
+	tt.Release(ui.Point{X: x+room.W*0.8, Y: y})
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
 	tt.Frame()
@@ -926,12 +926,12 @@ func TestFloatCatch(t *testing.T) {
 	tt.Frame()
 	shown := shownX(a, f)
 	b := f.Pane.bounds
-	tt.Press(b.X+b.W*0.3, b.Y+8)
+	tt.Press(ui.Point{X: b.X+b.W*0.3, Y: b.Y+8}, 0)
 	tt.Frame()
 	if f.gliding || !near(f.X, shown) {
 		t.Fatalf("caught at %v, it rests at %v (gliding %v)", shown, f.X, f.gliding)
 	}
-	tt.Release(b.X+b.W*0.3, b.Y+8)
+	tt.Release(ui.Point{X: b.X+b.W*0.3, Y: b.Y+8})
 	settle(tt)
 	if !near(shownX(a, f), shown) {
 		t.Fatalf("caught at %v, it shows at %v", shown, shownX(a, f))
@@ -946,12 +946,12 @@ func TestFloatCatchOnTerminal(t *testing.T) {
 	tt.Frame()
 	shown := shownX(a, f)
 	b := f.Pane.bounds
-	tt.Press(b.X+b.W/2, b.Y+b.H/2)
+	tt.Press(ui.Point{X: b.X+b.W/2, Y: b.Y+b.H/2}, 0)
 	tt.Frame()
 	if f.gliding || !near(f.X, shown) {
 		t.Fatalf("caught at %v, it rests at %v (gliding %v)", shown, f.X, f.gliding)
 	}
-	tt.Release(b.X+b.W/2, b.Y+b.H/2)
+	tt.Release(ui.Point{X: b.X+b.W/2, Y: b.Y+b.H/2})
 	settle(tt)
 	if !near(shownX(a, f), shown) {
 		t.Fatalf("caught at %v, it shows at %v", shown, shownX(a, f))

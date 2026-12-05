@@ -257,15 +257,13 @@ func TestSegmentedStyleContrast(t *testing.T) {
 		dark bool
 	}{{"light", false}, {"dark", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			sel := 1
+			sel := ui.NewSignal(1)
 			tt := ui.NewTester(func() {
 				c := ui.Current()
 				k := colorsOf()
 				c.SetTheme(widgetTheme(c.Theme(), k))
-				// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 				ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: k.panel, Padding: style.Pad(16)}).Children(func() {
-					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
-					ui.Segmented(&sel, "Above", "Left", "Right").Label("Tab placement")
+					ui.Segmented(sel, "Above", "Left", "Right").Label("Tab placement")
 				})
 			}, 360, 100)
 			tt.SetDark(tc.dark)
@@ -328,7 +326,7 @@ func TestBelowLayoutPlacesToolbarAtBottom(t *testing.T) {
 	defer func() { prefs = settings{} }()
 	prefs = settings{TabPlacement: placementBelow, Animation: "off"}
 	_, tt := newTestApp(t)
-	tt.SetSize(900, 600)
+	tt.Resize(900, 600)
 	tt.SetTitleBar(ui.TitleBar{Height: titleH, Left: 76})
 	tt.Frame()
 	newTabBtn, ok := tt.Find("New Tab")
@@ -874,7 +872,7 @@ func clickButton(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("no %q button", label)
 	}
-	tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: b.Bounds.X+b.Bounds.W/2, Y: b.Bounds.Y+b.Bounds.H/2})
 }
 
 // TestJSONSettingsPage: the settings.json page shows the file in a code
@@ -893,7 +891,7 @@ func TestJSONSettingsPage(t *testing.T) {
 	t.Cleanup(func() { settingsUI.section, settingsUI.json = oldSection, oldJSON })
 	prefs = settings{TermTheme: "Nord"}
 	saveSettings()
-	tt := ui.NewTester(a.settingsView, 780, 900)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 900)
 	tt.Frame()
 	for _, label := range []string{"Settings File", "Save", "Revert", "Edits apply on save."} {
 		if !tt.HasText(label) {
@@ -985,7 +983,7 @@ func TestSettingsSidebarDuotoneIcons(t *testing.T) {
 	settingsUI.section = "appearance"
 	t.Cleanup(func() { settingsUI.section = oldSection })
 
-	tt := ui.NewTester(a.settingsView, 780, 620)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 620)
 	tt.SetScale(2)
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
@@ -1005,7 +1003,7 @@ func TestSettingsSidebarDuotoneIcons(t *testing.T) {
 		t.Fatalf("missing Hosts tab")
 	}
 	before := tt.Image()
-	tt.Move(hosts.Bounds.X+hosts.Bounds.W/2, hosts.Bounds.Y+hosts.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: hosts.Bounds.X+hosts.Bounds.W/2, Y: hosts.Bounds.Y+hosts.Bounds.H/2})
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
@@ -1016,10 +1014,10 @@ func TestSettingsSidebarDuotoneIcons(t *testing.T) {
 
 	// Turning off icon motion keeps the icon at rest while hovering.
 	prefs.NoIconMotion = true
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
 	stillBefore := tt.Image()
-	tt.Move(hosts.Bounds.X+hosts.Bounds.W/2, hosts.Bounds.Y+hosts.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: hosts.Bounds.X+hosts.Bounds.W/2, Y: hosts.Bounds.Y+hosts.Bounds.H/2})
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()

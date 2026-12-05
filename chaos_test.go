@@ -76,10 +76,10 @@ func TestChaosResizeStorm(t *testing.T) {
 	sizes := [][2]int{{1280, 800}, {560, 400}, {900, 560}, {420, 300}, {1000, 620}}
 	for i := range 40 {
 		s := sizes[i%len(sizes)]
-		tt.SetSize(s[0], s[1])
+		tt.Resize(float32(s[0]), float32(s[1]))
 		tt.Frame()
 	}
-	tt.SetSize(900, 560)
+	tt.Resize(900, 560)
 	waitFor(t, tt, "the terminal to follow the last size", func() bool {
 		cols, rows := p.term.Size()
 		askedCols, askedRows := p.askedSize()
@@ -134,7 +134,7 @@ func TestChaosBurstOutput(t *testing.T) {
 		t.Fatal("nothing restored")
 	}
 	p := b.tab().panes()[0]
-	tt := ui.NewTester(b.view, 1000, 620)
+	tt := ui.NewTester(b.viewRoot, 1000, 620)
 	last := fmt.Sprintf("line %05d", lines)
 	start := time.Now()
 	waitFor(t, tt, "the last line", func() bool {

@@ -365,7 +365,7 @@ func TestDropOnOldHost(t *testing.T) {
 	// terminal's.
 	r, _ := tt.Find("Terminal")
 	paths := dropped(t, "old.txt", "x")
-	if !tt.DropFiles(r.X+r.W/2, r.Y+r.H/2, paths...) {
+	if !tt.DropFiles(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2}, paths...) {
 		t.Fatal("no element took the drop")
 	}
 	waitFor(t, tt, "the path here", func() bool { return strings.Contains(p.term.Text(), "old.txt") })
@@ -382,7 +382,7 @@ func TestDropOnLocalPane(t *testing.T) {
 	p := a.tab().Focus
 	waitFor(t, tt, "the shell", func() bool { return p.term != nil && strings.Contains(p.term.Text(), testShell.prompt) })
 	paths := dropped(t, "here.txt", "x", "there.txt", "y")
-	if !tt.DropFiles(500, 300, paths[0]) {
+	if !tt.DropFiles(ui.Point{X: 500, Y: 300}, paths[0]) {
 		t.Fatal("no element took the drop")
 	}
 	waitFor(t, tt, "the path", func() bool { return strings.Contains(p.term.Text(), "here.txt") })
@@ -396,7 +396,7 @@ func TestDropOnLocalPane(t *testing.T) {
 	}) {
 		return
 	}
-	if !tt.DropFiles(500, 300, paths[1]) {
+	if !tt.DropFiles(ui.Point{X: 500, Y: 300}, paths[1]) {
 		t.Fatal("no element took the second drop")
 	}
 	waitFor(t, tt, "the second path after a space", func() bool {

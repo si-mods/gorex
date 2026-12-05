@@ -95,7 +95,7 @@ func (a *App) floatCell(k *colors, t *Tab, f *Float, bounds ui.Rect) {
 			rev := dragSig.Get()
 			cs := s
 			if rev > 0 && !f.Zoom {
-				cs = share{f.X, f.Y, f.W, f.H}
+				cs = share{f.X + rubber(f.overX), f.Y + rubber(f.overY), f.W, f.H}
 				f.shown = [2]float32{cs.x, cs.y}
 			}
 			return ui.Style{
@@ -356,6 +356,10 @@ func (a *App) dragFloat(f *Float, h ui.Element) {
 }
 
 func (a *App) dragFloatWithPress(f *Float, h ui.Element, onPress func()) {
+	a.dragFloatWithHandlers(f, h, onPress, nil)
+}
+
+func (a *App) dragFloatWithHandlers(f *Float, h ui.Element, onPress, onDoubleClick func()) {
 	var pressed bool
 	var last ui.Point
 	var lastTime time.Time
@@ -372,6 +376,10 @@ func (a *App) dragFloatWithPress(f *Float, h ui.Element, onPress func()) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
+				if ev.Clicks >= 2 && onDoubleClick != nil {
+					onDoubleClick()
+					return
+				}
 				pressed = true
 				last = ev.Window
 				lastTime = time.Now()

@@ -54,10 +54,12 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 	waitFor(t, tt, "initial pane", func() bool {
 		return a.tab() != nil && a.tab().Focus != nil && a.tab().Focus.SID != ""
 	})
+	now := time.Now()
 	tt.Advance(400 * time.Millisecond)
+	now = now.Add(400 * time.Millisecond)
 
 	p0 := a.tab().Focus
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); ok {
 		t.Fatal("human pane unexpectedly reports active agent mark")
 	}
 	if n := countBlueBorderPixels(tt.Image(), p0.bounds); n > 0 {
@@ -71,8 +73,9 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 	refresh(a)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
+	now = time.Now()
 
-	if label, _, _, ok := a.tab().agentBadgeAt(tt.Now()); !ok || label != "agy" {
+	if label, _, _, ok := a.tab().agentBadgeAt(now); !ok || label != "agy" {
 		t.Fatalf("tab agentBadgeAt = (%q, %v), want (agy, true)", label, ok)
 	}
 	if hasFound(tt, "agy") || hasFound(tt, "agent") {
@@ -88,7 +91,7 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 	// Human presses a key in the focused terminal pane -> clears immediately on next frame.
 	tt.Key(0, ui.KeyA)
 	tt.Frame()
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); ok {
 		t.Fatal("typing in UI did not clear tab agent mark immediately")
 	}
 	if n := countBlueBorderPixels(tt.Image(), p0.bounds); n > 0 {
@@ -98,7 +101,7 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 	// A stale server poll carrying the same LastCLIInputAt must not flicker the highlight back on.
 	a.apply(nil, map[string]rex.SessionInfo{p0.SID: stale})
 	tt.Frame()
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); ok {
 		t.Fatal("stale poll flickered agent mark back on after human takeover")
 	}
 
@@ -126,7 +129,8 @@ func TestAgentHighlightVisualAndTakeover(t *testing.T) {
 	refresh(a)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
-	if label, _, _, ok := a.tab().agentBadgeAt(tt.Now()); !ok || label != "omp" {
+	now = time.Now()
+	if label, _, _, ok := a.tab().agentBadgeAt(now); !ok || label != "omp" {
 		t.Fatalf("new CLI input did not re-arm 'omp' mark; got (%q, %v)", label, ok)
 	}
 	if n := countBlueBorderPixels(tt.Image(), p0.bounds); n == 0 {
@@ -155,7 +159,8 @@ func TestAgentHighlightWindowExpiryAndOptOut(t *testing.T) {
 	refresh(a)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
-	if label, _, _, ok := a.tab().agentBadgeAt(tt.Now()); !ok || label != "cli" {
+	now := time.Now()
+	if label, _, _, ok := a.tab().agentBadgeAt(now); !ok || label != "cli" {
 		t.Fatalf("default CLI mark 'cli' missing; got (%q, %v)", label, ok)
 	}
 
@@ -163,7 +168,7 @@ func TestAgentHighlightWindowExpiryAndOptOut(t *testing.T) {
 	off := false
 	prefs.AgentHighlight = &off
 	tt.Frame()
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); ok {
 		t.Fatal("mark remained active with agentHighlight=false")
 	}
 	if n := countBlueBorderPixels(tt.Image(), p0.bounds); n > 0 {
@@ -173,12 +178,13 @@ func TestAgentHighlightWindowExpiryAndOptOut(t *testing.T) {
 	// Re-enabling within the 60s window shows it again; advancing past 60s fades it out.
 	prefs.AgentHighlight = nil
 	tt.Frame()
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); !ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); !ok {
 		t.Fatal("mark did not reappear while still within 60s window")
 	}
 	tt.Advance(61 * time.Second)
+	now = now.Add(61 * time.Second)
 	tt.Frame()
-	if _, _, _, ok := a.tab().agentBadgeAt(tt.Now()); ok {
+	if _, _, _, ok := a.tab().agentBadgeAt(now); ok {
 		t.Fatal("mark remained active after 60s without CLI input on human-created pane")
 	}
 	if n := countBlueBorderPixels(tt.Image(), p0.bounds); n > 0 {

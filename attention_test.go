@@ -207,7 +207,7 @@ func TestNeedsPalette(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{}
-	now := tt.Now()
+	now := time.Now()
 	t1 := a.tab()
 	t2 := a.newTab(appTempDir(t, a))
 	t3 := a.newTab(appTempDir(t, a))
@@ -325,7 +325,7 @@ func TestNeedsPaletteSelection(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
 	prefs = settings{}
-	now := tt.Now()
+	now := time.Now()
 	t1 := a.tab()
 	t2 := a.newTab(appTempDir(t, a))
 	t3 := a.newTab(appTempDir(t, a))

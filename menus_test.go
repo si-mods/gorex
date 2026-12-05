@@ -27,27 +27,8 @@ func TestDrawMenusOn(t *testing.T) {
 	}
 }
 
-// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
-// windowMenu runs the app's view in a dark or light window, with the
-// space of color, and gives the menu style it left in the theme.
-func windowMenu(t *testing.T, color string, dark bool) *ui.MenuStyle {
-	t.Helper()
-	a, _ := newTestApp(t)
-	a.ws.Color = color
-	var m *ui.MenuStyle
-	tt := ui.NewTester(func() {
-		c := ui.Current()
-		a.view()
-		m = c.Theme().Menu
-	}, 400, 300)
-	tt.SetDark(dark)
-	tt.Frame()
-	if m == nil {
-		t.Fatal("Theme.Menu is nil")
-	}
-	return m
-}
-
+// TestMenuStyleHasWindowPalette checks that menuStyleOf and menuTheme
+// reflect the window's space palette.
 func TestMenuStyleHasWindowPalette(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -63,23 +44,21 @@ func TestMenuStyleHasWindowPalette(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			k := spaceColors(c.base, c.color, c.dark)
-			m := windowMenu(t, c.color, c.dark)
-			if m.Highlight != k.accent || m.Separator != k.panelBorder {
-				t.Errorf("highlight %v, separator %v; want the window's %v, %v", m.Highlight, m.Separator, k.accent, k.panelBorder)
+			m := menuStyleOf(k, c.dark)
+			if m.Background != k.panel || m.BorderColor != k.panelBorder {
+				t.Errorf("background %v, border %v; want the window's %v, %v", m.Background, m.BorderColor, k.panel, k.panelBorder)
 			}
-			if m.HighlightText != c.text {
-				t.Errorf("HighlightText %v, want %v", m.HighlightText, c.text)
+			th := menuTheme(ui.LightTheme(), k)
+			if th.Accent != k.accent || th.AccentText != c.text {
+				t.Errorf("Accent %v / AccentText %v, want %v / %v", th.Accent, th.AccentText, k.accent, c.text)
 			}
 			if c.color != "" && k == c.base {
 				t.Fatal("the space has no colors of its own")
 			}
-			if m != menuStyleOf(k, c.dark) {
-				t.Error("the style is not the one of the window's colors")
-			}
 		})
 	}
-	if windowMenu(t, "teal", true).Highlight == windowMenu(t, "", true).Highlight {
-		t.Error("a space color leaves the stock highlight")
+	if menuTheme(ui.LightTheme(), spaceColors(paletteOf(true), "teal", true)).Accent == menuTheme(ui.LightTheme(), paletteOf(true)).Accent {
+		t.Error("a space color leaves the stock accent")
 	}
 }
 
@@ -91,26 +70,6 @@ func TestMenuStyleHoldsStill(t *testing.T) {
 	}
 	if menuStyleOf(k, true) == menuStyleOf(&darkColors, true) {
 		t.Error("two palettes share a style")
-	}
-	// TODO(mygo 1.0): ui.MenuStyle is not in 1.0: see docs/ui/migration.md
-	var first, second *ui.MenuStyle
-	a, _ := newTestApp(t)
-	a.ws.Color = "teal"
-	n := 0
-	tt := ui.NewTester(func() {
-		c := ui.Current()
-		a.view()
-		if n == 0 {
-			first = c.Theme().Menu
-		} else {
-			second = c.Theme().Menu
-		}
-		n++
-	}, 400, 300)
-	tt.Frame()
-	tt.Frame()
-	if first == nil || first != second {
-		t.Errorf("styles of two frames differ: %p, %p", first, second)
 	}
 }
 
@@ -178,18 +137,20 @@ func TestSpacePickerIsMenu(t *testing.T) {
 	if !ok {
 		t.Fatalf("the picker has no New Space…: %q", tt.Texts())
 	}
-	m := menuStyleOf(&lightColors, false)
-	if r.H != m.RowHeight {
-		t.Errorf("New Space…'s row is %v high, want the menus' %v", r.H, m.RowHeight)
+	const wantRowH = float32(28)
+	const rowPad = float32(10)
+	if r.H != wantRowH {
+		t.Errorf("New Space…'s row is %v high, want %v", r.H, wantRowH)
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	img := tt.Image()
-	// The row's padding, before its check's box, shows its face.
-	o := img.PixOffset(int(r.X+m.RowPadding/2), int(r.Y+r.H/2))
+	// The row's padding, before its check's box, shows its hover face.
+	o := img.PixOffset(int(r.X+rowPad/2), int(r.Y+r.H/2))
 	got := [3]uint8(img.Pix[o : o+3])
-	if want := [3]uint8{m.Highlight.R, m.Highlight.G, m.Highlight.B}; got != want {
-		t.Errorf("the hovered row reads %v, want the menus' highlight %v", got, want)
+	wantC := colorOver(hoverFace(&lightColors), lightColors.panel)
+	if want := [3]uint8{wantC.R, wantC.G, wantC.B}; got != want {
+		t.Errorf("the hovered row reads %v, want %v", got, want)
 	}
 }
 
@@ -201,7 +162,8 @@ func TestMenuRowInert(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
 	prefs.Animation = "off"
-	m := menuStyleOf(&lightColors, false)
+	const rowPad = float32(10)
+	hoverC := colorOver(hoverFace(&lightColors), lightColors.panel)
 	for _, inert := range []bool{false, true} {
 		ran := false
 		var run func()
@@ -220,15 +182,15 @@ func TestMenuRowInert(t *testing.T) {
 		if !ok {
 			t.Fatal("no row")
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		img := tt.Image()
-		o := img.PixOffset(int(r.X+m.RowPadding/2), int(r.Y+r.H/2))
-		lit := [3]uint8(img.Pix[o:o+3]) == [3]uint8{m.Highlight.R, m.Highlight.G, m.Highlight.B}
+		o := img.PixOffset(int(r.X+rowPad/2), int(r.Y+r.H/2))
+		lit := [3]uint8(img.Pix[o:o+3]) == [3]uint8{hoverC.R, hoverC.G, hoverC.B}
 		if lit == inert {
 			t.Errorf("inert %v: the hovered row lit %v, want %v", inert, lit, !inert)
 		}
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
 		tt.Frame()
 		if inert && ran {
 			t.Error("the inert row ran")

@@ -200,20 +200,19 @@ func TestCanvasScroll(t *testing.T) {
 	f := tab.Floats[0]
 	f.X, f.Y, f.W, f.H = 0.1, 0.1, 0.2, 0.2
 	cv := tab.canvas
-	// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
-	if a.canvasScroll(tab, ui.InputEvent{Kind: ui.InputScroll, X: 150, Y: 100, DY: 30}) {
+	if a.canvasScrollEvent(tab, ui.ScrollEvent{X: 150, Y: 100, DY: 30}) {
 		t.Error("a scroll over a pane panned")
 	}
-	if !a.canvasScroll(tab, ui.InputEvent{Kind: ui.InputScroll, X: 800, Y: 500, DX: 10, DY: 30}) || cv.X != 10 || cv.Y != 30 {
+	if !a.canvasScrollEvent(tab, ui.ScrollEvent{X: 800, Y: 500, DX: 10, DY: 30}) || cv.X != 10 || cv.Y != 30 {
 		t.Errorf("panned to %+v", *cv)
 	}
 	px, py := cv.X+800/cv.Scale, cv.Y+500/cv.Scale
-	a.canvasScroll(tab, ui.InputEvent{Kind: ui.InputScroll, X: 800, Y: 500, DY: -100, Mods: ui.Ctrl})
+	a.canvasScrollEvent(tab, ui.ScrollEvent{X: 800, Y: 500, DY: -100, Mods: ui.Ctrl})
 	if cv.Scale <= 1 || !near(cv.X+800/cv.Scale, px) || !near(cv.Y+500/cv.Scale, py) {
 		t.Errorf("zoomed to %+v, the point under the pointer moved", *cv)
 	}
 	for range 50 {
-		a.canvasScroll(tab, ui.InputEvent{Kind: ui.InputScroll, X: 800, Y: 500, DY: -500, Mods: ui.Ctrl})
+		a.canvasScrollEvent(tab, ui.ScrollEvent{X: 800, Y: 500, DY: -500, Mods: ui.Ctrl})
 	}
 	if cv.Scale != canvasMaxScale {
 		t.Errorf("zoomed past the most, to %v", cv.Scale)
@@ -324,9 +323,9 @@ func TestCanvasWindowResize(t *testing.T) {
 		t.Errorf("the canvas is of %+v, not of the room", cv)
 	}
 	cols, rows := p.term.Size()
-	tt.SetSize(700, 500)
+	tt.Resize(700, 500)
 	settle(tt)
-	tt.SetSize(1300, 800)
+	tt.Resize(1300, 800)
 	settle(tt)
 	if [4]float32{f.X, f.Y, f.W, f.H} != box || *tab.canvas != cv {
 		t.Errorf("box %+v, canvas %+v; were %+v, %+v", *f, *tab.canvas, box, cv)
@@ -353,13 +352,13 @@ func TestCanvasDrags(t *testing.T) {
 	settle(tt)
 
 	drag := func(x, y, dx, dy float32) {
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
 		for i := 1; i <= 4; i++ {
-			tt.Move(x+dx*float32(i)/4, y+dy*float32(i)/4)
+			tt.MoveTo(ui.Point{X: x+dx*float32(i)/4, Y: y+dy*float32(i)/4})
 			tt.Frame()
 		}
-		tt.Release(x+dx, y+dy)
+		tt.Release(ui.Point{X: x+dx, Y: y+dy})
 		settle(tt)
 	}
 	drag(room.X+room.W-30, room.Y+room.H-30, -100, -50)
@@ -406,7 +405,7 @@ func TestCanvasMenuPlacesBox(t *testing.T) {
 	a, tt, tab := canvasApp(t, 400, 50, 2)
 	cv, room, old := tab.canvas, a.floatRoom, tab.Focus
 	x, y := room.X+room.W-60, room.Y+room.H-60
-	tt.RightClickAt(x, y)
+	tt.RightClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if m := tt.Menu(); !slices.Equal(m, []string{"New Terminal", "New Demo Note"}) {
 		t.Fatalf("the plane's menu is %q", m)
@@ -436,30 +435,30 @@ func TestCanvasSpacePan(t *testing.T) {
 	bx, by := room.X+room.W-30, room.Y+room.H-30
 	px, py := room.X+(f.X+f.W/2)*cv.W, room.Y+(f.Y+f.H/2)*cv.H
 
-	tt.Move(px, py)
+	tt.MoveTo(ui.Point{X: px, Y: py})
 	tt.Frame()
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	settle(tt)
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
 	settle(tt)
 	if a.canvasPan != nil {
 		t.Fatal("Space over a box pans the canvas")
 	}
 
-	tt.Move(bx, by)
+	tt.MoveTo(ui.Point{X: bx, Y: by})
 	tt.Frame()
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	settle(tt)
 	if a.canvasPan != tab {
 		t.Fatalf("Space over the plane does not pan it; texts %q", tt.Texts())
 	}
-	tt.Press(px, py)
+	tt.Press(ui.Point{X: px, Y: py}, 0)
 	tt.Frame()
 	for i := 1; i <= 4; i++ {
-		tt.Move(px-25*float32(i), py-10*float32(i))
+		tt.MoveTo(ui.Point{X: px-25*float32(i), Y: py-10*float32(i)})
 		tt.Frame()
 	}
-	tt.Release(px-100, py-40)
+	tt.Release(ui.Point{X: px-100, Y: py-40})
 	settle(tt)
 	if !near(cv.X, 100) || !near(cv.Y, 40) {
 		t.Errorf("a drag over the box with Space held panned to %v, %v", cv.X, cv.Y)
@@ -467,7 +466,7 @@ func TestCanvasSpacePan(t *testing.T) {
 	if !near(f.X, 0.1) || !near(f.Y, 0.1) {
 		t.Errorf("the box moved to %v, %v", f.X, f.Y)
 	}
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
 	settle(tt)
 	if a.canvasPan != nil {
 		t.Error("letting go of Space does not end the pan")
@@ -479,7 +478,7 @@ func TestCanvasPinch(t *testing.T) {
 	a, tt, tab := canvasApp(t, 0, 0, 1)
 	cv, room := tab.canvas, a.floatRoom
 	x, y := room.X+room.W-30, room.Y+room.H-30
-	tt.Pinch(x, y, 1.5)
+	tt.Pinch(ui.Point{X: x, Y: y}, 1.5)
 	settle(tt)
 	if !near(cv.Scale, 1.5) {
 		t.Fatalf("a pinch zoomed to %v", cv.Scale)
@@ -516,11 +515,11 @@ func TestCanvasMenuAtPointer(t *testing.T) {
 		cv, room := tab.canvas, a.floatRoom
 		// Off the box, which is at 0.1 to 0.4 of the canvas.
 		x, y := room.X+room.W*0.75, room.Y+room.H*0.7
-		tt.Move(room.X+room.W*0.6, room.Y+room.H*0.5)
+		tt.MoveTo(ui.Point{X: room.X+room.W*0.6, Y: room.Y+room.H*0.5})
 		tt.Frame()
-		tt.Move(x, y)
+		tt.MoveTo(ui.Point{X: x, Y: y})
 		tt.Frame()
-		tt.RightClickAt(x, y)
+		tt.RightClickAt(ui.Point{X: x, Y: y})
 		tt.Frame()
 		if err := tt.ChooseMenuItem("New Demo Note"); err != nil {
 			t.Fatalf("at %+v: %v; menu %q", view, err, tt.Menu())

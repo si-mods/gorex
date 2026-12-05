@@ -101,7 +101,7 @@ func newTestApp(t *testing.T) (*App, *ui.Tester) {
 	w := st.addWorkspace()
 	a.ws, w.app, st.apps = w, a, []*App{a}
 	a.newTab(os.TempDir())
-	tt := ui.NewTester(a.view, 1000, 620)
+	tt := ui.NewTester(a.viewRoot, 1000, 620)
 	return a, tt
 }
 
@@ -414,15 +414,15 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("no tab bar")
 	}
 	// The pointer over the first tab shows its close button.
-	tt.Move(track.X+40, track.Y+track.H/2)
+	tt.MoveTo(ui.Point{X: track.X+40, Y: track.Y+track.H/2})
 	tt.Frame()
 	x, ok := tt.Find("Close Tab")
 	if !ok {
 		t.Fatalf("no close button over the tab; texts %q", tt.Texts())
 	}
-	tt.Press(x.X+x.W/2, x.Y+x.H/2)
+	tt.Press(ui.Point{X: x.X+x.W/2, Y: x.Y+x.H/2}, 0)
 	tt.Frame()
-	tt.Release(x.X+x.W/2, x.Y+x.H/2)
+	tt.Release(ui.Point{X: x.X+x.W/2, Y: x.Y+x.H/2})
 	tt.Frame()
 	if len(a.tabs) != 1 || slices.Contains(a.tabs, first) {
 		t.Fatalf("%d tabs after clicking the first one's close button", len(a.tabs))
@@ -438,12 +438,12 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("the left pane has the focus")
 	}
 	b := left.bounds
-	tt.Move(b.X+60, b.Y+headerH/2)
+	tt.MoveTo(ui.Point{X: b.X+60, Y: b.Y+headerH/2})
 	tt.Frame()
 	cx, cy := b.X+b.W-8-13, b.Y+headerH/2 // the last button of the header
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	tt.Frame()
 	if ps := tab.panes(); len(ps) != 1 || ps[0] == left {
 		t.Fatalf("%d panes after clicking the left pane's close button", len(ps))
@@ -472,8 +472,8 @@ func TestPaletteScrolls(t *testing.T) {
 	// A row out of sight finds an empty box.
 	top, _ := tt.Find("shell00")
 	row10, _ := tt.Find("shell10")
-	tt.Move(top.X, top.Y+100)
-	tt.Scroll(top.X, top.Y+100, 0, 300)
+	tt.MoveTo(ui.Point{X: top.X, Y: top.Y+100})
+	tt.Scroll(ui.Point{X: top.X, Y: top.Y+100}, 0, 300)
 	tt.Frame()
 	// Posed as the palette comes in, a row's place has a rounding error.
 	if r, _ := tt.Find("shell10"); abs(r.Y-(row10.Y-300)) > 0.01 {
@@ -515,7 +515,7 @@ func TestPaneScrollbarDrag(t *testing.T) {
 	// is not painted, and of the cursor at the bottom, which blinks by the
 	// clock the frames do not advance.
 	text := func() []int {
-		tt.Move(2, term.Y+term.H/2)
+		tt.MoveTo(ui.Point{X: 2, Y: term.Y+term.H/2})
 		tt.Frame()
 		img := tt.Image()
 		var px []int
@@ -537,15 +537,15 @@ func TestPaneScrollbarDrag(t *testing.T) {
 	// in while lit, 3 to 7 otherwise: 6 in is on it either way. The thumb is
 	// at the bottom, at the end of the scrollback.
 	x := term.X + term.W - 6
-	tt.Move(x, term.Y+term.H*0.75)
+	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.75})
 	tt.Frame()
-	tt.Press(x, term.Y+term.H-8)
-	tt.Move(x, term.Y+term.H*0.5)
-	tt.Move(x, term.Y+term.H*0.2)
-	tt.Release(x, term.Y+term.H*0.2)
+	tt.Press(ui.Point{X: x, Y: term.Y+term.H-8}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.5})
+	tt.MoveTo(ui.Point{X: x, Y: term.Y+term.H*0.2})
+	tt.Release(ui.Point{X: x, Y: term.Y+term.H*0.2})
 	// A click in the text takes away what the press selected, if anything,
 	// and leaves the scrollback where the drag left it.
-	tt.ClickAt(term.X+term.W/2, term.Y+term.H/2)
+	tt.ClickAt(ui.Point{X: term.X+term.W/2, Y: term.Y+term.H/2})
 	if after := text(); slices.Equal(before, after) {
 		t.Errorf("dragging the bar did not scroll the pane")
 	}
@@ -577,13 +577,13 @@ func TestSidebar(t *testing.T) {
 	r0, r1 := sidebarRow(t, tt, first), sidebarRow(t, tt, a.tabs[1])
 	x, y := r1.X+60, r1.Y+r1.H/2
 	targetY := r0.Y + 4
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for _, yy := range []float32{y - 4, y - 10, y - 20, targetY} {
-		tt.Move(x, yy)
+		tt.MoveTo(ui.Point{X: x, Y: yy})
 		tt.Frame()
 	}
-	tt.Release(x, targetY)
+	tt.Release(ui.Point{X: x, Y: targetY})
 	tt.Frame()
 	if a.tabs[1] != first {
 		t.Error("dragging the second tab to the first tab's leading edge did not reorder them")
@@ -596,13 +596,13 @@ func TestSidebar(t *testing.T) {
 	}
 	drag := func(dx float32) {
 		ex, ey := edge.X+edge.W/2, edge.Y+edge.H/2
-		tt.Press(ex, ey)
+		tt.Press(ui.Point{X: ex, Y: ey}, 0)
 		tt.Frame()
-		tt.Move(ex+dx/2, ey)
+		tt.MoveTo(ui.Point{X: ex+dx/2, Y: ey})
 		tt.Frame()
-		tt.Move(ex+dx, ey)
+		tt.MoveTo(ui.Point{X: ex+dx, Y: ey})
 		tt.Frame()
-		tt.Release(ex+dx, ey)
+		tt.Release(ui.Point{X: ex+dx, Y: ey})
 		tt.Frame()
 		edge, _ = tt.Find("Sidebar Edge")
 	}
@@ -625,13 +625,13 @@ func TestSidebar(t *testing.T) {
 	tt.Frame()
 	edge, _ = tt.Find("Sidebar Edge")
 	ex, ey := edge.X+edge.W/2, edge.Y+edge.H/2
-	tt.Press(ex, ey)
+	tt.Press(ui.Point{X: ex, Y: ey}, 0)
 	tt.Frame()
 	for _, dx := range []float32{150, 300, 100, -20} {
-		tt.Move(ex+dx, ey)
+		tt.MoveTo(ui.Point{X: ex+dx, Y: ey})
 		tt.Frame()
 	}
-	tt.Release(ex-20, ey)
+	tt.Release(ui.Point{X: ex-20, Y: ey})
 	tt.Frame()
 	if w := sidebarWidth(); w != sidebarDefaultW-20 {
 		t.Errorf("width %v after dragging past the maximum and back to -20, want %v", w, sidebarDefaultW-20)
@@ -639,13 +639,13 @@ func TestSidebar(t *testing.T) {
 
 	// A narrow window keeps room for the panes, without forgetting the width.
 	prefs.SidebarWidth = sidebarMaxW
-	tt.SetSize(560, 620)
+	tt.Resize(560, 620)
 	tt.Frame()
 	edge, _ = tt.Find("Sidebar Edge")
 	if want := float32(560 - panesMinW); edge.X != want || prefs.SidebarWidth != sidebarMaxW {
 		t.Errorf("in a narrow window the sidebar is %v wide (want %v), the width kept %v", edge.X, want, prefs.SidebarWidth)
 	}
-	tt.SetSize(1000, 620)
+	tt.Resize(1000, 620)
 	tt.Frame()
 
 	// Hiding the sidebar shows the pane headers.
@@ -723,13 +723,13 @@ func TestSidebarTabDropMerges(t *testing.T) {
 	x := list.X + 60
 	fromY := from.Y + from.H/2
 	targetY := to.Y + to.H/2
-	tt.Press(x, fromY)
+	tt.Press(ui.Point{X: x, Y: fromY}, 0)
 	tt.Frame()
 	for _, y := range []float32{fromY + 4, fromY + 10, fromY + 20, targetY} {
-		tt.Move(x, y)
+		tt.MoveTo(ui.Point{X: x, Y: y})
 		tt.Frame()
 	}
-	tt.Release(x, targetY)
+	tt.Release(ui.Point{X: x, Y: targetY})
 	tt.Frame()
 
 	if len(a.tabs) != 1 || a.tab() != dst || dst.Root.A == nil || dst.Root.B != sourceRoot || len(dst.panes()) != 3 {
@@ -761,7 +761,7 @@ func TestSidebarReveals(t *testing.T) {
 	if !ok || r.Y < 0 || r.Y+r.H > 620 {
 		t.Fatalf("the chosen tab is at %v, out of view", r)
 	}
-	tt.Scroll(r.X, r.Y, 0, -2000)
+	tt.Scroll(ui.Point{X: r.X, Y: r.Y}, 0, -2000)
 	tt.Frame()
 	tt.Frame()
 	if r, _ := tt.Find("Last "); r.Y < 620 {
@@ -839,7 +839,7 @@ func TestSidebarHostButton(t *testing.T) {
 	tt.Frame()
 
 	// In a short window the panel keeps inside it.
-	tt.SetSize(900, 300)
+	tt.Resize(900, 300)
 	a.hostOpen = true
 	tt.Frame()
 	tt.Frame()

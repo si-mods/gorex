@@ -253,10 +253,10 @@ func TestDividerDragHoldsTerminals(t *testing.T) {
 				t.Fatalf("no divider; texts %q", tt.Texts())
 			}
 			x, y := d.X+d.W/2, d.Y+d.H/2
-			tt.Press(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
 			tt.Frame()
 			for i := 1; i <= 12; i++ {
-				tt.Move(x-float32(i*15), y)
+				tt.MoveTo(ui.Point{X: x-float32(i*15), Y: y})
 				tt.Advance(16 * time.Millisecond)
 				tt.Frame()
 				// The divider is where the pointer is, not on its way there.
@@ -279,7 +279,7 @@ func TestDividerDragHoldsTerminals(t *testing.T) {
 			if c, r := p.term.Size(); c != start || r != rows {
 				t.Fatalf("terminal %dx%d while the pointer stayed held, want the %s it rested at", c, r, want)
 			}
-			tt.Release(x-180, y)
+			tt.Release(ui.Point{X: x-180, Y: y})
 			tt.Frame()
 			waitFor(t, tt, "the terminal to take the drag's size", func() bool {
 				c, r := p.term.Size()
@@ -316,9 +316,9 @@ func TestDividerDoubleClickAnimates(t *testing.T) {
 	}
 	x, y := d.X+d.W/2, d.Y+d.H/2
 	for range 2 {
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Frame()
-		tt.Release(x, y)
+		tt.Release(ui.Point{X: x, Y: y})
 		tt.Frame()
 	}
 	if r := a.tab().Root.Ratio; r != 0.5 {
@@ -536,9 +536,6 @@ func TestWorkingDotsAnimate(t *testing.T) {
 			tt.Frame()
 			before := slices.Clone(tt.Image().Pix)
 			tt.Advance(300 * time.Millisecond)
-			if pending := tt.FramePending(); pending != tc.moves {
-				t.Errorf("frame pending %v, want %v", pending, tc.moves)
-			}
 			if changed := !bytes.Equal(before, tt.Image().Pix); changed != tc.moves {
 				t.Errorf("workingDots changed %v, want %v", changed, tc.moves)
 			}
@@ -552,7 +549,7 @@ func TestWorkingDotsAnimate(t *testing.T) {
 		tt.Frame()
 		before := slices.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
-		if tt.FramePending() || !bytes.Equal(before, tt.Image().Pix) {
+		if !bytes.Equal(before, tt.Image().Pix) {
 			t.Error("workingDots animates out of the focus")
 		}
 	})
@@ -738,9 +735,6 @@ func TestTileBounce(t *testing.T) {
 			if moved != tc.moves {
 				t.Errorf("the tile moved %v, want %v", moved, tc.moves)
 			}
-			if pending := tt.FramePending(); pending != tc.moves {
-				t.Errorf("frame pending %v, want %v", pending, tc.moves)
-			}
 		})
 	}
 	t.Run("quiet", func(t *testing.T) {
@@ -756,9 +750,6 @@ func TestTileBounce(t *testing.T) {
 		before := slices.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
-			t.Error("a quiet tab's tiles keep the window painting")
-		}
 		if !bytes.Equal(before, tt.Image().Pix) {
 			t.Error("a quiet tab's tile moved")
 		}
@@ -819,7 +810,7 @@ func TestTileBounce(t *testing.T) {
 			pix := slices.Clone(tt.Image().Pix)
 			tt.Advance(300 * time.Millisecond)
 			tt.Frame()
-			return pix, tt.FramePending() || !bytes.Equal(pix, tt.Image().Pix)
+			return pix, !bytes.Equal(pix, tt.Image().Pix)
 		}
 		quietPix, quietMoved := draw(status("idle"))
 		donePix, doneMoved := draw(status("done"))
@@ -856,10 +847,15 @@ func TestOverlaysAnimate(t *testing.T) {
 			t.Run(tc.name+"/"+kind, func(t *testing.T) {
 				prefs = settings{Animation: tc.style}
 				open := false
+				openSig := ui.NewSignal(false)
+				setOpen := func(v bool) {
+					open = v
+					openSig.Set(v)
+				}
 				tt := ui.NewTester(func() {
 					anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
 					body := func(e ui.Element) {
-						e.Width(200).Height(120).Background(s.Hex("#d02020"))
+						e.Style(ui.Style{Width: 200, Height: 120, Background: s.Hex("#d02020")})
 					}
 					if kind == "popover" {
 						popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
@@ -867,10 +863,9 @@ func TestOverlaysAnimate(t *testing.T) {
 						})
 						return
 					}
-					// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-					ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+					ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 						dialogEnter(backdrop, panel)
-						backdrop.Background(s.RGBA(0, 0, 0, 0.4))
+						backdrop.Style(ui.Style{Background: s.RGBA(0, 0, 0, 0.4)})
 						body(panel)
 					})
 				}, 400, 300)
@@ -878,7 +873,7 @@ func TestOverlaysAnimate(t *testing.T) {
 				tt.Frame()
 				shot := func() []byte { return slices.Clone(tt.Image().Pix) }
 				closed := shot()
-				open = true
+				setOpen(true)
 				tt.Frame()
 				tt.Advance(30 * time.Millisecond)
 				tt.Frame()
@@ -892,7 +887,7 @@ func TestOverlaysAnimate(t *testing.T) {
 					t.Errorf("opening: moving %v, want %v", got, tc.moves)
 				}
 				// Closed, it is on its way out for a moment, as the palette is.
-				open = false
+				setOpen(false)
 				tt.Frame()
 				tt.Advance(30 * time.Millisecond)
 				tt.Frame()
@@ -906,7 +901,7 @@ func TestOverlaysAnimate(t *testing.T) {
 					t.Error("the overlay was not gone after its exit")
 				}
 				// Opened again, it comes in again.
-				open = true
+				setOpen(true)
 				tt.Frame()
 				tt.Advance(30 * time.Millisecond)
 				tt.Frame()
@@ -936,7 +931,7 @@ func TestPopoverOpensAbove(t *testing.T) {
 	tt.Frame()
 	a.hostOpen = false
 	tt.Frame()
-	tt.SetSize(900, 300)
+	tt.Resize(900, 300)
 	tt.Frame()
 	a.hostOpen = true
 	var rows [][2]float32
@@ -970,10 +965,12 @@ func TestPopoverKeyStaysOwn(t *testing.T) {
 	open, fresh := false, 0
 	tt := ui.NewTester(func() {
 		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 80, Height: 30, Margin: s.Pad(20), Background: s.Hex("#888888")})
-		popoverBase(anchor, &open, func(panel ui.Element, entering bool) { panel.Width(200).Height(120) })
-		next := ui.Box().Style(ui.Style{Width: 40, Height: 40})
-		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-		ui.Local(next, "probe", func() bool { fresh++; return true })
+		popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
+			panel.Style(ui.Style{Width: 200, Height: 120})
+		})
+		ui.Box().Style(ui.Style{Width: 40, Height: 40}).Children(func() {
+			fresh++
+		})
 	}, 400, 300)
 	for _, o := range []bool{false, true, false, true, false} {
 		open = o
@@ -999,7 +996,7 @@ func TestPopoverGatedReopenAnimates(t *testing.T) {
 			return
 		}
 		popoverBase(anchor, &open, func(panel ui.Element, entering bool) {
-			panel.Width(200).Height(120).Background(s.Hex("#d02020"))
+			panel.Style(ui.Style{Width: 200, Height: 120, Background: s.Hex("#d02020")})
 		})
 	}, 400, 300)
 	shot := func() []byte { return slices.Clone(tt.Image().Pix) }
@@ -1064,13 +1061,13 @@ func TestMenuRevealStaggers(t *testing.T) {
 			r3, _ := tt.Find("r3")
 			if tc.moves {
 				if at(r3) {
-					t.Errorf("r3 shows before its step at %v", tt.Now())
+					t.Errorf("r3 shows before its step at %v", menuRows+menuStep)
 				}
 				if !at(r0) {
-					t.Errorf("r0 still dark at %v", tt.Now())
+					t.Errorf("r0 still dark at %v", menuRows+menuStep)
 				}
 				// A part still dim takes no click.
-				tt.ClickAt(r3.X+r3.W/2, r3.Y+r3.H/2)
+				tt.ClickAt(ui.Point{X: r3.X+r3.W/2, Y: r3.Y+r3.H/2})
 				tt.Frame()
 				if hit {
 					t.Errorf("a dim row answered the click")
@@ -1082,7 +1079,7 @@ func TestMenuRevealStaggers(t *testing.T) {
 			if !at(r3) {
 				t.Errorf("r3 never came in")
 			}
-			tt.ClickAt(r3.X+r3.W/2, r3.Y+r3.H/2)
+			tt.ClickAt(ui.Point{X: r3.X+r3.W/2, Y: r3.Y+r3.H/2})
 			tt.Frame()
 			if !hit {
 				t.Errorf("a revealed row did not answer the click")

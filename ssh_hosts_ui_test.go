@@ -59,7 +59,7 @@ func TestAddHostSSHStructuredForm(t *testing.T) {
 
 	// Switch to SSH mode.
 	hostsUI.mode = addModeSSH
-	tt := ui.NewTester(a.settingsView, 780, 720)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 720)
 	tt.Frame()
 	tt.Advance(time.Second)
 
@@ -249,7 +249,7 @@ func TestHostsSettingsSSHAndAgentUI(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		tt := ui.NewTester(a.settingsView, 780, 620)
+		tt := ui.NewTester(a.settingsViewRoot, 780, 620)
 		tt.SetDark(dark)
 		tt.Frame()
 		for _, want := range []string{"alice-laptop", locales.HostsDiagTagSSH(), locales.HostsSSHAgentTitle(), locales.HostsSSHAgentHostToggle()} {
@@ -287,7 +287,7 @@ func TestHostsSettingsSSHAndAgentUI(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		tt := ui.NewTester(a.settingsView, 780, 680)
+		tt := ui.NewTester(a.settingsViewRoot, 780, 680)
 		tt.SetDark(dark)
 		tt.Frame()
 		tt.Advance(time.Second)
@@ -318,7 +318,7 @@ func TestHostsSettingsSSHAndAgentUI(t *testing.T) {
 
 	// Render empty SSH form in zh-Hans to verify CJK placeholders use UI font.
 	hostsUI.sshHost, hostsUI.sshPort, hostsUI.sshUser, hostsUI.sshSocket, hostsUI.name = "", "", "", "", ""
-	tt := ui.NewTester(a.settingsView, 780, 680)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 680)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Advance(time.Second)

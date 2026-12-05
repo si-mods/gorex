@@ -10,6 +10,8 @@ import (
 
 	"gorex/internal/rex"
 	"gorex/locales"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // TestProjectNoteDropped shows another project: a note about the one the
@@ -166,7 +168,7 @@ func TestProjectNewTabRowHover(t *testing.T) {
 	probeX := tabRect.X + 4
 	probeY := claudeRect.Y + claudeRect.H/2
 	beforePx := tt.Image().RGBAAt(int(probeX), int(probeY))
-	tt.Move(probeX, probeY)
+	tt.MoveTo(ui.Point{X: probeX, Y: probeY})
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
@@ -178,7 +180,7 @@ func TestProjectNewTabRowHover(t *testing.T) {
 	// With sidebar.tabIndent set, the hover pill's leading edge stays aligned
 	// with the tab row.
 	prefs.SidebarTabIndent = 12
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
@@ -196,7 +198,7 @@ func TestProjectNewTabRowHover(t *testing.T) {
 	probeX = tabIndented.X + 4
 	probeY = claudeIndented.Y + claudeIndented.H/2
 	beforeIndented := tt.Image().RGBAAt(int(probeX), int(probeY))
-	tt.Move(probeX, probeY)
+	tt.MoveTo(ui.Point{X: probeX, Y: probeY})
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()

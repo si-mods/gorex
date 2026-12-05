@@ -105,13 +105,12 @@ func TestSearchFieldClear(t *testing.T) {
 	cleared := 0
 	var focused bool
 	tt := ui.NewTester(func() {
-		// TODO(mygo 1.0): .Background(k.panel) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
 		ui.Box().Style(ui.Style{Padding: s.Pad(8), Background: k.panel}).Children(func() {
-			// TODO(mygo 1.0): searchField no longer takes a context: give the key to the element it makes with .Key
-			box, in := searchField(k, &query, fieldRegular, func() { cleared++ })
-			box.Width(200)
-			in.Placeholder("Search")
-			focused = in.Focused()
+			ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+				_, in := searchField(k, &query, fieldRegular, func() { cleared++ })
+				in.Placeholder("Search")
+				focused = in.Focused()
+			})
 		})
 	}, 240, 60)
 	tt.Frame()

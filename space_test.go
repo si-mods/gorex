@@ -122,7 +122,7 @@ func TestSettingsTakesWindowColor(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
 	prefs.Space, prefs.Spaces = "My Space", []clientSpace{{Name: "My Space", Color: "#a06040"}}
-	tt := ui.NewTester(a.settingsView, 780, 540)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 540)
 	tt.Frame()
 	want := spaceColors(&lightColors, "#a06040", false).bgTop
 	got := tt.Image().RGBAAt(2, 2)

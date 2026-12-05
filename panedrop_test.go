@@ -247,15 +247,15 @@ func TestDragPaneToLeftEdge(t *testing.T) {
 	// No save while the test runs, which would clear saveDue: a slow
 	// machine takes more than the second between saves.
 	a.saveDue, a.lastSave = false, time.Now().Add(time.Hour)
-	tt.Press(hx, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
 	tt.Frame()
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(hx+(tx-hx)*f, hy+(ty-hy)*f)
+		tt.MoveTo(ui.Point{X: hx+(tx-hx)*f, Y: hy+(ty-hy)*f})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 	settle(tt)
 	n := third.Node.Parent
@@ -287,15 +287,15 @@ func TestDragPaneToCenterSwaps(t *testing.T) {
 	hx, hy := third.termSize.X+third.termSize.W/2, third.termSize.Y-5-headerH/2
 	b := first.termSize
 	tx, ty := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(hx, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
 	tt.Frame()
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(hx+(tx-hx)*f, hy+(ty-hy)*f)
+		tt.MoveTo(ui.Point{X: hx+(tx-hx)*f, Y: hy+(ty-hy)*f})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 	settle(tt)
 	if first.Node != tn || third.Node != fn {

@@ -172,7 +172,7 @@ func TestCloseAskOutOfView(t *testing.T) {
 	old := prefs
 	t.Cleanup(func() { prefs = old })
 	prefs.TabPlacement = "left"
-	tt.SetSize(1000, 320)
+	tt.Resize(1000, 320)
 	first := a.tab()
 	for range 14 {
 		a.newTab(os.TempDir())
@@ -218,7 +218,7 @@ func TestConfirmButtonsMatch(t *testing.T) {
 	bg := s.Hex("#00ff00")
 	// corner counts the pixels of the button's top left 14 by 14 corner
 	// that show the background alone, untouched by the button's edge.
-	corner := func(button func(c *ui.Context)) int {
+	corner := func(button func()) int {
 		img := ui.NewTester(func() {
 			ui.Column().Style(ui.Style{Width: 200, Height: 60, Background: bg, Align: s.Start}).Children(func() { button() })
 		}, 200, 60).Image()

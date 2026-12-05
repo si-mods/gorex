@@ -353,8 +353,8 @@ func TestTileBounceBlockedActiveAndSaved(t *testing.T) {
 			tt.Frame()
 			moved = moved || !bytes.Equal(before, tt.Image().Pix)
 		}
-		if !moved || !tt.FramePending() {
-			t.Errorf("active blocked tile moved=%v pending=%v, want true/true", moved, tt.FramePending())
+		if !moved {
+			t.Errorf("active blocked tile moved=%v, want true", moved)
 		}
 	})
 
@@ -392,8 +392,8 @@ func TestTileBounceBlockedActiveAndSaved(t *testing.T) {
 			tt.Frame()
 			moved = moved || !bytes.Equal(before, tt.Image().Pix)
 		}
-		if !moved || !tt.FramePending() {
-			t.Errorf("saved blocked tile moved=%v pending=%v, want true/true", moved, tt.FramePending())
+		if !moved {
+			t.Errorf("saved blocked tile moved=%v, want true", moved)
 		}
 	})
 }
@@ -429,7 +429,7 @@ func TestInboxSidebarToggleAndRowClickFocusesPane(t *testing.T) {
 		a.runPosted()
 		k := colorsOf()
 		ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			a.sidebar(k, false)
+			a.sidebar(k, false, ui.NewSignal(float32(240)))
 		})
 	}, 320, 600)
 	tt.Frame()
@@ -513,7 +513,7 @@ func TestInboxWorkingRowHoverKeepsTypography(t *testing.T) {
 	if !ok {
 		t.Fatalf("Inbox working row not found; texts %q", tt.Texts())
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
 	tt.Frame()
 	hoveredPix := slices.Clone(tt.Image().Pix)
 

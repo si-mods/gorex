@@ -190,7 +190,7 @@ func TestProjectHomePromptFieldIsMultilineTextArea(t *testing.T) {
 	if !ok || !ed.Multiline {
 		t.Fatalf("expected multiline RoleTextField %q, got ok=%v %+v", locales.ProjectPromptBodyLabel(), ok, ed)
 	}
-	tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
+	tt.ClickAt(ui.Point{X: ed.Bounds.X+10, Y: ed.Bounds.Y+10})
 	tt.Type("line1")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("line2")

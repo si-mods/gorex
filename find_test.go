@@ -159,16 +159,19 @@ func TestHoverDirLink(t *testing.T) {
 		t.Fatal("no terminal")
 	}
 	cols, rows := p.term.Size()
-	cell := func(col, row int) (float32, float32) {
-		return r.X + (float32(col)+0.5)*r.W/float32(cols), r.Y + (float32(row)+0.5)*r.H/float32(rows)
+	cell := func(col, row int) ui.Point {
+		return ui.Point{
+			X: r.X + (float32(col)+0.5)*r.W/float32(cols),
+			Y: r.Y + (float32(row)+0.5)*r.H/float32(rows),
+		}
 	}
-	tt.Move(cell(3, 0))
+	tt.MoveTo(cell(3, 0))
 	tt.HoldModifiers(ui.Cmd)
 	waitFor(t, tt, "the directory a link", func() bool {
 		link, path, _ := p.term.HoveredLink()
 		return link == there && path
 	})
-	tt.Move(cell(3, 1))
+	tt.MoveTo(cell(3, 1))
 	for range 10 {
 		tt.Frame()
 		time.Sleep(20 * time.Millisecond)

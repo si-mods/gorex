@@ -245,6 +245,8 @@ func (st *store) menu() *mygo.Menu {
 // do changes the state on the main thread, from a menu, and draws.
 func (a *App) do(fn func()) {
 	if a.win == nil {
+		a.post(fn)
+		a.invalidate()
 		return
 	}
 	a.win.Update(func() {

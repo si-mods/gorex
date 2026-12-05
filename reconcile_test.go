@@ -11,6 +11,8 @@ import (
 	"gorex/internal/layout"
 	"gorex/internal/rex"
 	"gorex/locales"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // followApp has the test app follow its server's layout, as adopt does,
@@ -684,10 +686,10 @@ func TestGestureSendsOneTabSet(t *testing.T) {
 		t.Fatalf("no divider; texts %q", tt.Texts())
 	}
 	x, y := d.X+d.W/2, d.Y+d.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 6; i++ {
-		tt.Move(x-float32(i*20), y)
+		tt.MoveTo(ui.Point{X: x-float32(i*20), Y: y})
 		tt.Frame()
 		time.Sleep(250 * time.Millisecond)
 		tt.Frame()
@@ -695,7 +697,7 @@ func TestGestureSendsOneTabSet(t *testing.T) {
 	if r, got := state(); r != rev || got != ratio {
 		t.Errorf("during the drag the server's layout changed: revision %d to %d, ratio %v to %v", rev, r, ratio, got)
 	}
-	tt.Release(x-120, y)
+	tt.Release(ui.Point{X: x-120, Y: y})
 	for range 3 {
 		tt.Frame()
 	}

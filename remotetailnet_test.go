@@ -62,7 +62,7 @@ func TestRemoteTailnetRows(t *testing.T) {
 			settingsUI.section = "server"
 			remoteUI.loaded, remoteUI.details = true, true
 			remoteUI.st = rex.RemoteStatus{Tailnet: tc.tn}
-			tt := ui.NewTester(a.settingsView, 780, 1600)
+			tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 			tt.Frame()
 			for _, s := range tc.want {
 				if !tt.HasText(s) {

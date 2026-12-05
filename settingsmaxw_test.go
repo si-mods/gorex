@@ -13,7 +13,7 @@ func TestSettingsMaxWidth(t *testing.T) {
 	registerFonts()
 	a := &App{}
 	settingsUI.section = "appearance"
-	tt := ui.NewTester(a.settingsView, 1800, 700)
+	tt := ui.NewTester(a.settingsViewRoot, 1800, 700)
 	tt.Frame()
 	off, ok := tt.Find("Off")
 	if !ok {

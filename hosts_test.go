@@ -1066,7 +1066,7 @@ func hostsPage(t *testing.T) (*App, *ui.Tester) {
 	t.Cleanup(a.stopHosts)
 	t.Cleanup(closeAddHost)
 	settingsUI.section = "hosts"
-	tt := ui.NewTester(a.settingsView, 780, 540)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 540)
 	tt.Frame()
 	return a, tt
 }
@@ -1245,7 +1245,7 @@ func TestRenameHost(t *testing.T) {
 		t.Error("the hint stays as another alias is typed")
 	}
 	n2, _ := tt.Find("studio")
-	tt.ClickAt(first.X+first.W/2, n2.Y+first.Y+first.H/2-n1.Y)
+	tt.ClickAt(ui.Point{X: first.X+first.W/2, Y: n2.Y+first.Y+first.H/2-n1.Y})
 	tt.Frame()
 	if h.Alias != "build box" || hostsUI.renaming != "h2" || tt.HasText(locales.HostsNameTaken()) {
 		t.Fatalf("switching: %+v, editing %q; texts %q", h.savedHost, hostsUI.renaming, tt.Texts())
@@ -1327,7 +1327,7 @@ func TestPendingKills(t *testing.T) {
 	b := &App{client: a.client}
 	b.loadHosts()
 	t.Cleanup(b.stopHosts)
-	tb := ui.NewTester(b.view, 1000, 620)
+	tb := ui.NewTester(b.viewRoot, 1000, 620)
 	waitFor(t, tb, "the session to end on the host", func() bool { return !slices.Contains(sessionIDs(t, remote), sid) })
 	waitFor(t, tb, "the kill to be forgotten", func() bool {
 		hs, _ := loadHosts()

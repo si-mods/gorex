@@ -16,7 +16,7 @@ func TestFadeTextFitsWidth(t *testing.T) {
 	registerFonts()
 	const width = 171
 	// The draw must run: a test that lays nothing out fails, not passes.
-	spill := float32(1e9)
+	drawn := false
 	tt := ui.NewTester(func() {
 		// Measure with the font registerFonts registers, not the
 		// system's: the metrics, and so the test, stay the same
@@ -25,16 +25,31 @@ func TestFadeTextFitsWidth(t *testing.T) {
 		theme := *c.Theme()
 		theme.Font = "JetBrains Mono"
 		c.SetTheme(&theme)
-		ui.Box().Style(ui.Style{Width: s.Px(width), Height: 18}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(ui.Style{Width: 400, Height: 60, Background: s.Hex("#000000")}).Draw(func(p *ui.Painter, _ ui.Rect) {
 			ink := s.RGBA(255, 255, 255, 255)
-			f := layoutFade(p, r.W, tabLabel("SYNC: Fix panel sync from remote worktree branches", "", ink, ink))
-			w, _ := p.MeasureText(0, f.spans...)
-			spill = w - r.W
+			f := layoutFade(p, width, tabLabel("SYNC: Fix panel sync from remote worktree branches", "", ink, ink))
+			f.draw(p, 0, 10)
+			drawn = true
 		})
 	}, 400, 60)
 	tt.Frame()
-	if spill > 1 {
-		t.Errorf("a faded label takes %v DIPs past its width", spill)
+	if !drawn {
+		t.Fatal("fade draw did not run")
+	}
+	img := tt.Image()
+	maxX := -1
+	for y := range 60 {
+		for x := width + 2; x < 400; x++ {
+			px := img.RGBAAt(x, y)
+			if px.R > 4 || px.G > 4 || px.B > 4 {
+				if x > maxX {
+					maxX = x
+				}
+			}
+		}
+	}
+	if maxX >= 0 {
+		t.Errorf("a faded label painted at x=%d, past width %d", maxX, width)
 	}
 }
 

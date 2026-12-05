@@ -8,6 +8,8 @@ import (
 
 	"gorex/internal/layout"
 	"gorex/locales"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // extPaneOf is the pane's extension-pack pane, nil for one that is not
@@ -196,13 +198,16 @@ func TestTerminalContextMenuOpenInBrowser(t *testing.T) {
 	p.term.Feed([]byte("\x1b[2J\x1b[Hhttps://example.com/docs\r\nplain text\r\n"))
 	tt.Frame()
 
-	cell := func(col, row int) (float32, float32) {
+	cell := func(col, row int) ui.Point {
 		r, ok := tt.Find("Terminal")
 		if !ok {
 			t.Fatal("no terminal")
 		}
 		cols, rows := p.term.Size()
-		return r.X + (float32(col)+0.5)*r.W/float32(cols), r.Y + (float32(row)+0.5)*r.H/float32(rows)
+		return ui.Point{
+			X: r.X + (float32(col)+0.5)*r.W/float32(cols),
+			Y: r.Y + (float32(row)+0.5)*r.H/float32(rows),
+		}
 	}
 
 	splitItem := locales.MenuOpenLinkBrowserSplit()

@@ -56,8 +56,8 @@ func TestThemeAccentText(t *testing.T) {
 	if k.accentText != want {
 		t.Fatalf("accentText %v, want %v", k.accentText, want)
 	}
-	if got := menuStyleOf(k, false).HighlightText; got != want {
-		t.Errorf("menu HighlightText %v, want %v", got, want)
+	if got := menuTheme(&ui.Theme{}, k).AccentText; got != want {
+		t.Errorf("menu AccentText %v, want %v", got, want)
 	}
 	if got := widgetTheme(&ui.Theme{}, k).AccentText; got != want {
 		t.Errorf("widget AccentText %v, want %v", got, want)

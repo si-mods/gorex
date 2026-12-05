@@ -78,7 +78,7 @@ func TestPaneKeepsItsSizeAsTheAuthority(t *testing.T) {
 	refresh(a)
 	tt.Frame()
 	before, _ := p.term.Size()
-	tt.SetSize(700, 500)
+	tt.Resize(700, 500)
 	waitFor(t, tt, "the terminal to follow the pane", func() bool {
 		cols, rows := p.term.Size()
 		askedCols, askedRows := p.askedSize()
@@ -110,7 +110,7 @@ func TestPaneTakesItsSizeOnceSettled(t *testing.T) {
 	refresh(a)
 	tt.Frame()
 	beforeC, _ := p.term.Size()
-	tt.SetSize(700, 500)
+	tt.Resize(700, 500)
 	tt.Frame()
 	if cols, _ := p.term.Size(); cols != beforeC {
 		t.Fatalf("the terminal took the asked size before the session could")
@@ -261,17 +261,17 @@ func TestPaneShowsTheSessionAfterADrag(t *testing.T) {
 		t.Fatalf("no divider; texts %q", tt.Texts())
 	}
 	x, y := d.X+d.W/2, d.Y+d.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 12; i++ {
-		tt.Move(x+float32(i*15), y)
+		tt.MoveTo(ui.Point{X: x+float32(i*15), Y: y})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
 	// The program's frames for the grid before, reaching the pane while it
 	// still shows that grid: the drag's size takes them away with it.
 	p.term.Feed([]byte("stale-write\r\n"))
-	tt.Release(x+180, y)
+	tt.Release(ui.Point{X: x+180, Y: y})
 	tt.Frame()
 	waitFor(t, tt, "the pane to take the drag's size", func() bool {
 		cols, _ := p.term.Size()
@@ -325,18 +325,18 @@ func TestDividerHoldEndsAtItsSize(t *testing.T) {
 	}
 	// A press on the divider, let go where it began.
 	x, y := d.X+d.W/2, d.Y+d.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 	settle(tt)
 	// A resize it did take, the window's, with no drag behind it.
 	beforeC, beforeR := p.term.Size()
-	tt.SetSize(1000, 560)
+	tt.Resize(1000, 560)
 	settle(tt)
 	waitFor(t, tt, "the terminal to take the window's size", func() bool {
 		c, r := p.term.Size()

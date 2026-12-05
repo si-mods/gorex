@@ -363,12 +363,12 @@ func (a *App) palette(k *colors) {
 			}
 			for i, it := range items {
 				if it.header {
-					ui.Row().Key(i).Style(ui.Style{Height: 28, Padding: style.Pad(8, 10, 0, 10), Align: style.Center}).Children(func() {
+					ui.Row().Key(i).Style(ui.Style{Height: 28, NoShrink: true, Padding: style.Pad(8, 10, 0, 10), Align: style.Center}).Children(func() {
 						ui.Text(it.title).Style(ui.Style{FontSize: fontFootnote, FontWeight: 600, TextColor: k.textMuted})
 					})
 					continue
 				}
-				row := ui.Row().Key(i).Style(ui.Style{Height: 34, Padding: style.Pad(0, 10), Gap: 10, Radius: concentric(k.radius(paletteR), 1+palettePad), Align: style.Center, Cursor: style.CursorPointer})
+				row := ui.Row().Key(i).Style(ui.Style{Height: 34, NoShrink: true, Padding: style.Pad(0, 10), Gap: 10, Radius: concentric(k.radius(paletteR), 1+palettePad), Align: style.Center, Cursor: style.CursorPointer})
 				if anim != nil && fresh {
 					// The rows past the first paletteStagger come in with
 					// the last of those, not before them.

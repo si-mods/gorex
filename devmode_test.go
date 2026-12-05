@@ -329,7 +329,7 @@ func TestDevSettingsSwitch(t *testing.T) {
 	registerFonts()
 	a := &App{st: &store{}}
 	settingsUI.section = "about"
-	tt := ui.NewTester(a.settingsView, 780, 620)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 620)
 	tt.Frame()
 	if !tt.HasText("Developer") {
 		t.Fatalf("no Developer group; texts %q", tt.Texts())
@@ -338,7 +338,7 @@ func TestDevSettingsSwitch(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Developer Mode switch; texts %q", tt.Texts())
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X+sw.Bounds.W/2, Y: sw.Bounds.Y+sw.Bounds.H/2})
 	tt.Frame()
 	if !prefs.DeveloperMode {
 		t.Error("the switch left Developer Mode off")

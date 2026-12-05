@@ -549,6 +549,11 @@ func (a *App) tabContent(k *colors, t *Tab) {
 	a.contentFocus, a.pageHover = false, nil
 	room := ui.Box().Key(roomKey(t.ID)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	a.roomEl = room
+	room.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if r.W > 0 && r.H > 0 {
+			a.floatRoom = r
+		}
+	})
 	if anim := motion(); anim != nil && a.tabSlideDir != 0 {
 		tr := exitIn(ui.Transition{Animation: *anim, Opacity: true, Pose: true}, durExitMove)
 		room.Style(ui.Style{
@@ -558,16 +563,13 @@ func (a *App) tabContent(k *colors, t *Tab) {
 		})
 	}
 	bounds := room.Bounds()
+	if bounds.W <= 0 || bounds.H <= 0 {
+		bounds = a.floatRoom
+	}
 	// A tab shown the first time has no bounds yet: the last tab's room
 	// stands for its own.
 	ref := bounds
-	if ref.W <= 0 || ref.H <= 0 {
-		ref = a.floatRoom
-	}
 	a.syncCanvas(t, ref)
-	if bounds.W > 0 && bounds.H > 0 {
-		a.floatRoom = bounds
-	}
 	a.passes++
 	tr := a.paneTransition(t)
 	if t.canvas != nil {
@@ -840,7 +842,7 @@ func (a *App) divider(k *colors, room ui.Element, root, n *Node, s share, tr *ui
 				Width:    style.Percent(cs.w * 100),
 				Top:      style.Percent((cs.y + cs.h*n.Ratio) * 100),
 				Height:   style.Px(gap),
-				Pose:     style.Pose{Y: -gap / 2},
+				Margin:   style.Pad(-gap/2, 0, 0, 0),
 				Cursor:   style.CursorResizeRow,
 				ZIndex:   1,
 			}
@@ -851,7 +853,7 @@ func (a *App) divider(k *colors, room ui.Element, root, n *Node, s share, tr *ui
 				Height:   style.Percent(cs.h * 100),
 				Left:     style.Percent((cs.x + cs.w*n.Ratio) * 100),
 				Width:    style.Px(gap),
-				Pose:     style.Pose{X: -gap / 2},
+				Margin:   style.Pad(0, 0, 0, -gap/2),
 				Cursor:   style.CursorResizeColumn,
 				ZIndex:   1,
 			}
@@ -1064,20 +1066,22 @@ func (a *App) paneHeader(k *colors, t *Tab, p *Pane, focused, hovered bool) {
 	}
 	h.ContextMenu(func(m *ui.Menu) { a.paneMenu(m, p) })
 	if f := p.float; f != nil {
-		a.dragFloat(f, h)
-	} else {
-		h.Drag(p)
-	}
-	h.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks >= 2 {
-			if f := p.float; f != nil {
-				a.raiseFloat(f)
-			}
+		a.dragFloatWithHandlers(f, h, nil, func() {
+			a.raiseFloat(f)
 			t.setFocus(p)
 			a.toggleZoom()
 			a.invalidate()
-		}
-	})
+		})
+	} else {
+		h.Drag(p)
+		h.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks >= 2 {
+				t.setFocus(p)
+				a.toggleZoom()
+				a.invalidate()
+			}
+		})
+	}
 	h.OnClick(func() {
 		if f := p.float; f != nil {
 			a.raiseFloat(f)

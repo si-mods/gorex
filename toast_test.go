@@ -95,14 +95,14 @@ func TestToastPauses(t *testing.T) {
 	if !ok {
 		t.Fatalf("no toast: %q", tt.Texts())
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
 	tt.Frame()
 	tt.Advance(3 * toastLife)
 	tt.Frame()
 	if !tt.HasText("Not connected to alice-laptop.") {
 		t.Fatal("the toast went under the pointer")
 	}
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Advance(toastLife + time.Second)
 	tt.Frame()
@@ -224,7 +224,7 @@ func TestNotificationsOffRow(t *testing.T) {
 	a, _ := newTestApp(t)
 	// Other tests leave the window on another section.
 	settingsUI.section = "appearance"
-	st := ui.NewTester(a.settingsView, 780, 900)
+	st := ui.NewTester(a.settingsViewRoot, 780, 900)
 	st.Frame()
 	if st.HasText(locales.SettingsNotificationsOff()) {
 		t.Fatal("the row shows with notifications allowed")

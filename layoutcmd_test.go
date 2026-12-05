@@ -409,13 +409,13 @@ func TestTabEventsDropMergesHeadless(t *testing.T) {
 			}
 			sx, sy := source.X+source.W/2, source.Y+source.H/2
 			tx, ty := target.X+target.W/2, target.Y+target.H/2
-			tt.Press(sx, sy)
+			tt.Press(ui.Point{X: sx, Y: sy}, 0)
 			tt.Frame()
-			tt.Move(sx+5, sy)
+			tt.MoveTo(ui.Point{X: sx+5, Y: sy})
 			tt.Frame()
-			tt.Move(tx, ty)
+			tt.MoveTo(ui.Point{X: tx, Y: ty})
 			tt.Frame()
-			tt.Release(tx, ty)
+			tt.Release(ui.Point{X: tx, Y: ty})
 			tt.Frame()
 			if len(a.tabs) != 1 || a.tab() != dst || dst.Root.B != sourceRoot || len(dst.panes()) != 3 {
 				t.Fatalf("merge failed for placement %q: tabs %d, active target %v, panes %d", place, len(a.tabs), a.tab() == dst, len(dst.panes()))

@@ -37,7 +37,7 @@ func TestLocalPairQRWebTab(t *testing.T) {
 		Running: true, Listening: "192.168.1.20:7297",
 		WTListening: "192.168.1.20:7298", WTCertHash: hash,
 	}
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	a.openLocalPairQR()
 	tt.Frame()

@@ -118,7 +118,7 @@ func TestDevicesButtons(t *testing.T) {
 	remoteUI.loaded, remoteUI.st, remoteUI.err = true, rex.RemoteStatus{Enabled: true}, nil
 	// The host key row adds to the details, so the window needs the
 	// height the row costs, or the add-by-key form's buttons leave it.
-	tt := ui.NewTester(a.settingsView, 780, 1600)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 	tt.Frame()
 	if err := tt.Click(locales.RemoteShowDetails()); err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestRexGoQR(t *testing.T) {
 	a := &App{}
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.st, remoteUI.err = true, rex.RemoteStatus{Enabled: true}, nil
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	if tt.HasText(locales.RemoteRexGoQR()) {
 		t.Fatal("Rex Go QR… shows before remote access listens")
@@ -271,7 +271,7 @@ func TestRemoteOff(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.err = true, nil
 	remoteUI.st = rex.RemoteStatus{Tailnet: &rex.TailnetStatus{}, Allowed: []rex.RemoteClient{{Name: "bob-desktop", PublicKey: testKey}}}
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	// Off, Show Details stays, for this machine's key: the other way in.
 	for _, s := range []string{locales.RemoteConnect(), locales.RemoteOff(), locales.RemoteOffNote(),
@@ -340,7 +340,7 @@ func TestRemoteHostKeyRow(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.err, remoteUI.details = true, nil, true
 	remoteUI.st = rex.RemoteStatus{Enabled: true, Running: true, PublicKey: testKey}
-	tt := ui.NewTester(a.settingsView, 780, 1600)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 	tt.Frame()
 	for _, s := range []string{locales.RemoteHostKey(), locales.RemoteFingerprint(rex.Fingerprint(testKey)),
 		testKey, locales.RemoteHostKeyNote(), locales.RemoteCopy()} {
@@ -367,14 +367,14 @@ func TestRemoteRelayAlias(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.st, remoteUI.details = true, rex.RemoteStatus{Enabled: true}, true
 	remoteUI.relay, remoteUI.relayEdited, remoteUI.relayErr = "gorex", true, ""
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	if !strings.Contains(locales.RemoteRelayNote(), "gorex") {
 		t.Fatal("the relay hint does not name gorex")
 	}
 	title, _ := tt.Find(locales.RemoteRelay())
 	for x := float32(770); x > title.X+title.W && remoteUI.relayErr == ""; x -= 4 {
-		tt.ClickAt(x, title.Y+title.H/2)
+		tt.ClickAt(ui.Point{X: x, Y: title.Y+title.H/2})
 		tt.Frame()
 	}
 	if remoteUI.relayErr != locales.RemoteNotConnected() {
@@ -391,7 +391,7 @@ func TestRemoteHostsPage(t *testing.T) {
 	a := &App{}
 	settingsUI.section = "hosts"
 	remoteUI.loaded, remoteUI.st = true, rex.RemoteStatus{Enabled: true}
-	tt := ui.NewTester(a.settingsView, 780, 900)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 900)
 	tt.Frame()
 	for _, s := range []string{locales.HostsNote(), locales.HostsNone(), locales.HostsAdd()} {
 		if !tt.HasText(s) {
@@ -432,7 +432,7 @@ func TestLocalAPIGroup(t *testing.T) {
 		{Endpoint: "192.0.2.10:7297", Addresses: []string{"192.0.2.10:7297"}, Transport: "tcp", Admission: rexapi.AdmissionAnonymous},
 		{Endpoint: "198.51.100.1:7297", Transport: "tcp", Admission: "login_server"},
 	}}
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	for _, s := range []string{
 		locales.RemoteApiTitle(), locales.HostApiTitle(), locales.HostApiRevisions(12, 13, 1), locales.HostApiVersion(), "1.2.3-test",
@@ -524,7 +524,7 @@ func TestControlServerUnderTailscale(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.err, remoteUI.details = true, nil, true // under Show Details
 	remoteUI.st = rex.RemoteStatus{Tailnet: &rex.TailnetStatus{}}
-	tt := ui.NewTester(a.settingsView, 780, 1600)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 	tt.Frame()
 	for _, s := range []string{locales.TailnetMode(), locales.RemoteTailscaleControl(), locales.RemoteTailscaleNote()} {
 		if !tt.HasText(s) {
@@ -560,7 +560,7 @@ func TestServerPageWords(t *testing.T) {
 	remoteUI.loaded, remoteUI.err, remoteUI.details = true, nil, false
 	remoteUI.st = rex.RemoteStatus{Enabled: true, Running: true, Allowed: []rex.RemoteClient{
 		{Name: "bob-desktop", PublicKey: testKey, LastSeen: time.Now().Add(-5 * time.Minute)}}}
-	tt := ui.NewTester(a.settingsView, 780, 1600)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1600)
 	tt.Frame()
 	for _, s := range []string{locales.RemoteConnect(), locales.RemoteDevices(), locales.RemoteAddDevice(), "bob-desktop",
 		locales.RemoteLastSeen("5m ago")} {

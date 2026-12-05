@@ -24,7 +24,7 @@ func TestRemoteLANCard(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.st = true, rex.RemoteStatus{}
 	remoteUI.lan, remoteUI.lanStatus, remoteUI.lanErr, remoteUI.lanAdd = rexapi.LANConfig{}, rexapi.LANStatus{}, "", ""
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	for _, s := range []string{locales.RemoteLanSwitch(), "Off", "Networks allowed", "None: no device can connect."} {
 		if !tt.HasText(s) {
@@ -37,7 +37,7 @@ func TestRemoteLANCard(t *testing.T) {
 	title, _ := tt.Find(locales.RemoteLanSwitch())
 	for y := title.Y - 6; y < title.Y+title.H+20 && !remoteUI.lan.Enabled && remoteUI.lanErr == ""; y += 4 {
 		for x := float32(775); x > title.X+60 && !remoteUI.lan.Enabled && remoteUI.lanErr == ""; x -= 6 {
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			tt.Frame()
 		}
 	}
@@ -58,7 +58,7 @@ func TestRemoteLANCard(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Add in %q", tt.Texts())
 	}
-	tt.ClickAt(add.X+add.W/2, add.Y+add.H/2)
+	tt.ClickAt(ui.Point{X: add.X+add.W/2, Y: add.Y+add.H/2})
 	tt.Frame()
 	saved, _ = rexapi.LoadLAN(dir)
 	found := false
@@ -71,7 +71,7 @@ func TestRemoteLANCard(t *testing.T) {
 	remoteUI.lanAdd = "everyone"
 	tt.Frame()
 	add, _ = tt.Find("Add") // a row more above it now
-	tt.ClickAt(add.X+add.W/2, add.Y+add.H/2)
+	tt.ClickAt(ui.Point{X: add.X+add.W/2, Y: add.Y+add.H/2})
 	tt.Frame()
 	if remoteUI.lanErr == "" {
 		t.Error("a network that does not read was taken")
@@ -84,7 +84,7 @@ func TestRemoteLANCard(t *testing.T) {
 		t.Fatalf("no row for 10.6.0.2/32 in %q", tt.Texts())
 	}
 	for x := float32(775); x > row.X+row.W; x -= 4 {
-		tt.ClickAt(x, row.Y+row.H/2)
+		tt.ClickAt(ui.Point{X: x, Y: row.Y+row.H/2})
 		tt.Frame()
 		if s, _ := rexapi.LoadLAN(dir); len(s.Allow) < len(saved.Allow) {
 			break
@@ -128,7 +128,7 @@ func TestPairURLOffRender(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.st = true, rex.RemoteStatus{}
 	remoteUI.lan, remoteUI.lanStatus = rexapi.LANConfig{}, rexapi.LANStatus{}
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	for range 3 {
 		tt.Frame()
 	}
@@ -156,7 +156,7 @@ func TestLocalPairQRCloses(t *testing.T) {
 	remoteUI.loaded, remoteUI.st = true, rex.RemoteStatus{}
 	remoteUI.lan = rexapi.LANConfig{Enabled: true, Listen: "192.168.1.20:7297", Allow: []string{"192.168.1.0/24"}, Token: "test-token-AAAA"}
 	remoteUI.lanStatus = rexapi.LANStatus{Running: true, Listening: "192.168.1.20:7297"}
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	if !tt.HasText(locales.HostsRexQR()) {
 		t.Fatalf("no QR button for the listener: %q", tt.Texts())
@@ -189,7 +189,7 @@ func TestRemoteRelayRow(t *testing.T) {
 	settingsUI.section = "server"
 	remoteUI.loaded, remoteUI.st, remoteUI.details = true, rex.RemoteStatus{Enabled: true, Relay: "derp.example.com"}, true
 	remoteUI.relay, remoteUI.relayEdited, remoteUI.relayErr = "https://derp.example.com", true, ""
-	tt := ui.NewTester(a.settingsView, 780, 1400)
+	tt := ui.NewTester(a.settingsViewRoot, 780, 1400)
 	tt.Frame()
 	for _, s := range []string{locales.RemoteRelay(), locales.RemoteRelayNote()} {
 		if !tt.HasText(s) {
@@ -201,7 +201,7 @@ func TestRemoteRelayRow(t *testing.T) {
 	title, _ := tt.Find(locales.RemoteRelay())
 	saveX, saveY := float32(0), title.Y+title.H/2
 	for x := float32(770); x > title.X+title.W && remoteUI.relayErr == ""; x -= 4 {
-		tt.ClickAt(x, saveY)
+		tt.ClickAt(ui.Point{X: x, Y: saveY})
 		tt.Frame()
 		saveX = x
 	}
@@ -213,7 +213,7 @@ func TestRemoteRelayRow(t *testing.T) {
 	// keeps what was typed.
 	remoteUI.relay = "derp.example.com"
 	tt.Frame()
-	tt.ClickAt(saveX, saveY)
+	tt.ClickAt(ui.Point{X: saveX, Y: saveY})
 	tt.Frame()
 	if remoteUI.relayErr != locales.RemoteNotConnected() || !tt.HasText(remoteUI.relayErr) || !remoteUI.relayEdited || remoteUI.err != nil {
 		t.Errorf("a failed save: %q, edited %v, page error %v", remoteUI.relayErr, remoteUI.relayEdited, remoteUI.err != nil)

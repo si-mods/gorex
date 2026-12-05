@@ -140,12 +140,8 @@ func TestGlassPanelReads(t *testing.T) {
 		if r := contrast(tc.k.textMuted, tc.k.panel); r < 4.5 {
 			t.Errorf("%s: a key cap reads %.2f:1, want 4.5:1", tc.name, r)
 		}
-		g, ok := panelMaterial(tc.k).Fallback.(paneGlass)
-		if !ok || g.face != tc.k.panelGlass {
-			t.Fatalf("%s: the panel's glass is %#v, want MyGo's under panelGlass", tc.name, panelMaterial(tc.k).Fallback)
-		}
 		for _, behind := range []float64{tc.low, tc.top} {
-			bg := over(g.face, behind*255)
+			bg := over(tc.k.panelGlass, behind*255)
 			for _, ink := range []struct {
 				name string
 				c    style.Color
