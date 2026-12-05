@@ -67,6 +67,7 @@ final class TerminalView: UIView, TerminalOutput {
     lazy var imageMenu = UIContextMenuInteraction(delegate: self)
     var pendingImagePreview: KittyImageHit?
     var showsSelection = false
+    var selectionGesture = SelectionGestureState()
     lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(hold))
     /// How far down the status bar and the clear bar reach over the
     /// terminal; whether a slide waits for the output to be drawn, whether
@@ -102,7 +103,10 @@ final class TerminalView: UIView, TerminalOutput {
     var onPage = true {
         didSet {
             guard onPage != oldValue else { return }
-            if !onPage, keyboardUp { resignFirstResponder() }
+            if !onPage {
+                cancelSelectionGesture()
+                if keyboardUp { resignFirstResponder() }
+            }
             if UIApplication.shared.applicationState != .background { show() }
         }
     }
@@ -421,7 +425,10 @@ final class TerminalView: UIView, TerminalOutput {
         setTheme(theme)
     }
 
-    @objc private func hide() { if let surface { ghostty_surface_set_occlusion(surface, false) } }
+    @objc private func hide() {
+        cancelSelectionGesture()
+        if let surface { ghostty_surface_set_occlusion(surface, false) }
+    }
     @objc private func show() { if let surface { ghostty_surface_set_occlusion(surface, onPage) } }
 
     // MARK: Size
@@ -608,10 +615,16 @@ final class TerminalView: UIView, TerminalOutput {
     /// status bar and the bar take every touch there; any that gets through
     /// does nothing.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        guard g.view === self, g !== scroller.panGestureRecognizer, !(g is UIPinchGestureRecognizer) else { return true }
+        guard g.view === self, !(g is UIPinchGestureRecognizer) else { return true }
+        if g === scroller.panGestureRecognizer { return !selectionGesture.active }
         let p = g.location(in: self)
         guard p.y >= inset else { return false }
-        if g === longPress, hasKittyImage(at: p) { return false }
+        if g === longPress {
+            if hasKittyImage(at: p) { return false }
+            let scrollerActive = scroller.panGestureRecognizer.state == .began || scroller.panGestureRecognizer.state == .changed
+            let pinching = gestureRecognizers?.contains { $0 is UIPinchGestureRecognizer && ($0.state == .began || $0.state == .changed) } ?? false
+            if scrollerActive || pinching { return false }
+        }
         return true
     }
 
@@ -621,7 +634,7 @@ final class TerminalView: UIView, TerminalOutput {
     var paneSwipeAllowed: Bool {
         guard let s = surface else { return false }
         let pinching = gestureRecognizers?.contains { $0 is UIPinchGestureRecognizer && ($0.state == .began || $0.state == .changed) } ?? false
-        return !showsSelection && !pinching && !ghostty_surface_mouse_captured(s)
+        return !showsSelection && !selectionGesture.active && !pinching && !ghostty_surface_mouse_captured(s)
     }
 
     /// Whether a two-finger horizontal drag may scroll the iPad column strip:
@@ -629,7 +642,7 @@ final class TerminalView: UIView, TerminalOutput {
     /// when a TUI program (such as Claude Code, tmux, or vim) captures the mouse.
     var columnStripScrollAllowed: Bool {
         let pinching = gestureRecognizers?.contains { $0 is UIPinchGestureRecognizer && ($0.state == .began || $0.state == .changed) } ?? false
-        return !showsSelection && !pinching
+        return !showsSelection && !selectionGesture.active && !pinching
     }
 
     /// A tap that clears no selection opens the link under it (even when a
