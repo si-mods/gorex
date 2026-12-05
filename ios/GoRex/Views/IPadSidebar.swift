@@ -35,11 +35,18 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private struct LauncherConfigTarget: Identifiable {
+        let host: Host
+        let session: Host.Session
+        var id: String { "\(host.id.uuidString)|\(session.id)" }
+    }
+
     @FocusState private var searchFocused: Bool
     @State private var opening: Set<String> = []
     @State private var renamingTab: (host: Host, session: String, window: String, title: String)?
     @State private var renameText = ""
     @State private var openSwipeRowID: String?
+    @State private var configuringLaunchers: LauncherConfigTarget?
 
     private static var headerButtonSize: CGFloat { 44 }
     private static var buttonSize: CGFloat { IPadSidebarMetrics.footerButtonSize }
@@ -78,6 +85,12 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     }
                 }
             }
+        }
+        .sheet(item: $configuringLaunchers) { target in
+            ProjectLaunchersSheet(host: target.host, sessionID: target.session.id, projectName: target.session.label) { why in
+                Toasts.shared.fail("Can't Update Quick Launchers", why: why)
+            }
+            .sheetToastHost()
         }
     }
 
@@ -381,7 +394,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
 
         if query.isEmpty || !looseWindows.isEmpty {
             let looseKey = HostSection.key(host, "loose")
-            let isOpen = looseWindows.isEmpty || !collapsed.contains(looseKey) || !query.isEmpty
+            let showLaunchers = IPadSidebarLaunchers.showsRow(hostOnline: host.status == .online, agents: host.agents, query: query)
+            let hasChildren = IPadSidebarLaunchers.hasChildren(windowCount: looseWindows.count, hostOnline: host.status == .online, agents: host.agents, query: query)
+            let isOpen = !hasChildren || !collapsed.contains(looseKey) || !query.isEmpty
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Button {
@@ -403,20 +418,26 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(looseWindows.isEmpty)
+                    .disabled(!hasChildren)
 
-                    Button { newLooseTab(on: host) } label: {
-                        Image(systemName: "plus.circle")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                    if opening.contains(looseKey) {
+                        ProgressView()
+                            .controlSize(.mini)
                             .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
-                            .contentShape(.circle)
+                    } else {
+                        Button { newLooseTab(on: host) } label: {
+                            Image(systemName: "plus.circle")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: IPadSidebarMetrics.trailingActionSize, height: IPadSidebarMetrics.trailingActionSize)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                        .accessibilityLabel("New Tab")
                     }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.highlight)
-                    .accessibilityLabel("New Tab")
 
-                    if !looseWindows.isEmpty {
+                    if hasChildren {
                         Button {
                             withAnimation(reduceMotion ? nil : .snappy) {
                                 if collapsed.contains(looseKey) { collapsed.remove(looseKey) } else { collapsed.insert(looseKey) }
@@ -442,6 +463,16 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     ForEach(looseWindows, id: \.1.window_id) { s, w, b in
                         verticalTabRow(host: host, session: s, window: w, block: b)
                     }
+                    if showLaunchers {
+                        quickLauncherRow(
+                            host: host,
+                            session: nil,
+                            launchers: nil,
+                            configurable: false,
+                            busy: opening.contains(looseKey),
+                            accessibilityID: "ipad-quick-launcher-loose-\(host.id.uuidString)"
+                        )
+                    }
                 }
             }
         }
@@ -454,6 +485,8 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             guard let b = w.block, matches(window: w, on: host) else { return nil }
             return (w, b)
         }
+        let showLaunchers = IPadSidebarLaunchers.showsRow(hostOnline: host.status == .online, agents: host.agents, query: query)
+        let hasChildren = IPadSidebarLaunchers.hasChildren(windowCount: windows.count, hostOnline: host.status == .online, agents: host.agents, query: query)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Button {
@@ -501,7 +534,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .accessibilityLabel("New Tab")
                 }
 
-                if !windows.isEmpty {
+                if hasChildren {
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy) {
                             if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) }
@@ -522,13 +555,129 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
             .padding(.horizontal, IPadSidebarMetrics.rowInnerPadding)
             .padding(.vertical, 4)
+            .contextMenu {
+                Button("New Tab", systemImage: "plus") { newProjectTab(s, on: host) }
+                if !host.agents.isEmpty {
+                    Divider()
+                    Button("Quick Launchers…", systemImage: "bolt") {
+                        configuringLaunchers = LauncherConfigTarget(host: host, session: s)
+                    }
+                }
+            }
 
             if isOpen {
                 ForEach(windows, id: \.0.window_id) { w, b in
                     verticalTabRow(host: host, session: s, window: w, block: b)
                 }
+                if showLaunchers {
+                    quickLauncherRow(
+                        host: host,
+                        session: s,
+                        launchers: s.project?.launchers,
+                        configurable: true,
+                        busy: opening.contains(s.id),
+                        accessibilityID: "ipad-quick-launcher-\(s.id)"
+                    )
+                }
             }
         }
+    }
+
+    /// Compact desktop-style `New Tab` + monochrome pinned agent glyphs + `▾` menu row
+    /// aligned with `verticalTabRow`'s leading 22 pt tile column (docs/MOD-010-agent-launchers.md).
+    private func quickLauncherRow(
+        host: Host,
+        session: Host.Session?,
+        launchers: [String]?,
+        configurable: Bool,
+        busy: Bool,
+        accessibilityID: String
+    ) -> some View {
+        let glyphs = Host.launcherGlyphs(launchers, of: host.agents)
+        let menuAgents = Host.launcherMenuAgents(launchers, of: host.agents)
+        let showMenu = IPadSidebarLaunchers.showsMenu(menuAgents: menuAgents, configurable: configurable)
+        let launch: ([String]?) -> Void = { command in
+            if let session {
+                newProjectTab(session, on: host, command: command)
+            } else {
+                newLooseTab(on: host, command: command)
+            }
+        }
+
+        return HStack(spacing: 0) {
+            Button { launch(nil) } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 17)
+                    Text("New Tab")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.leading, IPadSidebarMetrics.rowInnerPadding)
+                .padding(.trailing, 4)
+                .frame(maxWidth: .infinity, minHeight: IPadSidebarMetrics.quickLauncherRowHeight, alignment: .leading)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+
+            HStack(spacing: 0) {
+                ForEach(glyphs) { agent in
+                    Button { launch(agent.command) } label: {
+                        ProgramGlyph(program: .of(agent.id))
+                            .foregroundStyle(.secondary)
+                            .frame(width: IPadSidebarMetrics.quickLauncherGlyphSize, height: IPadSidebarMetrics.quickLauncherGlyphSize)
+                            .frame(width: IPadSidebarMetrics.quickLauncherButtonWidth, height: IPadSidebarMetrics.quickLauncherRowHeight)
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .help(agent.name)
+                    .accessibilityLabel("New \(agent.name) Tab")
+                }
+
+                if showMenu {
+                    Menu {
+                        if !menuAgents.isEmpty {
+                            ForEach(menuAgents) { agent in
+                                Button { launch(agent.command) } label: {
+                                    Label {
+                                        Text(agent.name)
+                                    } icon: {
+                                        ProgramTile(program: .of(agent.id), scale: 1, plate: false)
+                                            .frame(width: 21, height: 16)
+                                    }
+                                }
+                            }
+                            if configurable {
+                                Divider()
+                            }
+                        }
+                        if configurable, let session {
+                            Button("Configure Pinned…", systemImage: "pin") {
+                                configuringLaunchers = LauncherConfigTarget(host: host, session: session)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: IPadSidebarMetrics.quickLauncherChevronWidth, height: IPadSidebarMetrics.quickLauncherRowHeight)
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel("Quick Launchers")
+                }
+            }
+            .padding(.trailing, 4)
+        }
+        .disabled(busy)
+        .opacity(busy ? 0.5 : 1)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     @ViewBuilder private func expandedSessions(for host: Host) -> some View {
@@ -887,14 +1036,14 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    private func newProjectTab(_ s: Host.Session, on host: Host) {
+    private func newProjectTab(_ s: Host.Session, on host: Host, command: [String]? = nil) {
         guard let dir = s.project?.dir else { return }
         opening.insert(s.id)
         Task {
             defer { opening.remove(s.id) }
             do {
                 if host.listsFolders { try await ProjectFolder.ensure(dir) { try await host.folders($0) } }
-                if let b = try await host.newWindow(in: s.id, cwd: dir) {
+                if let b = try await host.newWindow(in: s.id, cwd: dir, command: command) {
                     expanded.insert(HostSection.key(host, s.id))
                     onSelect(TerminalTarget(host: host.id, session: s.id, block: b, title: ""))
                 }
@@ -904,10 +1053,13 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         }
     }
 
-    private func newLooseTab(on host: Host) {
+    private func newLooseTab(on host: Host, command: [String]? = nil) {
+        let looseKey = HostSection.key(host, "loose")
+        opening.insert(looseKey)
         Task {
+            defer { opening.remove(looseKey) }
             do {
-                if let (s, b) = try await host.newLooseTab() {
+                if let (s, b) = try await host.newLooseTab(command: command) {
                     onSelect(TerminalTarget(host: host.id, session: s, block: b, title: ""))
                 }
             } catch {

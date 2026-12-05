@@ -837,4 +837,39 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b3", in: cols, currentLeading: 0), 2)
         XCTAssertEqual(IPadColumnStrip.revealedLeading(for: "b0", in: cols, currentLeading: 2), 0)
     }
+
+    @MainActor func testSidebarLauncherVisibilityRules() {
+        let agents: [Host.Agent] = [
+            .init(id: "claude", name: "Claude Code", command: ["claude"]),
+            .init(id: "codex", name: "Codex", command: ["codex"]),
+        ]
+
+        // Online host with detected agents and no search query shows the launcher row.
+        XCTAssertTrue(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: false, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: [], query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: agents, query: "cl"))
+
+        // Empty projects still have expandable children when quick launchers are available.
+        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: [], query: ""))
+        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 1, hostOnline: true, agents: [], query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: agents, query: "foo"))
+
+        // Projects always show the ▾ menu (Configure Pinned…); No Project only when overflow agents exist.
+        XCTAssertTrue(IPadSidebarLaunchers.showsMenu(menuAgents: [], configurable: true))
+        XCTAssertFalse(IPadSidebarLaunchers.showsMenu(menuAgents: [], configurable: false))
+        XCTAssertTrue(IPadSidebarLaunchers.showsMenu(menuAgents: [agents[0]], configurable: false))
+    }
+
+    @MainActor func testDemoLooseTabLaunchesAgentCommand() async throws {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+        let result = try await host.newLooseTab(command: ["codex"])
+        let (sessionID, blockID) = try XCTUnwrap(result)
+        XCTAssertEqual(sessionID, Demo.loose)
+        XCTAssertEqual(host.blocks[blockID]?.program, "codex")
+        XCTAssertEqual(host.blocks[blockID]?.title, "Codex")
+    }
 }

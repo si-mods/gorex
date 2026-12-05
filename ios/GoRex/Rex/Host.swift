@@ -2142,8 +2142,9 @@ final class Host: Identifiable {
     }
 
     /// Makes a session, named by `label` or by the server, with a window
-    /// running the shell, and returns the session and the window's block.
-    func newSession(label: String? = nil, cwd: String? = nil) async throws -> (String, String)? {
+    /// running the shell (or `command` when given), and returns the session
+    /// and the window's block.
+    func newSession(label: String? = nil, cwd: String? = nil, command: [String]? = nil) async throws -> (String, String)? {
         let trimmed = label?.trimmingCharacters(in: .whitespaces)
         let customLabel = (trimmed?.isEmpty == false) ? trimmed : nil
         if isDemo {
@@ -2154,12 +2155,18 @@ final class Host: Identifiable {
             ])
             sessions.append(Session(id: id, label: label, view: view))
             let b = Block()
-            b.title = "Shell"
-            b.program = "zsh"
+            if let first = command?.first, !first.isEmpty {
+                let p = Program.of(first)
+                b.title = p.name.isEmpty ? first : p.name
+                b.program = first
+            } else {
+                b.title = "Shell"
+                b.program = "zsh"
+            }
             blocks[block] = b
             return (id, block)
         }
-        var args: [String: Any] = ["initial_windows": [["layout": ["block": shell(cwd: cwd)]]]]
+        var args: [String: Any] = ["initial_windows": [["layout": ["block": shell(cwd: cwd, command: command)]]]]
         if let customLabel { args["label"] = customLabel }
         let r = try await live().call("session.create", args).payload
         guard let s = r["session_id"] as? String,
@@ -2370,11 +2377,11 @@ final class Host: Identifiable {
     /// with no project. A host that has none yet, as a fresh one, makes it
     /// with session.create, with the tab in it; the server lets the first
     /// one be made (docs/MOD-002-projects.md, Phases).
-    func newLooseTab() async throws -> (String, String)? {
+    func newLooseTab(command: [String]? = nil) async throws -> (String, String)? {
         if let s = sessions.first(where: { $0.project == nil }) {
-            return try await newWindow(in: s.id).map { (s.id, $0) }
+            return try await newWindow(in: s.id, command: command).map { (s.id, $0) }
         }
-        return try await newSession()
+        return try await newSession(command: command)
     }
 
     private func demoCreateProject(name: String, dir: String, space: String) -> ProjectCreated {

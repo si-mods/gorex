@@ -1187,7 +1187,7 @@ private struct SessionMenu: ViewModifier {
 
 /// Sheet for configuring which installed agent CLIs are pinned in a project's
 /// New Tab row (docs/MOD-010-agent-launchers.md).
-private struct ProjectLaunchersSheet: View {
+struct ProjectLaunchersSheet: View {
     let host: Host
     let sessionID: String
     let projectName: String
