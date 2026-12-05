@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,13 @@ func TestReportAgentResume(t *testing.T) {
 	)
 	workDir := t.TempDir()
 	now := time.Unix(1795543200, 0)
+	marshal := func(v any) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
 
 	cases := []struct {
 		name    string
@@ -24,31 +32,31 @@ func TestReportAgentResume(t *testing.T) {
 		{
 			name:    "agy",
 			agent:   "agy",
-			payload: `{"conversationId":"` + id + `","workspacePaths":["` + workDir + `"]}`,
+			payload: marshal(map[string]any{"conversationId": id, "workspacePaths": []string{workDir}}),
 			wantOK:  true,
 		},
 		{
 			name:    "claude",
 			agent:   "claude",
-			payload: `{"session_id":"` + id + `","cwd":"` + workDir + `"}`,
+			payload: marshal(map[string]any{"session_id": id, "cwd": workDir}),
 			wantOK:  true,
 		},
 		{
 			name:    "codex",
 			agent:   "codex",
-			payload: `{"session_id":"` + id + `","cwd":"` + workDir + `"}`,
+			payload: marshal(map[string]any{"session_id": id, "cwd": workDir}),
 			wantOK:  true,
 		},
 		{
 			name:    "agy_invalid_uuid",
 			agent:   "agy",
-			payload: `{"conversationId":"not-a-uuid","workspacePaths":["` + workDir + `"]}`,
+			payload: marshal(map[string]any{"conversationId": "not-a-uuid", "workspacePaths": []string{workDir}}),
 			wantOK:  false,
 		},
 		{
 			name:    "unsupported_agent",
 			agent:   "devin",
-			payload: `{"session_id":"` + id + `","cwd":"` + workDir + `"}`,
+			payload: marshal(map[string]any{"session_id": id, "cwd": workDir}),
 			wantOK:  false,
 		},
 		{
