@@ -58,6 +58,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     private let keysFadeHost = QuickPillView()
     private let keysScroll = QuickKeysScrollView()
     private let quickKeys = QuickStackView()
+    private let arrowKeys = QuickStackView()
     private let collapseBtn = QuickKeyButton()
     private var collapseWidth: NSLayoutConstraint!
     private var keyWidthConstraints: [NSLayoutConstraint] = []
@@ -70,13 +71,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     private var lastKeysFade: (w: CGFloat, h: CGFloat, left: Bool, right: Bool)?
     private var lastQuickAvailW: CGFloat = 0
     private var quickKeysExpanded = false
-    private weak var activeStickBtn: UIButton?
-    private weak var stickDrag: UILongPressGestureRecognizer?
-    private let pad = StickPad()
-    private var repeating: Task<Void, Never>?
+    private var arrowsExpanded = false
     private var pressing: Task<Void, Never>?
-    private var steered = false
-    private var arrow: String? { didSet { pad.arrow = arrow } }
     private let tick = UIImpactFeedbackGenerator(style: .light)
     /// Where the screen's mic lands, beside Send.
     let micHolder: UIView = QuickPillView()
@@ -355,14 +351,31 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         collapseWidth = collapseBtn.widthAnchor.constraint(equalToConstant: 48)
         collapseWidth.isActive = true
         collapseBtn.addAction(UIAction { [weak self] _ in
-            self?.tick.impactOccurred()
-            self?.setQuickKeysExpanded(false, animated: true)
+            guard let self else { return }
+            self.tick.impactOccurred()
+            if self.arrowsExpanded {
+                self.setArrowsExpanded(false, animated: true)
+            } else {
+                self.setQuickKeysExpanded(false, animated: true)
+            }
         }, for: .touchUpInside)
 
         quickKeys.axis = .horizontal
         quickKeys.alignment = .center
         quickKeys.spacing = 0
         quickKeys.translatesAutoresizingMaskIntoConstraints = false
+
+        arrowKeys.axis = .horizontal
+        arrowKeys.alignment = .center
+        arrowKeys.distribution = .fillEqually
+        arrowKeys.spacing = 0
+        arrowKeys.alpha = 0
+        arrowKeys.isHidden = true
+        arrowKeys.isUserInteractionEnabled = false
+        arrowKeys.translatesAutoresizingMaskIntoConstraints = false
+        for dir in [ComposerQuickKey.left, .up, .down, .right] {
+            arrowKeys.addArrangedSubview(makeQuickButton(for: dir))
+        }
 
         keysScroll.contentInsetAdjustmentBehavior = .never
         keysScroll.delaysContentTouches = false
@@ -384,6 +397,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         quickPill.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
         quickPill.translatesAutoresizingMaskIntoConstraints = false
         quickPill.addSubview(keysFadeHost)
+        quickPill.addSubview(arrowKeys)
         quickPill.addSubview(collapseBtn)
         rebuildQuickKeys()
 
@@ -455,6 +469,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             keysFadeHost.trailingAnchor.constraint(equalTo: collapseBtn.leadingAnchor),
             keysFadeHost.topAnchor.constraint(equalTo: quickPill.topAnchor),
             keysFadeHost.bottomAnchor.constraint(equalTo: quickPill.bottomAnchor),
+            arrowKeys.leadingAnchor.constraint(equalTo: keysFadeHost.leadingAnchor),
+            arrowKeys.trailingAnchor.constraint(equalTo: keysFadeHost.trailingAnchor),
+            arrowKeys.topAnchor.constraint(equalTo: keysFadeHost.topAnchor),
+            arrowKeys.bottomAnchor.constraint(equalTo: keysFadeHost.bottomAnchor),
             keysScroll.leadingAnchor.constraint(equalTo: keysFadeHost.leadingAnchor),
             keysScroll.trailingAnchor.constraint(equalTo: keysFadeHost.trailingAnchor),
             keysScroll.topAnchor.constraint(equalTo: keysFadeHost.topAnchor),
@@ -503,7 +521,6 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         dismissPan.delegate = self
         addGestureRecognizer(dismissPan)
         addGestureRecognizer(quickPan)
-        addSubview(pad)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
                                                name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(quickKeysSettingChanged),
@@ -852,40 +869,60 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         }
     }
 
-    /// Points the embedded arrow stick: past a dead zone, the arrow of the
-    /// drag's main axis goes at once and repeats while held.
-    @objc private func steer(_ g: UILongPressGestureRecognizer) {
-        var next: String?
-        if g.state == .began, let v = g.view {
-            tick.prepare()
-            pad.center = v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY), to: self)
-            pad.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
-            pad.isHidden = false
-            UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0) { self.pad.transform = .identity }
+    /// Splits the quick-keys strip in place into four tap/hold arrow buttons,
+    /// or folds back to the configured quick keys.
+    private func setArrowsExpanded(_ expanded: Bool, animated: Bool) {
+        guard expanded != arrowsExpanded else { return }
+        arrowsExpanded = expanded
+        if !expanded {
+            pressing?.cancel()
+            terminal?.release()
         }
-        if g.state == .ended || g.state == .cancelled || g.state == .failed {
-            pad.isHidden = true
-            if steered { terminal?.release() }
-            steered = false
+        let apply = {
+            if expanded {
+                self.keysFadeHost.alpha = 0
+                self.keysFadeHost.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+                self.arrowKeys.alpha = 1
+                self.arrowKeys.transform = .identity
+            } else {
+                self.keysFadeHost.alpha = 1
+                self.keysFadeHost.transform = .identity
+                self.arrowKeys.alpha = 0
+                self.arrowKeys.transform = CGAffineTransform(scaleX: 0.86, y: 0.92)
+            }
         }
-        if g.state == .began || g.state == .changed, let v = g.view {
-            let p = g.location(in: v)
-            let dx = p.x - v.bounds.midX, dy = p.y - v.bounds.midY
-            next = StickPad.direction(dx: dx, dy: dy)
+        let finish: (Bool) -> Void = { _ in
+            self.keysFadeHost.isHidden = self.arrowsExpanded
+            self.arrowKeys.isHidden = !self.arrowsExpanded
+            if !self.arrowsExpanded {
+                self.keysFadeHost.transform = .identity
+                self.arrowKeys.transform = .identity
+            }
         }
-        guard next != arrow else { return }
-        arrow = next
-        repeating?.cancel()
-        guard let next else { return }
-        steered = true
-        repeating = Task { [weak terminal, tick] in
-            var delay = 0.4
-            repeat {
-                terminal?.send(next, holding: true)
-                tick.impactOccurred(intensity: delay == 0.4 ? 1 : 0.5)
-                try? await Task.sleep(for: .seconds(delay))
-                delay = 0.08
-            } while !Task.isCancelled
+        if expanded {
+            arrowKeys.isHidden = false
+            arrowKeys.alpha = 0
+            arrowKeys.transform = CGAffineTransform(scaleX: 0.86, y: 0.92)
+            keysFadeHost.isUserInteractionEnabled = false
+            arrowKeys.isUserInteractionEnabled = true
+        } else {
+            keysFadeHost.isHidden = false
+            keysFadeHost.isUserInteractionEnabled = true
+            arrowKeys.isUserInteractionEnabled = false
+        }
+        if animated && !isReduceMotion {
+            UIView.animate(
+                withDuration: 0.24,
+                delay: 0,
+                usingSpringWithDamping: 0.85,
+                initialSpringVelocity: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: apply,
+                completion: finish
+            )
+        } else {
+            apply()
+            finish(true)
         }
     }
 
@@ -893,16 +930,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// customizing icons or order in Settings updates open terminals live.
     private func rebuildQuickKeys() {
         pressing?.cancel()
-        repeating?.cancel()
-        pad.isHidden = true
-        if steered {
-            terminal?.release()
-            steered = false
-        }
-        arrow = nil
-        activeStickBtn = nil
-        stickDrag = nil
-        keysScroll.stickView = nil
+        setArrowsExpanded(false, animated: false)
         keyWidthConstraints = []
         for sub in quickKeys.arrangedSubviews {
             quickKeys.removeArrangedSubview(sub)
@@ -1040,13 +1068,10 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 self?.terminal?.paste(nil)
             }, for: .touchUpInside)
         case .stick:
-            let drag = UILongPressGestureRecognizer(target: self, action: #selector(steer))
-            drag.minimumPressDuration = 0
-            drag.allowableMovement = .greatestFiniteMagnitude
-            b.addGestureRecognizer(drag)
-            activeStickBtn = b
-            stickDrag = drag
-            keysScroll.stickView = b
+            b.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.setArrowsExpanded(true, animated: true)
+            }, for: .touchUpInside)
         case .more:
             b.showsMenuAsPrimaryAction = true
             b.addAction(UIAction { [weak self] _ in self?.tick.impactOccurred() }, for: .touchDown)
@@ -1298,7 +1323,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             }
         } else {
             pressing?.cancel()
-            repeating?.cancel()
+            setArrowsExpanded(false, animated: false)
             quickPill.isUserInteractionEnabled = false
         }
         let apply = {
@@ -1353,7 +1378,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             if quickPanStartExpanded {
                 cancelTrackedControls(in: quickPill)
                 pressing?.cancel()
-                repeating?.cancel()
+                setArrowsExpanded(false, animated: false)
                 quickPill.isUserInteractionEnabled = false
                 if keysScroll.isScrollEnabled {
                     keysScroll.contentOffset.x = 0
@@ -1434,7 +1459,6 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if g === quickPan {
             guard !voiceActive, !sending, !holdingVoice else { return false }
             if dismissPan.state == .began || dismissPan.state == .changed { return false }
-            if let stickDrag, stickDrag.state == .began || stickDrag.state == .changed { return false }
             let v = quickPan.velocity(in: self)
             guard abs(v.x) > abs(v.y) else { return false }
             if quickKeysExpanded {
@@ -1446,11 +1470,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             if !strip.isHidden, strip.frame.contains(convert(p, to: strip.superview)) {
                 return false
             }
-            if quickKeysExpanded, !quickPill.isHidden {
-                if let stickBtn = activeStickBtn, stickBtn.superview != nil,
-                   stickBtn.bounds.contains(convert(p, to: stickBtn)) {
-                    return false
-                }
+            if quickKeysExpanded, !quickPill.isHidden, !arrowsExpanded {
                 // When overflow scrolling is active and scrolled away from the
                 // leading edge, let horizontal drags inside `keysScroll` scroll
                 // back first instead of collapsing (while `collapseBtn` still
@@ -1471,17 +1491,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if g === dismissPan {
             guard !voiceActive, !sending, !holdingVoice else { return false }
             if quickPan.state == .began || quickPan.state == .changed { return false }
-            if let stickDrag, stickDrag.state == .began || stickDrag.state == .changed {
-                return false
-            }
             let v = dismissPan.velocity(in: self)
             guard v.y > 0, v.y > abs(v.x) else { return false }
             let p = g.location(in: self)
-            if quickKeysExpanded, !quickPill.isHidden,
-               let stickBtn = activeStickBtn, stickBtn.superview != nil,
-               stickBtn.bounds.contains(convert(p, to: stickBtn)) {
-                return false
-            }
             let inField = fieldClip.frame.contains(convert(p, to: rowBox))
             // Keep vertical drags inside multi-line or scrollable text dedicated
             // to UITextView cursor placement, selection handles, and scrolling.
@@ -1963,22 +1975,10 @@ private final class RowBoxView: UIView {
 }
 
 /// Horizontal scroll view for overflow quick keys that keeps 44 pt vertical
-/// hit targets, cancels button touches into a scroll when dragged, and leaves
-/// 4-way drags on the arrow stick to `stickDrag`.
+/// hit targets and cancels button touches into a scroll when dragged.
 private final class QuickKeysScrollView: UIScrollView {
-    weak var stickView: UIView?
-
     override func touchesShouldCancel(in view: UIView) -> Bool {
-        view !== stickView
-    }
-
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === panGestureRecognizer,
-           let stickView, stickView.superview != nil,
-           stickView.bounds.contains(gestureRecognizer.location(in: stickView)) {
-            return false
-        }
-        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        true
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

@@ -192,6 +192,24 @@ final class ComposerUITests: XCTestCase {
         XCTAssertLessThan(abs(moreKeys.frame.midY - restRowY), 4)
         shot("composer-single-row-expanded")
 
+        // Tapping Arrow Keys splits the quick-keys strip in place into four
+        // tap-and-hold arrow buttons; first collapse tap folds back to quick keys.
+        stickBtn.tap()
+        let leftBtn = app.buttons["composer.key.left"]
+        let upBtn = app.buttons["composer.key.up"]
+        let downBtn = app.buttons["composer.key.down"]
+        let rightBtn = app.buttons["composer.key.right"]
+        XCTAssertTrue(leftBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(upBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(downBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(rightBtn.waitForExistence(timeout: 5))
+        XCTAssertLessThan(leftBtn.frame.midX, upBtn.frame.midX)
+        XCTAssertLessThan(upBtn.frame.midX, downBtn.frame.midX)
+        XCTAssertLessThan(downBtn.frame.midX, rightBtn.frame.midX)
+        shot("composer-stick-split-arrows")
+        collapseBtn.tap()
+        XCTAssertTrue(escBtn.waitForExistence(timeout: 5))
+
         // Tapping collapse restores the single-row compose bar.
         collapseBtn.tap()
         XCTAssertTrue(addBtn.waitForExistence(timeout: 5))
