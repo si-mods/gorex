@@ -1106,18 +1106,29 @@ enum IPadTabClose {
 }
 
 /// Pure visibility rules for the iPad vertical sidebar's quick-launcher `New Tab` row
-/// (docs/MOD-010-agent-launchers.md).
+/// (docs/MOD-010-agent-launchers.md). Mirrors desktop (`projects_sidebar.go`): only the
+/// active project (or `No Project`) group shows the quick-launcher row.
 enum IPadSidebarLaunchers {
+    /// Whether `groupKey` is the active sidebar group: follows `focusedGroupKey` when the user
+    /// tapped a project/`No Project` header, otherwise follows the group holding `current`.
+    static func isGroupActive(groupKey: String, holdsCurrent: Bool, focusedGroupKey: String?) -> Bool {
+        if let focusedGroupKey {
+            return groupKey == focusedGroupKey
+        }
+        return holdsCurrent
+    }
+
     /// Whether an open project or `No Project` group renders the quick-launcher row:
-    /// only on online hosts with at least one detected agent CLI and no active search filter.
-    static func showsRow(hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
-        hostOnline && !agents.isEmpty && query.isEmpty
+    /// only when it is the active group on an online host with at least one detected agent CLI
+    /// and no active search filter.
+    static func showsRow(active: Bool, hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
+        active && hostOnline && !agents.isEmpty && query.isEmpty
     }
 
     /// Whether a project or `No Project` group has expandable children (tabs or a quick-launcher row),
-    /// matching desktop's `hasChildren := n > 0 || len(agents) > 0`.
-    static func hasChildren(windowCount: Int, hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
-        windowCount > 0 || showsRow(hostOnline: hostOnline, agents: agents, query: query)
+    /// matching desktop's `hasChildren := n > 0 || len(agents) > 0` for the active workspace.
+    static func hasChildren(windowCount: Int, active: Bool, hostOnline: Bool, agents: [Host.Agent], query: String) -> Bool {
+        windowCount > 0 || showsRow(active: active, hostOnline: hostOnline, agents: agents, query: query)
     }
 
     /// Whether the quick-launcher row's trailing `▾` menu button should be shown:

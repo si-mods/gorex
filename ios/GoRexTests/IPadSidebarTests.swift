@@ -844,17 +844,25 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             .init(id: "codex", name: "Codex", command: ["codex"]),
         ]
 
-        // Online host with detected agents and no search query shows the launcher row.
-        XCTAssertTrue(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: agents, query: ""))
-        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: false, agents: agents, query: ""))
-        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: [], query: ""))
-        XCTAssertFalse(IPadSidebarLaunchers.showsRow(hostOnline: true, agents: agents, query: "cl"))
+        // Active group follows focusedGroupKey when set, otherwise holdsCurrent.
+        XCTAssertTrue(IPadSidebarLaunchers.isGroupActive(groupKey: "h|p1", holdsCurrent: true, focusedGroupKey: nil))
+        XCTAssertFalse(IPadSidebarLaunchers.isGroupActive(groupKey: "h|p2", holdsCurrent: false, focusedGroupKey: nil))
+        XCTAssertTrue(IPadSidebarLaunchers.isGroupActive(groupKey: "h|p2", holdsCurrent: false, focusedGroupKey: "h|p2"))
+        XCTAssertFalse(IPadSidebarLaunchers.isGroupActive(groupKey: "h|p1", holdsCurrent: true, focusedGroupKey: "h|p2"))
 
-        // Empty projects still have expandable children when quick launchers are available.
-        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: agents, query: ""))
-        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: [], query: ""))
-        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 1, hostOnline: true, agents: [], query: ""))
-        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, hostOnline: true, agents: agents, query: "foo"))
+        // Only the active group on an online host with detected agents and no search query shows the launcher row.
+        XCTAssertTrue(IPadSidebarLaunchers.showsRow(active: true, hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(active: false, hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(active: true, hostOnline: false, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(active: true, hostOnline: true, agents: [], query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.showsRow(active: true, hostOnline: true, agents: agents, query: "cl"))
+
+        // Empty projects have expandable children only when active with quick launchers available.
+        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 0, active: true, hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, active: false, hostOnline: true, agents: agents, query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, active: true, hostOnline: true, agents: [], query: ""))
+        XCTAssertTrue(IPadSidebarLaunchers.hasChildren(windowCount: 1, active: false, hostOnline: true, agents: [], query: ""))
+        XCTAssertFalse(IPadSidebarLaunchers.hasChildren(windowCount: 0, active: true, hostOnline: true, agents: agents, query: "foo"))
 
         // Projects always show the ▾ menu (Configure Pinned…); No Project only when overflow agents exist.
         XCTAssertTrue(IPadSidebarLaunchers.showsMenu(menuAgents: [], configurable: true))
