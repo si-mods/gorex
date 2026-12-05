@@ -51,6 +51,10 @@ struct IPadMenuCommands: Commands {
             Button("New Tab") { terminal?.actions.newTab() }
                 .keyboardShortcut("t", modifiers: .command)
                 .disabled(terminal == nil)
+
+            Button("Undo Close") { sidebar?.actions.undoClose() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(sidebar == nil)
         }
 
         CommandMenu("Pane") {

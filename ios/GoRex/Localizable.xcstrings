@@ -7708,6 +7708,156 @@
           }
         }
       }
+    },
+    "Undo": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销"
+          }
+        }
+      }
+    },
+    "Undo Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销关闭"
+          }
+        }
+      }
+    },
+    "Nothing to undo": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可撤销的关闭"
+          }
+        }
+      }
+    },
+    "Can't Undo Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法撤销关闭"
+          }
+        }
+      }
+    },
+    "Server does not support Undo Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器不支持撤销关闭"
+          }
+        }
+      }
+    },
+    "Closed pane": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭分屏"
+          }
+        }
+      }
+    },
+    "Closed pane \"%@\"": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭分屏“%@”"
+          }
+        }
+      }
+    },
+    "Closed tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭标签页"
+          }
+        }
+      }
+    },
+    "Closed \"%@\"": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%@”"
+          }
+        }
+      }
+    },
+    "Closed session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭会话"
+          }
+        }
+      }
+    },
+    "Closed session \"%@\"": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭会话“%@”"
+          }
+        }
+      }
+    },
+    "this session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此会话"
+          }
+        }
+      }
+    },
+    "Close \"%@\"?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭“%@”？"
+          }
+        }
+      }
+    },
+    "Close \"%@\" and its 1 tab?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭“%@”及其 1 个标签页？"
+          }
+        }
+      }
+    },
+    "Close \"%@\" and its %lld tabs?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭“%@”及其 %lld 个标签页？"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

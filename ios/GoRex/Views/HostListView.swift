@@ -190,7 +190,15 @@ struct HostListView: View {
         // this device forgets its projects.
         .onChange(of: store.hosts.map(\.id)) { old, ids in
             path.removeAll { !ids.contains($0.host) }
-            for id in old where !ids.contains(id) { book.forget(host: id.uuidString) }
+            for id in old where !ids.contains(id) {
+                book.forget(host: id.uuidString)
+                UndoCloseStore.shared.clear(hostID: id)
+            }
+        }
+        .onAppear {
+            UndoCloseStore.shared.onUndo = { entry in
+                Task { await performUndo(entry) }
+            }
         }
         // What each host with projects shows, kept for while it is away.
         .onChange(of: listingKey, initial: true) { _, _ in
@@ -272,6 +280,7 @@ struct HostListView: View {
             updateIPadSidebar { $0.showExpanded() }
             withAnimation(still ? nil : .snappy) { ipadSearching = true }
         }
+        sidebarCommandActions.undoClose = undoLastClose
         let sidebarWidth = state.mode.width(for: containerWidth)
         let pushes = state.mode.pushesDetail
         let pushedOffsetX: CGFloat = pushes ? sidebarWidth : 0
@@ -461,10 +470,43 @@ struct HostListView: View {
                 .keyboardShortcut("\\", modifiers: .command)
             Button("Toggle Compact Sidebar", action: toggleIPadSidebarCompact)
                 .keyboardShortcut("\\", modifiers: [.command, .shift])
+            Button("Undo Close", action: undoLastClose)
+                .keyboardShortcut("t", modifiers: [.command, .shift])
         }
         .hidden()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func undoLastClose() {
+        guard let entry = UndoCloseStore.shared.popLatest() else {
+            Toasts.shared.status(String(localized: "Nothing to undo"))
+            return
+        }
+        Task { await performUndo(entry) }
+    }
+
+    private func performUndo(_ entry: UndoCloseStore.Entry) async {
+        guard let host = store.host(entry.hostID) else {
+            UndoCloseStore.shared.clear(hostID: entry.hostID)
+            return
+        }
+        do {
+            guard let restored = try await host.undoClose() else { return }
+            expand(host, restored.sessionID)
+            if let block = restored.blockID, !block.isEmpty {
+                let win = host.sessions
+                    .first { $0.id == restored.sessionID }?
+                    .view?.windows?.first { $0.window_id == restored.windowID || $0.holds(block) }
+                let title = win.map { host.title($0) } ?? entry.label
+                go(TerminalTarget(host: host.id, session: restored.sessionID, block: block, title: title))
+            }
+        } catch let error as RexError where error.code == "not_found" {
+            UndoCloseStore.shared.clear(hostID: host.id)
+            Toasts.shared.status(String(localized: "Nothing to undo"))
+        } catch {
+            Toasts.shared.fail("Can't Undo Close", error)
+        }
     }
 
     /// The list, and the terminal pushed over it, on a narrow window.
