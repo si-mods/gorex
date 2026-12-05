@@ -145,5 +145,9 @@ nonisolated final class UndoCloseTests: XCTestCase {
         XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: true, sinceDragEnded: nil))
         XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(50)))
         XCTAssertFalse(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(400)))
+        XCTAssertFalse(TabSwipeGeometry.shouldBeginHorizontalPan(velocity: CGPoint(x: -50, y: -200), isOpen: false))
+        XCTAssertFalse(TabSwipeGeometry.shouldBeginHorizontalPan(velocity: CGPoint(x: 200, y: 0), isOpen: false))
+        XCTAssertTrue(TabSwipeGeometry.shouldBeginHorizontalPan(velocity: CGPoint(x: -200, y: 20), isOpen: false))
+        XCTAssertTrue(TabSwipeGeometry.shouldBeginHorizontalPan(velocity: CGPoint(x: 200, y: 20), isOpen: true))
     }
 }

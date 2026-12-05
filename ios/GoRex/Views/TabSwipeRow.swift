@@ -11,8 +11,7 @@ enum TabSwipeGeometry {
     static let openThreshold: CGFloat = 48
     static let fullSwipeFraction: CGFloat = 0.55
     static let fastFullSwipeFraction: CGFloat = 0.45
-    /// Brief window after a horizontal swipe ends during which the simultaneous
-    /// row `Button` touch-up is suppressed so releasing a swipe never opens the terminal.
+    /// Brief window after a horizontal swipe ends during which row taps are suppressed.
     static let tapSuppressWindow: Duration = .milliseconds(300)
 
     enum ReleaseOutcome: Equatable {
@@ -27,6 +26,11 @@ enum TabSwipeGeometry {
 
     static func isFullSwipe(offset: CGFloat, rowWidth: CGFloat) -> Bool {
         rowWidth > 0 && -offset >= fullSwipeDistance(rowWidth: rowWidth)
+    }
+
+    static func shouldBeginHorizontalPan(velocity: CGPoint, isOpen: Bool) -> Bool {
+        guard abs(velocity.x) > abs(velocity.y) * 1.25 else { return false }
+        return isOpen || velocity.x < 0
     }
 
     static func shouldIgnoreTap(isDragging: Bool, isOpen: Bool, sinceDragEnded: Duration?) -> Bool {
@@ -64,18 +68,99 @@ private final class SwipeTapGate {
     var lastDragEnd: ContinuousClock.Instant?
 }
 
+/// Native UIKit horizontal pan recognizer that rejects vertical gestures in
+/// `gestureRecognizerShouldBegin(_:)` so enclosing `ScrollView` vertical scrolling
+/// is never blocked or stolen, while cancelling taps during horizontal swipes.
+private struct HorizontalPanOverlay: UIViewRepresentable {
+    var enabled: Bool
+    var isOpen: Bool
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void
+    var onCancelled: () -> Void
+    var onTap: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.delegate = context.coordinator
+        pan.cancelsTouchesInView = true
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.require(toFail: pan)
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(tap)
+        context.coordinator.pan = pan
+        context.coordinator.tap = tap
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.pan?.isEnabled = enabled
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: HorizontalPanOverlay
+        weak var pan: UIPanGestureRecognizer?
+        weak var tap: UITapGestureRecognizer?
+
+        init(parent: HorizontalPanOverlay) {
+            self.parent = parent
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pan, let p = gestureRecognizer as? UIPanGestureRecognizer else {
+                return true
+            }
+            guard parent.enabled else { return false }
+            let v = p.velocity(in: p.view)
+            return TabSwipeGeometry.shouldBeginHorizontalPan(velocity: v, isOpen: parent.isOpen)
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            let tx = recognizer.translation(in: recognizer.view).x
+            let vx = recognizer.velocity(in: recognizer.view).x
+            switch recognizer.state {
+            case .began, .changed:
+                parent.onChanged(tx)
+            case .ended:
+                let predicted = tx + vx * 0.15
+                parent.onEnded(tx, predicted)
+            case .cancelled, .failed:
+                parent.onCancelled()
+            default:
+                break
+            }
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            if recognizer.state == .ended {
+                parent.onTap()
+            }
+        }
+    }
+}
+
 /// Horizontal swipe-to-action wrapper for sidebar and host-list tab rows inside a `ScrollView`.
 ///
-/// Swiping left slides in two translucent iOS 26 Liquid Glass circular icons from the trailing
-/// edge: a blue **Rename** button beside a red **Close** button. Dragging further rubber-bands
-/// and snaps open rather than auto-deleting; tapping **Close** triggers the confirmation flow.
+/// Uses a native `UIPanGestureRecognizer` that yields vertical drags to the enclosing `ScrollView`
+/// via `gestureRecognizerShouldBegin(_:)`, while sliding in two translucent iOS 26 Liquid Glass
+/// circular icons (blue **Rename** beside red **Close**) on horizontal left swipe. Swiping all
+/// the way across triggers **Close** (which asks for confirmation).
 struct TabSwipeRow<Content: View>: View {
     let rowID: String
     @Binding var openRowID: String?
     var enabled = true
+    let onTap: () -> Void
     let onRename: () -> Void
     let onClose: () -> Void
-    @ViewBuilder let content: (_ guardTap: @escaping (@escaping () -> Void) -> Void) -> Content
+    @ViewBuilder let content: () -> Content
 
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var rowWidth: CGFloat = 0
@@ -85,7 +170,6 @@ struct TabSwipeRow<Content: View>: View {
     @State private var crossedOpenThreshold = false
     @State private var isFullSwipeArmed = false
     @State private var tapGate = SwipeTapGate()
-    @GestureState private var gestureActive = false
 
     private var currentOffset: CGFloat {
         min(0, baseOffset + dragOffset)
@@ -93,6 +177,10 @@ struct TabSwipeRow<Content: View>: View {
 
     private var revealWidth: CGFloat {
         max(0, -currentOffset)
+    }
+
+    private var isRowOpen: Bool {
+        openRowID == rowID || baseOffset != 0
     }
 
     private var settleAnimation: Animation {
@@ -106,26 +194,24 @@ struct TabSwipeRow<Content: View>: View {
                     .offset(x: TabSwipeGeometry.slideOffset(revealWidth: revealWidth))
             }
 
-            content(handleTap)
+            content()
                 .offset(x: currentOffset)
-                .contentShape(Rectangle())
-                .simultaneousGesture(swipeGesture, including: enabled ? .all : .none)
+                .overlay {
+                    HorizontalPanOverlay(
+                        enabled: enabled,
+                        isOpen: isRowOpen,
+                        onChanged: handlePanChanged,
+                        onEnded: handlePanEnded,
+                        onCancelled: handlePanCancelled,
+                        onTap: { handleTap(onTap) }
+                    )
+                    .offset(x: currentOffset)
+                }
         }
         // Clip horizontally so off-screen icons slide cleanly from the right edge,
         // while leaving vertical headroom for Liquid Glass specular rims and shadows.
         .mask { Rectangle().padding(.vertical, -10) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
-        .onChange(of: gestureActive) { wasActive, nowActive in
-            // If iOS cancels the DragGesture without calling onEnded, clean up drag state.
-            if wasActive && !nowActive && (isDragging || tapGate.isDragging) {
-                isDragging = false
-                tapGate.isDragging = false
-                crossedOpenThreshold = false
-                isFullSwipeArmed = false
-                tapGate.lastDragEnd = ContinuousClock.now
-                withAnimation(settleAnimation) { dragOffset = 0 }
-            }
-        }
         .onChange(of: openRowID) { _, next in
             if next != rowID, baseOffset != 0 {
                 withAnimation(settleAnimation) {
@@ -182,11 +268,10 @@ struct TabSwipeRow<Content: View>: View {
     }
 
     private func handleTap(_ action: () -> Void) {
-        let isOpen = openRowID == rowID || baseOffset != 0
         let sinceEnd = tapGate.lastDragEnd.map { ContinuousClock.now - $0 }
         let dragging = isDragging || tapGate.isDragging
-        if TabSwipeGeometry.shouldIgnoreTap(isDragging: dragging, isOpen: isOpen, sinceDragEnded: sinceEnd) {
-            if isOpen && !dragging && (sinceEnd.map { $0 >= TabSwipeGeometry.tapSuppressWindow } ?? true) {
+        if TabSwipeGeometry.shouldIgnoreTap(isDragging: dragging, isOpen: isRowOpen, sinceDragEnded: sinceEnd) {
+            if isRowOpen && !dragging && (sinceEnd.map { $0 >= TabSwipeGeometry.tapSuppressWindow } ?? true) {
                 closeRow()
             }
             return
@@ -194,65 +279,66 @@ struct TabSwipeRow<Content: View>: View {
         action()
     }
 
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .local)
-            .updating($gestureActive) { _, state, _ in state = true }
-            .onChanged { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if !isDragging {
-                    // Yield to vertical scrolling unless the gesture is clearly horizontal.
-                    guard abs(dx) > abs(dy) * 1.25 else { return }
-                    // Only start a swipe left from closed, or either direction when already open.
-                    guard baseOffset < 0 || dx < 0 else { return }
-                    isDragging = true
-                    tapGate.isDragging = true
-                    if openRowID != rowID { openRowID = rowID }
-                }
-                let raw = baseOffset + dx
-                let clamped = min(0, max(-max(rowWidth, TabSwipeGeometry.revealedWidth), raw))
-                dragOffset = clamped - baseOffset
-                let crossed = -clamped >= TabSwipeGeometry.openThreshold
-                if crossed != crossedOpenThreshold {
-                    crossedOpenThreshold = crossed
-                    if crossed && baseOffset == 0 {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
-                }
-                let armed = TabSwipeGeometry.isFullSwipe(offset: clamped, rowWidth: rowWidth)
-                if armed != isFullSwipeArmed {
-                    isFullSwipeArmed = armed
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
+    private func handlePanChanged(_ dx: CGFloat) {
+        if !isDragging {
+            isDragging = true
+            tapGate.isDragging = true
+            if openRowID != rowID { openRowID = rowID }
+        }
+        let raw = baseOffset + dx
+        let clamped = min(0, max(-max(rowWidth, TabSwipeGeometry.revealedWidth), raw))
+        dragOffset = clamped - baseOffset
+        let crossed = -clamped >= TabSwipeGeometry.openThreshold
+        if crossed != crossedOpenThreshold {
+            crossedOpenThreshold = crossed
+            if crossed && baseOffset == 0 {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
-            .onEnded { value in
-                guard isDragging else { return }
-                isDragging = false
-                tapGate.isDragging = false
-                crossedOpenThreshold = false
-                isFullSwipeArmed = false
-                tapGate.lastDragEnd = ContinuousClock.now
-                let finalOffset = min(0, baseOffset + dragOffset)
-                let predicted = min(0, baseOffset + value.predictedEndTranslation.width)
-                let outcome = TabSwipeGeometry.outcome(
-                    offset: finalOffset,
-                    predictedEndOffset: predicted,
-                    rowWidth: rowWidth
-                )
-                switch outcome {
-                case .fullSwipeClose:
-                    closeRow()
-                    onClose()
-                case .open:
-                    withAnimation(settleAnimation) {
-                        baseOffset = -TabSwipeGeometry.revealedWidth
-                        dragOffset = 0
-                    }
-                    openRowID = rowID
-                case .closed:
-                    closeRow()
-                }
+        }
+        let armed = TabSwipeGeometry.isFullSwipe(offset: clamped, rowWidth: rowWidth)
+        if armed != isFullSwipeArmed {
+            isFullSwipeArmed = armed
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+    }
+
+    private func handlePanEnded(_ dx: CGFloat, _ predictedDx: CGFloat) {
+        guard isDragging else { return }
+        isDragging = false
+        tapGate.isDragging = false
+        crossedOpenThreshold = false
+        isFullSwipeArmed = false
+        tapGate.lastDragEnd = ContinuousClock.now
+        let finalOffset = min(0, baseOffset + dragOffset)
+        let predicted = min(0, baseOffset + predictedDx)
+        let outcome = TabSwipeGeometry.outcome(
+            offset: finalOffset,
+            predictedEndOffset: predicted,
+            rowWidth: rowWidth
+        )
+        switch outcome {
+        case .fullSwipeClose:
+            closeRow()
+            onClose()
+        case .open:
+            withAnimation(settleAnimation) {
+                baseOffset = -TabSwipeGeometry.revealedWidth
+                dragOffset = 0
             }
+            openRowID = rowID
+        case .closed:
+            closeRow()
+        }
+    }
+
+    private func handlePanCancelled() {
+        guard isDragging || tapGate.isDragging else { return }
+        isDragging = false
+        tapGate.isDragging = false
+        crossedOpenThreshold = false
+        isFullSwipeArmed = false
+        tapGate.lastDragEnd = ContinuousClock.now
+        withAnimation(settleAnimation) { dragOffset = 0 }
     }
 
     private func closeRow() {
