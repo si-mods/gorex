@@ -486,25 +486,42 @@ func (a *App) tabMenu(m *ui.Menu, t *Tab) {
 }
 
 // tileMotion is how a tab's front tile moves for what its panes need, as
-// a Dock icon's bounce: only attention (blocked, error, or a bell)
-// bounces; done shows a corner dot instead and stays still.
+// iOS's TileMotion (docs/MOD-027-program-tile-bounce.md): a Dock icon's
+// bounce, attention's urgent, done's a calmer hop, still for the rest.
 type tileMotion int
 
 const (
 	tileStill tileMotion = iota
+	tileDone
 	tileAttention
 )
 
-// tileMotion returns how the tab's front tile bounces: only when a pane
-// needs the user (blocked, error, or a bell/unseen end asking for
-// attention); done stays still and shows a blue corner dot instead.
+// tileMotionForState maps a program status state to its cross-platform tile
+// bounce motion (docs/MOD-027-program-tile-bounce.md).
+func tileMotionForState(state string) tileMotion {
+	switch state {
+	case "blocked", "error":
+		return tileAttention
+	case "done":
+		return tileDone
+	default:
+		return tileStill
+	}
+}
+
+// tileMotion returns how the tab's front tile bounces: for the pane that
+// most needs the user, matching iOS's TileMotion (blocked/error/bell ->
+// tileAttention, unseen done -> tileDone, rest -> tileStill).
 func (t *Tab) tileMotion() tileMotion {
 	rank := 0
 	for _, p := range t.allPanes() {
 		rank = max(rank, p.needsYou())
 	}
-	if rank >= rex.StatusRank("error") || rank == 1 {
+	switch {
+	case rank >= rex.StatusRank("error"), rank == 1:
 		return tileAttention
+	case rank == rex.StatusRank("done"):
+		return tileDone
 	}
 	return tileStill
 }
@@ -549,6 +566,35 @@ var tileBounces = map[tileMotion]tileBounce{
 			{At: 540 * time.Millisecond, Value: 0.97, Ease: ui.EaseInOut},
 			{At: 620 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
 			{At: 1600 * time.Millisecond, Value: 1, Ease: ui.Linear},
+		},
+	},
+	tileDone: {
+		cycle: 2400 * time.Millisecond,
+		dy: []ui.Keyframe{
+			{At: 0, Value: 0},
+			{At: 160 * time.Millisecond, Value: -3.333, Ease: ui.EaseInOut},
+			{At: 300 * time.Millisecond, Value: 0, Ease: ui.EaseInOut},
+			{At: 410 * time.Millisecond, Value: -1.333, Ease: ui.EaseInOut},
+			{At: 520 * time.Millisecond, Value: 0, Ease: ui.EaseInOut},
+			{At: 2400 * time.Millisecond, Value: 0, Ease: ui.Linear},
+		},
+		sx: []ui.Keyframe{
+			{At: 0, Value: 1},
+			{At: 60 * time.Millisecond, Value: 0.97, Ease: ui.EaseInOut},
+			{At: 160 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 300 * time.Millisecond, Value: 1.04, Ease: ui.EaseInOut},
+			{At: 410 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 520 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 2400 * time.Millisecond, Value: 1, Ease: ui.Linear},
+		},
+		sy: []ui.Keyframe{
+			{At: 0, Value: 1},
+			{At: 60 * time.Millisecond, Value: 1.04, Ease: ui.EaseInOut},
+			{At: 160 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 300 * time.Millisecond, Value: 0.95, Ease: ui.EaseInOut},
+			{At: 410 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 520 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
+			{At: 2400 * time.Millisecond, Value: 1, Ease: ui.Linear},
 		},
 	},
 }

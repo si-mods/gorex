@@ -766,47 +766,64 @@ func TestTileBounce(t *testing.T) {
 	// tile sits still; at the hop's top it is up, and a cycle on it is
 	// where it was, every needy tab with it.
 	base := time.Unix(0, 0)
-	if dy, sx, sy := tileBounceAt(tileAttention, base); dy != 0 || sx != 1 || sy != 1 {
-		t.Errorf("at the cycle's start the tile is %v,%v,%v, want at rest", dy, sx, sy)
+	for _, tc := range []struct {
+		name   string
+		motion tileMotion
+		peakDY float32
+	}{
+		{"attention", tileAttention, -4.333},
+		{"done", tileDone, -3.333},
+	} {
+		t.Run("keyframes/"+tc.name, func(t *testing.T) {
+			if dy, sx, sy := tileBounceAt(tc.motion, base); dy != 0 || sx != 1 || sy != 1 {
+				t.Errorf("at the cycle's start the tile is %v,%v,%v, want at rest", dy, sx, sy)
+			}
+			if dy, _, _ := tileBounceAt(tc.motion, base.Add(160*time.Millisecond)); dy != tc.peakDY {
+				t.Errorf("at the hop's top dy = %v, want %v", dy, tc.peakDY)
+			}
+			if dy, sx, sy := tileBounceAt(tc.motion, base.Add(time.Second)); dy != 0 || sx != 1 || sy != 1 {
+				t.Errorf("at rest the tile is %v,%v,%v, want 0,1,1", dy, sx, sy)
+			}
+			cycle := tileBounces[tc.motion].cycle
+			got1, _, _ := tileBounceAt(tc.motion, base.Add(80*time.Millisecond))
+			got2, _, _ := tileBounceAt(tc.motion, base.Add(80*time.Millisecond+cycle))
+			if got1 != got2 {
+				t.Errorf("a cycle on dy = %v, was %v", got2, got1)
+			}
+		})
 	}
-	if dy, _, _ := tileBounceAt(tileAttention, base.Add(160*time.Millisecond)); dy != -4.333 {
-		t.Errorf("at the hop's top dy = %v, want -4.333", dy)
-	}
-	if dy, sx, sy := tileBounceAt(tileAttention, base.Add(time.Second)); dy != 0 || sx != 1 || sy != 1 {
-		t.Errorf("at rest the tile is %v,%v,%v, want 0,1,1", dy, sx, sy)
-	}
-	cycle := tileBounces[tileAttention].cycle
-	got1, _, _ := tileBounceAt(tileAttention, base.Add(80*time.Millisecond))
-	got2, _, _ := tileBounceAt(tileAttention, base.Add(80*time.Millisecond+cycle))
-	if got1 != got2 {
-		t.Errorf("a cycle on dy = %v, was %v", got2, got1)
-	}
-	// Only blocked, error, and bell bounce; done shows a corner dot instead
-	// and stays still.
+	// Both attention (blocked, error, bell) and unseen done bounce, matching
+	// iOS's TileMotion (docs/MOD-027-program-tile-bounce.md).
 	status := func(state string) *Tab {
 		p := &Pane{info: rex.SessionInfo{Statuses: []rex.ProgramStatus{{State: state, Updated: time.Now()}}}}
 		return &Tab{Root: &Node{Pane: p}, Focus: p}
 	}
 	for _, tc := range []struct {
-		name string
-		tab  *Tab
-		want tileMotion
+		name  string
+		state string
+		tab   *Tab
+		want  tileMotion
 	}{
-		{"bell", &Tab{Root: &Node{Pane: &Pane{attention: true}}}, tileAttention},
-		{"blocked", status("blocked"), tileAttention},
-		{"error", status("error"), tileAttention},
-		{"done", status("done"), tileStill},
-		{"working", status("working"), tileStill},
-		{"idle", status("idle"), tileStill},
-		{"none", status(""), tileStill},
+		{"bell", "", &Tab{Root: &Node{Pane: &Pane{attention: true}}}, tileAttention},
+		{"blocked", "blocked", status("blocked"), tileAttention},
+		{"error", "error", status("error"), tileAttention},
+		{"done", "done", status("done"), tileDone},
+		{"working", "working", status("working"), tileStill},
+		{"idle", "idle", status("idle"), tileStill},
+		{"none", "", status(""), tileStill},
 	} {
 		t.Run("motion/"+tc.name, func(t *testing.T) {
 			if m := tc.tab.tileMotion(); m != tc.want {
 				t.Errorf("tileMotion = %v, want %v", m, tc.want)
 			}
+			if tc.name != "bell" {
+				if m := tileMotionForState(tc.state); m != tc.want {
+					t.Errorf("tileMotionForState(%q) = %v, want %v", tc.state, m, tc.want)
+				}
+			}
 		})
 	}
-	t.Run("done-dot", func(t *testing.T) {
+	t.Run("done-dot-and-bounce", func(t *testing.T) {
 		prefs = settings{}
 		a := &App{}
 		draw := func(tab *Tab) ([]byte, bool) {
@@ -816,7 +833,7 @@ func TestTileBounce(t *testing.T) {
 			}, 40, 40)
 			tt.Frame()
 			pix := slices.Clone(tt.Image().Pix)
-			tt.Advance(300 * time.Millisecond)
+			tt.Advance(160 * time.Millisecond)
 			tt.Frame()
 			return pix, tt.FramePending() || !bytes.Equal(pix, tt.Image().Pix)
 		}
@@ -825,8 +842,8 @@ func TestTileBounce(t *testing.T) {
 		if quietMoved {
 			t.Error("quiet tab's tile moved")
 		}
-		if doneMoved {
-			t.Error("done tab's tile bounced; want still with corner dot")
+		if !doneMoved {
+			t.Error("done tab's tile did not bounce; want done bounce with corner dot")
 		}
 		if bytes.Equal(quietPix, donePix) {
 			t.Error("done tab's tile looks identical to idle; want blue corner dot")

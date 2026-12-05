@@ -436,7 +436,10 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 		row.Transition(hoverFade)
 	}
 
-	bounces := motion(c) != nil && !c.WindowHidden() && (it.state == "blocked" || it.state == "error")
+	m := tileStill
+	if motion(c) != nil && !c.WindowHidden() {
+		m = tileMotionForState(it.state)
+	}
 	done := it.state == "done"
 	var age string
 	if !it.updated.IsZero() {
@@ -473,11 +476,11 @@ func (a *App) inboxRow(c *ui.Context, k *colors, it inboxItem, multiHost, quiet 
 						drawDoneDotOffset(p, fr, ck, 0)
 					}
 				}
-				if !bounces {
+				if m == tileStill {
 					paintFront()
 				} else {
 					p.AnimationFrameRate(ambientFPS(30))
-					dy, sx, sy := tileBounceAt(tileAttention, p.Now())
+					dy, sx, sy := tileBounceAt(m, p.Now())
 					p.Transform(ui.Scaling(sx, sy).Then(ui.Translation(0, dy)), fr.X+fr.W/2, fr.Y+fr.H, paintFront)
 				}
 			})

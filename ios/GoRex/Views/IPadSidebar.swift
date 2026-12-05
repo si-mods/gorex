@@ -761,6 +761,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                                     .offset(x: 2, y: -2)
                             }
                         }
+                        .tileBounce(state: status?.state)
 
                     FadingTabLabel(text: title, selected: selected)
 
@@ -949,6 +950,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                         railStatusBadge(state: item.state, agent: item.agent)
                             .offset(x: 4, y: -4)
                     }
+                    .tileBounce(state: item.state)
             }
             .frame(width: 44, height: 44)
             .contentShape(.circle)

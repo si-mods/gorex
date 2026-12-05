@@ -156,7 +156,7 @@ enum ListMotion {
 }
 
 /// How a program tile moves for its session's state, modeled on macOS Dock
-/// icon bounces:
+/// icon bounces (cross-platform contract: docs/MOD-027-program-tile-bounce.md):
 /// - `attention` (`blocked`, `error`): energetic double-hop repeating on a
 ///   calm cadence until the user attends to it.
 /// - `done`: celebratory double-hop repeating on a relaxed cadence while
