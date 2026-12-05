@@ -1,12 +1,12 @@
 ---
-name: MOD-025
+name: MOD-026
 description: "A host's CLI or agent writes UTF-8 text to a connected Rex Go client's clipboard through client.perform (clipboard.write), gorex copy, and the built-in gorex skill. Use when you change client.clipboard.write, clipboard.write in perform.go, gorex copy, the built-in gorex skill guide, or iOS clipboard perform handling."
 metadata:
   created: "2026-12-05"
   updated: "2026-12-05"
 ---
 
-# MOD-025: Writing a connected client's clipboard
+# MOD-026: Writing a connected client's clipboard
 
 Status: accepted.
 
