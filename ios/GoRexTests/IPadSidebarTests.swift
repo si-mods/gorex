@@ -891,5 +891,34 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertLessThan(clamped.widths[0], defaultW)
         XCTAssertGreaterThan(clamped.widths[1], defaultW)
         XCTAssertLessThan(clamped.widths[1], canvas.width)
+
+        // Resizing the last column: when the last column (b2) is focused, its leading gutter
+        // (after col 1) targets col 2 with growsLeft == true so dragging left widens col 2.
+        let lastTarget = IPadColumnStrip.resizeTarget(forGutterAfter: 1, columns: cols, focusedBlock: "b2")
+        XCTAssertEqual(lastTarget?.column.key, cols[2].key)
+        XCTAssertEqual(lastTarget?.growsLeft, true)
+        let prevTarget = IPadColumnStrip.resizeTarget(forGutterAfter: 1, columns: cols, focusedBlock: "b1")
+        XCTAssertEqual(prevTarget?.column.key, cols[1].key)
+        XCTAssertEqual(prevTarget?.growsLeft, false)
+
+        let widenedLastFrac = IPadColumnStrip.resizedColumnFraction(
+            startWidth: defaultW,
+            translationX: -140,
+            growsLeft: true,
+            in: canvas
+        )
+        let lastResized = IPadColumnStrip.metrics(for: cols, widthFractions: [cols[2].key: widenedLastFrac], in: canvas)
+        XCTAssertEqual(lastResized.widths[2], defaultW + 140, accuracy: 0.5)
+        XCTAssertEqual(lastResized.widths[0], defaultW, accuracy: 0.01)
+        XCTAssertEqual(lastResized.widths[1], defaultW, accuracy: 0.01)
+        // Final snap stop always reaches maxScrollOffset so the resized last column aligns flush right.
+        XCTAssertEqual(lastResized.snapOffsets.last ?? -1, lastResized.maxScrollOffset, accuracy: 0.5)
+        let snappedAtEnd = IPadColumnStrip.snappedLeading(
+            currentOffset: lastResized.maxScrollOffset,
+            velocityX: 0,
+            startLeading: 0,
+            metrics: lastResized
+        )
+        XCTAssertEqual(snappedAtEnd, lastResized.maxSnapIndex)
     }
 }

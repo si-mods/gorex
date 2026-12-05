@@ -129,7 +129,8 @@ struct TerminalScreen: View {
     @State private var splitRatioOverrides: [String: CGFloat] = [:]
     @State private var activeGutterID: String?
     @State private var activeGutterStartRatio: CGFloat?
-    /// Leading column index per window for the iPad 3+ column scrollable strip (docs/IOS-050).
+    @GestureState private var isDraggingSplitGutter = false
+    /// Leading column index per window for the iPad 3+ column scrollable strip (docs/IOS-051).
     @State private var columnLeadingByWindow: [String: Int] = [:]
     /// Live horizontal drag translation during a two-finger or trackpad column-strip scroll.
     @State private var stripDragX: CGFloat = 0
@@ -139,6 +140,9 @@ struct TerminalScreen: View {
     @State private var columnWidthOverrides: [String: CGFloat] = [:]
     @State private var activeColumnResizeKey: String?
     @State private var activeColumnStartWidth: CGFloat?
+    @State private var activeColumnStartScrollX: CGFloat?
+    @State private var activeColumnGrowsLeft = false
+    @GestureState private var isDraggingColumnGutter = false
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
@@ -186,14 +190,25 @@ struct TerminalScreen: View {
                     ? IPadColumnStrip.metrics(for: cols, widthFractions: columnWidthOverrides, in: pageSize)
                     : IPadColumnStrip.StripMetrics(widths: [], origins: [], snapOffsets: [0], maxScrollOffset: 0)
                 let leadingCol = min(max(columnLeadingByWindow[winKey] ?? 0, 0), stripMetrics.maxSnapIndex)
-                let scrollOffsetX = useStrip
-                    ? IPadColumnStrip.interactiveOffset(
+                let scrollOffsetX: CGFloat = if !useStrip {
+                    0
+                } else if isDraggingColumnGutter {
+                    activeColumnGrowsLeft
+                        ? stripMetrics.maxScrollOffset
+                        : min(activeColumnStartScrollX ?? IPadColumnStrip.interactiveOffset(
+                            leadingIndex: leadingCol,
+                            dragTranslationX: 0,
+                            metrics: stripMetrics,
+                            in: pageSize
+                        ), stripMetrics.maxScrollOffset)
+                } else {
+                    IPadColumnStrip.interactiveOffset(
                         leadingIndex: leadingCol,
                         dragTranslationX: stripDragX,
                         metrics: stripMetrics,
                         in: pageSize
                     )
-                    : 0
+                }
                 let stripPlacement: [String: (col: Int, rect: CGRect)] = useStrip
                     ? Dictionary(
                         uniqueKeysWithValues: cols.flatMap { col in
@@ -257,7 +272,11 @@ struct TerminalScreen: View {
                                         columnWidth: stripMetrics.widths[col.index]
                                     )
                                 }
-                                if col.index < cols.count - 1 {
+                                if let target = IPadColumnStrip.resizeTarget(
+                                    forGutterAfter: col.index,
+                                    columns: cols,
+                                    focusedBlock: currentTarget.block
+                                ) {
                                     let cRect = IPadColumnStrip.columnGutterFrame(
                                         after: col.index,
                                         metrics: stripMetrics,
@@ -267,8 +286,13 @@ struct TerminalScreen: View {
                                         bottomPadding: bottomPad
                                     )
                                     stripColumnGutterHandle(
-                                        column: col,
-                                        currentWidth: stripMetrics.widths[col.index],
+                                        column: target.column,
+                                        growsLeft: target.growsLeft,
+                                        currentWidth: stripMetrics.widths[target.column.index],
+                                        currentScrollX: scrollOffsetX,
+                                        cols: cols,
+                                        leadingCol: leadingCol,
+                                        windowKey: winKey,
                                         rect: cRect
                                     )
                                 }
@@ -304,11 +328,25 @@ struct TerminalScreen: View {
                         enabled: useStrip,
                         topInset: topInset,
                         bottomInset: bottomPad,
-                        canBegin: { activeGutterID == nil && activeColumnResizeKey == nil && (terminal?.columnStripScrollAllowed ?? true) },
+                        canBegin: { !isDraggingSplitGutter && !isDraggingColumnGutter && (terminal?.columnStripScrollAllowed ?? true) },
                         onDrag: { state, translation, velocity in
                             dragColumnStrip(state, translation, velocity, metrics: stripMetrics, windowKey: winKey)
                         }
                     )
+                }
+                .onChange(of: isDraggingColumnGutter) { _, dragging in
+                    if !dragging {
+                        activeColumnResizeKey = nil
+                        activeColumnStartWidth = nil
+                        activeColumnStartScrollX = nil
+                        activeColumnGrowsLeft = false
+                    }
+                }
+                .onChange(of: isDraggingSplitGutter) { _, dragging in
+                    if !dragging {
+                        activeGutterID = nil
+                        activeGutterStartRatio = nil
+                    }
                 }
             } else {
                 ZStack {
@@ -1541,14 +1579,20 @@ struct TerminalScreen: View {
     /// centered over the 8 pt gap, live drag preview, and double-tap to reset to 50/50.
     /// Interactive drag-to-resize gutter between adjacent columns in a 3+ column
     /// scrollable strip (niri-style: resizes only `column`'s width and shifts
-    /// trailing columns smoothly; double-tap resets to the default two-up width).
+    /// neighbors smoothly; when the last column is focused, its leading gutter
+    /// resizes the last column leftward; double-tap resets to default width).
     @ViewBuilder
     private func stripColumnGutterHandle(
         column: IPadColumnStrip.Column,
+        growsLeft: Bool,
         currentWidth: CGFloat,
+        currentScrollX: CGFloat,
+        cols: [IPadColumnStrip.Column],
+        leadingCol: Int,
+        windowKey: String,
         rect: CGRect
     ) -> some View {
-        let active = activeColumnResizeKey == column.key
+        let active = isDraggingColumnGutter && activeColumnResizeKey == column.key
         let pillW: CGFloat = active ? 4 : 3
         let pillH: CGFloat = active ? 44 : 32
         ZStack {
@@ -1563,38 +1607,77 @@ struct TerminalScreen: View {
         .position(x: rect.midX, y: rect.midY)
         .highPriorityGesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named("ipadTiledCanvas"))
+                .updating($isDraggingColumnGutter) { _, state, _ in
+                    state = true
+                }
                 .onChanged { value in
                     if activeColumnResizeKey != column.key {
                         activeColumnResizeKey = column.key
                         activeColumnStartWidth = currentWidth
+                        activeColumnStartScrollX = currentScrollX
+                        activeColumnGrowsLeft = growsLeft
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                     let startW = activeColumnStartWidth ?? currentWidth
                     columnWidthOverrides[column.key] = IPadColumnStrip.resizedColumnFraction(
                         startWidth: startW,
                         translationX: value.translation.width,
+                        growsLeft: growsLeft,
                         in: pageSize
                     )
                 }
                 .onEnded { value in
                     let startW = activeColumnStartWidth ?? currentWidth
-                    columnWidthOverrides[column.key] = IPadColumnStrip.resizedColumnFraction(
+                    let startScroll = activeColumnStartScrollX ?? currentScrollX
+                    let finalFrac = IPadColumnStrip.resizedColumnFraction(
                         startWidth: startW,
                         translationX: value.translation.width,
+                        growsLeft: growsLeft,
                         in: pageSize
                     )
+                    var nextOverrides = columnWidthOverrides
+                    nextOverrides[column.key] = finalFrac
+                    let nextMetrics = IPadColumnStrip.metrics(for: cols, widthFractions: nextOverrides, in: pageSize)
+                    let settleOffset = growsLeft ? nextMetrics.maxScrollOffset : min(startScroll, nextMetrics.maxScrollOffset)
+                    let snapped = IPadColumnStrip.snappedLeading(
+                        currentOffset: settleOffset,
+                        velocityX: 0,
+                        startLeading: leadingCol,
+                        metrics: nextMetrics
+                    )
+                    columnWidthOverrides[column.key] = finalFrac
                     activeColumnResizeKey = nil
                     activeColumnStartWidth = nil
+                    activeColumnStartScrollX = nil
+                    activeColumnGrowsLeft = false
+                    if reduceMotion {
+                        columnLeadingByWindow[windowKey] = snapped
+                    } else {
+                        withAnimation(.spring(duration: 0.28, bounce: 0.08)) {
+                            columnLeadingByWindow[windowKey] = snapped
+                        }
+                    }
                 }
         )
         .onTapGesture(count: 2) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if reduceMotion {
+            var nextOverrides = columnWidthOverrides
+            nextOverrides.removeValue(forKey: column.key)
+            let nextMetrics = IPadColumnStrip.metrics(for: cols, widthFractions: nextOverrides, in: pageSize)
+            let snapped = IPadColumnStrip.snappedLeading(
+                currentOffset: min(currentScrollX, nextMetrics.maxScrollOffset),
+                velocityX: 0,
+                startLeading: leadingCol,
+                metrics: nextMetrics
+            )
+            let reset = {
                 columnWidthOverrides.removeValue(forKey: column.key)
+                columnLeadingByWindow[windowKey] = snapped
+            }
+            if reduceMotion {
+                reset()
             } else {
-                withAnimation(.spring(duration: 0.28, bounce: 0.08)) {
-                    columnWidthOverrides.removeValue(forKey: column.key)
-                }
+                withAnimation(.spring(duration: 0.28, bounce: 0.08)) { reset() }
             }
         }
         .accessibilityLabel("Resize Column Width")
@@ -1609,7 +1692,7 @@ struct TerminalScreen: View {
         bottomPadding: CGFloat,
         columnWidth: CGFloat?
     ) -> some View {
-        let active = activeGutterID == gutter.id
+        let active = isDraggingSplitGutter && activeGutterID == gutter.id
         let pillW: CGFloat = gutter.isVerticalSplit ? (active ? 44 : 32) : (active ? 4 : 3)
         let pillH: CGFloat = gutter.isVerticalSplit ? (active ? 4 : 3) : (active ? 44 : 32)
         ZStack {
@@ -1624,6 +1707,9 @@ struct TerminalScreen: View {
         .position(x: rect.midX, y: rect.midY)
         .highPriorityGesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named("ipadTiledCanvas"))
+                .updating($isDraggingSplitGutter) { _, state, _ in
+                    state = true
+                }
                 .onChanged { value in
                     if activeGutterID != gutter.id {
                         activeGutterID = gutter.id
