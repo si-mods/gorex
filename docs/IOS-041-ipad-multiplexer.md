@@ -50,6 +50,7 @@ Even with the three-state vertical sidebar from `IOS-040`, regular-width iPad wi
 - Render each visible pane inside a 12 pt continuous rounded rectangle clipped to its frame, with an 8 pt outer margin and 8 pt gutter over a subtly recessed canvas background.
 - Highlight the focused pane with a crisp accent-tinted hairline border (`1.25 pt`) and unfocused panes with a subtle `0.75 pt` hairline; tapping an unfocused pane calls `focusTiledPane(_:)` to promote its existing `TerminalSession` in place without sliding or reconnecting.
 - Hide `paneBarOverlay` while tiled since every pane is already visible on screen.
+- When Composer Mode is on, host a single external `ComposerBar` outside and below all tiled pane cards (`IPadPaneTile.canvasBottomPadding` reserves `ComposerBar.baseHeight + IPadPaneTile.gutter`, aligning its 48 pt bottom row with the sidebar footer buttons) and retarget it automatically as pane focus or tabs change.
 
 ### Enriched floating header pill
 

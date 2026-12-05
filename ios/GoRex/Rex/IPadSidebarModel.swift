@@ -426,6 +426,29 @@ enum IPadPaneTile {
     static let innerPaddingVertical: CGFloat = 10
     static let minCompactTileHeight: CGFloat = 220
     static let minCompactTileWidth: CGFloat = 220
+    /// Extra bottom gap for the external `ComposerBar` below tiled panels, matching
+    /// `IPadSafeArea.sidebarFooterBottomInset` (`max(bottom, outerPadding) + 6`).
+    static let externalComposerBottomGap: CGFloat = 6
+
+    /// Bottom inset from the safe-area-bounded canvas bottom to the external `ComposerBar`
+    /// on regular-width tiled screens, aligning its 48 pt pill 0 pt with `IPadVerticalSidebar`'s
+    /// 48 pt footer buttons.
+    static func externalComposerBottomOffset(bottomSafeArea: CGFloat) -> CGFloat {
+        IPadSafeArea.extraBottomPadding(bottomSafeArea: bottomSafeArea) + externalComposerBottomGap
+    }
+
+    /// Total bottom padding reserved for `IPadPaneTile.frame` on regular-width tiled screens.
+    /// When `externalComposer` is active, reserves the resting `ComposerBar` height + its bottom
+    /// offset + `gutter` so every tiled panel ends cleanly above the compose bar with no overlap.
+    static func canvasBottomPadding(
+        bottomSafeArea: CGFloat,
+        externalComposer: Bool,
+        composerRestingHeight: CGFloat = 48
+    ) -> CGFloat {
+        let base = IPadSafeArea.extraBottomPadding(bottomSafeArea: bottomSafeArea)
+        guard externalComposer else { return base }
+        return base + externalComposerBottomGap + composerRestingHeight + gutter
+    }
 
     /// Whether multi-pane windows can render all panes simultaneously on this canvas.
     /// - On `regular × regular` screens (iPad and unfolded iPhone Duo), always returns `true`.

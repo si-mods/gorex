@@ -606,4 +606,39 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         let leftCell = cells.first(where: { $0.block == hGutter.beforeBlock })!
         XCTAssertEqual(leftCell.rect.width, 0.35, accuracy: 0.001)
     }
+
+    @MainActor func testExternalComposerBelowTiledPanelsGeometry() {
+        let canvas = CGSize(width: 960, height: 740)
+        let topInset: CGFloat = 78
+
+        for bottomSafeArea in [CGFloat(0), CGFloat(4), CGFloat(20)] {
+            let composerOffset = IPadPaneTile.externalComposerBottomOffset(bottomSafeArea: bottomSafeArea)
+            // ComposerBar bottom aligns 0 pt with IPadVerticalSidebar's 48 pt footer buttons.
+            XCTAssertEqual(
+                bottomSafeArea + composerOffset,
+                IPadSafeArea.sidebarFooterBottomInset(bottom: bottomSafeArea, hasKeyBar: false),
+                accuracy: 0.001
+            )
+
+            let bottomPadOff = IPadPaneTile.canvasBottomPadding(bottomSafeArea: bottomSafeArea, externalComposer: false)
+            XCTAssertEqual(bottomPadOff, IPadSafeArea.extraBottomPadding(bottomSafeArea: bottomSafeArea))
+
+            let restingHeight: CGFloat = 48
+            let bottomPadOn = IPadPaneTile.canvasBottomPadding(
+                bottomSafeArea: bottomSafeArea,
+                externalComposer: true,
+                composerRestingHeight: restingHeight
+            )
+            let paneRect = IPadPaneTile.frame(
+                for: CGRect(x: 0, y: 0, width: 1, height: 1),
+                in: canvas,
+                topInset: topInset,
+                bottomPadding: bottomPadOn
+            )
+            let composerTopY = canvas.height - composerOffset - restingHeight
+            // Panel ends cleanly above the external ComposerBar with an exact 8 pt gutter.
+            XCTAssertEqual(composerTopY - paneRect.maxY, IPadPaneTile.gutter, accuracy: 0.001)
+            XCTAssertLessThan(paneRect.maxY, composerTopY)
+        }
+    }
 }

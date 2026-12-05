@@ -162,7 +162,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     /// How tall the full-width field grows (~7 lines) before it scrolls instead.
     private static let fieldMax: CGFloat = 160
 
-    init(terminal: TerminalView) {
+    init(terminal: TerminalView?) {
         self.terminal = terminal
         dir = FileManager.default.temporaryDirectory.appending(path: "Composer").appending(path: UUID().uuidString)
         super.init(frame: .zero)
@@ -189,41 +189,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         cfg.background.cornerRadius = 18
         attach.configuration = cfg
         attach.accessibilityLabel = String(localized: "Add Attachment")
-        var items: [UIMenuElement] = [
-            UIAction(title: String(localized: "Paste"), image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in self?.pasteClipboard() },
-        ]
-        if terminal.session.host.canUpload {
-            items.append(UIAction(title: String(localized: "Photo"), image: UIImage(systemName: "photo")) { [weak self] _ in self?.addPhotos() })
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                items.append(UIAction(title: String(localized: "Camera"), image: UIImage(systemName: "camera")) { [weak self] _ in self?.takePhoto() })
-            }
-            items.append(UIAction(title: String(localized: "File"), image: UIImage(systemName: "doc")) { [weak self] _ in self?.addFiles() })
-        }
-        items.append(UIDeferredMenuElement.uncached { [weak self] done in
-            var tail: [UIMenuElement] = []
-            let keysAction = UIAction(title: String(localized: "More Keys"), image: UIImage(systemName: "command")) { [weak self] _ in
-                self?.tick.impactOccurred()
-                self?.setQuickKeysExpanded(true, animated: true)
-            }
-            keysAction.accessibilityIdentifier = "composer.keys.toggle"
-            tail.append(keysAction)
-            if self?.terminal?.keyboardUp == true {
-                tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
-                    _ = self?.terminal?.resignFirstResponder()
-                })
-            }
-            if UIDevice.current.userInterfaceIdiom != .pad {
-                tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
-                    self?.requestClose()
-                })
-            } else {
-                tail.append(UIAction(title: String(localized: "Hide Composer"), image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
-                    self?.requestClose()
-                })
-            }
-            done([UIMenu(options: .displayInline, children: tail)])
-        })
-        attach.menu = UIMenu(children: items)
+        rebuildAttachMenu()
         attach.showsMenuAsPrimaryAction = true
         attach.addAction(UIAction { [weak self] _ in
             self?.cancelPeek(restore: true)
@@ -255,9 +221,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         field.accessibilityLabel = String(localized: "Message")
         field.accessibilityIdentifier = "composer.message"
 
-        let block = terminal.session.host.blocks[terminal.session.block]
-        let name = block?.title.flatMap { $0.isEmpty ? nil : $0 } ?? block?.program.flatMap { $0.isEmpty ? nil : $0 }
-        hint.text = name.map { String(format: String(localized: "Message to %@"), $0) } ?? String(localized: "Message")
+        updatePlaceholder()
         hint.font = field.font
         hint.textColor = .placeholderText
         hint.numberOfLines = 1
@@ -509,9 +473,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         ]
 
         // The bar's mic dictates into the field, not the terminal.
-        terminal.dictationInsert = { [weak self] text in self?.hear(text) }
-        terminal.dictationDraft = { [weak self] in self?.field.text ?? "" }
-        terminal.dictationReplace = { [weak self] text in self?.replaceDraft(text) }
+        bindDictation(to: terminal)
 
         holdVoice.minimumPressDuration = 0.25
         holdVoice.allowableMovement = .greatestFiniteMagnitude
@@ -534,6 +496,82 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
     @objc private func quickKeysSettingChanged() {
         rebuildQuickKeys()
+    }
+
+    /// Retargets this compose bar to another live terminal (used when ComposerBar
+    /// lives outside and below tiled panels on iPad as pane focus or tabs change).
+    func attach(to next: TerminalView?) {
+        if terminal === next {
+            updatePlaceholder()
+            return
+        }
+        if let prev = terminal {
+            prev.dictationInsert = nil
+            prev.dictationDraft = nil
+            prev.dictationReplace = nil
+            prev.bar.setComposerMode(false)
+            (prev.superview as? TerminalHost)?.detachExternalComposer(self)
+        }
+        terminal = next
+        if let next {
+            bindDictation(to: next)
+            next.bar.setComposerMode(true)
+            (next.superview as? TerminalHost)?.attachExternalComposer(self)
+        }
+        rebuildAttachMenu()
+        updatePlaceholder()
+    }
+
+    /// Updates the placeholder text to name the currently targeted pane/program.
+    func updatePlaceholder() {
+        let block = terminal.flatMap { $0.session.host.blocks[$0.session.block] }
+        let name = block?.title.flatMap { $0.isEmpty ? nil : $0 } ?? block?.program.flatMap { $0.isEmpty ? nil : $0 }
+        hint.text = name.map { String(format: String(localized: "Message to %@"), $0) } ?? String(localized: "Message")
+    }
+
+    private func bindDictation(to target: TerminalView?) {
+        guard let target else { return }
+        target.dictationInsert = { [weak self] text in self?.hear(text) }
+        target.dictationDraft = { [weak self] in self?.field.text ?? "" }
+        target.dictationReplace = { [weak self] text in self?.replaceDraft(text) }
+    }
+
+    private func rebuildAttachMenu() {
+        var items: [UIMenuElement] = [
+            UIAction(title: String(localized: "Paste"), image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in self?.pasteClipboard() },
+        ]
+        if terminal?.session.host.canUpload == true {
+            items.append(UIAction(title: String(localized: "Photo"), image: UIImage(systemName: "photo")) { [weak self] _ in self?.addPhotos() })
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                items.append(UIAction(title: String(localized: "Camera"), image: UIImage(systemName: "camera")) { [weak self] _ in self?.takePhoto() })
+            }
+            items.append(UIAction(title: String(localized: "File"), image: UIImage(systemName: "doc")) { [weak self] _ in self?.addFiles() })
+        }
+        items.append(UIDeferredMenuElement.uncached { [weak self] done in
+            var tail: [UIMenuElement] = []
+            let keysAction = UIAction(title: String(localized: "More Keys"), image: UIImage(systemName: "command")) { [weak self] _ in
+                self?.tick.impactOccurred()
+                self?.setQuickKeysExpanded(true, animated: true)
+            }
+            keysAction.accessibilityIdentifier = "composer.keys.toggle"
+            tail.append(keysAction)
+            if self?.terminal?.keyboardUp == true {
+                tail.append(UIAction(title: String(localized: "Hide Keyboard"), image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
+                    _ = self?.terminal?.resignFirstResponder()
+                })
+            }
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                tail.append(UIAction(title: String(localized: "Show Key Bar"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
+                    self?.requestClose()
+                })
+            } else {
+                tail.append(UIAction(title: String(localized: "Hide Composer"), image: UIImage(systemName: "xmark.circle")) { [weak self] _ in
+                    self?.requestClose()
+                })
+            }
+            done([UIMenu(options: .displayInline, children: tail)])
+        })
+        attach.menu = UIMenu(children: items)
     }
 
     required init?(coder: NSCoder) { fatalError() }
