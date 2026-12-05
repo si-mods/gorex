@@ -1850,6 +1850,7 @@ func (s *Server) stamp(n, was *layout.Node) {
 	if was != nil {
 		n.Dir, n.Cols, n.Rows = was.Dir, was.Cols, was.Rows
 		n.Prog, n.Args, n.AgentSession, n.AgentConfigDir = was.Prog, was.Args, was.AgentSession, was.AgentConfigDir
+		n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = append([]string(nil), was.ResumeCommand...), was.ResumeCwd, was.ResumeCwdExplicit
 	}
 	if n.Host != "" || n.SID == "" {
 		return
@@ -1867,6 +1868,18 @@ func (s *Server) stamp(n, was *layout.Node) {
 	if in.Cols > 0 && in.Rows > 0 {
 		n.Cols, n.Rows = in.Cols, in.Rows
 	}
+	// OSC 7577 Program Resume records are event-driven and do not depend on
+	// process sampling. A freshly restored shell (resumeUpdates == 0) keeps
+	// its persisted resume command until it reports, clears, or runs another
+	// program.
+	rec, resumeUpdates := ss.chosenResume()
+	if rec != nil && len(rec.Command) > 0 {
+		n.ResumeCommand = append([]string(nil), rec.Command...)
+		n.ResumeCwd = rec.Cwd
+		n.ResumeCwdExplicit = rec.CwdExplicit
+	} else if resumeUpdates > 0 {
+		n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = nil, "", false
+	}
 	if !sampled {
 		return
 	}
@@ -1875,6 +1888,9 @@ func (s *Server) stamp(n, was *layout.Node) {
 		return
 	}
 	n.Prog, n.Args, n.AgentSession, n.AgentConfigDir = "", nil, "", ""
+	if rec == nil {
+		n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = nil, "", false
+	}
 	if !in.Idle && (len(in.Args) > 0 || in.Program != "") {
 		n.Prog, n.Args = in.Program, in.Args
 		n.AgentSession, n.AgentConfigDir = in.AgentSession, in.AgentConfigDir
@@ -1889,7 +1905,8 @@ func (s *Server) stampAll(st *layout.Store) bool {
 		was := *n
 		s.stamp(n, nil)
 		if n.Dir != was.Dir || n.Cols != was.Cols || n.Rows != was.Rows || n.Prog != was.Prog ||
-			!slices.Equal(n.Args, was.Args) || n.AgentSession != was.AgentSession || n.AgentConfigDir != was.AgentConfigDir {
+			!slices.Equal(n.Args, was.Args) || n.AgentSession != was.AgentSession || n.AgentConfigDir != was.AgentConfigDir ||
+			!slices.Equal(n.ResumeCommand, was.ResumeCommand) || n.ResumeCwd != was.ResumeCwd || n.ResumeCwdExplicit != was.ResumeCwdExplicit {
 			changed = true
 		}
 	}

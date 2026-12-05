@@ -331,8 +331,13 @@ func (s *Server) restorePane(n *layout.Node, meta journalSession) bool {
 	if restoreHook != nil {
 		restoreHook()
 	}
-	// A directory gone, as a work tree removed, starts it at home.
+	// Prefer an OSC 7577 ResumeCwd when it exists, then n.Dir, then home.
 	dir := n.Dir
+	if n.ResumeCwd != "" {
+		if st, err := os.Stat(n.ResumeCwd); err == nil && st.IsDir() {
+			dir = n.ResumeCwd
+		}
+	}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir, _ = s.homeDir()
 	}

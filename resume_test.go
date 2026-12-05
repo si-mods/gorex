@@ -520,3 +520,31 @@ func TestAutoResumeFailedShowsLastLine(t *testing.T) {
 		return strings.Contains(strings.Join(tt.Texts(), "\n"), "did not resume: auth token expired")
 	})
 }
+
+func TestResumeHintOSC7577(t *testing.T) {
+	dir := t.TempDir()
+	h := resumeHintFor("/bin/zsh", &savedNode{
+		Dir:           dir,
+		ResumeCommand: []string{"nvim", "-S", "/tmp/\u202esess.vim"},
+	})
+	if h == nil {
+		t.Fatal("expected resumeHint for OSC 7577 node")
+	}
+	if strings.ContainsRune(h.cmd, '\u202e') {
+		t.Errorf("display command kept BiDi override: %q", h.cmd)
+	}
+	if !strings.Contains(h.cont, "env -- nvim -S ") {
+		t.Errorf("cont = %q, want env -- nvim -S ...", h.cont)
+	}
+
+	// Missing explicit cwd must not offer a stale resume hint.
+	missing := resumeHintFor("/bin/zsh", &savedNode{
+		Dir:               dir,
+		ResumeCommand:     []string{"lazygit"},
+		ResumeCwd:         filepath.Join(dir, "gone"),
+		ResumeCwdExplicit: true,
+	})
+	if missing != nil {
+		t.Fatalf("expected nil hint for missing explicit cwd, got %+v", missing)
+	}
+}

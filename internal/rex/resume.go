@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,8 +44,12 @@ type ProgramResumeRecord struct {
 	// Program is the last element of the command's program.
 	Program string `json:"program"`
 	// Cwd is the directory to run the command in, when the report named
-	// one.
+	// one or the owning process had one when the report was accepted.
 	Cwd string `json:"cwd,omitempty"`
+	// CwdExplicit is true when Cwd came from the report's cwd key rather
+	// than the owning process's directory. A missing explicit cwd refuses
+	// resumption (OSC 7577 Revision 0.6).
+	CwdExplicit bool `json:"cwd_explicit,omitempty"`
 	// ReportedAt is the time the report gave.
 	ReportedAt time.Time `json:"reported_at"`
 	// Chosen marks the record a restart would resume.
@@ -71,6 +76,7 @@ type programResume struct {
 	updates uint64
 	reason  string
 	seq     uint64
+	now     func() time.Time
 }
 
 // newProgramResume makes the state for one terminal, with a fresh token.
@@ -106,11 +112,24 @@ func (r *programResume) reset() {
 
 // feed reads output for reports, and returns how many queries it saw,
 // which is always 0: the protocol has no query to answer.
+// RIS and other unauthenticated terminal resets do not clear records.
 func (r *programResume) feed(p []byte) {
 	if r == nil || r.token == "" {
 		return
 	}
-	feedOSC(&r.carry, p, "7577", maxResumeSeq, r.reset, func() {}, r.report)
+	feedOSC(&r.carry, p, "7577", maxResumeSeq, func() {}, func() {}, r.report)
+}
+
+// chosen returns the single record a restart would resume, or nil.
+func (r *programResume) chosen(foreground int, now time.Time) *ProgramResumeRecord {
+	recs := r.list(foreground, now)
+	for i := range recs {
+		if recs[i].Chosen {
+			c := recs[i]
+			return &c
+		}
+	}
+	return nil
 }
 
 // list returns the records, newest report first, at most 8, with the one
@@ -200,20 +219,22 @@ func (r *programResume) restoreRecords(records []ProgramResumeRecord) {
 
 // report applies one OSC 7577 body, unless it breaks a rule.
 func (r *programResume) report(body string) {
+	if body == "?" {
+		// Reserved for future use; terminals must ignore it.
+		return
+	}
 	at := time.Now()
-	// The mac comes last and signs everything before it.
+	if r.now != nil {
+		at = r.now()
+	}
+	// The mac comes last and signs everything before it. A report with a
+	// missing, malformed, or mismatched mac is ignored with no effect.
 	i := strings.LastIndex(body, ":mac=")
 	if i < 0 {
-		r.reject(body, "the report has no mac")
 		return
 	}
 	signed, mac := body[:i], body[i+5:]
-	if len(mac) != sha256.Size*2 {
-		r.reject(signed, "the mac is not 64 hex characters")
-		return
-	}
-	if _, err := hex.DecodeString(mac); err != nil {
-		r.reject(signed, "the mac is not 64 hex characters")
+	if len(mac) != sha256.Size*2 || !isLowerHex(mac) {
 		return
 	}
 	bodyHash := sha256.New()
@@ -221,15 +242,33 @@ func (r *programResume) report(body string) {
 	bodyHash.Write([]byte(":"))
 	bodyHash.Write([]byte(r.token))
 	want := hex.EncodeToString(bodyHash.Sum(nil))
-	// A wrong mac is ignored, with no effect: the report proves nothing.
 	if subtle.ConstantTimeCompare([]byte(want), []byte(mac)) != 1 {
 		return
+	}
+
+	// Verify time before decoding or rejecting anything else: a missing,
+	// invalid, out-of-window, or older-than-last time is ignored with no
+	// effect on existing records.
+	timeVal, timeOK := extractSingleKey(signed, "time")
+	if !timeOK {
+		return
+	}
+	sec, ok := resumeSeconds(timeVal)
+	if !ok || absSeconds(at.Unix()-sec) > int64(resumeTimeWindow/time.Second) {
+		return
+	}
+	if pidVal, pidOK := extractSingleKey(signed, "pid"); pidOK {
+		if p, ok := resumePid(pidVal); ok {
+			if last, hasLast := r.lastAt[p]; hasLast && sec < last {
+				return
+			}
+		}
 	}
 
 	kv := map[string]string{}
 	for _, pair := range strings.Split(signed, ":") {
 		k, v, ok := strings.Cut(pair, "=")
-		if !ok || !isResumeKey(k) {
+		if !ok || !isLowerAlpha(k) || !isResumeValue(v) {
 			r.reject(signed, "a malformed pair")
 			return
 		}
@@ -250,21 +289,13 @@ func (r *programResume) report(body string) {
 		r.reject(signed, "the process is not running")
 		return
 	}
-	sec, ok := resumeSeconds(kv["time"])
-	if !ok || absSeconds(at.Unix()-sec) > int64(resumeTimeWindow/time.Second) {
-		r.reject(signed, "the time is not now")
-		return
-	}
-	if last, ok := r.lastAt[pid]; ok && sec < last {
-		r.reject(signed, "the report is older than the last one")
-		return
-	}
 	if !resumeNeedSeen(kv["need"]) {
 		r.reject(signed, "the report needs a key this terminal does not know")
 		return
 	}
-	if clear, ok := kv["clear"]; ok {
-		if clear != "1" || kv["argv"] != "" {
+	_, hasArgv := kv["argv"]
+	if clearVal, ok := kv["clear"]; ok {
+		if clearVal != "1" || hasArgv {
 			r.reject(signed, "clear must stand alone")
 			return
 		}
@@ -288,18 +319,22 @@ func (r *programResume) report(body string) {
 		return
 	}
 	var cwd string
+	cwdExplicit := false
 	if text, ok := kv["cwd"]; ok {
 		b, ok := resumeBase64(text)
-		if !ok || !utf8.Valid(b) || hasControl(string(b)) || !filepath.IsAbs(string(b)) {
+		if !ok || !utf8.Valid(b) || hasControl(string(b)) || !isResumeAbsPath(string(b), runtime.GOOS) {
 			r.reject(signed, "cwd is not an absolute path")
 			return
 		}
 		cwd = string(b)
+		cwdExplicit = true
+	} else if dir := inspect(pid).dir; dir != "" && isResumeAbsPath(dir, runtime.GOOS) {
+		cwd = dir
 	}
 
 	rec := &ProgramResumeRecord{
-		PID: pid, Name: processName(pid), Program: filepath.Base(argv[0]),
-		Cwd: cwd, ReportedAt: time.Unix(sec, 0), Command: argv,
+		PID: pid, Name: processName(pid), Program: resumeProgramBase(argv[0]),
+		Cwd: cwd, CwdExplicit: cwdExplicit, ReportedAt: time.Unix(sec, 0), Command: argv,
 		seq: r.nextSeq(), exists: true, seenAt: at,
 	}
 	r.lastAt[pid] = sec
@@ -352,24 +387,67 @@ func (r *programResume) nextSeq() uint64 {
 	return r.seq
 }
 
-// isResumeKey reports a key the protocol defines; unknown keys are
-// ignored unless need names them.
-func isResumeKey(k string) bool {
+// isImplementedResumeKey reports a key this implementation understands.
+func isImplementedResumeKey(k string) bool {
 	switch k {
 	case "pid", "time", "argv", "cwd", "clear", "need", "mac":
 		return true
 	}
-	return len(k) > 0 && isLowerAlpha(k)
+	return false
 }
 
 // isLowerAlpha reports a key the protocol allows: [a-z]+.
 func isLowerAlpha(s string) bool {
+	if s == "" {
+		return false
+	}
 	for i := 0; i < len(s); i++ {
 		if s[i] < 'a' || s[i] > 'z' {
 			return false
 		}
 	}
 	return true
+}
+
+// isLowerHex reports whether s consists exclusively of lowercase hex digits.
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// isResumeValue reports whether s fits the protocol value grammar [A-Za-z0-9_.,+/=-]*.
+func isResumeValue(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case c == '_' || c == '.' || c == ',' || c == '+' || c == '/' || c == '=' || c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// extractSingleKey returns the value of key when it appears exactly once in signed.
+func extractSingleKey(signed, key string) (string, bool) {
+	prefix := key + "="
+	found := false
+	var val string
+	for _, pair := range strings.Split(signed, ":") {
+		if v, ok := strings.CutPrefix(pair, prefix); ok {
+			if found {
+				return "", false
+			}
+			found, val = true, v
+		}
+	}
+	return val, found
 }
 
 // resumeNeedSeen reports whether every key need names is one GoRex
@@ -380,7 +458,7 @@ func resumeNeedSeen(need string) bool {
 		return true
 	}
 	for _, k := range strings.Split(need, ",") {
-		if !isResumeKey(k) {
+		if !isImplementedResumeKey(k) {
 			return false
 		}
 	}
@@ -437,11 +515,56 @@ func resumeArgv(s string) ([]string, bool) {
 	if argv[0] == "" || strings.HasPrefix(argv[0], "-") {
 		return nil, false
 	}
-	if strings.ContainsAny(argv[0], "/\\") && !filepath.IsAbs(argv[0]) {
-		// A path is absolute; a bare command name is looked up on PATH.
+	if !isResumeCommandPath(argv[0], runtime.GOOS) {
 		return nil, false
 	}
 	return argv, true
+}
+
+// isResumeCommandPath reports whether prog is a valid OSC 7577 argv[0]:
+// either a bare command name or an absolute path for goos (Revision 0.6).
+func isResumeCommandPath(prog, goos string) bool {
+	if goos == "windows" {
+		if !strings.ContainsAny(prog, `/\:`) {
+			return true
+		}
+		return isResumeAbsPath(prog, goos)
+	}
+	if !strings.ContainsAny(prog, `/\`) {
+		return true
+	}
+	return isResumeAbsPath(prog, goos)
+}
+
+// isResumeAbsPath reports whether p is an absolute path under OSC 7577
+// Revision 0.6 rules for goos.
+func isResumeAbsPath(p, goos string) bool {
+	if p == "" {
+		return false
+	}
+	if goos == "windows" {
+		// Drive-letter absolute path: C:\... or C:/...
+		if len(p) >= 3 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) &&
+			p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+			return true
+		}
+		// UNC network share: \\server\share...
+		if strings.HasPrefix(p, `\\`) && len(p) > 2 && p[2] != '\\' && p[2] != '/' {
+			rest := p[2:]
+			sep := strings.IndexAny(rest, `\/`)
+			return sep > 0 && sep+1 < len(rest) && rest[sep+1] != '\\' && rest[sep+1] != '/'
+		}
+		return false
+	}
+	return strings.HasPrefix(p, "/")
+}
+
+// resumeProgramBase returns the last path element of an OSC 7577 argv[0].
+func resumeProgramBase(prog string) string {
+	if i := strings.LastIndexAny(prog, `/\`); i >= 0 && i+1 < len(prog) {
+		return prog[i+1:]
+	}
+	return filepath.Base(prog)
 }
 
 // resumeBase64 decodes a value that may or may not carry padding.

@@ -1,8 +1,11 @@
 package rex
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,6 +111,179 @@ func TestRestartPreservesNoProjectWorkspace(t *testing.T) {
 	}
 	if n := layout.Find(npAfter.Tabs[0].Root, npSID); n == nil {
 		t.Fatalf("pane %s missing from NoProject tab after restart: %s", npSID, afterRaw)
+	}
+}
+
+// TestRestoreOSC7577AcrossRestart verifies end-to-end OSC 7577 persistence and
+// resumption across a real server restart: a program emits a signed OSC 7577
+// report with an explicit cwd and shell-metacharacter arguments, the server
+// restarts, and restore.run resumes the program verbatim in the reported cwd.
+func TestRestoreOSC7577AcrossRestart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX sh helper script")
+	}
+	origPrompt, origSettle, origVerify, origGrace := restorePromptTimeout, restorePromptSettle, restoreVerifyTimeout, restoreNoSessionGrace
+	restorePromptTimeout = 4 * time.Second
+	restorePromptSettle = 100 * time.Millisecond
+	restoreVerifyTimeout = 4 * time.Second
+	restoreNoSessionGrace = 400 * time.Millisecond
+	defer func() {
+		restorePromptTimeout, restorePromptSettle, restoreVerifyTimeout, restoreNoSessionGrace = origPrompt, origSettle, origVerify, origGrace
+	}()
+
+	dir, err := os.MkdirTemp("", "rex-osc7577-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	t.Setenv("GOREX_DIR", dir)
+
+	workDir := filepath.Join(dir, "project")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outFile := filepath.Join(dir, "resumed.txt")
+	fakeProg := filepath.Join(dir, "fake-prog")
+	script := "#!/bin/sh\nprintf 'CWD=%s\\nARG1=%s\\nARG2=%s\\n' \"$PWD\" \"$1\" \"$2\" > '" + outFile + "'\nsleep 30\n"
+	if err := os.WriteFile(fakeProg, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := c.Hello()
+	if err != nil {
+		c.Close()
+		t.Fatal(err)
+	}
+	tabRes, err := c.Command(LayoutCommand{Op: "tab.create", Dir: dir})
+	if err != nil || tabRes.Code != "" {
+		c.Close()
+		t.Fatalf("tab.create: %+v %v", tabRes, err)
+	}
+	sid := tabRes.New
+
+	// Write a tiny helper script that models a real program emitting OSC 7577
+	// for its own PID and staying alive in the foreground.
+	arg1 := "--session"
+	arg2 := "$(echo PWNED); literal"
+	argvEnc := strings.Join([]string{
+		base64.StdEncoding.EncodeToString([]byte(fakeProg)),
+		base64.StdEncoding.EncodeToString([]byte(arg1)),
+		base64.StdEncoding.EncodeToString([]byte(arg2)),
+	}, ",")
+	cwdEnc := base64.StdEncoding.EncodeToString([]byte(workDir))
+	emitScript := filepath.Join(dir, "emit.sh")
+	emitBody := "#!/bin/sh\n" +
+		"body=\"pid=$$:time=$(date +%s):argv=" + argvEnc + ":cwd=" + cwdEnc + "\"\n" +
+		"mac=$(printf '%s:%s' \"$body\" \"$OSC7577_TOKEN\" | { sha256sum 2>/dev/null || shasum -a 256; } | awk '{print $1}')\n" +
+		"printf '\\033]7577;%s:mac=%s\\007' \"$body\" \"$mac\"\n" +
+		"sleep 30\n"
+	if err := os.WriteFile(emitScript, []byte(emitBody), 0o755); err != nil {
+		c.Close()
+		t.Fatal(err)
+	}
+	// Wait briefly for the shell to be ready before typing.
+	time.Sleep(300 * time.Millisecond)
+	if err := c.InputHuman(sid, []byte(emitScript+"\r")); err != nil {
+		c.Close()
+		t.Fatal(err)
+	}
+
+	// Wait until the server has accepted the OSC 7577 record.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		infos, err := c.List()
+		if err == nil {
+			got := false
+			for _, in := range infos {
+				if in.ID == sid && len(in.Resume) == 1 && len(in.Resume[0].Command) == 3 {
+					got = true
+					break
+				}
+			}
+			if got {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			c.Close()
+			t.Fatalf("timed out waiting for OSC 7577 record on session %s", sid)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Restart the server; shutdown flushes layout.json with ResumeCommand.
+	next, err := c.Restart(h.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		next.Shutdown()
+		next.Close()
+	}()
+
+	// Wait for the restored session to come back live.
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		infos, err := next.List()
+		if err == nil {
+			live := false
+			for _, in := range infos {
+				if in.ID == sid && !in.Exited {
+					live = true
+					break
+				}
+			}
+			if live {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for restored session %s", sid)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Confirm layout persisted the OSC 7577 record.
+	afterRaw, err := next.Layout()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := layout.Parse(afterRaw)
+	var node *layout.Node
+	for _, w := range after.Sessions {
+		for _, tab := range w.Tabs {
+			if found := layout.Find(tab.Root, sid); found != nil {
+				node = found
+			}
+		}
+	}
+	if node == nil || len(node.ResumeCommand) != 3 || node.ResumeCommand[0] != fakeProg || node.ResumeCommand[2] != arg2 || !node.ResumeCwdExplicit {
+		t.Fatalf("persisted node = %+v, want ResumeCommand=[%s %s %s] explicit cwd", node, fakeProg, arg1, arg2)
+	}
+
+	// Run restore.run and confirm fake-prog executed in workDir with literal args.
+	res, err := next.RestoreRun(RestoreRequest{Pane: sid, Wait: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Panes) != 1 || res.Panes[0].Status != "resumed" {
+		t.Fatalf("restore.run = %+v, want status=resumed", res.Panes)
+	}
+	gotBytes, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("resumed program did not write output: %v", err)
+	}
+	gotOut := string(gotBytes)
+	realWorkDir, _ := filepath.EvalSymlinks(workDir)
+	if !strings.Contains(gotOut, "CWD="+workDir) && (realWorkDir == "" || !strings.Contains(gotOut, "CWD="+realWorkDir)) {
+		t.Errorf("resumed cwd mismatch: %q (want %q)", gotOut, workDir)
+	}
+	if !strings.Contains(gotOut, "ARG1="+arg1+"\n") || !strings.Contains(gotOut, "ARG2="+arg2+"\n") {
+		t.Errorf("resumed args mismatch (possible shell expansion): %q", gotOut)
 	}
 }
 

@@ -187,3 +187,154 @@ func TestResumeChosenIsForeground(t *testing.T) {
 		t.Fatalf("chosen pid = %d, want foreground %d", chosen, pids[1])
 	}
 }
+
+func TestResumeSpecIgnoredVsRejected(t *testing.T) {
+	pid := strconv.Itoa(os.Getpid())
+	nowUnix := time.Now().Unix()
+	nowStr := strconv.FormatInt(nowUnix, 10)
+	oldStr := strconv.FormatInt(nowUnix-int64(2*resumeTimeWindow/time.Second), 10)
+	prevStr := strconv.FormatInt(nowUnix-5, 10)
+
+	newWithRecord := func() *programResume {
+		r := newProgramResume()
+		feedReport(r, resumeBody(r.token, "pid="+pid, "time="+nowStr, "argv="+resumeArgvText("nvim")))
+		if len(r.records) != 1 {
+			t.Fatalf("setup failed: records = %d", len(r.records))
+		}
+		return r
+	}
+
+	// Reports that MUST be ignored (existing record stays untouched).
+	ignored := []struct {
+		name string
+		seq  string
+	}{
+		{"wrong_mac", "\x1b]7577;pid=" + pid + ":time=" + nowStr + ":argv=" + resumeArgvText("sh") + ":mac=" + strings.Repeat("0", 64) + "\x1b\\"},
+		{"no_mac", "\x1b]7577;pid=" + pid + ":time=" + nowStr + ":argv=" + resumeArgvText("sh") + "\x1b\\"},
+		{"mac_not_last", "\x1b]7577;mac=" + strings.Repeat("a", 64) + ":pid=" + pid + ":time=" + nowStr + ":argv=" + resumeArgvText("sh") + "\x1b\\"},
+		{"uppercase_mac", "\x1b]7577;" + strings.ToUpper(resumeBody("x", "pid="+pid, "time="+nowStr, "argv="+resumeArgvText("sh"))) + "\x1b\\"},
+		{"stale_time", "\x1b]7577;" + resumeBody("", "pid="+pid, "time="+oldStr, "argv="+resumeArgvText("sh")) + "\x1b\\"},
+		{"missing_time", "\x1b]7577;" + resumeBody("", "pid="+pid, "argv="+resumeArgvText("sh")) + "\x1b\\"},
+		{"older_time", "\x1b]7577;" + resumeBody("", "pid="+pid, "time="+prevStr, "argv="+resumeArgvText("sh")) + "\x1b\\"},
+		{"reserved_query", "\x1b]7577;?\x1b\\"},
+		{"ris_reset", "\x1bc"},
+	}
+	for _, tc := range ignored {
+		t.Run("ignore_"+tc.name, func(t *testing.T) {
+			r := newWithRecord()
+			seq := tc.seq
+			if tc.name == "stale_time" {
+				seq = "\x1b]7577;" + resumeBody(r.token, "pid="+pid, "time="+oldStr, "argv="+resumeArgvText("sh")) + "\x1b\\"
+			} else if tc.name == "missing_time" {
+				seq = "\x1b]7577;" + resumeBody(r.token, "pid="+pid, "argv="+resumeArgvText("sh")) + "\x1b\\"
+			} else if tc.name == "older_time" {
+				seq = "\x1b]7577;" + resumeBody(r.token, "pid="+pid, "time="+prevStr, "argv="+resumeArgvText("sh")) + "\x1b\\"
+			}
+			beforeUpdates := r.updates
+			r.feed([]byte(seq))
+			if len(r.records) != 1 || r.records[os.Getpid()].Program != "nvim" {
+				t.Fatalf("ignored report altered records: %+v", r.records)
+			}
+			if r.updates != beforeUpdates {
+				t.Fatalf("ignored report bumped updates: %d -> %d (reason %q)", beforeUpdates, r.updates, r.reason)
+			}
+		})
+	}
+
+	// Reports that MUST be rejected (existing record of owner is dropped).
+	rejected := []struct {
+		name  string
+		pairs []string
+	}{
+		{"relative_argv", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("./run.sh")}},
+		{"leading_dash_argv", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("-c")}},
+		{"clear_with_argv", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("nvim"), "clear=1"}},
+		{"clear_with_empty_argv", []string{"pid=" + pid, "time=" + nowStr, "argv=", "clear=1"}},
+		{"relative_cwd", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("nvim"), "cwd=" + base64.RawStdEncoding.EncodeToString([]byte("project"))}},
+		{"unknown_need", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("nvim"), "need=later"}},
+		{"invalid_value_char", []string{"pid=" + pid, "time=" + nowStr, "argv=" + resumeArgvText("nvim"), "extra=bad value"}},
+	}
+	for _, tc := range rejected {
+		t.Run("reject_"+tc.name, func(t *testing.T) {
+			r := newWithRecord()
+			feedReport(r, resumeBody(r.token, tc.pairs...))
+			if len(r.records) != 0 {
+				t.Fatalf("rejected report kept records: %+v", r.records)
+			}
+			if r.reason != "rejected" {
+				t.Fatalf("reason = %q, want rejected", r.reason)
+			}
+		})
+	}
+}
+
+func TestResumeWindowsPaths(t *testing.T) {
+	absCases := []struct {
+		path string
+		want bool
+	}{
+		{`C:\Users\alice\code`, true},
+		{`C:/Users/alice/code`, true},
+		{`\\server\share\code`, true},
+		{`\code`, false},
+		{`/code`, false},
+		{`C:code`, false},
+		{`/C:/Users/alice/code`, false},
+		{`project`, false},
+	}
+	for _, tc := range absCases {
+		if got := isResumeAbsPath(tc.path, "windows"); got != tc.want {
+			t.Errorf("isResumeAbsPath(%q, windows) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+	cmdCases := []struct {
+		cmd  string
+		want bool
+	}{
+		{"nvim", true},
+		{`C:\bin\nvim.exe`, true},
+		{`C:/bin/nvim.exe`, true},
+		{`\\server\share\nvim.exe`, true},
+		{`C:nvim.exe`, false},
+		{`.\nvim.exe`, false},
+		{`/bin/nvim`, false},
+	}
+	for _, tc := range cmdCases {
+		if got := isResumeCommandPath(tc.cmd, "windows"); got != tc.want {
+			t.Errorf("isResumeCommandPath(%q, windows) = %v, want %v", tc.cmd, got, tc.want)
+		}
+	}
+}
+
+func TestResumeCwdExplicitFlag(t *testing.T) {
+	r := newProgramResume()
+	pid := strconv.Itoa(os.Getpid())
+	cwd := t.TempDir()
+	feedReport(r, resumeBody(r.token, "pid="+pid, "time="+resumeNow(),
+		"argv="+resumeArgvText("nvim"), "cwd="+base64.RawStdEncoding.EncodeToString([]byte(cwd))))
+	got := r.chosen(0, time.Now())
+	if got == nil || got.Cwd != cwd || !got.CwdExplicit {
+		t.Fatalf("explicit cwd = %+v, want cwd=%q explicit=true", got, cwd)
+	}
+
+	r2 := newProgramResume()
+	feedReport(r2, resumeBody(r2.token, "pid="+pid, "time="+resumeNow(), "argv="+resumeArgvText("nvim")))
+	got2 := r2.chosen(0, time.Now())
+	if got2 == nil || got2.CwdExplicit {
+		t.Fatalf("omitted cwd = %+v, want explicit=false", got2)
+	}
+}
+
+func TestSessionEnvStripsInheritedOSC7577Token(t *testing.T) {
+	t.Setenv("OSC7577_TOKEN", "leaked-parent-token")
+	env := sessionEnv("sid-1", nil, true, nil, "fresh-session-token")
+	var tokens []string
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "OSC7577_TOKEN" {
+			tokens = append(tokens, v)
+		}
+	}
+	if len(tokens) != 1 || tokens[0] != "fresh-session-token" {
+		t.Fatalf("OSC7577_TOKEN entries = %q, want [fresh-session-token]", tokens)
+	}
+}

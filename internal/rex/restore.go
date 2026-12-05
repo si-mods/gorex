@@ -2,6 +2,7 @@ package rex
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,15 +47,40 @@ func AgentContinue(name string) string {
 }
 
 // BuildResumeCommand builds the shell-quoted resume command for a saved pane
-// node when it ran a known coding agent and shell quoting is supported.
-// It returns the command, canonical agent name, resumed conversation UUID
-// (empty when falling back to --continue), and whether a resume command applies.
+// node when it has a persisted OSC 7577 Program Resume command or ran a known
+// coding agent and shell quoting is supported.
+// It returns the command, canonical agent or program name, resumed conversation
+// UUID (empty for OSC 7577 or --continue fallback), and whether a resume
+// command applies.
 func BuildResumeCommand(shell string, n layout.Node) (cmd, agent, conversation string, ok bool) {
-	agent = AgentKind(n.Prog)
-	if agent == "" {
+	if QuoterOf(shell) == nil {
 		return "", "", "", false
 	}
-	if QuoterOf(shell) == nil {
+	if len(n.ResumeCommand) > 0 {
+		// OSC 7577 Revision 0.6: if the report explicitly specified cwd and
+		// that directory no longer exists, do not resume the record.
+		cwdPrefix := ""
+		if n.ResumeCwd != "" {
+			st, err := os.Stat(n.ResumeCwd)
+			if err != nil || !st.IsDir() {
+				if n.ResumeCwdExplicit {
+					return "", "", "", false
+				}
+			} else if !layout.SameDir(n.ResumeCwd, n.Dir) {
+				cwdPrefix = n.ResumeCwd
+			}
+		}
+		if c, cok := FormatResumeCommand(shell, n.ResumeCommand, cwdPrefix); cok {
+			prog := AgentKind(n.ResumeCommand[0])
+			if prog == "" {
+				prog = ShellName(n.ResumeCommand[0])
+			}
+			return c, prog, "", true
+		}
+		return "", "", "", false
+	}
+	agent = AgentKind(n.Prog)
+	if agent == "" {
 		return "", "", "", false
 	}
 	switch agent {
@@ -242,7 +268,11 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 			Detail: "session not running",
 		}
 	}
-	cmd, agent, conv, ok := BuildResumeCommand(ss.shell, n)
+	nodeForCmd := n
+	if ss.dir != "" {
+		nodeForCmd.Dir = ss.dir
+	}
+	cmd, agent, conv, ok := BuildResumeCommand(ss.shell, nodeForCmd)
 	if !ok {
 		return RestorePaneResult{
 			Pane:   paneID,
@@ -310,6 +340,9 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 
 	run := func() RestorePaneResult {
 		res := s.execAndVerifyRestore(ss, paneID, agent, conv, cmd)
+		if res.Status == "failed" && len(n.ResumeCommand) > 0 {
+			s.clearNodeResume(n.SID)
+		}
 		s.mu.Lock()
 		state.result = res
 		s.mu.Unlock()
@@ -328,6 +361,34 @@ func (s *Server) restoreOnePane(n layout.Node, opts RestoreRequest) RestorePaneR
 		Command:      cmd,
 		Status:       "resumed",
 	}
+}
+
+// clearNodeResume removes a failed OSC 7577 resume command from the saved
+// layout so a subsequent restart does not retry a failed resume (OSC 7577).
+func (s *Server) clearNodeResume(sid string) {
+	s.mu.Lock()
+	raw, rev := s.layout, s.layoutRev
+	s.mu.Unlock()
+	st := layout.Parse(raw)
+	changed := false
+	for _, n := range localSIDs(&st) {
+		if n.SID == sid && (len(n.ResumeCommand) > 0 || n.ResumeCwd != "" || n.ResumeCwdExplicit) {
+			n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = nil, "", false
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	l := encodeLayout(&st)
+	s.mu.Lock()
+	if s.layoutRev != rev || s.stopping {
+		s.mu.Unlock()
+		return
+	}
+	s.layout = l
+	s.mu.Unlock()
+	s.writeLayout(rev, false)
 }
 
 func (s *Server) execAndVerifyRestore(ss *session, paneID, agent, conv, cmd string) RestorePaneResult {
