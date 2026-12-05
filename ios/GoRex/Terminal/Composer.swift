@@ -871,9 +871,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         if g.state == .began || g.state == .changed, let v = g.view {
             let p = g.location(in: v)
             let dx = p.x - v.bounds.midX, dy = p.y - v.bounds.midY
-            if max(abs(dx), abs(dy)) > 12 {
-                next = abs(dx) > abs(dy) ? (dx > 0 ? "arrow_right" : "arrow_left") : (dy > 0 ? "arrow_down" : "arrow_up")
-            }
+            next = StickPad.direction(dx: dx, dy: dy)
         }
         guard next != arrow else { return }
         arrow = next
