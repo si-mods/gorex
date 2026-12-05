@@ -123,9 +123,9 @@ nonisolated final class UndoCloseTests: XCTestCase {
             TabSwipeGeometry.outcome(offset: -120, predictedEndOffset: -180, rowWidth: width),
             .fullSwipeClose
         )
-        XCTAssertEqual(TabSwipeGeometry.revealProgress(revealWidth: 0), 0)
-        XCTAssertEqual(TabSwipeGeometry.revealProgress(revealWidth: TabSwipeGeometry.revealedWidth), 1)
-        XCTAssertGreaterThan(TabSwipeGeometry.revealProgress(revealWidth: TabSwipeGeometry.revealedWidth / 2), 0)
-        XCTAssertLessThan(TabSwipeGeometry.revealProgress(revealWidth: TabSwipeGeometry.revealedWidth / 2), 1)
+        XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: 0), TabSwipeGeometry.revealedWidth)
+        XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth / 2), TabSwipeGeometry.revealedWidth / 2)
+        XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth), 0)
+        XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth + 40), 0)
     }
 }

@@ -22,7 +22,7 @@ struct UndoCloseResult: Equatable, Sendable {
 }
 
 /// Client-side LIFO history of recent undoable closes across hosts
-/// (docs/IOS-050-undo-close-and-swipe.md).
+/// (docs/IOS-052-undo-close-and-swipe.md).
 ///
 /// The server holds each closed pane, window, or session for ~60 s (`HoldTTL`).
 /// This store tracks which host received the newest close so both the Toast's
