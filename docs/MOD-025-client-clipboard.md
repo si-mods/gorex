@@ -8,7 +8,7 @@ metadata:
 
 # MOD-025: Writing a connected client's clipboard
 
-Status: proposal.
+Status: accepted.
 
 This doc adds a `clipboard.write` action to the existing `client.perform` channel ([IOS-036](IOS-036-url-open.md)), a convenience `client.clipboard.write` gateway method, a `gorex copy` CLI command, and an entry in GoRex's built-in `gorex` skill. It reuses the gateway's Remote Control gate, client selection, and `client_perform_requested` / `client.reply` lifecycle ([REF-005](REF-005-rex-api.md)).
 
@@ -53,7 +53,7 @@ Gateway (`internal/rexapi/perform.go`)
 Rex Go (`ios/GoRex/Rex/Host.swift` -> `PerformRunner`)
   1. check device Remote Control switch & foreground active state
   2. write `UIPasteboard.general.string = text`
-  3. show brief toast ("Copied to clipboard")
+  3. show brief toast ("Copied from <host>", or "Copied to clipboard")
   4. send `client.reply` ({copied: true, bytes: N})
 ```
 
@@ -69,7 +69,7 @@ Rex Go (`ios/GoRex/Rex/Host.swift` -> `PerformRunner`)
 - `Host.swift` dispatches `client_perform_requested` through a shared perform runner (`ClientPerformRunner` or `URLOpenRunner` extended) that routes `"url.open"` and `"clipboard.write"`, and answers `not_supported` for unknown actions.
 - For `"clipboard.write"`, Rex Go checks `RemoteControl.isOn` first; when off, it replies `{code: "remote_control_off", message: RemoteControl.hint}` and shows the same Remote Control alert as [IOS-036](IOS-036-url-open.md).
 - Rex Go checks `UIApplication.shared.applicationState == .active`; if the app is backgrounded or inactive, it replies `{code: "app_inactive", message: "Rex Go is not in the foreground. Open Rex Go on the device and try again."}` instead of performing a silently dropped pasteboard write.
-- Rex Go validates `text` (non-empty, `<= 262144` UTF-8 bytes; otherwise replies `bad_text`), assigns `UIPasteboard.general.string = text` on the main actor, posts a short toast (`"Copied to clipboard"`, reusing [IOS-034](IOS-034-toasts.md)), and replies `{copied: true, bytes: text.utf8.count}` once via `PerformCalls`.
+- Rex Go validates `text` (non-empty, `<= 262144` UTF-8 bytes; otherwise replies `bad_text`), assigns `UIPasteboard.general.string = text` on the main actor, posts a short toast (`"Copied from <host>"` when the host has a display name, else `"Copied to clipboard"`, reusing [IOS-034](IOS-034-toasts.md)), and replies `{copied: true, bytes: text.utf8.count}` once via `PerformCalls`.
 
 ### Add `gorex copy` CLI and document it in the built-in `gorex` skill
 
@@ -100,7 +100,7 @@ Rex Go (`ios/GoRex/Rex/Host.swift` -> `PerformRunner`)
 ## Security
 
 - **Consent**: Both host-side Remote Control (`g.remoteControlOn()`) and device-side Remote Control (`RemoteControl.isOn`) must be enabled, matching `url.open`.
-- **Visibility**: Rex Go shows a brief `"Copied to clipboard"` toast whenever a host writes the clipboard, so background or unexpected overwrites are never silent.
+- **Visibility**: Rex Go shows a brief `"Copied from <host>"` toast (or `"Copied to clipboard"`) whenever a host writes the clipboard, so background or unexpected overwrites are never silent.
 - **No read-back**: The action is strictly write-only; the reply returns only `{copied: true, bytes: N}` and never returns prior clipboard contents.
 - **Memory bound**: Both the CLI/gateway and the iOS client enforce the `262144`-byte UTF-8 ceiling before writing to `UIPasteboard`.
 
@@ -121,8 +121,3 @@ Rex Go (`ios/GoRex/Rex/Host.swift` -> `PerformRunner`)
 ## Phases
 
 1. Gateway (`client.clipboard.write` and `clipboard.write` in `perform.go`), `gorex copy` CLI, built-in `gorex` skill update, and iOS `clipboard.write` handler + toast in one PR.
-
-## Open questions
-
-- **Toast copy**: Show `"Copied to clipboard"` alone, or include the host name (`"Copied from alice-laptop"`) so multi-host users know which host wrote the clipboard? Recommendation: `"Copied from <host>"` when the host has a display name, falling back to `"Copied to clipboard"`.
-- **Foreground-only vs. silent best-effort**: Should `clipboard.write` fail fast with `app_inactive` when `applicationState != .active`, or attempt `UIPasteboard.general.string = text` anyway? Recommendation: fail fast with `app_inactive` so agents never falsely tell the user the copy succeeded when iOS blocked it.

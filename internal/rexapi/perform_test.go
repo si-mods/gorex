@@ -353,3 +353,87 @@ func TestClientURLOpenRequesterGone(t *testing.T) {
 		t.Fatal("the call waited for its timeout")
 	}
 }
+
+// TestClientClipboardWrite covers client.clipboard.write and client.perform
+// action=clipboard.write: happy path, validation bounds, Remote Control gate,
+// and client error propagation.
+func TestClientClipboardWrite(t *testing.T) {
+	f := startFixture(t)
+	remoteControl(t, f)
+	caller, app, appID := performClients(t, f)
+
+	// Convenience method happy path.
+	caller.send(map[string]any{"type": "request", "id": "copy1", "method": "client.clipboard.write",
+		"payload": map[string]any{"text": "hello\nworld"}})
+	ev := readServerEvent(t, app, "client_perform_requested")
+	if ev["action"] != "clipboard.write" || ev["timeout_ms"] != float64(performDefaultTimeout.Milliseconds()) {
+		t.Fatalf("event = %v", ev)
+	}
+	argsMap, _ := ev["args"].(map[string]any)
+	if argsMap["text"] != "hello\nworld" {
+		t.Fatalf("args = %v", argsMap)
+	}
+	app.send(map[string]any{"type": "request", "id": "reply1", "method": "client.reply",
+		"payload": map[string]any{"call_id": ev["call_id"], "result": map[string]any{"copied": true, "bytes": 11}}})
+	p := result(t, readResponse(t, caller, "copy1"))
+	if p["copied"] != true || p["bytes"] != float64(11) {
+		t.Fatalf("payload = %v", p)
+	}
+	readResponse(t, app, "reply1")
+	if end := readServerEvent(t, app, "client_perform_ended"); end["reason"] != "replied" || end["call_id"] != ev["call_id"] {
+		t.Fatalf("ended = %v", end)
+	}
+
+	// Exact MaxClipboardBytes succeeds via client.perform.
+	exact := strings.Repeat("a", MaxClipboardBytes)
+	caller.send(map[string]any{"type": "request", "id": "copy2", "method": "client.perform",
+		"payload": map[string]any{"client_id": appID, "action": "clipboard.write", "args": map[string]any{"text": exact}}})
+	ev2 := readServerEvent(t, app, "client_perform_requested")
+	app.send(map[string]any{"type": "request", "id": "reply2", "method": "client.reply",
+		"payload": map[string]any{"call_id": ev2["call_id"], "result": map[string]any{"copied": true, "bytes": MaxClipboardBytes}}})
+	if p2 := result(t, readResponse(t, caller, "copy2")); p2["copied"] != true {
+		t.Fatalf("exact max payload = %v", p2)
+	}
+	readResponse(t, app, "reply2")
+	readServerEvent(t, app, "client_perform_ended")
+
+	// Validation rejections before reaching the client.
+	for _, bad := range []map[string]any{
+		{},
+		{"text": ""},
+		{"text": 42},
+		{"text": strings.Repeat("a", MaxClipboardBytes+1)},
+	} {
+		if e := failure(t, caller.request("bad", "client.clipboard.write", bad)); e["code"] != "bad_request" {
+			t.Fatalf("bad %v: %v", bad, e)
+		}
+	}
+	if e := failure(t, caller.request("missing", "client.perform", map[string]any{
+		"client_id": appID, "action": "clipboard.write", "args": map[string]any{},
+	})); e["code"] != "bad_request" {
+		t.Fatalf("missing args.text: %v", e)
+	}
+
+	// Client error (e.g. app_inactive) propagates cleanly.
+	caller.send(map[string]any{"type": "request", "id": "copy3", "method": "client.clipboard.write",
+		"payload": map[string]any{"text": "hi"}})
+	ev3 := readServerEvent(t, app, "client_perform_requested")
+	app.send(map[string]any{"type": "request", "id": "reply3", "method": "client.reply",
+		"payload": map[string]any{"call_id": ev3["call_id"], "error": map[string]any{"code": "app_inactive", "message": "Rex Go is not in the foreground."}}})
+	if e := failure(t, readResponse(t, caller, "copy3")); e["code"] != "app_inactive" {
+		t.Fatalf("app_inactive = %v", e)
+	}
+	readResponse(t, app, "reply3")
+	readServerEvent(t, app, "client_perform_ended")
+}
+
+// TestClientClipboardWriteRemoteControlOff refuses clipboard writes while
+// Remote Control is off, matching url.open.
+func TestClientClipboardWriteRemoteControlOff(t *testing.T) {
+	f := startFixture(t)
+	caller, _, _ := performClients(t, f)
+	e := failure(t, caller.request("off", "client.clipboard.write", map[string]any{"text": "secret"}))
+	if e["code"] != "remote_control_off" || e["status"] != float64(403) || e["message"] != RemoteControlOffMessage {
+		t.Fatalf("remote control off: %v", e)
+	}
+}

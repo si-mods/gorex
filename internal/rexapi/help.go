@@ -815,9 +815,47 @@ var urlOpenEntry = map[string]any{
 	},
 }
 
+// clipboardWriteEntry is client.clipboard.write, GoRex's own:
+// client.perform action=clipboard.write, which asks a client to write text
+// to its clipboard.
+var clipboardWriteEntry = map[string]any{
+	"name":        "client.clipboard.write",
+	"description": "Ask a client to write UTF-8 text to its clipboard, as client.perform action=clipboard.write does. Needs Remote Control on: turn it on in Settings > General on the device. Text is non-empty and at most 262144 bytes. With one app client online it is the one asked; name another with client_id.",
+	"input_schema": map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"text": map[string]any{
+				"type":        "string",
+				"description": "The UTF-8 text to write to the client's clipboard (1 to 262144 bytes).",
+			},
+			"client_id": map[string]any{
+				"type":        "string",
+				"description": "The client asked, when more than one app is online.",
+			},
+		},
+		"required": []any{"text"},
+	},
+	"output_schema": map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"copied": map[string]any{
+				"type":        "boolean",
+				"description": "True when the text was written to the client's clipboard.",
+			},
+			"bytes": map[string]any{
+				"type":        "integer",
+				"description": "Number of UTF-8 bytes written.",
+			},
+		},
+		"required": []any{"copied"},
+	},
+}
+
 func ownMethods() []json.RawMessage {
 	var out []json.RawMessage
-	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, restoreRunEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry, urlOpenEntry}, projectEntries...) {
+	for _, e := range append([]map[string]any{moveWindowEntry, seeBlockEntry, mergeWindowsEntry, newWindowFromBlockEntry, spacesApplyEntry, dirListEntry, dirMkdirEntry, agentsListEntry, restoreRunEntry, portOpenEntry, portCloseEntry, pushRegisterEntry, pushSeenEntry, pushUnregisterEntry, urlOpenEntry, clipboardWriteEntry}, projectEntries...) {
 		if raw, err := json.Marshal(e); err == nil {
 			out = append(out, raw)
 		}

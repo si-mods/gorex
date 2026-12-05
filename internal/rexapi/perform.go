@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // RemoteControlOffMessage is what a method that asks a client to perform an
@@ -27,6 +28,10 @@ const (
 	performMaxTimeout     = 120 * time.Second
 	// maxURLLength is the longest url a client is asked to open, in bytes.
 	maxURLLength = 8192
+	// MaxClipboardBytes is the longest UTF-8 text a client is asked to copy,
+	// in bytes. Capped at 256 KiB so JSON-escaped events stay well inside
+	// maxMessage (1 MiB).
+	MaxClipboardBytes = 256 << 10
 )
 
 // performCall is one action asked of a client, as it waits for the reply.
@@ -289,6 +294,24 @@ func performArgURL(raw json.RawMessage) (string, *apiError) {
 	return s, nil
 }
 
+// performArgText reads and checks the text of a clipboard.write.
+func performArgText(raw json.RawMessage) (string, *apiError) {
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return "", errBadRequest("text is a string")
+	}
+	if s == "" {
+		return "", errBadRequest("text is required")
+	}
+	if !utf8.ValidString(s) {
+		return "", errBadRequest("text must be valid UTF-8")
+	}
+	if len(s) > MaxClipboardBytes {
+		return "", errBadRequest("text is longer than %d bytes", MaxClipboardBytes)
+	}
+	return s, nil
+}
+
 // performTimeout reads timeout_ms: absent or zero is the default, a
 // negative one is a mistake, and a long one is clamped.
 func performTimeout(a args) (time.Duration, *apiError) {
@@ -313,34 +336,56 @@ func performTimeout(a args) (time.Duration, *apiError) {
 }
 
 // performAsks checks that the action is one this server performs: url.open
-// alone, for now.
+// or clipboard.write.
 func performAsks(action string, rawArgs args) (map[string]any, *apiError) {
 	if !strings.Contains(action, ".") {
 		return nil, errBadRequest("action names a creator and a method, as in \"url.open\"")
 	}
-	if action != "url.open" {
-		return nil, errNotSupported("GoRex asks clients to perform url.open only, not %s", action)
-	}
 	callArgs := map[string]any{}
-	rawURL, ok := rawArgs["url"]
-	if !ok {
-		return nil, errBadRequest("args.url is required")
-	}
-	s, aerr := performArgURL(rawURL)
-	if aerr != nil {
-		return nil, aerr
-	}
-	for k, raw := range rawArgs {
-		if k == "url" {
-			continue
+	switch action {
+	case "url.open":
+		rawURL, ok := rawArgs["url"]
+		if !ok {
+			return nil, errBadRequest("args.url is required")
 		}
-		var v any
-		if json.Unmarshal(raw, &v) != nil {
-			v = string(raw)
+		s, aerr := performArgURL(rawURL)
+		if aerr != nil {
+			return nil, aerr
 		}
-		callArgs[k] = v
+		for k, raw := range rawArgs {
+			if k == "url" {
+				continue
+			}
+			var v any
+			if json.Unmarshal(raw, &v) != nil {
+				v = string(raw)
+			}
+			callArgs[k] = v
+		}
+		callArgs["url"] = s
+	case "clipboard.write":
+		rawText, ok := rawArgs["text"]
+		if !ok {
+			return nil, errBadRequest("args.text is required")
+		}
+		s, aerr := performArgText(rawText)
+		if aerr != nil {
+			return nil, aerr
+		}
+		for k, raw := range rawArgs {
+			if k == "text" {
+				continue
+			}
+			var v any
+			if json.Unmarshal(raw, &v) != nil {
+				v = string(raw)
+			}
+			callArgs[k] = v
+		}
+		callArgs["text"] = s
+	default:
+		return nil, errNotSupported("GoRex asks clients to perform url.open or clipboard.write only, not %s", action)
 	}
-	callArgs["url"] = s
 	return callArgs, nil
 }
 
@@ -361,7 +406,8 @@ func (g *Gateway) perform(c *control, id, action string, rawArgs args, timeout t
 	return g.openPerform(c, target, action, callArgs, timeout)
 }
 
-// methodClientPerform asks a client to perform an action: url.open today.
+// methodClientPerform asks a client to perform an action: url.open or
+// clipboard.write.
 func methodClientPerform(c *control, a args) (any, *apiError) {
 	if aerr := a.only("client_id", "action", "args", "timeout_ms"); aerr != nil {
 		return nil, aerr
@@ -404,4 +450,25 @@ func methodClientURLOpen(c *control, a args) (any, *apiError) {
 		return nil, aerr
 	}
 	return c.g.perform(c, strings.TrimSpace(id), "url.open", args{"url": mustRaw(s)}, performDefaultTimeout)
+}
+
+// methodClientClipboardWrite asks a client to write text to its clipboard:
+// GoRex's own method, as client.perform action=clipboard.write.
+func methodClientClipboardWrite(c *control, a args) (any, *apiError) {
+	if aerr := a.only("text", "client_id"); aerr != nil {
+		return nil, aerr
+	}
+	rawText, ok := a["text"]
+	if !ok {
+		return nil, errBadRequest("text is required")
+	}
+	s, aerr := performArgText(rawText)
+	if aerr != nil {
+		return nil, aerr
+	}
+	id, _, aerr := a.str("client_id")
+	if aerr != nil {
+		return nil, aerr
+	}
+	return c.g.perform(c, strings.TrimSpace(id), "clipboard.write", args{"text": mustRaw(s)}, performDefaultTimeout)
 }

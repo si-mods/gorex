@@ -102,6 +102,8 @@ func Main(args []string, out, errOut io.Writer, version string) (code int, handl
 		return sendCmd(args, out, errOut)
 	case "paste":
 		return pasteCmd(args, out, errOut)
+	case "copy":
+		return copyCmd(args, out, errOut)
 	case "capture":
 		return captureCmd(args, out, errOut)
 	case "events":
@@ -174,6 +176,7 @@ Usage:
   gorex [-S HOST] new [--project PROJECT] [--dir DIR] [--name NAME] [--agent NAME] [--label KEY=VALUE]... [--json] [-- COMMAND...]
   gorex send [-s SESSION] [-w TAB] [-b PANE] [--key KEY]... [--enter] [--agent NAME] [--json] [TEXT...]
   gorex paste [-s SESSION] [-w TAB] [-b PANE] [--agent NAME] [--json] TEXT...
+  gorex copy [-S HOST] [-c CLIENT] [--json] [TEXT...]
   gorex capture [-s SESSION] [--history BYTES] [--raw] [--json]
   gorex events
   gorex hosts [ls] [--probe] [--timeout D] [--json] | add [--forward-agent] [--json] NAME ADDRESS | rm [--json] NAME|ID
