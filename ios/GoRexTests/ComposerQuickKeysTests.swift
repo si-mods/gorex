@@ -148,7 +148,7 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
     @MainActor func testStickSplitArrowKeysHaveIconsAndLabels() {
         let arrows: [ComposerQuickKey] = [.left, .up, .down, .right]
         for key in arrows {
-            XCTAssertNotNil(key.icon(pointSize: 17, weight: .regular))
+            XCTAssertNotNil(key.icon())
             XCTAssertTrue(key.accessibilityID.hasPrefix("composer.key."))
         }
         XCTAssertEqual(ComposerQuickKey.stick.accessibilityID, "composer.key.stick")
