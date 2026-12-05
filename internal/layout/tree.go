@@ -119,13 +119,95 @@ func (t *Tab) Remove(node *Node) *Node {
 	if p == nil {
 		return nil
 	}
+	var rebalance []*Node
+	if !p.Vertical && isEqualizedHorizontal(p) {
+		for cur := p; ; {
+			anc := Parent(t.Root, cur)
+			if anc == nil || anc.Vertical || !isEqualizedHorizontal(anc) {
+				break
+			}
+			rebalance = append(rebalance, anc)
+			cur = anc
+		}
+	}
 	keep := p.A
 	if p.A == node {
 		keep = p.B
 	}
 	t.Replace(p, keep)
+	for _, anc := range rebalance {
+		a, b := horizontalCols(anc.A), horizontalCols(anc.B)
+		if a+b > 0 {
+			anc.Ratio = float32(a) / float32(a+b)
+		}
+	}
 	t.Focus = min(max(t.Focus, 0), len(Leaves(t.Root))-1)
 	return keep
+}
+
+const equalizeTolerance float32 = 0.015
+
+// horizontalCols counts the top-level horizontal columns in n: a leaf or a
+// vertical split counts as one column.
+func horizontalCols(n *Node) int {
+	if n == nil {
+		return 0
+	}
+	if n.IsLeaf() || n.Vertical {
+		return 1
+	}
+	return horizontalCols(n.A) + horizontalCols(n.B)
+}
+
+func isEqualizedHorizontal(n *Node) bool {
+	if n == nil || n.IsLeaf() || n.Vertical {
+		return false
+	}
+	a, b := horizontalCols(n.A), horizontalCols(n.B)
+	if a+b == 0 {
+		return false
+	}
+	diff := n.Ratio - float32(a)/float32(a+b)
+	return diff >= -equalizeTolerance && diff <= equalizeTolerance
+}
+
+// EqualizeHorizontalChain rebalances split and any contiguous horizontal
+// ancestors whose pre-split ratios were already equalized by column count.
+// Vertical splits and custom-resized ancestors are left untouched.
+func EqualizeHorizontalChain(root, split *Node) {
+	if root == nil || split == nil || split.IsLeaf() || split.Vertical {
+		return
+	}
+	chain := []*Node{split}
+	for cur := split; ; {
+		p := Parent(root, cur)
+		if p == nil || p.Vertical {
+			break
+		}
+		aNow, bNow := horizontalCols(p.A), horizontalCols(p.B)
+		aBefore, bBefore := aNow, bNow
+		if p.A == cur {
+			aBefore--
+		} else {
+			bBefore--
+		}
+		if aBefore <= 0 || bBefore <= 0 {
+			break
+		}
+		expected := float32(aBefore) / float32(aBefore+bBefore)
+		diff := p.Ratio - expected
+		if diff < -equalizeTolerance || diff > equalizeTolerance {
+			break
+		}
+		chain = append(chain, p)
+		cur = p
+	}
+	for _, n := range chain {
+		a, b := horizontalCols(n.A), horizontalCols(n.B)
+		if a+b > 0 {
+			n.Ratio = float32(a) / float32(a+b)
+		}
+	}
 }
 
 // Space returns the workspace of an id, nil for none.

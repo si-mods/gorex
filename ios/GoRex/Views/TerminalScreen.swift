@@ -129,6 +129,12 @@ struct TerminalScreen: View {
     @State private var splitRatioOverrides: [String: CGFloat] = [:]
     @State private var activeGutterID: String?
     @State private var activeGutterStartRatio: CGFloat?
+    /// Leading column index per window for the iPad 3+ column scrollable strip (docs/IOS-048).
+    @State private var columnLeadingByWindow: [String: Int] = [:]
+    /// Live horizontal drag translation during a two-finger or trackpad column-strip scroll.
+    @State private var stripDragX: CGFloat = 0
+    @State private var stripDragStartLeading: Int = 0
+    @State private var stripDragAxis: PaneAxis?
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
@@ -169,49 +175,114 @@ struct TerminalScreen: View {
                 )
                 let tileAll = canTileSimultaneously
                 let activeZoom = tileAll ? zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil } : nil
-                ForEach(pages) { pane in
-                    let current = pane.session === session
-                    let cellRect = cellsByBlock[pane.block]?.rect ?? (current ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
-                    let visible = !pane.leaving && cellRect != nil && (tileAll ? (activeZoom == nil || activeZoom == pane.block) : current)
-                    if visible, let rawRect = cellRect {
-                        let normalized = (!tileAll || activeZoom == pane.block) ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect
-                        let rect = IPadPaneTile.frame(
-                            for: normalized,
-                            in: pageSize,
-                            topInset: topInset,
-                            bottomPadding: bottomPad
-                        )
-                        tiledPaneView(
-                            pane: pane,
-                            current: current,
-                            zoomed: activeZoom == pane.block,
-                            simultaneous: tileAll,
-                            rect: rect,
-                            background: Color(cgColor: bg.cgColor),
-                            scheme: scheme
-                        )
+                let cols = stripColumns
+                let useStrip = tileAll && activeZoom == nil && IPadColumnStrip.isScrollable(columnCount: cols.count)
+                let winKey = window?.window_id ?? ""
+                let leadingCol = IPadColumnStrip.clampedLeading(columnLeadingByWindow[winKey] ?? 0, columnCount: cols.count)
+                let scrollOffsetX = useStrip
+                    ? IPadColumnStrip.interactiveOffset(
+                        leadingColumn: leadingCol,
+                        dragTranslationX: stripDragX,
+                        columnCount: cols.count,
+                        in: pageSize
+                    )
+                    : 0
+                let stripPlacement: [String: (col: Int, rect: CGRect)] = useStrip
+                    ? Dictionary(
+                        uniqueKeysWithValues: cols.flatMap { col in
+                            col.cells.map { ($0.block, (col.index, $0.rect)) }
+                        }
+                    )
+                    : [:]
+                ZStack(alignment: .topLeading) {
+                    ForEach(pages) { pane in
+                        let current = pane.session === session
+                        let cellRect = cellsByBlock[pane.block]?.rect ?? (current ? CGRect(x: 0, y: 0, width: 1, height: 1) : nil)
+                        let visible = !pane.leaving && cellRect != nil && (tileAll ? (activeZoom == nil || activeZoom == pane.block) : current)
+                        if visible, let rawRect = cellRect {
+                            let rect: CGRect = if useStrip, let placed = stripPlacement[pane.block] {
+                                IPadColumnStrip.paneFrame(
+                                    localRect: placed.rect,
+                                    columnIndex: placed.col,
+                                    scrollOffsetX: scrollOffsetX,
+                                    in: pageSize,
+                                    topInset: topInset,
+                                    bottomPadding: bottomPad
+                                )
+                            } else {
+                                IPadPaneTile.frame(
+                                    for: (!tileAll || activeZoom == pane.block) ? CGRect(x: 0, y: 0, width: 1, height: 1) : rawRect,
+                                    in: pageSize,
+                                    topInset: topInset,
+                                    bottomPadding: bottomPad
+                                )
+                            }
+                            tiledPaneView(
+                                pane: pane,
+                                current: current,
+                                zoomed: activeZoom == pane.block,
+                                simultaneous: tileAll,
+                                rect: rect,
+                                background: Color(cgColor: bg.cgColor),
+                                scheme: scheme
+                            )
+                        }
+                    }
+                    if tileAll && activeZoom == nil && paneCount > 1 {
+                        if useStrip {
+                            ForEach(cols, id: \.index) { col in
+                                ForEach(col.gutters) { gutter in
+                                    let gRect = IPadColumnStrip.gutterFrame(
+                                        localGutter: gutter,
+                                        columnIndex: col.index,
+                                        scrollOffsetX: scrollOffsetX,
+                                        in: pageSize,
+                                        topInset: topInset,
+                                        bottomPadding: bottomPad
+                                    )
+                                    splitGutterHandle(
+                                        gutter: gutter,
+                                        rect: gRect,
+                                        topInset: topInset,
+                                        bottomPadding: bottomPad,
+                                        inColumnStrip: true
+                                    )
+                                }
+                            }
+                        } else {
+                            let gutters = paneSplitGutters(
+                                layout: window?.layout,
+                                panes: window?.panes ?? [],
+                                ratioOverrides: splitRatioOverrides
+                            )
+                            ForEach(gutters) { gutter in
+                                let gRect = IPadPaneTile.gutterFrame(
+                                    for: gutter,
+                                    in: pageSize,
+                                    topInset: topInset,
+                                    bottomPadding: bottomPad
+                                )
+                                splitGutterHandle(
+                                    gutter: gutter,
+                                    rect: gRect,
+                                    topInset: topInset,
+                                    bottomPadding: bottomPad,
+                                    inColumnStrip: false
+                                )
+                            }
+                        }
                     }
                 }
-                if tileAll && activeZoom == nil && paneCount > 1 {
-                    let gutters = paneSplitGutters(
-                        layout: window?.layout,
-                        panes: window?.panes ?? [],
-                        ratioOverrides: splitRatioOverrides
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .background {
+                    IPadColumnStripGestureHost(
+                        enabled: useStrip,
+                        canBegin: { activeGutterID == nil && (terminal?.paneSwipeAllowed ?? true) },
+                        onDrag: { state, translation, velocity in
+                            dragColumnStrip(state, translation, velocity, columnCount: cols.count, windowKey: winKey)
+                        }
                     )
-                    ForEach(gutters) { gutter in
-                        let gRect = IPadPaneTile.gutterFrame(
-                            for: gutter,
-                            in: pageSize,
-                            topInset: topInset,
-                            bottomPadding: bottomPad
-                        )
-                        splitGutterHandle(
-                            gutter: gutter,
-                            rect: gRect,
-                            topInset: topInset,
-                            bottomPadding: bottomPad
-                        )
-                    }
                 }
             } else {
                 ZStack {
@@ -555,11 +626,16 @@ struct TerminalScreen: View {
                 Notifier.shared.onScreen = currentTarget
                 ShareRecents.record(host: currentTarget.host, session: currentTarget.session, block: currentTarget.block)
                 host.see(session: currentTarget.session, block: currentTarget.block)
+                revealFocusedColumn(animated: false)
                 showActivity()
             }
             .onChange(of: currentTarget) {
                 ShareRecents.record(host: currentTarget.host, session: currentTarget.session, block: currentTarget.block)
+                revealFocusedColumn()
                 showActivity()
+            }
+            .onChange(of: window?.panes) {
+                revealFocusedColumn()
             }
             .task(id: shareDeliveryKey) {
                 await preparePendingShare()
@@ -682,11 +758,29 @@ struct TerminalScreen: View {
         return "\(currentTarget.block)|\(block?.title ?? "")|\(block?.program ?? "")"
     }
 
+    private var stripColumns: [IPadColumnStrip.Column] {
+        IPadColumnStrip.columns(
+            layout: window?.layout,
+            panes: window?.panes ?? [],
+            ratioOverrides: splitRatioOverrides
+        )
+    }
+
     /// Whether multi-pane layouts render all panes simultaneously on this canvas.
     /// Always `true` on `regular × regular` (iPad / unfolded Duo); on `regular × compact`
     /// (large iPhone landscape), requires every pane to meet minimum readable dimensions.
     private var canTileSimultaneously: Bool {
-        IPadPaneTile.canTileSimultaneously(
+        let cols = stripColumns
+        if IPadColumnStrip.isScrollable(columnCount: cols.count) {
+            return IPadColumnStrip.canTileSimultaneously(
+                columns: cols,
+                in: pageSize,
+                topInset: iPadHeaderTop + 48,
+                bottomPadding: IPadSafeArea.extraBottomPadding(bottomSafeArea: resolvedSafeAreaBottom),
+                compactHeight: isCompactHeight
+            )
+        }
+        return IPadPaneTile.canTileSimultaneously(
             rects: paneCellList.map(\.rect),
             in: pageSize,
             topInset: iPadHeaderTop + 48,
@@ -794,7 +888,7 @@ struct TerminalScreen: View {
                     voice: voiceCapsule,
                     dictating: said != nil && current,
                     composerMode: usesExternalComposer ? false : (composerMode && current),
-                    snaps: switching > 0 || paneDrag != nil,
+                    snaps: switching > 0 || paneDrag != nil || stripDragAxis == .horizontal,
                     paneInset: 0,
                     keyBarShift: effectiveKeyBarShift,
                     composerTrailingReserve: effectiveComposerReserve,
@@ -921,7 +1015,90 @@ struct TerminalScreen: View {
             session = nextSession
             currentTarget = next
         }
+        revealFocusedColumn(for: block)
         showActivity()
+    }
+
+    /// Scrolls the iPad 3+ column strip minimally so `block`'s column is visible.
+    private func revealFocusedColumn(for block: String? = nil, animated: Bool = true) {
+        guard isIPadTiled, let wid = window?.window_id else { return }
+        let cols = stripColumns
+        guard IPadColumnStrip.isScrollable(columnCount: cols.count) else {
+            columnLeadingByWindow.removeValue(forKey: wid)
+            return
+        }
+        let targetBlock = block ?? currentTarget.block
+        let current = columnLeadingByWindow[wid] ?? 0
+        let next = IPadColumnStrip.revealedLeading(for: targetBlock, in: cols, currentLeading: current)
+        guard next != current else { return }
+        let update = { columnLeadingByWindow[wid] = next }
+        if animated && !reduceMotion {
+            withAnimation(.spring(duration: 0.32, bounce: 0.08)) { update() }
+        } else {
+            update()
+        }
+    }
+
+    /// Handles a two-finger or trackpad horizontal drag across the 3+ column strip,
+    /// rubber-banding past the ends and snapping to column boundaries on release.
+    private func dragColumnStrip(
+        _ state: UIGestureRecognizer.State,
+        _ translation: CGPoint,
+        _ velocity: CGPoint,
+        columnCount: Int,
+        windowKey: String
+    ) {
+        switch state {
+        case .began:
+            stripDragAxis = nil
+            stripDragStartLeading = IPadColumnStrip.clampedLeading(columnLeadingByWindow[windowKey] ?? 0, columnCount: columnCount)
+            stripDragX = 0
+        case .changed:
+            if stripDragAxis == nil {
+                guard let axis = paneDragAxis(translation) else { return }
+                stripDragAxis = axis
+            }
+            guard stripDragAxis == .horizontal else { return }
+            stripDragX = translation.x
+        case .ended:
+            let wasHorizontal = stripDragAxis == .horizontal
+            stripDragAxis = nil
+            guard wasHorizontal else {
+                stripDragX = 0
+                return
+            }
+            let currentOffset = IPadColumnStrip.interactiveOffset(
+                leadingColumn: stripDragStartLeading,
+                dragTranslationX: translation.x,
+                columnCount: columnCount,
+                in: pageSize
+            )
+            let target = IPadColumnStrip.snappedLeading(
+                currentOffset: currentOffset,
+                velocityX: velocity.x,
+                startLeading: stripDragStartLeading,
+                columnCount: columnCount,
+                in: pageSize
+            )
+            let settle = {
+                columnLeadingByWindow[windowKey] = target
+                stripDragX = 0
+            }
+            if reduceMotion {
+                settle()
+            } else {
+                withAnimation(.spring(duration: 0.32, bounce: 0.08)) { settle() }
+            }
+        case .cancelled, .failed:
+            stripDragAxis = nil
+            if reduceMotion {
+                stripDragX = 0
+            } else {
+                withAnimation(.spring(duration: 0.28, bounce: 0.08)) { stripDragX = 0 }
+            }
+        default:
+            break
+        }
     }
 
     private func focusAdjacentPane(delta: Int) {
@@ -1294,7 +1471,8 @@ struct TerminalScreen: View {
         gutter: PaneSplitGutter,
         rect: CGRect,
         topInset: CGFloat,
-        bottomPadding: CGFloat
+        bottomPadding: CGFloat,
+        inColumnStrip: Bool
     ) -> some View {
         let active = activeGutterID == gutter.id
         let pillW: CGFloat = gutter.isVerticalSplit ? (active ? 44 : 32) : (active ? 4 : 3)
@@ -1318,26 +1496,44 @@ struct TerminalScreen: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                     let start = activeGutterStartRatio ?? gutter.ratio
-                    let next = IPadPaneTile.resizedRatio(
-                        for: gutter,
-                        startRatio: start,
-                        translation: value.translation,
-                        in: pageSize,
-                        topInset: topInset,
-                        bottomPadding: bottomPadding
-                    )
+                    let next = inColumnStrip
+                        ? IPadColumnStrip.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
+                        : IPadPaneTile.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
                     splitRatioOverrides[gutter.id] = next
                 }
                 .onEnded { value in
                     let start = activeGutterStartRatio ?? gutter.ratio
-                    let finalRatio = IPadPaneTile.resizedRatio(
-                        for: gutter,
-                        startRatio: start,
-                        translation: value.translation,
-                        in: pageSize,
-                        topInset: topInset,
-                        bottomPadding: bottomPadding
-                    )
+                    let finalRatio = inColumnStrip
+                        ? IPadColumnStrip.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
+                        : IPadPaneTile.resizedRatio(
+                            for: gutter,
+                            startRatio: start,
+                            translation: value.translation,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPadding
+                        )
                     activeGutterID = nil
                     activeGutterStartRatio = nil
                     commitSplitResize(gutter: gutter, ratio: finalRatio)
@@ -2925,5 +3121,132 @@ private struct TiledPaneMenu: View, Equatable {
         .buttonStyle(.plain)
         .accessibilityLabel("Pane Actions")
         .accessibilityIdentifier("ipad-pane-menu-\(block)")
+    }
+}
+
+/// Attaches a non-cancelling two-finger pan recognizer and a trackpad
+/// continuous-scroll recognizer to the tiled canvas's hosting `UIView`,
+/// allowing horizontal strip scrolling over focused panes, unfocused panes,
+/// and gutters without interfering with single-finger terminal gestures.
+private struct IPadColumnStripGestureHost: UIViewRepresentable {
+    let enabled: Bool
+    let canBegin: () -> Bool
+    let onDrag: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(enabled: enabled, canBegin: canBegin, onDrag: onDrag)
+    }
+
+    func makeUIView(context: Context) -> AnchorView {
+        let v = AnchorView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        v.onSuperviewChange = { [weak coordinator = context.coordinator] parent in
+            coordinator?.attach(to: parent)
+        }
+        return v
+    }
+
+    func updateUIView(_ uiView: AnchorView, context: Context) {
+        let c = context.coordinator
+        c.enabled = enabled
+        c.canBegin = canBegin
+        c.onDrag = onDrag
+        c.attach(to: uiView.superview)
+        c.syncEnabled()
+    }
+
+    static func dismantleUIView(_ uiView: AnchorView, coordinator: Coordinator) {
+        uiView.onSuperviewChange = nil
+        coordinator.detach()
+    }
+
+    final class AnchorView: UIView {
+        var onSuperviewChange: ((UIView?) -> Void)?
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            onSuperviewChange?(superview)
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled: Bool
+        var canBegin: () -> Bool
+        var onDrag: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
+
+        private weak var attachedView: UIView?
+        private let touchPan = UIPanGestureRecognizer()
+        private let scrollPan = UIPanGestureRecognizer()
+
+        init(
+            enabled: Bool,
+            canBegin: @escaping () -> Bool,
+            onDrag: @escaping (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
+        ) {
+            self.enabled = enabled
+            self.canBegin = canBegin
+            self.onDrag = onDrag
+            super.init()
+
+            touchPan.addTarget(self, action: #selector(handlePan(_:)))
+            touchPan.minimumNumberOfTouches = 2
+            touchPan.maximumNumberOfTouches = 2
+            touchPan.cancelsTouchesInView = false
+            touchPan.delaysTouchesBegan = false
+            touchPan.delegate = self
+
+            scrollPan.addTarget(self, action: #selector(handlePan(_:)))
+            scrollPan.allowedTouchTypes = []
+            scrollPan.allowedScrollTypesMask = .continuous
+            scrollPan.cancelsTouchesInView = false
+            scrollPan.delaysTouchesBegan = false
+            scrollPan.delegate = self
+
+            syncEnabled()
+        }
+
+        func attach(to view: UIView?) {
+            guard attachedView !== view else { return }
+            detach()
+            guard let view else { return }
+            view.addGestureRecognizer(touchPan)
+            view.addGestureRecognizer(scrollPan)
+            attachedView = view
+            syncEnabled()
+        }
+
+        func detach() {
+            if let v = attachedView {
+                v.removeGestureRecognizer(touchPan)
+                v.removeGestureRecognizer(scrollPan)
+            }
+            attachedView = nil
+        }
+
+        func syncEnabled() {
+            touchPan.isEnabled = enabled
+            scrollPan.isEnabled = enabled
+        }
+
+        @objc private func handlePan(_ g: UIPanGestureRecognizer) {
+            guard let host = g.view else { return }
+            if g.state == .changed, !enabled || !canBegin() {
+                onDrag(.cancelled, g.translation(in: host), .zero)
+                g.isEnabled = false
+                g.isEnabled = enabled
+                return
+            }
+            onDrag(g.state, g.translation(in: host), g.velocity(in: host))
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g === touchPan || g === scrollPan else { return true }
+            return enabled && canBegin()
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
     }
 }

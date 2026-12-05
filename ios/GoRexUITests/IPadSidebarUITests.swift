@@ -572,4 +572,126 @@ final class IPadSidebarUITests: XCTestCase {
 
         attachAndSave("ipad-composer-below-split-panels")
     }
+
+    /// Verifies IOS-048 scrollable column strip: splitting into 3+ columns keeps
+    /// each column at the exact two-up width and auto-reveals new columns without
+    /// clipping safe areas.
+    @MainActor
+    func testScrollableColumnStripOnSplitRight() throws {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        addUIInterruptionMonitor(withDescription: "system alerts") { alert in
+            for b in ["Don't Allow", "Allow", "OK"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notifAlert = springboard.alerts.firstMatch
+        if notifAlert.waitForExistence(timeout: 3) {
+            for b in ["Don’t Allow", "Don't Allow", "Allow"] where notifAlert.buttons[b].exists {
+                notifAlert.buttons[b].tap()
+                break
+            }
+        }
+
+        let showButton = app.buttons["ipad-sidebar-show"]
+        if showButton.waitForExistence(timeout: 2) {
+            showButton.tap()
+        }
+        let expandButton = app.buttons["ipad-sidebar-expand"]
+        if expandButton.waitForExistence(timeout: 2) {
+            expandButton.tap()
+        }
+
+        if app.windows.firstMatch.frame.height < 500 {
+            throw XCTSkip("Scrollable column strip test is for regular×regular screens (iPad and unfolded iPhone Duo)")
+        }
+        let collapseButton = app.buttons["ipad-sidebar-collapse"]
+        let hideButton = app.buttons["ipad-sidebar-hide"]
+        if !collapseButton.waitForExistence(timeout: 5) && !hideButton.exists {
+            throw XCTSkip("Vertical sidebar is only active on regular×regular screens")
+        }
+
+        let demo = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Try Demo'")).firstMatch
+        if demo.waitForExistence(timeout: 6) {
+            demo.tap()
+        }
+
+        let gorexProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'GoRex'")).firstMatch
+        let claudeRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
+        if !claudeRow.waitForExistence(timeout: 4), gorexProject.waitForExistence(timeout: 6) {
+            gorexProject.tap()
+        }
+        XCTAssertTrue(claudeRow.waitForExistence(timeout: 15))
+        claudeRow.tap()
+
+        // Collapse sidebar to rail so the 2-column baseline is centered cleanly.
+        if collapseButton.waitForExistence(timeout: 5) {
+            collapseButton.tap()
+        }
+
+        let claudePane = app.descendants(matching: .any)["ipad-tiled-pane-b-claude"]
+        let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
+        XCTAssertTrue(claudePane.waitForExistence(timeout: 10))
+        XCTAssertTrue(logsPane.waitForExistence(timeout: 10))
+        // Demo mode's 2-column split uses a 55/45 ratio, so the exact equalized
+        // two-up column width is the mean of the two columns.
+        let twoUpWidth = (claudePane.frame.width + logsPane.frame.width) / 2
+        XCTAssertGreaterThan(twoUpWidth, 250)
+
+        // Split Right on b-claude -> 3 columns: [b-claude, newPane1, b-logs/b-gpu].
+        let claudeMenu = app.buttons["ipad-pane-menu-b-claude"]
+        XCTAssertTrue(claudeMenu.waitForExistence(timeout: 5))
+        claudeMenu.tap()
+        let splitRight = app.buttons["Split Right"]
+        XCTAssertTrue(splitRight.waitForExistence(timeout: 5))
+        splitRight.tap()
+
+        // Wait for the newly split pane to appear in the 3-column strip.
+        let tiledPanes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ipad-tiled-pane-'"))
+        let fourPanes = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 4"), object: tiledPanes)
+        XCTAssertEqual(XCTWaiter.wait(for: [fourPanes], timeout: 5), .completed, "Expected 4 tiled panes after Split Right")
+
+        // Column 0 must keep the exact two-up width (not squeezed to 1/3).
+        XCTAssertEqual(claudePane.frame.width, twoUpWidth, accuracy: 2.0, "Column 0 must keep two-up width in 3-column strip")
+
+        // Find the newly added pane and verify it also has the exact two-up width.
+        let newPane = tiledPanes.allElementsBoundByIndex.first { el in
+            let id = el.identifier
+            return id != "ipad-tiled-pane-b-claude" && id != "ipad-tiled-pane-b-logs" && id != "ipad-tiled-pane-b-gpu"
+        }
+        let createdPane = try XCTUnwrap(newPane, "Expected newly split pane in 3-column strip")
+        XCTAssertTrue(createdPane.waitForExistence(timeout: 5))
+        XCTAssertEqual(createdPane.frame.width, twoUpWidth, accuracy: 2.0, "New column must match two-up width")
+
+        let shot3 = attachAndSave("ipad-scrollable-columns-3col")
+        assertSafeAreaNotClipped(in: shot3)
+
+        // Split Right again on the newly created pane -> 4 columns; strip auto-reveals newest column.
+        let newBlockID = createdPane.identifier.replacingOccurrences(of: "ipad-tiled-pane-", with: "")
+        let newPaneMenu = app.buttons["ipad-pane-menu-\(newBlockID)"]
+        XCTAssertTrue(newPaneMenu.waitForExistence(timeout: 5))
+        newPaneMenu.tap()
+        XCTAssertTrue(splitRight.waitForExistence(timeout: 5))
+        splitRight.tap()
+
+        let fivePanes = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 5"), object: tiledPanes)
+        XCTAssertEqual(XCTWaiter.wait(for: [fivePanes], timeout: 5), .completed, "Expected 5 tiled panes after second Split Right")
+        let scrolledLeft = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in claudePane.frame.minX < 0 },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [scrolledLeft], timeout: 5), .completed, "Auto-reveal should scroll column 0 offscreen to the left when column 2 is focused")
+
+        XCTAssertEqual(createdPane.frame.width, twoUpWidth, accuracy: 2.0, "Column width must stay two-up at 4 columns")
+
+        let shot4 = attachAndSave("ipad-scrollable-columns-4col")
+        assertSafeAreaNotClipped(in: shot4)
+    }
 }
