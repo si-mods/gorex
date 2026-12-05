@@ -101,7 +101,8 @@ gorex run [--dir DIR] [--json] -- COMMAND...
 gorex hosts [--probe] [--timeout D] [--json]
 gorex [-S HOST] agents [--json]
 gorex [-S HOST] delegate [--agent auto|claude|omp|codex|agy|devin] [--dir DIR] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--result SID] [--async] [--keep] [--json] -- PROMPT...
-gorex [-S HOST] prompt ls [--json] | show [--json] NAME | run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--async] [--keep] [--json] NAME [-- EXTRA...]
+gorex prompt ls [--json] | show [--json] NAME
+gorex [-S HOST] prompt run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--async] [--keep] [--json] NAME [-- EXTRA...]
 gorex action run [-s SESSION] ACTION [KEY=VALUE...] [--json]
 gorex float [new|toggle|hide-all|raise|lower|cycle|move|resize|dock] [-s SESSION]
 gorex omarchy status [--json] | bind [--keys KEYS] | unbind [--json]

@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gorex/internal/config"
+	"gorex/internal/rex"
 )
 
 type promptTemplate struct {
@@ -52,7 +52,11 @@ var builtinPrompts = []promptTemplate{
 }
 
 func promptsDir() string {
-	return filepath.Join(config.Dir(), "prompts")
+	d := rex.Dir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, "prompts")
 }
 
 func validPromptName(name string) bool {
@@ -74,11 +78,13 @@ func validPromptName(name string) bool {
 
 func parsePromptMarkdown(raw string) (desc, body string) {
 	text := strings.ReplaceAll(raw, "\r\n", "\n")
+	hasFrontMatter := false
 	if strings.HasPrefix(text, "---\n") {
 		rest := text[len("---\n"):]
 		if idx := strings.Index(rest, "\n---"); idx >= 0 {
 			after := rest[idx+len("\n---"):]
 			if after == "" || strings.HasPrefix(after, "\n") {
+				hasFrontMatter = true
 				fm := rest[:idx]
 				for _, line := range strings.Split(fm, "\n") {
 					trimmed := strings.TrimSpace(line)
@@ -95,7 +101,7 @@ func parsePromptMarkdown(raw string) (desc, body string) {
 			}
 		}
 	}
-	if body == "" {
+	if !hasFrontMatter {
 		body = strings.TrimSpace(text)
 	}
 	if desc == "" {
@@ -128,9 +134,13 @@ func listPrompts(dir string) ([]promptTemplate, error) {
 			Source:      p.Source,
 		}
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	var entries []os.DirEntry
+	if dir != "" {
+		var err error
+		entries, err = os.ReadDir(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
@@ -141,6 +151,9 @@ func listPrompts(dir string) ([]promptTemplate, error) {
 			continue
 		}
 		full := filepath.Join(dir, e.Name())
+		if info, err := os.Stat(full); err == nil && info.IsDir() {
+			continue
+		}
 		data, err := os.ReadFile(full)
 		if err != nil {
 			return nil, err
@@ -165,20 +178,22 @@ func loadPrompt(dir, name string) (promptTemplate, int, error) {
 	if !validPromptName(name) {
 		return promptTemplate{}, ExitUsage, fmt.Errorf("invalid prompt name %q", name)
 	}
-	full := filepath.Join(dir, name+".md")
-	data, err := os.ReadFile(full)
-	if err == nil {
-		desc, body := parsePromptMarkdown(string(data))
-		return promptTemplate{
-			Name:        name,
-			Description: desc,
-			Source:      "user",
-			Path:        full,
-			Body:        body,
-		}, ExitOK, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return promptTemplate{}, ExitFailed, err
+	if dir != "" {
+		full := filepath.Join(dir, name+".md")
+		data, err := os.ReadFile(full)
+		if err == nil {
+			desc, body := parsePromptMarkdown(string(data))
+			return promptTemplate{
+				Name:        name,
+				Description: desc,
+				Source:      "user",
+				Path:        full,
+				Body:        body,
+			}, ExitOK, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return promptTemplate{}, ExitFailed, err
+		}
 	}
 	for _, p := range builtinPrompts {
 		if p.Name == name {
@@ -210,10 +225,18 @@ func promptCmd(args []string, out, errOut io.Writer) (int, bool) {
 }
 
 func promptListCmd(args []string, out, errOut io.Writer) (int, bool) {
+	if serverTarget != "" {
+		fmt.Fprintln(errOut, "gorex prompt ls: -S is only supported for prompt run")
+		return ExitUsage, true
+	}
 	fs := flagSet("prompt ls", errOut)
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
 		return code, true
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(errOut, "gorex prompt ls: unexpected arguments")
+		return ExitUsage, true
 	}
 	list, err := listPrompts(promptsDir())
 	if err != nil {
@@ -234,6 +257,10 @@ func promptListCmd(args []string, out, errOut io.Writer) (int, bool) {
 }
 
 func promptShowCmd(args []string, out, errOut io.Writer) (int, bool) {
+	if serverTarget != "" {
+		fmt.Fprintln(errOut, "gorex prompt show: -S is only supported for prompt run")
+		return ExitUsage, true
+	}
 	fs := flagSet("prompt show", errOut)
 	asJSON := fs.Bool("json", false, "print JSON")
 	if code, stop := parse(fs, args); stop {
@@ -298,7 +325,15 @@ func promptRunCmd(args []string, out, errOut io.Writer) (int, bool) {
 	}
 	prompt := tpl.Body
 	if extra := strings.TrimSpace(strings.Join(extraArgs, " ")); extra != "" {
-		prompt = prompt + "\n\n" + extra
+		if prompt != "" {
+			prompt = prompt + "\n\n" + extra
+		} else {
+			prompt = extra
+		}
+	}
+	if strings.TrimSpace(prompt) == "" {
+		fmt.Fprintf(errOut, "gorex prompt run: prompt %q has an empty body\n", tpl.Name)
+		return ExitUsage, true
 	}
 
 	tabName := *name

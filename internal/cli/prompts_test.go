@@ -117,6 +117,30 @@ func TestPromptListAndShow(t *testing.T) {
 	if code != ExitOK || strings.TrimSpace(body) != "Summarize the diff." {
 		t.Fatalf("show release-notes: code=%d err=%q body=%q", code, errOut, body)
 	}
+
+	// Front-matter-only file must not leak YAML front matter as the body,
+	// and `prompt run` must reject an empty body before contacting the server.
+	if err := os.WriteFile(filepath.Join(pdir, "empty-fm.md"), []byte("---\ndescription: \"Only front matter\"\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, body, errOut = runMain(t, "prompt", "show", "empty-fm")
+	if code != ExitOK || strings.TrimSpace(body) != "" {
+		t.Fatalf("show empty-fm: code=%d err=%q body=%q (must be empty)", code, errOut, body)
+	}
+	if code, _, _, _ := runMain(t, "prompt", "run", "empty-fm"); code != ExitUsage {
+		t.Fatalf("prompt run empty-fm: got %d, want %d", code, ExitUsage)
+	}
+
+	// -S HOST is rejected on ls/show, and unexpected positional args on ls are rejected.
+	if code, _, _, _ := runMain(t, "-S", "alice-box", "prompt", "ls"); code != ExitUsage {
+		t.Fatalf("-S prompt ls: got %d, want %d", code, ExitUsage)
+	}
+	if code, _, _, _ := runMain(t, "-S", "alice-box", "prompt", "show", "audit-docs"); code != ExitUsage {
+		t.Fatalf("-S prompt show: got %d, want %d", code, ExitUsage)
+	}
+	if code, _, _, _ := runMain(t, "prompt", "ls", "extra-arg"); code != ExitUsage {
+		t.Fatalf("prompt ls extra-arg: got %d, want %d", code, ExitUsage)
+	}
 }
 
 func TestPromptRunCLI(t *testing.T) {

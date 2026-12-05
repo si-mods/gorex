@@ -59,7 +59,8 @@ gorex run [--json] [--dir DIR] -- COMMAND...
 gorex events
 gorex hosts [ls] [--json]
 gorex [-S HOST] pair [--json]
-gorex [-S HOST] prompt ls [--json] | show [--json] NAME | run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] NAME [-- EXTRA...]
+gorex prompt ls [--json] | show [--json] NAME
+gorex [-S HOST] prompt run [--project PROJECT] [--dir DIR] [--agent ID] [--name NAME] [--mode full|read-only|yolo] [--session SID] [--resume ID] [--label KEY=VALUE]... [--async] [--keep] [--timeout D] [--cancel-on-timeout] [--json] NAME [-- EXTRA...]
 gorex skill show|setup|status|remove [--agent NAME] [--project] [--dry-run] [--json]
 gorex remote status [--json] | tailscale on|off | address | key | relay HOST|default | reachable IP|off | enable | disable | control on|off | pair start|stop | pending | approve KEY|CODE | reject KEY|CODE | allow NAME KEY | revoke KEY
 gorex server status [--json] | restart | upgrade

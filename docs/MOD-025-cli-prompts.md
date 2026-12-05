@@ -32,9 +32,9 @@ Users repeat long, multi-step prompts across projects, such as auditing and prun
 
 ## Design
 
-### Store user prompts as plain Markdown in `config.Dir()/prompts`
+### Store user prompts as plain Markdown in `rex.Dir()/prompts`
 
-- Resolve the user prompt directory as `filepath.Join(config.Dir(), "prompts")`, which automatically honors `GOREX_DIR` and `MOD-013` home-dir rules.
+- Resolve the user prompt directory as `filepath.Join(rex.Dir(), "prompts")`, which automatically honors `GOREX_DIR` and `MOD-013` home-dir rules.
 - Treat every non-directory `*.md` file directly inside that directory as a user prompt whose name is the filename without `.md`.
 - Accept optional YAML front matter (`---` ... `---`) at the top of a file only to read a `description:` line and strip the front matter from the rendered body.
 - When a file has no front matter `description`, derive the summary from the first non-empty body line (stripping leading `#` markers, capped at 72 runes).

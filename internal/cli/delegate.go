@@ -101,6 +101,10 @@ func runDelegate(p delegateParams, out, errOut io.Writer) (int, bool) {
 		fmt.Fprintf(errOut, "%s: use --project or --dir, not both\n", cmdName)
 		return ExitUsage, true
 	}
+	if p.ResultSID == "" && strings.TrimSpace(p.Prompt) == "" {
+		fmt.Fprintf(errOut, "%s: prompt must not be empty\n", cmdName)
+		return ExitUsage, true
+	}
 	if code, stop := guardEphemeral(errOut); stop {
 		return code, true
 	}
