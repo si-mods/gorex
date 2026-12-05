@@ -944,7 +944,6 @@ struct HostSection: View {
                 rowID: swipeID,
                 openRowID: $openSwipeRowID,
                 enabled: drag == nil,
-                clipShape: RoundedRectangle(cornerRadius: 12, style: .continuous),
                 onRename: {
                     name = w.window.name ?? ""
                     renaming = (w.session.id, w.window.window_id, host.title(w.window))
