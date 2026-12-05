@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 /// What a `clipboard.write` perform call accepts, rejects, and replies
-/// (docs/MOD-025-client-clipboard.md).
+/// (docs/MOD-026-client-clipboard.md).
 nonisolated final class ClipboardWriteTests: XCTestCase {
     func testValidTextCopiesWhenActive() {
         let text = "hello\n世界"

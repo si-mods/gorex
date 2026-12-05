@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a host's `clipboard.write` perform call writes to the device
-/// pasteboard (docs/MOD-025-client-clipboard.md): a pure decision function
+/// pasteboard (docs/MOD-026-client-clipboard.md): a pure decision function
 /// so tests cover every bound and state without UIKit.
 nonisolated enum ClipboardWrite {
     /// The most UTF-8 bytes a call may copy (256 KiB), matching the gateway's

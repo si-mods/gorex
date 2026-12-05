@@ -21,7 +21,7 @@ var (
 )
 
 // copyCmd writes UTF-8 text to a connected app client's clipboard through
-// the Rex API gateway's client.clipboard.write method (docs/MOD-025-client-clipboard.md).
+// the Rex API gateway's client.clipboard.write method (docs/MOD-026-client-clipboard.md).
 func copyCmd(args []string, out, errOut io.Writer) (int, bool) {
 	if serverTarget == "" && len(args) >= 2 && (args[0] == "-S" || args[0] == "--server") {
 		serverTarget, args = strings.TrimSpace(args[1]), args[2:]
