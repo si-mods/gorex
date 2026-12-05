@@ -207,6 +207,7 @@ targets:
       - GoRex/Terminal/ComposerSendFlight.swift
       - GoRex/Terminal/TerminalSession.swift
       - GoRex/Terminal/Coalesce.swift
+      - GoRex/Terminal/SelectionGestureState.swift
       - GoRex/Terminal/KeyboardCover.swift
       - GoRex/Terminal/LastDrawn.swift
       - GoRex/Terminal/FDReader.swift

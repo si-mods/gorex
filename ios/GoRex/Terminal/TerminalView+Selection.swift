@@ -10,52 +10,118 @@ import UIKit
 /// program has the mouse: Ghostty then keeps the clicks from the program.
 /// None of this is the keyboard's InputDocument, which never sees the screen.
 extension TerminalView: UIEditMenuInteractionDelegate {
-    /// Shift while a program has the mouse, so that Ghostty selects.
-    private var mods: ghostty_input_mods_e {
-        guard let s = surface, ghostty_surface_mouse_captured(s) else { return GHOSTTY_MODS_NONE }
-        return GHOSTTY_MODS_SHIFT
+    private static func selectionMods(shift: Bool) -> ghostty_input_mods_e {
+        shift ? GHOSTTY_MODS_SHIFT : GHOSTTY_MODS_NONE
     }
 
-    private func click(_ s: ghostty_surface_t, _ states: [ghostty_input_mouse_state_e], at p: CGPoint) {
-        let m = mods
+    private func click(_ s: ghostty_surface_t, _ states: [ghostty_input_mouse_state_e], at p: CGPoint, mods m: ghostty_input_mods_e) {
         ghostty_surface_mouse_pos(s, p.x, p.y, m)
         for state in states { _ = ghostty_surface_mouse_button(s, state, GHOSTTY_MOUSE_LEFT, m) }
     }
 
+    /// Releases the left mouse button in Ghostty at its current pointer position
+    /// without moving the pointer (avoiding a jump to `(0, 0)` when UIKit ends
+    /// or cancels a gesture with zero touches).
+    private func releaseSelection(_ s: ghostty_surface_t, mods m: ghostty_input_mods_e) {
+        _ = ghostty_surface_mouse_button(s, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, m)
+    }
+
+    /// Clears any active selection inside Ghostty without moving the pointer
+    /// or incrementing Ghostty's multi-click counter at the next press point.
+    func clearGhosttySelection(fallbackPoint: CGPoint? = nil) {
+        guard let s = surface, ghostty_surface_has_selection(s) else { return }
+        let action = "clear_selection"
+        if ghostty_surface_binding_action(s, action, UInt(action.utf8.count)),
+           !ghostty_surface_has_selection(s) {
+            return
+        }
+        let captured = ghostty_surface_mouse_captured(s)
+        func toggle() { _ = ghostty_surface_binding_action(s, "toggle_mouse_reporting", UInt("toggle_mouse_reporting".utf8.count)) }
+        if captured { toggle() }
+        click(at: fallbackPoint ?? CGPoint(x: -1, y: -1))
+        if captured { toggle() }
+    }
+
+    func cancelSelectionGesture() {
+        guard selectionGesture.active else { return }
+        if longPress.state == .began || longPress.state == .changed {
+            longPress.isEnabled = false
+            longPress.isEnabled = true
+        }
+        if selectionGesture.active, let s = surface {
+            let m = Self.selectionMods(shift: selectionGesture.shift)
+            selectionGesture.reset()
+            releaseSelection(s, mods: m)
+            loupe?.invalidate()
+            loupe = nil
+        }
+    }
+
     @objc func hold(_ g: UILongPressGestureRecognizer) {
         guard let s = surface else { return }
-        let p = g.location(in: self)
-        switch g.state {
-        case .began:
+        let touches = g.numberOfTouches
+        let loc = touches > 0 ? g.location(in: self) : .zero
+        switch selectionGesture.update(
+            state: g.state,
+            touches: touches,
+            location: loc,
+            requireSingleTouch: true,
+            mouseCaptured: ghostty_surface_mouse_captured(s)
+        ) {
+        case .ignore:
+            break
+        case .begin(let p, let shift):
             hideSelection()
+            clearGhosttySelection()
             // A double click selects the word, and stays down for the drag.
-            click(s, [GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_PRESS], at: p)
+            click(s, [GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_PRESS], at: p, mods: Self.selectionMods(shift: shift))
             UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
             loupe = UITextLoupeSession.begin(at: p, fromSelectionWidgetView: nil, in: self)
-        case .changed:
-            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
+        case .move(let p, let shift):
+            ghostty_surface_mouse_pos(s, p.x, p.y, Self.selectionMods(shift: shift))
             loupe?.move(to: p, withCaretRect: .null, trackingCaret: false)
-        default:
-            click(s, [GHOSTTY_MOUSE_RELEASE], at: p)
+        case .end(let p, let shift):
+            releaseSelection(s, mods: Self.selectionMods(shift: shift))
             showSelection(at: p)
+        case .cancel(let shift):
+            releaseSelection(s, mods: Self.selectionMods(shift: shift))
+            loupe?.invalidate()
+            loupe = nil
+            hideSelection()
+            clearGhosttySelection()
         }
     }
 
     /// A pointer's drag selects from where it went down.
     @objc func drag(_ g: UIPanGestureRecognizer) {
         guard let s = surface else { return }
-        let p = g.location(in: self)
-        switch g.state {
-        case .began:
+        let touches = g.numberOfTouches
+        let loc = touches > 0 ? g.location(in: self) : .zero
+        switch selectionGesture.update(
+            state: g.state,
+            touches: touches,
+            location: loc,
+            requireSingleTouch: false,
+            mouseCaptured: ghostty_surface_mouse_captured(s)
+        ) {
+        case .ignore:
+            break
+        case .begin(let p, let shift):
             hideSelection()
+            clearGhosttySelection()
             let t = g.translation(in: self)
-            click(s, [GHOSTTY_MOUSE_PRESS], at: CGPoint(x: p.x - t.x, y: p.y - t.y))
-            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
-        case .changed:
-            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
-        default:
-            click(s, [GHOSTTY_MOUSE_RELEASE], at: p)
+            let m = Self.selectionMods(shift: shift)
+            click(s, [GHOSTTY_MOUSE_PRESS], at: CGPoint(x: p.x - t.x, y: p.y - t.y), mods: m)
+            ghostty_surface_mouse_pos(s, p.x, p.y, m)
+        case .move(let p, let shift):
+            ghostty_surface_mouse_pos(s, p.x, p.y, Self.selectionMods(shift: shift))
+        case .end(let p, let shift):
+            releaseSelection(s, mods: Self.selectionMods(shift: shift))
             showSelection(at: p)
+        case .cancel(let shift):
+            releaseSelection(s, mods: Self.selectionMods(shift: shift))
+            hideSelection()
+            clearGhosttySelection()
         }
     }
 
@@ -64,26 +130,40 @@ extension TerminalView: UIEditMenuInteractionDelegate {
     /// a finger on the knob does not take the next line.
     @objc func steer(_ g: UIPanGestureRecognizer) {
         guard let s = surface, let h = g.view as? SelectionHandle else { return }
-        let f = g.location(in: self)
-        if g.state == .began {
-            // From where the finger came down, before the drag began.
-            let t = g.translation(in: self)
-            h.grab = CGVector(dx: f.x - t.x - h.stem.x, dy: f.y - t.y - h.stem.y)
+        let touches = g.numberOfTouches
+        let p: CGPoint
+        if touches > 0 {
+            let f = g.location(in: self)
+            if g.state == .began {
+                // From where the finger came down, before the drag began.
+                let t = g.translation(in: self)
+                h.grab = CGVector(dx: f.x - t.x - h.stem.x, dy: f.y - t.y - h.stem.y)
+            }
+            p = CGPoint(x: f.x - h.grab.dx, y: f.y - h.grab.dy)
+        } else {
+            p = .zero
         }
-        let p = CGPoint(x: f.x - h.grab.dx, y: f.y - h.grab.dy)
-        switch g.state {
-        case .began:
+        switch selectionGesture.update(
+            state: g.state,
+            touches: touches,
+            location: p,
+            requireSingleTouch: false,
+            mouseCaptured: ghostty_surface_mouse_captured(s)
+        ) {
+        case .ignore:
+            break
+        case .begin(let p, let shift):
             editMenu.dismissMenu()
             _ = ghostty_surface_selection_handle_drag_begin(s, h.start)
-            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
+            ghostty_surface_mouse_pos(s, p.x, p.y, Self.selectionMods(shift: shift))
             loupe = UITextLoupeSession.begin(at: p, fromSelectionWidgetView: h, in: self)
-        case .changed:
-            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
+        case .move(let p, let shift):
+            ghostty_surface_mouse_pos(s, p.x, p.y, Self.selectionMods(shift: shift))
             loupe?.move(to: p, withCaretRect: .null, trackingCaret: false)
             placeHandles()
-        default:
-            click(s, [GHOSTTY_MOUSE_RELEASE], at: p)
-            showSelection(at: p)
+        case .end(_, let shift), .cancel(let shift):
+            releaseSelection(s, mods: Self.selectionMods(shift: shift))
+            showSelection()
         }
     }
 
@@ -141,13 +221,7 @@ extension TerminalView: UIEditMenuInteractionDelegate {
     func deselect(at p: CGPoint) -> Bool {
         guard let s = surface, ghostty_surface_has_selection(s) else { return false }
         hideSelection()
-        // With Shift the click would extend it: a program's mouse reporting
-        // is off for this one click instead.
-        let captured = ghostty_surface_mouse_captured(s)
-        func toggle() { _ = ghostty_surface_binding_action(s, "toggle_mouse_reporting", UInt("toggle_mouse_reporting".utf8.count)) }
-        if captured { toggle() }
-        click(at: p)
-        if captured { toggle() }
+        clearGhosttySelection(fallbackPoint: p)
         return true
     }
 
