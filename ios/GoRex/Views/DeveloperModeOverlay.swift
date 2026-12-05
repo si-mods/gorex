@@ -40,9 +40,9 @@ private enum DeveloperModeStyle {
 }
 
 /// 44 pt Developer Mode glass pill button. On iPhone (`compact: true`) it
-/// renders a minimal status badge (e.g. `1/5 · 30m`) inline in the home header
-/// row; on iPad (`compact: false`) it renders the full summary in the top-trailing
-/// chrome bar.
+/// renders a minimal status badge without host counts (e.g. `30m`, `12ms`, or
+/// dot + chevron) inline in the home header row; on iPad (`compact: false`) it
+/// renders the full summary in the top-trailing chrome bar.
 struct DeveloperModePillButton: View {
     var compact: Bool = false
     var horizontalPadding: CGFloat = 16
@@ -68,14 +68,16 @@ struct DeveloperModePillButton: View {
     }
 
     private func pill(summary: DeveloperModeSummary) -> some View {
-        let primary = compact ? summary.compactPrimaryText : summary.primaryText
-        let secondary = compact ? summary.compactSecondaryText : summary.secondaryText
+        let primary = compact ? summary.compactText : summary.primaryText
+        let secondary = compact ? nil : summary.secondaryText
         return Button(action: onTap) {
             HStack(spacing: compact ? 6 : 8) {
                 DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(summary.tone), halo: true)
-                Text(primary)
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
+                if let primary {
+                    Text(primary)
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                }
                 if let secondary {
                     Text(secondary)
                         .font(.system(size: 13, weight: .regular).monospacedDigit())
