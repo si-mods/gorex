@@ -740,25 +740,26 @@ func TestCommandPaneResizeNested(t *testing.T) {
 	}
 	ratio := func(n *Node) float32 { return n.Ratio }
 	near := func(got, want float32) bool { return got > want-0.001 && got < want+0.001 }
+	startRoot := ratio(root)
 
 	// B's left edge is the root divider: the root moves, not B's parent.
 	res := clientCommand(a, rex.LayoutCommand{Op: "pane.resize", SID: b.SID, Direction: "left", Amount: 0.1})
-	if res.Code != "" || !res.Changed || !near(ratio(root), 0.4) || !near(ratio(s), 0.5) {
+	if res.Code != "" || !res.Changed || !near(ratio(root), startRoot-0.1) || !near(ratio(s), 0.5) {
 		t.Fatalf("left of B: %+v, root %v, split %v", res, ratio(root), ratio(s))
 	}
 	// B's right edge is its parent split.
 	res = clientCommand(a, rex.LayoutCommand{Op: "pane.resize", SID: b.SID, Direction: "right", Amount: 0.1})
-	if res.Code != "" || !res.Changed || !near(ratio(root), 0.4) || !near(ratio(s), 0.6) {
+	if res.Code != "" || !res.Changed || !near(ratio(root), startRoot-0.1) || !near(ratio(s), 0.6) {
 		t.Fatalf("right of B: %+v, root %v, split %v", res, ratio(root), ratio(s))
 	}
 	// C's left edge is its parent split.
 	res = clientCommand(a, rex.LayoutCommand{Op: "pane.resize", SID: c.SID, Direction: "left", Amount: 0.1})
-	if res.Code != "" || !res.Changed || !near(ratio(root), 0.4) || !near(ratio(s), 0.5) {
+	if res.Code != "" || !res.Changed || !near(ratio(root), startRoot-0.1) || !near(ratio(s), 0.5) {
 		t.Fatalf("left of C: %+v, root %v, split %v", res, ratio(root), ratio(s))
 	}
 	// C's outer right edge moves its nearest split the other way.
 	res = clientCommand(a, rex.LayoutCommand{Op: "pane.resize", SID: c.SID, Direction: "right", Amount: 0.1})
-	if res.Code != "" || !res.Changed || !near(ratio(root), 0.4) || !near(ratio(s), 0.6) {
+	if res.Code != "" || !res.Changed || !near(ratio(root), startRoot-0.1) || !near(ratio(s), 0.6) {
 		t.Fatalf("outer right of C: %+v, root %v, split %v", res, ratio(root), ratio(s))
 	}
 }

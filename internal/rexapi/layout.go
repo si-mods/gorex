@@ -358,7 +358,7 @@ func methodSessionNewSplit(c *control, a args) (any, *apiError) {
 	if side != "before" && side != "after" {
 		return nil, errBadRequest("side is before or after")
 	}
-	ratio := 0.5
+	ratio := 0.0
 	if r, ok, aerr := a.number("ratio"); aerr != nil {
 		return nil, aerr
 	} else if ok {

@@ -707,7 +707,11 @@ func SplitTree[T any](tree T, first string, split func(T) (vertical bool, ratio 
 		}
 		leaf = la
 	}
-	second, err := do(LayoutCommand{Op: "pane.split", SID: first, Vertical: vertical}, leaf)
+	splitCmd := LayoutCommand{Op: "pane.split", SID: first, Vertical: vertical}
+	if ratio > 0 && ratio < 1 {
+		splitCmd.Ratio = float32(ratio)
+	}
+	second, err := do(splitCmd, leaf)
 	if err != nil {
 		return nil, err
 	}

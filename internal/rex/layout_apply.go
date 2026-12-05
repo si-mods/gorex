@@ -1396,7 +1396,7 @@ func (s *Server) split(p spot, c LayoutCommand, a *applying) LayoutCommand {
 		zoomedAnchor := t.Zoom && t.FocusFloat == 0 && layout.LeafIndex(t.Root, anchor.SID) == t.Focus
 		sp := &layout.Node{Vertical: c.Vertical, Ratio: 0.5, A: anchor, B: n}
 		t.Replace(anchor, sp)
-		if !c.Vertical {
+		if !c.Vertical && c.Ratio == 0 {
 			layout.EqualizeHorizontalChain(t.Root, sp)
 		}
 		if !zoomedAnchor {
