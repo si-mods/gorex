@@ -213,6 +213,12 @@ func TestTeleportRefusal(t *testing.T) {
 		{SessionInfo{Program: "omp", AgentSession: id, LastOutput: quiet}, ""},
 		{SessionInfo{Program: "omp", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
 		{SessionInfo{Program: "omp", LastOutput: quiet}, TeleportUnknown},
+		{SessionInfo{Program: "pi", AgentSession: id, LastOutput: quiet}, ""},
+		{SessionInfo{Program: "pi", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
+		{SessionInfo{Program: "pi", LastOutput: quiet}, TeleportUnknown},
+		{SessionInfo{Program: "codex", AgentSession: id, LastOutput: quiet}, ""},
+		{SessionInfo{Program: "codex", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
+		{SessionInfo{Program: "codex", LastOutput: quiet}, TeleportUnknown},
 		{SessionInfo{Program: "agy", AgentSession: id, LastOutput: quiet}, ""},
 		{SessionInfo{Program: "agy", AgentSession: id, LastOutput: time.Now()}, TeleportWorking},
 		{SessionInfo{Program: "agy", LastOutput: quiet}, TeleportUnknown},
@@ -1603,5 +1609,177 @@ func TestTeleportPackAllowsRemotePeer(t *testing.T) {
 	}
 	if !strings.Contains(string(line), "teleport:") {
 		t.Fatalf("remote teleport.pack answer = %q, want teleport error (not rejected as unknown op)", line)
+	}
+}
+
+func TestPiSlugAndSession(t *testing.T) {
+	if got := piSlug("/Users/alice/repos/proj"); got != "--Users-alice-repos-proj--" {
+		t.Errorf("piSlug(unix) = %q", got)
+	}
+	home := t.TempDir()
+	work := filepath.Join(home, "proj")
+	os.MkdirAll(work, 0o755)
+	sessFile := filepath.Join(home, ".pi", "agent", "sessions", piSlug(work), "2026-12-05T00-00-00-000Z_"+convID+".jsonl")
+	writeFile(t, sessFile, "{\"type\":\"session\",\"id\":\""+convID+"\",\"cwd\":"+jsonString(work)+"}\n")
+
+	id, data, file := piSession(0, nil, work, []string{"pi"}, home)
+	if id != convID || data != filepath.Join(home, ".pi", "agent") || file != sessFile {
+		t.Fatalf("piSession(dir) = (%q, %q, %q)", id, data, file)
+	}
+	id2, _, file2 := piSession(0, nil, work, []string{"pi", "--session", convID}, home)
+	if id2 != convID || file2 != sessFile {
+		t.Fatalf("piSession(--session) = (%q, %q)", id2, file2)
+	}
+	if cmd, ok := PiResume("bash", convID); !ok || cmd != "pi --session "+convID {
+		t.Errorf("PiResume(bash) = (%q, %v)", cmd, ok)
+	}
+}
+
+func TestCodexIDAndSession(t *testing.T) {
+	name := "rollout-2026-12-05T10-00-00-" + convID + ".jsonl"
+	if got := codexID(name); got != convID {
+		t.Fatalf("codexID = %q, want %q", got, convID)
+	}
+	if got := codexID("other-" + convID + ".jsonl"); got != "" {
+		t.Fatalf("codexID(bad prefix) = %q", got)
+	}
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	work := filepath.Join(home, "proj")
+	os.MkdirAll(work, 0o755)
+	rollout := filepath.Join(home, ".codex", "sessions", "2026", "12", "05", name)
+	writeFile(t, rollout, "{\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\",\"cwd\":"+jsonString(work)+"}}\n")
+
+	id, data, file := codexSession(0, work, []string{"codex"}, home)
+	if id != convID || data != filepath.Join(home, ".codex") || file != rollout {
+		t.Fatalf("codexSession(dir) = (%q, %q, %q)", id, data, file)
+	}
+	id2, _, file2 := codexSession(0, "", []string{"codex", "resume", convID}, home)
+	if id2 != convID || file2 != rollout {
+		t.Fatalf("codexSession(resume) = (%q, %q)", id2, file2)
+	}
+	if cmd, ok := CodexResume("bash", convID); !ok || cmd != "codex resume "+convID {
+		t.Errorf("CodexResume(bash) = (%q, %v)", cmd, ok)
+	}
+}
+
+func TestPackageNamePiAndCodex(t *testing.T) {
+	for _, tc := range []struct {
+		program, name string
+		want          bool
+	}{
+		{"pi", "pi/2026-12-05T00-00-00-000Z_" + convID + ".jsonl", true},
+		{"pi", "pi/2026-12-05T00-00-00-000Z_" + convID + "/artifact.txt", true},
+		{"pi", "pi/other.jsonl", false},
+		{"codex", "codex/2026/12/05/rollout-2026-12-05T10-00-00-" + convID + ".jsonl", true},
+		{"codex", "codex/../escape/rollout-2026-12-05T10-00-00-" + convID + ".jsonl", false},
+		{"codex", "codex/2026/12/05/other.jsonl", false},
+	} {
+		if got := packageName(tc.name, tc.program, convID); got != tc.want {
+			t.Errorf("packageName(%q, %q) = %v, want %v", tc.name, tc.program, got, tc.want)
+		}
+	}
+}
+
+func TestPackAndPlacePi(t *testing.T) {
+	srcData, dstData, from := t.TempDir(), t.TempDir(), t.TempDir()
+	fname := "2026-12-05T00-00-00-000Z_" + convID + ".jsonl"
+	line1 := "{\"type\":\"session\",\"id\":\"" + convID + "\",\"cwd\":\"/src/proj\"}\n{\"type\":\"message\",\"id\":\"m1\"}\n"
+	line2 := line1 + "{\"type\":\"message\",\"id\":\"m2\"}\n"
+	srcFile := filepath.Join(srcData, "sessions", "--src-proj--", fname)
+	writeFile(t, srcFile, line2)
+
+	packed := map[string]string{}
+	var s Server
+	err := s.packPi(func(name, path string) error {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		packed[name] = string(b)
+		return nil
+	}, SessionInfo{Program: "pi", AgentSession: convID, AgentConfigDir: srcData})
+	if err != nil {
+		t.Fatalf("packPi: %v", err)
+	}
+	if packed["pi/"+fname] != line2 {
+		t.Fatalf("packed = %v", packed)
+	}
+
+	writeFile(t, filepath.Join(from, fname), line2)
+	targetTree := filepath.Join(string(filepath.Separator)+"dst", "wt")
+	m := &TeleportManifest{Program: "pi", Session: convID, Root: "/src/proj"}
+	undo, done, err := placeConversation(from, dstData, m, targetTree, targetTree, "")
+	if err != nil {
+		t.Fatalf("place pi: %v", err)
+	}
+	dstFile := filepath.Join(dstData, "sessions", piSlug(targetTree), fname)
+	b, err := os.ReadFile(dstFile)
+	if err != nil || !strings.Contains(string(b), jsonString(targetTree)) {
+		t.Fatalf("placed pi file = %q, err %v", string(b), err)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	done()
+	if exists(dstFile) {
+		t.Fatalf("undo did not remove %s", dstFile)
+	}
+
+	// Diverged local copy is refused.
+	writeFile(t, dstFile, "{\"type\":\"session\",\"id\":\""+convID+"\"}\n{\"type\":\"message\",\"id\":\"m-local\"}\n")
+	if _, _, err := placeConversation(from, dstData, m, targetTree, targetTree, ""); !errors.Is(err, errDiverged) {
+		t.Fatalf("diverged pi err = %v, want errDiverged", err)
+	}
+}
+
+func TestPackAndPlaceCodex(t *testing.T) {
+	srcData, dstData, from := t.TempDir(), t.TempDir(), t.TempDir()
+	rel := filepath.Join("2026", "12", "05", "rollout-2026-12-05T10-00-00-"+convID+".jsonl")
+	line1 := "{\"ordinal\":0,\"type\":\"session_meta\",\"payload\":{\"id\":\"" + convID + "\",\"cwd\":\"/src/proj\"}}\n{\"ordinal\":1,\"type\":\"response_item\",\"payload\":{\"id\":\"msg_1\",\"role\":\"user\"}}\n"
+	line2 := line1 + "{\"ordinal\":2,\"type\":\"response_item\",\"payload\":{\"id\":\"msg_2\",\"role\":\"assistant\"}}\n"
+	writeFile(t, filepath.Join(srcData, "sessions", rel), line2)
+
+	packed := map[string]string{}
+	var s Server
+	err := s.packCodex(func(name, path string) error {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		packed[name] = string(b)
+		return nil
+	}, SessionInfo{Program: "codex", AgentSession: convID, AgentConfigDir: srcData})
+	if err != nil {
+		t.Fatalf("packCodex: %v", err)
+	}
+	if packed["codex/"+filepath.ToSlash(rel)] != line2 {
+		t.Fatalf("packed = %v", packed)
+	}
+
+	writeFile(t, filepath.Join(from, rel), line2)
+	targetTree := filepath.Join(string(filepath.Separator)+"dst", "wt")
+	m := &TeleportManifest{Program: "codex", Session: convID, Root: "/src/proj"}
+	undo, done, err := placeConversation(from, dstData, m, targetTree, targetTree, "")
+	if err != nil {
+		t.Fatalf("place codex: %v", err)
+	}
+	dstFile := filepath.Join(dstData, "sessions", rel)
+	b, err := os.ReadFile(dstFile)
+	if err != nil || !strings.Contains(string(b), jsonString(targetTree)) {
+		t.Fatalf("placed codex file = %q, err %v", string(b), err)
+	}
+	for i := len(undo) - 1; i >= 0; i-- {
+		undo[i]()
+	}
+	done()
+	if exists(dstFile) {
+		t.Fatalf("undo did not remove %s", dstFile)
+	}
+
+	// Diverged local copy is refused.
+	writeFile(t, dstFile, "{\"ordinal\":0,\"type\":\"session_meta\",\"payload\":{\"id\":\""+convID+"\"}}\n{\"ordinal\":1,\"type\":\"response_item\",\"payload\":{\"id\":\"msg_local\",\"role\":\"user\"}}\n")
+	if _, _, err := placeConversation(from, dstData, m, targetTree, targetTree, ""); !errors.Is(err, errDiverged) {
+		t.Fatalf("diverged codex err = %v, want errDiverged", err)
 	}
 }

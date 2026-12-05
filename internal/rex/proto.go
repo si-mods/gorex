@@ -187,7 +187,7 @@ const CapabilityRestore = "restore.run"
 // does (StatsResult, docs/DSK-020-developer-mode.md).
 const CapabilitySessionStats = "session.stats"
 
-var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityTeleportPack, CapabilityTeleportAgy, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore, CapabilitySessionStats}
+var capabilities = []string{"layout.revision", "events.revision", CapabilityShutdownRestart, CapabilityShutdownIfIdle, CapabilitySnapshotGhostty, CapabilityInputEvents, CapabilityTerminalQuery, CapabilityFileTransfer, CapabilityFileTemp, CapabilityTeleport, CapabilityTeleportPack, CapabilityTeleportAgy, CapabilityTeleportPi, CapabilityTeleportCodex, CapabilityLayoutServer, CapabilityTabToSpace, CapabilityStatusSeen, CapabilityDirList, CapabilityFS, CapabilityDirMkdir, CapabilityAgents, CapabilitySpaceHome, CapabilityProjects, CapabilitySpacesDelete, CapabilitySpaceVisibility, CapabilityPrompts, CapabilityPush, CapabilityProgramIcon, CapabilityDelegate, CapabilityAgentTakeover, CapabilitySessionLabels, CapabilityRestore, CapabilitySessionStats}
 
 // Request is a line of the control connection, from the client.
 type Request struct {

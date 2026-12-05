@@ -7234,13 +7234,13 @@ func (msgs Messages) TeleportEnded() string {
 	return Catalog.Format(msgs.locale, "teleportEnded", nil)
 }
 
-// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
+// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp, pi, Codex or Antigravity can teleport"
 // in the language the app shows.
 //
 // Disabled teleport item: another program is in the foreground.
 func TeleportProgram(program string) string { return In(i18n.Locale()).TeleportProgram(program) }
 
-// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
+// TeleportProgram says "{program} is running: only a shell at its prompt, Claude Code, omp, pi, Codex or Antigravity can teleport"
 // in the language of msgs.
 //
 // Disabled teleport item: another program is in the foreground.
@@ -7308,20 +7308,22 @@ func (msgs Messages) TeleportTooOld(host string) string {
 	return Catalog.Format(msgs.locale, "teleportTooOld", map[string]any{"host": host})
 }
 
-// TeleportAgyTooOld says "GoRex on {host} is too old to take Antigravity"
+// TeleportAgentTooOld says "GoRex on {host} is too old to take {agent}"
 // in the language the app shows.
 //
 // Disabled teleport item: the target host's session server lacks the
-// teleport.agy capability.
-func TeleportAgyTooOld(host string) string { return In(i18n.Locale()).TeleportAgyTooOld(host) }
+// teleport capability for this agent.
+func TeleportAgentTooOld(host string, agent string) string {
+	return In(i18n.Locale()).TeleportAgentTooOld(host, agent)
+}
 
-// TeleportAgyTooOld says "GoRex on {host} is too old to take Antigravity"
+// TeleportAgentTooOld says "GoRex on {host} is too old to take {agent}"
 // in the language of msgs.
 //
 // Disabled teleport item: the target host's session server lacks the
-// teleport.agy capability.
-func (msgs Messages) TeleportAgyTooOld(host string) string {
-	return Catalog.Format(msgs.locale, "teleportAgyTooOld", map[string]any{"host": host})
+// teleport capability for this agent.
+func (msgs Messages) TeleportAgentTooOld(host string, agent string) string {
+	return Catalog.Format(msgs.locale, "teleportAgentTooOld", map[string]any{"host": host, "agent": agent})
 }
 
 // TeleportTitle says "Teleporting to {host}"

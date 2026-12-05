@@ -25,12 +25,14 @@ import (
 
 // CapabilityTeleport is what a server that takes a teleport says it does:
 // the "teleport" op. CapabilityTeleportPack says it also packs for remote
-// peers ("teleport.pack"), and CapabilityTeleportAgy says it takes
-// Antigravity ("agy") conversations.
+// peers ("teleport.pack"), and CapabilityTeleportAgy / Pi / Codex say it
+// takes those agents' conversations.
 const (
-	CapabilityTeleport     = "teleport"
-	CapabilityTeleportPack = "teleport.pack"
-	CapabilityTeleportAgy  = "teleport.agy"
+	CapabilityTeleport      = "teleport"
+	CapabilityTeleportPack  = "teleport.pack"
+	CapabilityTeleportAgy   = "teleport.agy"
+	CapabilityTeleportPi    = "teleport.pi"
+	CapabilityTeleportCodex = "teleport.codex"
 )
 
 // The limits of a package: the whole, and its untracked files, so that a
@@ -121,7 +123,7 @@ func TeleportRefusal(in SessionInfo) string {
 
 // agentPrograms are the coding agents whose conversation a teleport takes
 // (teleportAgents).
-var agentPrograms = []string{"claude", "omp", "agy"}
+var agentPrograms = []string{"claude", "omp", "pi", "codex", "agy"}
 
 // teleportReason says a refusal of TeleportRefusal, for an error.
 func teleportReason(code, program string) string {
@@ -129,7 +131,7 @@ func teleportReason(code, program string) string {
 	case TeleportEnded:
 		return "the session has ended"
 	case TeleportProgram:
-		return program + " is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport"
+		return program + " is running: only a shell at its prompt, Claude Code, omp, pi, Codex or Antigravity can teleport"
 	case TeleportUnknown:
 		return program + "'s conversation is not known"
 	case TeleportWorking:
