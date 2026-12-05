@@ -195,10 +195,10 @@ final class ComposerUITests: XCTestCase {
         // Tapping Arrow Keys splits the quick-keys strip in place into four
         // tap-and-hold arrow buttons; first collapse tap folds back to quick keys.
         stickBtn.tap()
-        let leftBtn = app.buttons["composer.key.left"]
-        let upBtn = app.buttons["composer.key.up"]
-        let downBtn = app.buttons["composer.key.down"]
-        let rightBtn = app.buttons["composer.key.right"]
+        let leftBtn = app.buttons["Left Arrow"]
+        let upBtn = app.buttons["Up Arrow"]
+        let downBtn = app.buttons["Down Arrow"]
+        let rightBtn = app.buttons["Right Arrow"]
         XCTAssertTrue(leftBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(upBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(downBtn.waitForExistence(timeout: 5))

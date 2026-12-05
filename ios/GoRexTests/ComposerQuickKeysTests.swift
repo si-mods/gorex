@@ -145,12 +145,17 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         XCTAssertFalse(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: true))
     }
 
-    @MainActor func testStickSplitArrowKeysHaveIconsAndLabels() {
-        let arrows: [ComposerQuickKey] = [.left, .up, .down, .right]
-        for key in arrows {
+    @MainActor func testStickSplitArrowKeysHaveIconsAndSymbols() {
+        let arrows: [(ComposerQuickKey, String)] = [
+            (.left, "arrow.left"),
+            (.up, "arrow.up"),
+            (.down, "arrow.down"),
+            (.right, "arrow.right"),
+        ]
+        for (key, symbol) in arrows {
+            XCTAssertEqual(key.symbolName, symbol)
             XCTAssertNotNil(key.icon())
-            XCTAssertTrue(key.accessibilityID.hasPrefix("composer.key."))
         }
-        XCTAssertEqual(ComposerQuickKey.stick.accessibilityID, "composer.key.stick")
+        XCTAssertNotNil(ComposerQuickKey.stick.icon())
     }
 }
