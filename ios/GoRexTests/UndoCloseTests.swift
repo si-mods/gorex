@@ -15,7 +15,20 @@ nonisolated final class UndoCloseTests: XCTestCase {
         XCTAssertEqual(toasts.current?.text, "Closed \"server\"")
         XCTAssertEqual(toasts.current?.button?.label, "Undo")
         XCTAssertEqual(toasts.current?.seconds, UndoCloseStore.toastDuration)
+        XCTAssertEqual(toasts.current?.atTop, true)
         XCTAssertTrue(store.hasPending)
+
+        // Undo Close toasts always show at the root top slot even when a terminal mounts a bottom slot.
+        let terminalSlot = UUID()
+        toasts.mount(terminalSlot)
+        XCTAssertTrue(toasts.shows(nil))
+        XCTAssertFalse(toasts.shows(terminalSlot))
+        let sheetSlot = UUID()
+        toasts.mount(sheetSlot, isSheet: true)
+        XCTAssertTrue(toasts.shows(sheetSlot))
+        XCTAssertFalse(toasts.shows(nil))
+        toasts.unmount(sheetSlot)
+        toasts.unmount(terminalSlot)
 
         guard let toastID = toasts.current?.id else { return XCTFail("missing toast") }
         toasts.press(toastID)
@@ -106,22 +119,24 @@ nonisolated final class UndoCloseTests: XCTestCase {
     }
 
     @MainActor func testTabSwipeGeometryThresholds() {
-        let width: CGFloat = 250
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -20, predictedEndOffset: -30, rowWidth: width),
+            TabSwipeGeometry.outcome(offset: -20, predictedEndOffset: -30),
             .closed
         )
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -70, predictedEndOffset: -100, rowWidth: width),
+            TabSwipeGeometry.outcome(offset: -70, predictedEndOffset: -100),
             .open
         )
+        // Swiping all the way across never auto-closes; it rubber-bands and snaps open.
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -170, predictedEndOffset: -190, rowWidth: width),
-            .fullSwipeClose
+            TabSwipeGeometry.outcome(offset: -220, predictedEndOffset: -300),
+            .open
         )
+        XCTAssertEqual(TabSwipeGeometry.clampedOffset(raw: 20), 0)
+        XCTAssertEqual(TabSwipeGeometry.clampedOffset(raw: -50), -50)
         XCTAssertEqual(
-            TabSwipeGeometry.outcome(offset: -120, predictedEndOffset: -180, rowWidth: width),
-            .fullSwipeClose
+            TabSwipeGeometry.clampedOffset(raw: -(TabSwipeGeometry.revealedWidth + 40)),
+            -(TabSwipeGeometry.revealedWidth + 10)
         )
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: 0), TabSwipeGeometry.revealedWidth)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth / 2), TabSwipeGeometry.revealedWidth / 2)

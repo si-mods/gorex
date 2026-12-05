@@ -31,13 +31,13 @@ Status: built.
 - `closePane`, `closeWindow`, and `closeSession` accept `undoable: Bool = false`. When `undoable && canUndoClose`, they include `"undoable": true` in the RPC payload.
 - `Host.undoClose()` calls `client.undo_close` and returns `UndoCloseResult(sessionID, windowID, blockID)`. Demo mode keeps a local LIFO stack mirroring the same behavior.
 - `UndoCloseStore.shared` holds a LIFO stack (capped at 8, 58 s TTL matching the server's 60 s `HoldTTL`) of recent closes across hosts.
-- Recording a close shows a `Toast` (`seconds: 6`, `button: Undo`, swipe-toward-edge to hide). Tapping `Undo` or pressing `⇧⌘T` calls `host.undoClose()` and invokes `HostListView`'s restore handler to navigate to the restored `(host, session, block)`.
+- Recording a close shows a top-of-screen `Toast` (`atTop: true`, `seconds: 6`, `button: Undo`, swipe up to hide) so it stays visible above keyboards, `ComposerBar`, and `TerminalScreen` transitions. Tapping `Undo` or pressing `⇧⌘T` calls `host.undoClose()` and invokes `HostListView`'s restore handler to navigate to the restored `(host, session, block)`.
 
 ### Sidebar Swipe Actions (`ios/GoRex/Views/TabSwipeRow.swift`)
 
 - Because `IPadSidebar` and `HostSection` use `ScrollView` + `LazyVStack` (not `List`), `TabSwipeRow` provides a horizontal-only `DragGesture` that yields to vertical scrolling:
-  - Partial left swipe snaps open (`92 pt`) and slides in two translucent iOS 26 Liquid Glass circular icons from the trailing edge (`GlassEffectContainer(spacing: 8)`): blue `Rename` (`.glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)`, 36 pt) beside red `Close` (`.glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .capsule)`, 36 pt), traveling right behind the row without ever overlapping under the sliding pill.
-  - Full left swipe (past 55% of row width) morphs the red `Close` circle into a stretched Liquid Glass capsule with haptic feedback and triggers `onClose()` on release.
+  - Swiping left snaps open (`92 pt`) and slides in two translucent iOS 26 Liquid Glass circular icons from the trailing edge (`GlassEffectContainer(spacing: 8)`): blue `Rename` (`.glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)`, 36 pt) beside red `Close` (`.glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .circle)`, 36 pt), traveling right behind the row without ever overlapping under the sliding pill.
+  - Dragging further rubber-bands past `92 pt` and snaps open rather than auto-deleting; tapping the red `Close` button presents a `Close Tab` confirmation dialog before closing.
   - Parent views bind `openID: String?` so only one row stays open at a time.
 
 ### Close Session Confirmation

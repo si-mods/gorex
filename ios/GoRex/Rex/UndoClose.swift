@@ -98,7 +98,8 @@ final class UndoCloseStore {
                 guard let self, let popped = self.pop(id: entryID) else { return }
                 self.onUndo?(popped)
             },
-            seconds: Self.toastDuration
+            seconds: Self.toastDuration,
+            atTop: true
         ))
         return entry
     }

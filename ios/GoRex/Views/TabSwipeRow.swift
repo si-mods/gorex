@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Pure swipe-threshold geometry for `TabSwipeRow`, separated for unit testing.
 enum TabSwipeGeometry {
@@ -9,21 +8,22 @@ enum TabSwipeGeometry {
     static let trailingPadding: CGFloat = 4
     static let revealedWidth: CGFloat = leadingGap + buttonSize * 2 + buttonSpacing + trailingPadding
     static let openThreshold: CGFloat = 48
-    static let fullSwipeFraction: CGFloat = 0.55
-    static let fastFullSwipeFraction: CGFloat = 0.45
+    /// Rubber-band damping factor when dragging past `revealedWidth`.
+    static let overdragResistance: CGFloat = 0.25
 
     enum ReleaseOutcome: Equatable {
         case closed
         case open
-        case fullSwipeClose
     }
 
-    static func fullSwipeDistance(rowWidth: CGFloat) -> CGFloat {
-        max(revealedWidth + 36, rowWidth * fullSwipeFraction)
-    }
-
-    static func isFullSwipe(offset: CGFloat, rowWidth: CGFloat) -> Bool {
-        rowWidth > 0 && -offset >= fullSwipeDistance(rowWidth: rowWidth)
+    /// Clamps and rubber-bands left drag offset so swiping all the way across never
+    /// auto-closes the tab; it gently resists past `revealedWidth` and snaps open.
+    static func clampedOffset(raw: CGFloat) -> CGFloat {
+        if raw >= 0 { return 0 }
+        let travel = -raw
+        if travel <= revealedWidth { return raw }
+        let extra = (travel - revealedWidth) * overdragResistance
+        return -(revealedWidth + extra)
     }
 
     /// Horizontal offset for the trailing action strip so it slides in cleanly from the
@@ -32,15 +32,9 @@ enum TabSwipeGeometry {
         max(0, revealedWidth - max(0, revealWidth))
     }
 
-    static func outcome(offset: CGFloat, predictedEndOffset: CGFloat, rowWidth: CGFloat) -> ReleaseOutcome {
+    static func outcome(offset: CGFloat, predictedEndOffset: CGFloat) -> ReleaseOutcome {
         let travel = -offset
         let predicted = -predictedEndOffset
-        if isFullSwipe(offset: offset, rowWidth: rowWidth) {
-            return .fullSwipeClose
-        }
-        if rowWidth > 0, travel >= rowWidth * fastFullSwipeFraction, predicted >= fullSwipeDistance(rowWidth: rowWidth) {
-            return .fullSwipeClose
-        }
         if travel >= openThreshold || predicted >= revealedWidth * 0.75 {
             return .open
         }
@@ -51,8 +45,8 @@ enum TabSwipeGeometry {
 /// Horizontal swipe-to-action wrapper for sidebar and host-list tab rows inside a `ScrollView`.
 ///
 /// Swiping left slides in two translucent iOS 26 Liquid Glass circular icons from the trailing
-/// edge: a blue **Rename** button beside a red **Close** button. Swiping all the way across
-/// morphs **Close** into a red Liquid Glass capsule with haptic feedback and closes the tab.
+/// edge: a blue **Rename** button beside a red **Close** button. Dragging further rubber-bands
+/// and snaps open rather than auto-deleting; tapping **Close** triggers the confirmation flow.
 struct TabSwipeRow<Content: View>: View {
     let rowID: String
     @Binding var openRowID: String?
@@ -62,11 +56,9 @@ struct TabSwipeRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var rowWidth: CGFloat = 0
     @State private var dragOffset: CGFloat = 0
     @State private var baseOffset: CGFloat = 0
     @State private var isDragging = false
-    @State private var isFullSwipeArmed = false
 
     private var currentOffset: CGFloat {
         min(0, baseOffset + dragOffset)
@@ -99,7 +91,6 @@ struct TabSwipeRow<Content: View>: View {
         // Clip horizontally so off-screen icons slide cleanly from the right edge,
         // while leaving vertical headroom for Liquid Glass specular rims and shadows.
         .mask { Rectangle().padding(.vertical, -10) }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         .onChange(of: openRowID) { _, next in
             if next != rowID, baseOffset != 0 {
                 withAnimation(settleAnimation) {
@@ -111,28 +102,21 @@ struct TabSwipeRow<Content: View>: View {
     }
 
     private var actionStrip: some View {
-        let closeWidth = isFullSwipeArmed
-            ? max(TabSwipeGeometry.buttonSize, revealWidth - TabSwipeGeometry.leadingGap - TabSwipeGeometry.trailingPadding)
-            : TabSwipeGeometry.buttonSize
-
-        return GlassEffectContainer(spacing: TabSwipeGeometry.buttonSpacing) {
+        GlassEffectContainer(spacing: TabSwipeGeometry.buttonSpacing) {
             HStack(spacing: TabSwipeGeometry.buttonSpacing) {
-                if !isFullSwipeArmed {
-                    Button {
-                        closeRow()
-                        onRename()
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: TabSwipeGeometry.buttonSize, height: TabSwipeGeometry.buttonSize)
-                            .contentShape(Circle())
-                            .glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .transition(.opacity)
-                    .accessibilityLabel("Rename Tab")
+                Button {
+                    closeRow()
+                    onRename()
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: TabSwipeGeometry.buttonSize, height: TabSwipeGeometry.buttonSize)
+                        .contentShape(Circle())
+                        .glassEffect(.regular.tint(.blue.opacity(0.28)).interactive(), in: .circle)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rename Tab")
 
                 Button {
                     closeRow()
@@ -141,16 +125,15 @@ struct TabSwipeRow<Content: View>: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: closeWidth, height: TabSwipeGeometry.buttonSize)
-                        .contentShape(Capsule())
-                        .glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .capsule)
+                        .frame(width: TabSwipeGeometry.buttonSize, height: TabSwipeGeometry.buttonSize)
+                        .contentShape(Circle())
+                        .glassEffect(.regular.tint(.red.opacity(0.32)).interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close Tab")
             }
             .padding(.trailing, TabSwipeGeometry.trailingPadding)
         }
-        .animation(still ? .easeInOut(duration: 0.15) : .spring(duration: 0.26, bounce: 0.16), value: isFullSwipeArmed)
     }
 
     private var swipeGesture: some Gesture {
@@ -166,15 +149,8 @@ struct TabSwipeRow<Content: View>: View {
                     isDragging = true
                     if openRowID != rowID { openRowID = rowID }
                 }
-                let raw = baseOffset + dx
-                let clamped = min(0, max(-max(rowWidth, TabSwipeGeometry.revealedWidth), raw))
+                let clamped = TabSwipeGeometry.clampedOffset(raw: baseOffset + dx)
                 dragOffset = clamped - baseOffset
-
-                let armed = TabSwipeGeometry.isFullSwipe(offset: clamped, rowWidth: rowWidth)
-                if armed != isFullSwipeArmed {
-                    isFullSwipeArmed = armed
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
             }
             .onEnded { value in
                 guard isDragging else { return }
@@ -183,18 +159,9 @@ struct TabSwipeRow<Content: View>: View {
                 let predicted = min(0, baseOffset + value.predictedEndTranslation.width)
                 let outcome = TabSwipeGeometry.outcome(
                     offset: finalOffset,
-                    predictedEndOffset: predicted,
-                    rowWidth: rowWidth
+                    predictedEndOffset: predicted
                 )
-                isFullSwipeArmed = false
                 switch outcome {
-                case .fullSwipeClose:
-                    withAnimation(settleAnimation) {
-                        baseOffset = 0
-                        dragOffset = 0
-                    }
-                    if openRowID == rowID { openRowID = nil }
-                    onClose()
                 case .open:
                     withAnimation(settleAnimation) {
                         baseOffset = -TabSwipeGeometry.revealedWidth
@@ -208,7 +175,6 @@ struct TabSwipeRow<Content: View>: View {
     }
 
     private func closeRow() {
-        isFullSwipeArmed = false
         withAnimation(settleAnimation) {
             baseOffset = 0
             dragOffset = 0
