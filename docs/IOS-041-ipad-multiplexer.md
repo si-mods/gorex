@@ -3,7 +3,7 @@ name: IOS-041
 description: "Desktop-style iPad multiplexer experience extending IOS-040: simultaneous multi-pane tiling canvas, enriched floating header pill, high-density sidebar with path suffixes and floating bottom bar, and iPadOS 26 menu bar commands. Use when changing iPad multi-pane layout, sidebar density, or iPadOS menu commands."
 metadata:
   created: "2026-12-03"
-  updated: "2026-12-04"
+  updated: "2026-12-05"
 ---
 
 # IOS-041: iPad multiplexer layout
@@ -26,7 +26,6 @@ Even with the three-state vertical sidebar from `IOS-040`, regular-width iPad wi
 ## Non-goals
 
 - Stage Manager multi-scene / multi-window (`UIApplicationSupportsMultipleScenes` stays `false`).
-- Interactive drag-to-resize split gutters on iPad (panes follow the server's `PaneLayout` ratios; split and close actions work from menus and shortcuts).
 - Any visual or behavioral change on iPhone, iPhone Duo, or compact iPad Split View.
 
 ## Design
@@ -76,6 +75,13 @@ Large iPhones in landscape (e.g. iPhone 17 Pro Max at `956 × 440 pt`, safe area
 1. **Compact-rail-first sidebar**: `regular × compact` keeps its own persisted `IPadSidebarState` (`iphoneLandscapeSidebarMode` / `iphoneLandscapeSidebarLastVisible`) defaulting to `.rail` (58 pt) instead of `.expanded`, preserving terminal width on rotation while letting users expand (pushing the canvas right without PTY reflow) or hide the sidebar.
 2. **Conditional simultaneous multi-pane tiling**: `IPadPaneTile.canTileSimultaneously` enables simultaneous multi-pane rendering when every pane frame meets minimum readable dimensions (`>= 220 pt` tall and `>= 220 pt` wide — e.g. 2- or 3-column pure horizontal splits). Whenever a vertical split or narrow column would squeeze any pane below those thresholds, the canvas stays mounted in single-pane focus mode (rendering the active pane at full card size without tearing down live `TerminalRepresentable` views) and displays the inline `PaneSwitcher` bar along the bottom of the card.
 
+### Drag-to-resize split gutters
+
+- When multiple panes are tiled simultaneously (`activeZoom == nil`), each internal split border in `PaneLayout` exposes a `24 pt` touch/pointer hit strip centered on the `8 pt` gap between adjacent pane cards (`paneSplitGutters` in `PaneGeometry.swift`, `IPadPaneTile.gutterFrame` in `IPadSidebarModel.swift`).
+- Dragging a gutter updates local `splitRatioOverrides` live at 60/120 fps (clamped to `[0.15, 0.85]`), bypassing cached server `node.rect` values during the drag so panes resize smoothly under the finger without waiting for network round-trips.
+- Releasing the drag (or double-tapping the gutter to reset to `0.5`) commits the new ratio via `Host.resizePane` (`session.resize_pane` with `direction`, `before_block_id`, `after_block_id`, and `ratio`), keeping the local override until the call settles so the split never snaps back.
+- Gutters sit only in the gap between cards, leaving touch selection and scrolling inside terminal panes unaffected.
+
 ### Code
 
 - `ios/GoRex/Rex/IPadSidebarModel.swift`: adds `IPadPaneTile` frame calculation and `IPadPathFormat.short(_:)` path shortening.
@@ -86,7 +92,7 @@ Large iPhones in landscape (e.g. iPhone 17 Pro Max at `956 × 440 pt`, safe area
 ## Alternatives
 
 - **Reusing `pages` in `TerminalScreen` for tiled rendering**: chosen over building a second `TerminalSession` pool, because `keptPanes` already maintains live streams for every pane of the active window and promoting an unfocused pane requires zero reconnections.
-- **Interactive drag-to-resize split gutters**: deferred to keep this PR focused and avoid conflicting with terminal touch selection gestures.
+- **Interactive drag-to-resize split gutters**: implemented as a `24 pt` hit target centered over the `8 pt` inter-pane gap (`session.resize_pane`) so drags never conflict with in-pane terminal selection.
 
 ## Tests
 

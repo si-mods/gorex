@@ -501,6 +501,64 @@ enum IPadPaneTile {
         guard pushedOffsetX > 0, canvasWidth > 0 else { return 0 }
         return max(0, (paneRect.maxX + pushedOffsetX) - canvasWidth)
     }
+
+    /// Clamped ratio bounds for interactive split-gutter dragging on iPad.
+    static let minSplitRatio: CGFloat = 0.15
+    static let maxSplitRatio: CGFloat = 0.85
+    /// Touch/pointer hit target breadth centered on the 8 pt gutter between tiled panes.
+    static let gutterHitBreadth: CGFloat = 24
+
+    /// Frame in canvas coordinates for a split gutter's interactive hit strip,
+    /// centered directly on the 8 pt gap between the adjacent tiled pane cards.
+    static func gutterFrame(
+        for gutter: PaneSplitGutter,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = outerPadding,
+        bottomPadding: CGFloat? = nil,
+        hitBreadth: CGFloat = gutterHitBreadth
+    ) -> CGRect {
+        let bottomPad = bottomPadding ?? padding
+        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        guard usableW > 0, usableH > 0 else { return .zero }
+
+        if gutter.isVerticalSplit {
+            let centerY = topInset + padding + gutter.boundary * usableH
+            let x = padding + gutter.spanStart * usableW
+            let w = max(1, (gutter.spanEnd - gutter.spanStart) * usableW)
+            return CGRect(x: x, y: centerY - hitBreadth / 2, width: w, height: hitBreadth)
+        } else {
+            let centerX = padding + gutter.boundary * usableW
+            let y = topInset + padding + gutter.spanStart * usableH
+            let h = max(1, (gutter.spanEnd - gutter.spanStart) * usableH)
+            return CGRect(x: centerX - hitBreadth / 2, y: y, width: hitBreadth, height: h)
+        }
+    }
+
+    /// Computes the clamped new ratio for a split gutter given its starting ratio
+    /// and drag translation in canvas coordinates.
+    static func resizedRatio(
+        for gutter: PaneSplitGutter,
+        startRatio: CGFloat,
+        translation: CGSize,
+        in canvasSize: CGSize,
+        topInset: CGFloat,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = outerPadding,
+        bottomPadding: CGFloat? = nil
+    ) -> CGFloat {
+        let bottomPad = bottomPadding ?? padding
+        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
+        let usableH = max(0, canvasSize.height - topInset - padding - bottomPad)
+        let span = gutter.isVerticalSplit
+            ? gutter.splitRect.height * usableH
+            : gutter.splitRect.width * usableW
+        guard span > 1 else { return min(max(startRatio, minSplitRatio), maxSplitRatio) }
+        let delta = (gutter.isVerticalSplit ? translation.height : translation.width) / span
+        return min(max(startRatio + delta, minSplitRatio), maxSplitRatio)
+    }
 }
 
 /// Trailing fade-out geometry and quadratic opacity curve for overflowing iPad sidebar tab titles,
