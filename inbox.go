@@ -24,10 +24,10 @@ type inboxItem struct {
 	prog      program
 	scheduled bool
 	heading   string
-	detail   string
-	hostName string
-	updated  time.Time
-	target   needy
+	detail    string
+	hostName  string
+	updated   time.Time
+	target    needy
 }
 
 // inboxGroup is one actionable state's items in the Inbox.
@@ -132,10 +132,10 @@ func (a *App) inboxItems() []inboxItem {
 					prog:      p.program(),
 					scheduled: sessionScheduled(p.info),
 					heading:   name,
-					detail:   detail,
-					hostName: a.hostName(p.host),
-					updated:  s.Updated,
-					target:   needy{app: o, tab: t, pane: p, rank: rex.StatusRank(s.State)},
+					detail:    detail,
+					hostName:  a.hostName(p.host),
+					updated:   s.Updated,
+					target:    needy{app: o, tab: t, pane: p, rank: rex.StatusRank(s.State)},
 				})
 			}
 		}
@@ -171,10 +171,10 @@ func (a *App) inboxItems() []inboxItem {
 					prog:      p.program(),
 					scheduled: sessionScheduled(info),
 					heading:   name,
-					detail:   detail,
-					hostName: a.hostName(h),
-					updated:  s.Updated,
-					target:   needy{ws: w, sid: sid, host: h, rank: rex.StatusRank(s.State)},
+					detail:    detail,
+					hostName:  a.hostName(h),
+					updated:   s.Updated,
+					target:    needy{ws: w, sid: sid, host: h, rank: rex.StatusRank(s.State)},
 				})
 			})
 		})
