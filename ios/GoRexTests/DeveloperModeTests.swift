@@ -130,45 +130,34 @@ nonisolated final class DeveloperModeTests: XCTestCase {
         XCTAssertTrue(report.contains("Network\nWi-Fi"))
     }
 
-    @MainActor func testIPhoneDeveloperOverlayAlignsWithSpacePicker() {
-        // On the host list with a SpacePicker or Inbox header, the overlay and
-        // list share the 12 pt top offset so the 44 pt pill aligns vertically
-        // with the 44 pt SpacePicker capsule.
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: false),
-            IPhoneDeveloperOverlayLayout.listDefaultTopPad
-        )
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: true, hasTopLeadingHeader: true),
-            IPhoneDeveloperOverlayLayout.listDefaultTopPad
-        )
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: false, hasTopLeadingHeader: false),
-            IPhoneDeveloperOverlayLayout.listDefaultTopPad
-        )
+    @MainActor func testCompactSummaryAndDurationFormatting() {
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(0), "0.0s")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(24.7), "24.7s")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(59.9), "59.9s")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(60), "1m")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(1832.2), "30m")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(3600), "1h")
+        XCTAssertEqual(DeveloperModeSummary.formatCompactDuration(5400), "1h30m")
 
-        // Without a SpacePicker or Inbox header, the list adds clearance so the
-        // top-trailing pill does not cover a host section's trailing buttons.
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.listTopPad(developerMode: true, hasTopLeadingHeader: false),
-            IPhoneDeveloperOverlayLayout.listClearanceTopPad
-        )
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let empty = DeveloperModeSummary.compute(hosts: [], now: now)
+        XCTAssertEqual(empty.compactPrimaryText, "0")
+        XCTAssertNil(empty.compactSecondaryText)
 
-        // In Demo Mode, the overlay shifts by DemoBanner's height + 12 pt so it
-        // stays aligned with the SpacePicker below the banner.
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: true, demoBannerHeight: 0),
-            IPhoneDeveloperOverlayLayout.defaultDemoBannerHeight + IPhoneDeveloperOverlayLayout.listDefaultTopPad
-        )
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: false, demoMode: true, demoBannerHeight: 74),
-            86
-        )
+        let demo = Host(Demo.config())
+        demo.connect()
+        let ready = DeveloperModeSummary.compute(hosts: [demo], now: now)
+        XCTAssertEqual(ready.compactPrimaryText, "1")
+        XCTAssertNil(ready.compactSecondaryText)
 
-        // Inside a pushed terminal, the overlay sits below the navigation bar.
-        XCTAssertEqual(
-            IPhoneDeveloperOverlayLayout.overlayTop(inTerminal: true, demoMode: false),
-            IPhoneDeveloperOverlayLayout.terminalTopOffset
-        )
+        let connectingHost = Host(HostConfig(name: "Retry Mac", url: URL(string: "http://127.0.0.1:1")!))
+        let multiReconnecting = DeveloperModeSummary.compute(hosts: [demo, connectingHost], now: now)
+        XCTAssertEqual(multiReconnecting.tone, .reconnecting)
+        XCTAssertEqual(multiReconnecting.compactPrimaryText, "1/2")
+        XCTAssertEqual(multiReconnecting.compactSecondaryText, "· 0.0s")
+
+        let singleReconnecting = DeveloperModeSummary.compute(hosts: [connectingHost], now: now)
+        XCTAssertEqual(singleReconnecting.compactPrimaryText, "1")
+        XCTAssertEqual(singleReconnecting.compactSecondaryText, "· 0.0s")
     }
 }

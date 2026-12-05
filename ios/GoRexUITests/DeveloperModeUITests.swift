@@ -61,5 +61,13 @@ final class DeveloperModeUITests: XCTestCase {
 
         collapse.tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10), "Developer Mode pill did not return after collapse")
+
+        // Opening a terminal on iPhone should not show the Developer Mode pill.
+        let tab = app.staticTexts["Shell"]
+        if tab.waitForExistence(timeout: 10) {
+            tab.tap()
+            XCTAssertTrue(pill.waitForNonExistence(timeout: 10),
+                          "Developer Mode pill should stay hidden on the iPhone terminal screen")
+        }
     }
 }

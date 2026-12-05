@@ -308,16 +308,42 @@ struct DeveloperModeSummary: Equatable {
     let tone: Tone
     let primaryText: String
     let secondaryText: String?
+    /// Compact badge text for the iPhone home header row (Option C):
+    /// e.g. "1/5" + "· 30m", "1/5" + "offline", "5" + "· 12ms", or "0".
+    let compactPrimaryText: String
+    let compactSecondaryText: String?
     let hasActiveTimer: Bool
 
     static func formatDuration(_ seconds: TimeInterval) -> String {
         String(format: "%.1fs", max(0, seconds))
     }
 
+    static func formatCompactDuration(_ seconds: TimeInterval) -> String {
+        let clamped = max(0, seconds)
+        if clamped < 60 {
+            return String(format: "%.1fs", clamped)
+        }
+        let totalMinutes = Int(clamped) / 60
+        if totalMinutes < 60 {
+            return "\(totalMinutes)m"
+        }
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        return minutes > 0 ? "\(hours)h\(minutes)m" : "\(hours)h"
+    }
+
     static func compute(hosts: [Host], now: Date) -> DeveloperModeSummary {
         guard !hosts.isEmpty else {
-            return DeveloperModeSummary(tone: .idle, primaryText: "No hosts", secondaryText: nil, hasActiveTimer: false)
+            return DeveloperModeSummary(
+                tone: .idle,
+                primaryText: "No hosts",
+                secondaryText: nil,
+                compactPrimaryText: "0",
+                compactSecondaryText: nil,
+                hasActiveTimer: false
+            )
         }
+        let total = hosts.count
         var ready = 0
         var reconnecting = 0
         var offline = 0
@@ -345,20 +371,26 @@ struct DeveloperModeSummary: Equatable {
             var parts = [formatDuration(maxReconnectElapsed)]
             if ready > 0 { parts.append("+\(ready) ready") }
             if offline > 0 { parts.append("+\(offline) offline") }
+            let count = total > 1 ? "\(reconnecting)/\(total)" : "\(reconnecting)"
             return DeveloperModeSummary(
                 tone: .reconnecting,
                 primaryText: "\(reconnecting) reconnecting",
                 secondaryText: parts.joined(separator: " "),
+                compactPrimaryText: count,
+                compactSecondaryText: "· \(formatCompactDuration(maxReconnectElapsed))",
                 hasActiveTimer: true
             )
         }
 
         if offline > 0 {
             let secondary = ready > 0 ? "+\(ready) ready" : nil
+            let count = total > 1 ? "\(offline)/\(total)" : "\(offline)"
             return DeveloperModeSummary(
                 tone: .offline,
                 primaryText: "\(offline) offline",
                 secondaryText: secondary,
+                compactPrimaryText: count,
+                compactSecondaryText: "offline",
                 hasActiveTimer: false
             )
         }
@@ -368,6 +400,8 @@ struct DeveloperModeSummary: Equatable {
             tone: .ready,
             primaryText: "\(ready) ready",
             secondaryText: secondary,
+            compactPrimaryText: "\(ready)",
+            compactSecondaryText: maxPingMs.map { "· \($0)ms" },
             hasActiveTimer: false
         )
     }
@@ -423,40 +457,5 @@ struct DeveloperModeSummary: Equatable {
             lines.append("\(e.shortTime) \(e.message)")
         }
         return lines.joined(separator: "\n")
-    }
-}
-
-/// Top-trailing Developer Mode HUD geometry on compact (iPhone) windows so the
-/// 44 pt collapsed pill aligns vertically with the top-leading SpacePicker row.
-enum IPhoneDeveloperOverlayLayout {
-    /// Standard top padding of the host list (and of SpacePicker inside it).
-    static let listDefaultTopPad: CGFloat = 12
-    /// Fallback height for DemoBanner before its first geometry measurement.
-    static let defaultDemoBannerHeight: CGFloat = 68
-    /// Top offset below the iPhone navigation bar while a terminal is pushed.
-    static let terminalTopOffset: CGFloat = 58
-    /// List top padding when no SpacePicker or Inbox header occupies the top-leading
-    /// slot, so the pill does not cover a HostSection's top-right action buttons.
-    static let listClearanceTopPad: CGFloat = 64
-
-    static func overlayTop(
-        inTerminal: Bool,
-        demoMode: Bool,
-        demoBannerHeight: CGFloat = 0
-    ) -> CGFloat {
-        if inTerminal { return terminalTopOffset }
-        if demoMode {
-            let banner = demoBannerHeight > 0 ? demoBannerHeight : defaultDemoBannerHeight
-            return banner + listDefaultTopPad
-        }
-        return listDefaultTopPad
-    }
-
-    static func listTopPad(
-        developerMode: Bool,
-        hasTopLeadingHeader: Bool
-    ) -> CGFloat {
-        guard developerMode else { return listDefaultTopPad }
-        return hasTopLeadingHeader ? listDefaultTopPad : listClearanceTopPad
     }
 }

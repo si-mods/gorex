@@ -81,9 +81,8 @@ struct HostListView: View {
     @State private var hostDrag: HostDrag?
     /// Each host's lift, for its feel.
     @State private var lifts = 0
-    /// Measured height of `DemoBanner` so the iPhone Developer Mode pill aligns
-    /// with the `SpacePicker` row below it.
-    @State private var demoBannerHeight: CGFloat = 0
+    /// Whether the iPhone home-page Developer Mode diagnostics card is expanded.
+    @State private var devCardExpanded = false
 
     /// A host's drag: the hosts' ids as they showed when its header
     /// lifted, moved as the drag passes over the other sections, and the
@@ -131,15 +130,10 @@ struct HostListView: View {
         // And let go of on the bars.
         .onDrop(of: [Lifted.type], delegate: PageDrop())
         .overlay(alignment: .topTrailing) {
-            if developerMode {
-                if useIPadSidebar {
-                    DeveloperModeOverlay(trailingInset: 12, pillHorizontalPadding: 16)
-                        .padding(.top, iPadOverlayTop)
-                        .ignoresSafeArea(.container, edges: .top)
-                } else {
-                    DeveloperModeOverlay(trailingInset: 20, pillHorizontalPadding: 14)
-                        .padding(.top, overlayTop)
-                }
+            if developerMode && useIPadSidebar {
+                DeveloperModeOverlay(trailingInset: 12, pillHorizontalPadding: 16)
+                    .padding(.top, iPadOverlayTop)
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
         // A tapped notification opens its terminal.
@@ -548,26 +542,51 @@ struct HostListView: View {
         )
     }
 
-    /// The developer overlay's room at the top on iPhone: under the bar beside
-    /// a terminal, else aligned with the SpacePicker row (below DemoBanner when
-    /// Demo Mode is active).
-    private var overlayTop: CGFloat {
-        IPhoneDeveloperOverlayLayout.overlayTop(
-            inTerminal: !path.isEmpty,
-            demoMode: store.demo != nil,
-            demoBannerHeight: demoBannerHeight
-        )
+    /// Compact inline Developer Mode status badge for the iPhone home header row.
+    private var iPhoneDevPill: some View {
+        DeveloperModePillButton(compact: true, horizontalPadding: 12) {
+            withAnimation(.spring(duration: 0.28, bounce: 0.14)) {
+                devCardExpanded = true
+            }
+        }
+        .fixedSize()
     }
 
-    /// Top padding for the iPhone host list. When the top-leading row holds
-    /// SpacePicker or the Inbox header, the top-trailing Developer Mode pill
-    /// shares that row at 12 pt; otherwise reserve room so it clears the first
-    /// host section's trailing action buttons.
-    private var listTopPad: CGFloat {
-        IPhoneDeveloperOverlayLayout.listTopPad(
-            developerMode: developerMode,
-            hasTopLeadingHeader: hasSpaces || inbox
-        )
+    @ViewBuilder
+    private func listHeaderRow(spaces: [String], current: String, hasSpaces: Bool) -> some View {
+        if hasSpaces || developerMode {
+            HStack(spacing: 12) {
+                if hasSpaces {
+                    ListPicker(wide: width == .regular) { picker(spaces: spaces, current: current) }
+                }
+                Spacer(minLength: 0)
+                if developerMode {
+                    iPhoneDevPill
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var iPhoneDevCardOverlay: some View {
+        if developerMode && devCardExpanded {
+            ZStack(alignment: .topTrailing) {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(.spring(duration: 0.26, bounce: 0.12)) {
+                            devCardExpanded = false
+                        }
+                    }
+                DeveloperModeCardView {
+                    withAnimation(.spring(duration: 0.26, bounce: 0.12)) {
+                        devCardExpanded = false
+                    }
+                }
+                .padding(.top, 12)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            }
+        }
     }
 
     /// Opens a terminal, in place of the one open; nil goes back to the list.
@@ -633,6 +652,13 @@ struct HostListView: View {
                 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { Color.page.ignoresSafeArea() }
+                    .overlay(alignment: .topTrailing) {
+                        if developerMode {
+                            iPhoneDevPill
+                                .padding(.top, 12)
+                                .padding(.trailing, 20)
+                        }
+                    }
             } else {
                 // Once for the list, not again for each host: each reads
                 // every host's projects.
@@ -642,9 +668,15 @@ struct HostListView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         if inbox {
-                            StatusInbox(query: query, collapsed: $collapsed, places: places, open: { openRow($0) })
+                            StatusInbox(
+                                query: query,
+                                collapsed: $collapsed,
+                                places: places,
+                                headerTrailing: developerMode ? AnyView(iPhoneDevPill) : nil,
+                                open: { openRow($0) }
+                            )
                         } else {
-                            if hasSpaces { ListPicker(wide: width == .regular) { picker(spaces: spaces, current: current) } }
+                            listHeaderRow(spaces: spaces, current: current, hasSpaces: hasSpaces)
                             if noMatch(current: current) {
                                 // Every section the search leaves empty:
                                 // name the state in place of the blank.
@@ -661,7 +693,7 @@ struct HostListView: View {
                     // as a fade alone would still move the rows kept.
                     .animation(still ? nil : .snappy, value: query)
                     .padding(.horizontal, 20)
-                    .padding(.top, listTopPad)
+                    .padding(.top, 12)
                     .padding(.bottom, 20)
                 }
                 // Under the keyboard too: the list keeps clear of it as it
@@ -673,13 +705,19 @@ struct HostListView: View {
                 .overlayPreferenceValue(SpacePickerBounds.self) { spacePanelLayer($0, spaces: spaces, current: current) }
             }
         }
+        .overlay(alignment: .topTrailing) { iPhoneDevCardOverlay }
+        .onChange(of: developerMode) { _, on in
+            if !on { devCardExpanded = false }
+        }
+        .onChange(of: path.isEmpty) { _, empty in
+            if !empty { devCardExpanded = false }
+        }
         // Demo Mode's banner stays in place as the list scrolls, so that
         // leaving it is always a tap away.
         .safeAreaInset(edge: .top, spacing: 0) {
             if store.demo != nil {
                 DemoBanner { go(nil); store.exitDemo() }
                     .background(Color.page)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { demoBannerHeight = $0 }
             }
         }
         // The default keeps the open set across launches and windows:

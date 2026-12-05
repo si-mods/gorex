@@ -74,6 +74,7 @@ struct StatusInbox: View {
     var current: TerminalTarget? = nil
     var showHeader: Bool = true
     var sectionHeaderInset: CGFloat = 0
+    var headerTrailing: AnyView? = nil
     let open: (TerminalTarget) -> Void
     @Environment(HostStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -310,6 +311,9 @@ struct StatusInbox: View {
                     .background(summary.hasError ? Color.red : Color.attention, in: Capsule())
             }
             Spacer()
+            if let headerTrailing {
+                headerTrailing
+            }
         }
     }
 

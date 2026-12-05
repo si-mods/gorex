@@ -1,50 +1,158 @@
 import SwiftUI
 import UIKit
 
-/// Floating Developer Mode HUD: collapses to a compact 44 pt glass pill in the
-/// top-trailing corner (aligned with the SpacePicker row on iPhone and the
-/// 44 pt top chrome bar on iPad and unfolded Duo) and expands into a live
-/// connection card with network path summary, per-host status/RTT, scrolling
-/// event log, and Share/Copy/Clear.
-struct DeveloperModeOverlay: View {
-    /// Trailing inset of the collapsed pill (12 pt on iPad chrome bar, 20 pt on
-    /// iPhone to mirror the list's horizontal padding).
-    var trailingInset: CGFloat = 12
-    /// Horizontal inner padding of the collapsed pill.
-    var pillHorizontalPadding: CGFloat = 16
+/// Shared palette and status indicator for the Developer Mode pill and card.
+private enum DeveloperModeStyle {
+    static let amber = Color(red: 0.92, green: 0.68, blue: 0.30)
+    static let green = Color(red: 0.36, green: 0.85, blue: 0.48)
+    static let red = Color(red: 0.96, green: 0.38, blue: 0.38)
+
+    static func toneColor(_ tone: DeveloperModeSummary.Tone) -> Color {
+        switch tone {
+        case .ready: green
+        case .reconnecting: amber
+        case .offline: red
+        case .idle: .secondary
+        }
+    }
+
+    static func hostColor(_ status: Host.DevStatus) -> Color {
+        switch status {
+        case .ready: green
+        case .reconnecting, .connecting: amber
+        case .offline: red
+        }
+    }
+
+    static func statusDot(color: Color, halo: Bool) -> some View {
+        ZStack {
+            if halo {
+                Circle()
+                    .fill(color.opacity(0.28))
+                    .frame(width: 16, height: 16)
+            }
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+        }
+        .frame(width: halo ? 16 : 8, height: halo ? 16 : 8)
+    }
+}
+
+/// 44 pt Developer Mode glass pill button. On iPhone (`compact: true`) it
+/// renders a minimal status badge (e.g. `1/5 · 30m`) inline in the home header
+/// row; on iPad (`compact: false`) it renders the full summary in the top-trailing
+/// chrome bar.
+struct DeveloperModePillButton: View {
+    var compact: Bool = false
+    var horizontalPadding: CGFloat = 16
+    var trailingInset: CGFloat = 0
+    let onTap: () -> Void
 
     @Environment(HostStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(TailnetSettings.onKey) private var tailnetOn = false
-    @State private var expanded = false
-    @State private var diagnostics = NetworkDiagnostics()
-    @State private var copied = false
-
-    private let logStore = ConnectionLog.store
-    private let tailnet = TailnetEngine.shared
-
-    private static let amber = Color(red: 0.92, green: 0.68, blue: 0.30)
-    private static let green = Color(red: 0.36, green: 0.85, blue: 0.48)
-    private static let red = Color(red: 0.96, green: 0.38, blue: 0.38)
 
     private var needsLiveTick: Bool {
-        expanded || store.hosts.contains { $0.devStatus == .reconnecting || $0.devStatus == .connecting }
+        store.hosts.contains { $0.devStatus == .reconnecting || $0.devStatus == .connecting }
     }
 
     var body: some View {
         Group {
             if needsLiveTick {
                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                    content(now: context.date)
+                    pill(summary: DeveloperModeSummary.compute(hosts: store.hosts, now: context.date))
                 }
             } else {
-                content(now: .now)
+                pill(summary: DeveloperModeSummary.compute(hosts: store.hosts, now: .now))
             }
+        }
+    }
+
+    private func pill(summary: DeveloperModeSummary) -> some View {
+        let primary = compact ? summary.compactPrimaryText : summary.primaryText
+        let secondary = compact ? summary.compactSecondaryText : summary.secondaryText
+        return Button(action: onTap) {
+            HStack(spacing: compact ? 6 : 8) {
+                DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(summary.tone), halo: true)
+                Text(primary)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                if let secondary {
+                    Text(secondary)
+                        .font(.system(size: 13, weight: .regular).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, horizontalPadding)
+            .frame(height: 44)
+            .glassEffect(.regular.interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, trailingInset)
+        .accessibilityIdentifier("developer-mode-pill")
+    }
+}
+
+/// Floating Developer Mode HUD for iPad and unfolded Duo: collapses to a 44 pt
+/// glass pill at the trailing end of the top chrome bar and expands into
+/// `DeveloperModeCardView`.
+struct DeveloperModeOverlay: View {
+    var trailingInset: CGFloat = 12
+    var pillHorizontalPadding: CGFloat = 16
+
+    @State private var expanded = false
+
+    var body: some View {
+        Group {
+            if expanded {
+                DeveloperModeCardView {
+                    withAnimation(.spring(duration: 0.26, bounce: 0.12)) {
+                        expanded = false
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            } else {
+                DeveloperModePillButton(
+                    compact: false,
+                    horizontalPadding: pillHorizontalPadding,
+                    trailingInset: trailingInset
+                ) {
+                    withAnimation(.spring(duration: 0.28, bounce: 0.14)) {
+                        expanded = true
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+            }
+        }
+    }
+}
+
+/// Expanded live Developer Mode diagnostics card: network path summary,
+/// Built-in Tailscale status, per-host status/RTT, scrolling event log, and
+/// Share/Copy/Clear.
+struct DeveloperModeCardView: View {
+    let onCollapse: () -> Void
+
+    @Environment(HostStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(TailnetSettings.onKey) private var tailnetOn = false
+    @State private var diagnostics = NetworkDiagnostics()
+    @State private var copied = false
+
+    private let logStore = ConnectionLog.store
+    private let tailnet = TailnetEngine.shared
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            let summary = DeveloperModeSummary.compute(hosts: store.hosts, now: context.date)
+            expandedCard(summary: summary, now: context.date)
         }
         .onAppear { diagnostics.start() }
         .onDisappear { diagnostics.stop() }
-        .task(id: expanded) {
-            guard expanded else { return }
+        .task {
             while !Task.isCancelled {
                 await pingConnectedHosts()
                 try? await Task.sleep(for: .seconds(5))
@@ -56,48 +164,6 @@ struct DeveloperModeOverlay: View {
             copied = false
         }
         .sensoryFeedback(.success, trigger: copied) { _, new in new }
-    }
-
-    @ViewBuilder
-    private func content(now: Date) -> some View {
-        let summary = DeveloperModeSummary.compute(hosts: store.hosts, now: now)
-        if expanded {
-            expandedCard(summary: summary, now: now)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
-        } else {
-            collapsedPill(summary: summary)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
-        }
-    }
-
-    private func collapsedPill(summary: DeveloperModeSummary) -> some View {
-        Button {
-            withAnimation(.spring(duration: 0.28, bounce: 0.14)) {
-                expanded = true
-            }
-        } label: {
-            HStack(spacing: 8) {
-                statusDot(color: toneColor(summary.tone), halo: true)
-                Text(summary.primaryText)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
-                if let secondary = summary.secondaryText {
-                    Text(secondary)
-                        .font(.system(size: 13, weight: .regular).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .padding(.horizontal, pillHorizontalPadding)
-            .frame(height: 44)
-            .glassEffect(.regular.interactive(), in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, trailingInset)
-        .accessibilityIdentifier("developer-mode-pill")
     }
 
     private func expandedCard(summary: DeveloperModeSummary, now: Date) -> some View {
@@ -123,7 +189,7 @@ struct DeveloperModeOverlay: View {
         return VStack(alignment: .leading, spacing: 12) {
             // Header row
             HStack(spacing: 8) {
-                statusDot(color: toneColor(summary.tone), halo: true)
+                DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(summary.tone), halo: true)
                 Text(summary.primaryText)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -133,11 +199,7 @@ struct DeveloperModeOverlay: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Button {
-                    withAnimation(.spring(duration: 0.26, bounce: 0.12)) {
-                        expanded = false
-                    }
-                } label: {
+                Button(action: onCollapse) {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -247,10 +309,10 @@ struct DeveloperModeOverlay: View {
                 } label: {
                     Text("Clear")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Self.red)
+                        .foregroundStyle(DeveloperModeStyle.red)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(
-                            Self.red.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                            DeveloperModeStyle.red.opacity(colorScheme == .dark ? 0.16 : 0.12),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                 }
@@ -283,7 +345,7 @@ struct DeveloperModeOverlay: View {
 
     private func tailnetStatusRow(_ row: TailnetDiagnosticRow) -> some View {
         HStack(spacing: 12) {
-            statusDot(color: toneColor(row.tone), halo: false)
+            DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(row.tone), halo: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Built-in Tailscale")
                     .font(.system(size: 15, weight: .semibold))
@@ -298,7 +360,7 @@ struct DeveloperModeOverlay: View {
             if let metric = row.metric {
                 Text(metric)
                     .font(.system(size: 13, weight: .medium).monospacedDigit())
-                    .foregroundStyle(toneColor(row.tone))
+                    .foregroundStyle(DeveloperModeStyle.toneColor(row.tone))
             }
         }
         .padding(.horizontal, 14)
@@ -309,7 +371,7 @@ struct DeveloperModeOverlay: View {
     private func hostRow(_ host: Host, now: Date) -> some View {
         let metric = hostMetric(host, now: now)
         return HStack(spacing: 12) {
-            statusDot(color: hostColor(host.devStatus), halo: false)
+            DeveloperModeStyle.statusDot(color: DeveloperModeStyle.hostColor(host.devStatus), halo: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(host.config.name)
                     .font(.system(size: 15, weight: .semibold))
@@ -329,37 +391,6 @@ struct DeveloperModeOverlay: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-    }
-
-    private func statusDot(color: Color, halo: Bool) -> some View {
-        ZStack {
-            if halo {
-                Circle()
-                    .fill(color.opacity(0.28))
-                    .frame(width: 16, height: 16)
-            }
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-        }
-        .frame(width: halo ? 16 : 8, height: halo ? 16 : 8)
-    }
-
-    private func toneColor(_ tone: DeveloperModeSummary.Tone) -> Color {
-        switch tone {
-        case .ready: Self.green
-        case .reconnecting: Self.amber
-        case .offline: Self.red
-        case .idle: .secondary
-        }
-    }
-
-    private func hostColor(_ status: Host.DevStatus) -> Color {
-        switch status {
-        case .ready: Self.green
-        case .reconnecting, .connecting: Self.amber
-        case .offline: Self.red
-        }
     }
 
     private func hostSubtitle(_ host: Host, now: Date) -> String {
@@ -388,7 +419,7 @@ struct DeveloperModeOverlay: View {
             return nil
         case .reconnecting, .connecting:
             let elapsed = host.reconnectSince.map { DeveloperModeSummary.formatDuration(now.timeIntervalSince($0)) } ?? "0.0s"
-            return (elapsed, Self.amber)
+            return (elapsed, DeveloperModeStyle.amber)
         case .offline:
             return nil
         }
