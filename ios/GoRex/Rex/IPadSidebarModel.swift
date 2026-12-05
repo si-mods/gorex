@@ -788,21 +788,37 @@ enum IPadColumnStrip {
         return StripMetrics(widths: widths, origins: origins, snapOffsets: snaps, maxScrollOffset: maxScroll)
     }
 
-    /// Chooses which column the gutter right after `columnIndex` resizes:
-    /// when the last column is focused, its leading gutter (`columnIndex == count - 2`)
-    /// resizes the last column leftward (`growsLeft == true`); all other gutters
-    /// resize the preceding column rightward (`growsLeft == false`).
+    /// Chooses which column the gutter right after `columnIndex` resizes using
+    /// one unified rule: focus owns the resize. If the right neighbor
+    /// (`columnIndex + 1`) is focused, this gutter is its leading edge so
+    /// dragging left expands it leftward (`growsLeft == true`); otherwise it
+    /// resizes `columnIndex` rightward (`growsLeft == false`).
     static func resizeTarget(
         forGutterAfter columnIndex: Int,
         columns: [Column],
         focusedBlock: String
     ) -> (column: Column, growsLeft: Bool)? {
         guard columnIndex >= 0, columnIndex < columns.count - 1 else { return nil }
-        if columnIndex == columns.count - 2,
-           columns[columns.count - 1].blocks.contains(focusedBlock) {
-            return (columns[columns.count - 1], true)
+        if columns[columnIndex + 1].blocks.contains(focusedBlock) {
+            return (columns[columnIndex + 1], true)
         }
         return (columns[columnIndex], false)
+    }
+
+    /// Scroll offset during a column-resize drag so the stationary edge of the
+    /// resized column stays anchored on screen while its dragged edge tracks
+    /// the finger 1:1:
+    /// - `growsLeft == true`: keeps the right edge anchored (`startScrollX + deltaW`).
+    /// - `growsLeft == false`: keeps the left edge anchored (`startScrollX`).
+    static func resizeScrollOffset(
+        startScrollX: CGFloat,
+        startWidth: CGFloat,
+        currentWidth: CGFloat,
+        growsLeft: Bool,
+        maxScrollOffset: CGFloat
+    ) -> CGFloat {
+        let raw = growsLeft ? (startScrollX + (currentWidth - startWidth)) : startScrollX
+        return min(max(raw, 0), maxScrollOffset)
     }
 
     /// Computes the clamped width fraction (relative to strip usable width)
