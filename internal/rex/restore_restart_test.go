@@ -185,8 +185,27 @@ func TestRestoreOSC7577AcrossRestart(t *testing.T) {
 		c.Close()
 		t.Fatal(err)
 	}
-	// Wait briefly for the shell to be ready before typing.
-	time.Sleep(300 * time.Millisecond)
+	// Wait for the shell to become idle before typing.
+	readyDeadline := time.Now().Add(5 * time.Second)
+	for {
+		infos, err := c.List()
+		if err == nil {
+			ready := false
+			for _, in := range infos {
+				if in.ID == sid && in.Idle && in.Output > 0 {
+					ready = true
+					break
+				}
+			}
+			if ready {
+				break
+			}
+		}
+		if time.Now().After(readyDeadline) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 	if err := c.InputHuman(sid, []byte(emitScript+"\r")); err != nil {
 		c.Close()
 		t.Fatal(err)

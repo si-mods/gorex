@@ -49,12 +49,20 @@ func (a *App) savedTab(t *Tab) savedTab {
 			if cols, rows := p.paneSize(); cols > 0 && rows > 0 {
 				s.Cols, s.Rows = cols, rows
 			}
-			// What ran there, not the shell at its prompt: a pane whose
-			// session is lost offers to run it again. A host's sessions
-			// stay on their machine, and the pane attaches to one again.
-			if p.host == nil && !p.info.Idle && (len(p.info.Args) > 0 || p.info.Program != "") {
-				s.Prog, s.Args = p.info.Program, p.info.Args
-				s.AgentSession, s.AgentConfigDir = p.info.AgentSession, p.info.AgentConfigDir
+			// Keep the foreground program name for sidebar icons, and persist
+			// the chosen OSC 7577 Program Resume record for restart recovery.
+			if p.host == nil {
+				if !p.info.Idle && p.info.Program != "" {
+					s.Prog = p.info.Program
+				}
+				for _, rec := range p.info.Resume {
+					if rec.Chosen && len(rec.Command) > 0 {
+						s.ResumeCommand = append([]string(nil), rec.Command...)
+						s.ResumeCwd = rec.Cwd
+						s.ResumeCwdExplicit = rec.CwdExplicit
+						break
+					}
+				}
 			}
 			return s
 		}

@@ -1,6 +1,6 @@
 ---
 name: MOD-024
-description: "Complete OSC 7577 Program Resume Protocol support: enforce Revision 0.6 parsing and security rules, persist the chosen resume record in layout.Node, and execute OSC 7577 resume commands across server restarts in restore.run and desktop resumeBar. Use when changing OSC 7577 parsing, token handling, layout resume persistence, or program resumption."
+description: "Complete OSC 7577 Program Resume Protocol support as GoRex's sole program-resume mechanism: enforce Revision 0.6 parsing and security rules, persist the chosen resume record in layout.Node, and execute OSC 7577 resume commands across server restarts in restore.run and desktop resumeBar. Use when changing OSC 7577 parsing, token handling, layout resume persistence, or program resumption."
 metadata:
   created: "2026-12-05"
   updated: "2026-12-05"
@@ -10,7 +10,9 @@ metadata:
 
 Status: built.
 
-This document specifies end-to-end support for the Program Resume Protocol (OSC 7577, Revision 0.6) in GoRex, extending [`MOD-021`](MOD-021-restore-agent-panes.md) so any program that reports a signed resume command via OSC 7577 is persisted across server restarts and resumed through the server's restore engine.
+Replaces: [MOD-021](MOD-021-restore-agent-panes.md) (section "Consolidate resume command building and execution" and heuristic coding-agent resume).
+
+This document specifies end-to-end support for the Program Resume Protocol (OSC 7577, Revision 0.6) as GoRex's sole program-resume mechanism across server restarts, `restore.run`, `gorex restore`, `gorex snapshot`, and desktop `resumeBar`.
 
 ## Problem
 
@@ -76,11 +78,11 @@ restore.run / BuildResumeCommand (internal/rex/restore.go)
 
 ### Execute OSC 7577 commands safely in `BuildResumeCommand` and `restore.run`
 
-- `BuildResumeCommand` (`internal/rex/restore.go`) checks `n.ResumeCommand` before hardcoded agent heuristics so OSC 7577 overrides generic `--continue` fallbacks (for example `pi --session <file>` or `nvim -S <session>`).
+- `BuildResumeCommand` (`internal/rex/restore.go`) builds resume commands exclusively from persisted OSC 7577 `ResumeCommand` records. Hardcoded coding-agent `--continue` heuristics and `layout.Node` `Args` / `AgentSession` / `AgentConfigDir` persistence are removed; `SessionInfo.AgentSession` remains only for live teleport and delegation.
 - If `n.ResumeCwdExplicit` is true and `n.ResumeCwd` no longer exists on disk, `BuildResumeCommand` refuses to resume the record (Revision 0.6 rule) and returns `ok = false`.
 - `FormatResumeCommand` (`internal/rex/quote.go`) quotes every `argv` element with `QuoterOf(shell)` so shell metacharacters like `$(reboot)` or `a; b` remain literal text, bypasses shell aliases, functions, and builtins for bare command names (`env --` on POSIX/csh, `command` on fish, `& (Get-Command <prog> -CommandType Application | Select-Object -First 1)` on PowerShell), and prefixes a directory change when `cwd` differs from `n.Dir`.
-- `verifyRestore` (`internal/rex/restore.go`) treats OSC 7577 programs that do not report `AgentSession` using the existing `3s` busy grace (`restoreNoSessionGrace`), and when a restore fails, clears the pane's `ResumeCommand` in the layout so a subsequent restart does not retry a failed resume.
-- Desktop `resumeHintFor` and `resumeBar` (`resume.go`) display the OSC 7577 command (stripping BiDi override characters `U+202A..U+202E`, `U+2066..U+2069`, `U+200E`, `U+200F`, `U+061C`) and invoke `autoResume` when `restoreAgents` is enabled.
+- `verifyRestore` (`internal/rex/restore.go`) marks a pane `"resumed"` immediately when the resumed program emits a new OSC 7577 report (`ResumeUpdates` advances) or after staying `!Idle` for `3s` (`restoreNoSessionGrace`), and clears the pane's `ResumeCommand` in the layout on failure so a subsequent restart does not retry a failed resume.
+- Desktop `resumeHintFor` and `resumeBar` (`resume.go`) show the sanitized OSC 7577 command with a single Run button and invoke `autoResume` when `restoreAgents` is enabled.
 
 ### Code
 

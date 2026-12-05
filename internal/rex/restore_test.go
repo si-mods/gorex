@@ -13,7 +13,7 @@ import (
 	"gorex/internal/layout"
 )
 
-func TestOmpResumeAndBuildResumeCommand(t *testing.T) {
+func TestOmpResume(t *testing.T) {
 	const id = "5d454f1b-0c2e-4b8a-9f00-0123456789ab"
 	for _, tc := range []struct {
 		shell string
@@ -30,34 +30,6 @@ func TestOmpResumeAndBuildResumeCommand(t *testing.T) {
 		got, ok := OmpResume(tc.shell, tc.id)
 		if ok != tc.ok || got != tc.want {
 			t.Errorf("OmpResume(%q, %q) = %q, %v; want %q, %v", tc.shell, tc.id, got, ok, tc.want, tc.ok)
-		}
-	}
-
-	for _, tc := range []struct {
-		shell    string
-		node     layout.Node
-		wantCmd  string
-		wantAg   string
-		wantConv string
-		wantOK   bool
-	}{
-		{"bash", layout.Node{Prog: "omp", AgentSession: id}, "omp --resume " + id, "omp", id, true},
-		{"pwsh", layout.Node{Prog: "omp.exe", AgentSession: id}, "omp --resume " + id, "omp", id, true},
-		{"bash", layout.Node{Prog: "omp"}, "omp --continue", "omp", "", true},
-		{"bash", layout.Node{Prog: "agy", AgentSession: id}, "agy --resume " + id, "agy", id, true},
-		{"bash", layout.Node{Prog: "agy"}, "agy --continue", "agy", "", true},
-		{"pwsh", layout.Node{Prog: "omp", AgentSession: "x; Write-Output INJECTED"}, "omp --continue", "omp", "", true},
-		{"bash", layout.Node{Prog: "claude", AgentSession: id}, "claude --resume " + id, "claude", id, true},
-		{"pwsh", layout.Node{Prog: "claude", Args: []string{`C:\bin\claude.exe`}, AgentSession: id, AgentConfigDir: `C:\cfg`},
-			`$env:CLAUDE_CONFIG_DIR='C:\cfg'; & 'C:\bin\claude.exe' --resume ` + id, "claude", id, true},
-		{"bash", layout.Node{Prog: "codex"}, "codex resume --last", "codex", "", true},
-		{"nu", layout.Node{Prog: "omp", AgentSession: id}, "", "", "", false},
-		{"bash", layout.Node{Prog: "vim", Args: []string{"vim", "a.go"}}, "", "", "", false},
-	} {
-		cmd, ag, conv, ok := BuildResumeCommand(tc.shell, tc.node)
-		if ok != tc.wantOK || cmd != tc.wantCmd || ag != tc.wantAg || conv != tc.wantConv {
-			t.Errorf("BuildResumeCommand(%q, %+v) = (%q, %q, %q, %v); want (%q, %q, %q, %v)",
-				tc.shell, tc.node, cmd, ag, conv, ok, tc.wantCmd, tc.wantAg, tc.wantConv, tc.wantOK)
 		}
 	}
 }
@@ -165,8 +137,8 @@ func TestRestoreRunFakeAgentArgvAndFailure(t *testing.T) {
 			Name: layout.NoProjectName,
 			Layout: layout.Layout{
 				Tabs: []layout.Tab{
-					{ID: "t1", Root: &layout.Node{SID: okSess.ID, Dir: dir, Prog: "claude", Args: []string{fakeOK}, AgentSession: convID}},
-					{ID: "t2", Root: &layout.Node{SID: failSess.ID, Dir: dir, Prog: "claude", Args: []string{fakeFail}, AgentSession: convID}},
+					{ID: "t1", Root: &layout.Node{SID: okSess.ID, Dir: dir, Prog: "claude", ResumeCommand: []string{fakeOK, "--resume", convID}}},
+					{ID: "t2", Root: &layout.Node{SID: failSess.ID, Dir: dir, Prog: "claude", ResumeCommand: []string{fakeFail, "--resume", convID}}},
 					{ID: "t3", Root: &layout.Node{SID: shellSess.ID, Dir: dir}},
 				},
 			},
@@ -189,12 +161,12 @@ func TestRestoreRunFakeAgentArgvAndFailure(t *testing.T) {
 		t.Fatal("dry-run wrote argvFile")
 	}
 
-	// 2. Real restore on the OK pane types --resume <convID> and stays running.
+	// 2. Real restore on the OK pane types the OSC 7577 command and stays running.
 	resOK, err := c.RestoreRun(RestoreRequest{Pane: okSess.ID, Wait: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resOK.Panes) != 1 || resOK.Panes[0].Status != "resumed" || resOK.Panes[0].Agent != "claude" {
+	if len(resOK.Panes) != 1 || resOK.Panes[0].Status != "resumed" {
 		t.Fatalf("ok restore = %+v", resOK.Panes)
 	}
 	argvBytes, err := os.ReadFile(argvFile)
@@ -299,16 +271,26 @@ func TestBuildResumeCommandOSC7577(t *testing.T) {
 	dir := t.TempDir()
 	other := t.TempDir()
 
-	// OSC 7577 takes precedence over hardcoded agent --continue fallback.
+	// OSC 7577 builds the resume command with cwd prefix when cwd differs.
 	n := layout.Node{
 		Dir:           dir,
 		Prog:          "pi",
 		ResumeCommand: []string{"pi", "--session", "/tmp/s.jsonl"},
 		ResumeCwd:     other,
 	}
-	cmd, agent, _, ok := BuildResumeCommand("/bin/bash", n)
-	if !ok || agent != "pi" || !strings.Contains(cmd, "cd -- ") || !strings.Contains(cmd, "env -- pi --session /tmp/s.jsonl") {
-		t.Fatalf("got (%q, %q, %v)", cmd, agent, ok)
+	cmd, prog, ok := BuildResumeCommand("/bin/bash", n)
+	if !ok || prog != "pi" || !strings.Contains(cmd, "cd -- ") || !strings.Contains(cmd, "env -- pi --session /tmp/s.jsonl") {
+		t.Fatalf("got (%q, %q, %v)", cmd, prog, ok)
+	}
+
+	// Nodes without an OSC 7577 ResumeCommand never use legacy hardcoded heuristics.
+	if cmd, _, ok := BuildResumeCommand("/bin/bash", layout.Node{Dir: dir, Prog: "claude"}); ok {
+		t.Fatalf("expected non-OSC-7577 node to return ok=false, got %q", cmd)
+	}
+
+	// Unsupported shell returns ok=false.
+	if cmd, _, ok := BuildResumeCommand("nu", n); ok {
+		t.Fatalf("expected unknown shell to return ok=false, got %q", cmd)
 	}
 
 	// Missing explicit cwd refuses resumption (OSC 7577 Revision 0.6).
@@ -319,7 +301,7 @@ func TestBuildResumeCommandOSC7577(t *testing.T) {
 		ResumeCwd:         missing,
 		ResumeCwdExplicit: true,
 	}
-	if cmd, _, _, ok := BuildResumeCommand("/bin/bash", nMissing); ok {
+	if cmd, _, ok := BuildResumeCommand("/bin/bash", nMissing); ok {
 		t.Fatalf("expected missing explicit cwd to be skipped, got %q", cmd)
 	}
 
@@ -330,7 +312,7 @@ func TestBuildResumeCommandOSC7577(t *testing.T) {
 		ResumeCwd:         missing,
 		ResumeCwdExplicit: false,
 	}
-	if cmd, _, _, ok := BuildResumeCommand("/bin/bash", nImplicit); !ok || cmd != "env -- lazygit" {
+	if cmd, _, ok := BuildResumeCommand("/bin/bash", nImplicit); !ok || cmd != "env -- lazygit" {
 		t.Fatalf("implicit missing cwd got (%q, %v), want (env -- lazygit, true)", cmd, ok)
 	}
 }

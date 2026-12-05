@@ -1848,8 +1848,7 @@ func (s *Server) setTab(st *layout.Store, c LayoutCommand, a *applying) LayoutCo
 // again.
 func (s *Server) stamp(n, was *layout.Node) {
 	if was != nil {
-		n.Dir, n.Cols, n.Rows = was.Dir, was.Cols, was.Rows
-		n.Prog, n.Args, n.AgentSession, n.AgentConfigDir = was.Prog, was.Args, was.AgentSession, was.AgentConfigDir
+		n.Dir, n.Cols, n.Rows, n.Prog = was.Dir, was.Cols, was.Rows, was.Prog
 		n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = append([]string(nil), was.ResumeCommand...), was.ResumeCwd, was.ResumeCwdExplicit
 	}
 	if n.Host != "" || n.SID == "" {
@@ -1887,13 +1886,12 @@ func (s *Server) stamp(n, was *layout.Node) {
 	if in.Idle && !in.ran {
 		return
 	}
-	n.Prog, n.Args, n.AgentSession, n.AgentConfigDir = "", nil, "", ""
+	n.Prog = ""
 	if rec == nil {
 		n.ResumeCommand, n.ResumeCwd, n.ResumeCwdExplicit = nil, "", false
 	}
-	if !in.Idle && (len(in.Args) > 0 || in.Program != "") {
-		n.Prog, n.Args = in.Program, in.Args
-		n.AgentSession, n.AgentConfigDir = in.AgentSession, in.AgentConfigDir
+	if !in.Idle && in.Program != "" {
+		n.Prog = in.Program
 	}
 }
 
@@ -1905,7 +1903,6 @@ func (s *Server) stampAll(st *layout.Store) bool {
 		was := *n
 		s.stamp(n, nil)
 		if n.Dir != was.Dir || n.Cols != was.Cols || n.Rows != was.Rows || n.Prog != was.Prog ||
-			!slices.Equal(n.Args, was.Args) || n.AgentSession != was.AgentSession || n.AgentConfigDir != was.AgentConfigDir ||
 			!slices.Equal(n.ResumeCommand, was.ResumeCommand) || n.ResumeCwd != was.ResumeCwd || n.ResumeCwdExplicit != was.ResumeCwdExplicit {
 			changed = true
 		}

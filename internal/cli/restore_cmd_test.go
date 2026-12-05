@@ -31,7 +31,7 @@ func TestCLIRestoreDryRun(t *testing.T) {
 			Name: layout.NoProjectName,
 			Layout: layout.Layout{
 				Tabs: []layout.Tab{
-					{ID: "t1", Root: &layout.Node{SID: s1.ID, Dir: os.TempDir(), Prog: "omp", Args: []string{"omp"}, AgentSession: convID}},
+					{ID: "t1", Root: &layout.Node{SID: s1.ID, Dir: os.TempDir(), Prog: "omp", ResumeCommand: []string{"omp", "--resume", convID}}},
 					{ID: "t2", Root: &layout.Node{SID: s2.ID, Dir: os.TempDir()}},
 				},
 			},
@@ -53,7 +53,7 @@ func TestCLIRestoreDryRun(t *testing.T) {
 	if len(res.Panes) != 2 {
 		t.Fatalf("panes = %+v, want 2", res.Panes)
 	}
-	if res.Panes[0].Agent != "omp" || res.Panes[0].Conversation != convID || res.Panes[0].Status != "resumed" {
+	if res.Panes[0].Agent != "omp" || res.Panes[0].Status != "resumed" || !strings.Contains(res.Panes[0].Command, convID) {
 		t.Errorf("pane[0] = %+v", res.Panes[0])
 	}
 	if res.Panes[1].Status != "shell" {
@@ -80,7 +80,8 @@ func TestCLISnapshotAndRestoreImport(t *testing.T) {
 					ID: "t1",
 					Root: &layout.Node{
 						SID: s1.ID, Dir: os.TempDir(), Prog: "claude",
-						Args: []string{"claude"}, AgentSession: convID, AgentConfigDir: "/cfg",
+						ResumeCommand: []string{"claude", "--resume", convID},
+						ResumeCwd:     os.TempDir(),
 					},
 				}},
 			},
@@ -104,7 +105,7 @@ func TestCLISnapshotAndRestoreImport(t *testing.T) {
 	if err := json.Unmarshal(snapBytes, &doc); err != nil {
 		t.Fatalf("unmarshal snapshot: %v", err)
 	}
-	if doc.Version != 1 || len(doc.Panes) != 1 || doc.Panes[0].SID != s1.ID || doc.Panes[0].AgentSession != convID || doc.Panes[0].AgentConfigDir != "/cfg" {
+	if doc.Version != 1 || len(doc.Panes) != 1 || doc.Panes[0].SID != s1.ID || len(doc.Panes[0].ResumeCommand) != 3 || doc.Panes[0].ResumeCommand[2] != convID {
 		t.Fatalf("snapshot doc = %+v", doc)
 	}
 
@@ -130,7 +131,7 @@ func TestCLISnapshotAndRestoreImport(t *testing.T) {
 		t.Fatalf("imported layout = %s", afterRaw)
 	}
 	root := after.Sessions[0].Tabs[0].Root
-	if root == nil || root.SID == "" || root.AgentSession != convID {
+	if root == nil || root.SID == "" || len(root.ResumeCommand) != 3 || root.ResumeCommand[2] != convID {
 		t.Fatalf("imported pane = %+v", root)
 	}
 }
