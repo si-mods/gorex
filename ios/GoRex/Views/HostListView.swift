@@ -661,7 +661,7 @@ struct HostListView: View {
             }
             // An item of its own, for Settings to zoom out of.
             ToolbarItem(placement: .bottomBar) {
-                Button("Settings", systemImage: "gearshape") {
+                Button("Settings", systemImage: "gear") {
                     settingsSource = .settings
                     settings = true
                 }

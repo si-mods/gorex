@@ -643,7 +643,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .accessibilityIdentifier("ipad-sidebar-inbox")
 
                     Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gear")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
                             .frame(width: 40, height: Self.buttonSize)
@@ -713,7 +713,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     .accessibilityIdentifier("ipad-sidebar-inbox")
 
                     Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gear")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.primary)
                             .frame(width: Self.buttonSize, height: Self.buttonSize)

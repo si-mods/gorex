@@ -2861,7 +2861,7 @@ private struct IPadWindowMenu: View, Equatable {
             }
             if model.hasSettings, let onOpenSettings {
                 Divider()
-                Button("Settings", systemImage: "gearshape", action: onOpenSettings)
+                Button("Settings", systemImage: "gear", action: onOpenSettings)
             }
             if model.hasSessionActions {
                 Divider()
