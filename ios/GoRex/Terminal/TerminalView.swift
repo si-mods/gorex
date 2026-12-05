@@ -680,10 +680,17 @@ final class TerminalView: UIView, TerminalOutput {
                             self.lastTapRow = nil
                             switch link {
                             case .files(let candidates, let display):
+                                if display != nil, self.session.host.canDownload {
+                                    UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
+                                }
                                 self.openFileCandidates(candidates, display: display, onMiss: forwardTap)
                             case .hiddenFile(let path):
+                                if self.session.host.canDownload {
+                                    UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
+                                }
                                 self.openFile(path, hidden: true)
                             case .web(let url):
+                                UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
                                 UIApplication.shared.open(url)
                             }
                             return
@@ -738,8 +745,14 @@ final class TerminalView: UIView, TerminalOutput {
         ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
         ghostty_surface_mouse_pos(s, p.x, p.y, GHOSTTY_MODS_SUPER)
         // Read before the mouse leaves, which tells Ghostty's no link.
-        let hit = hoveredLinkURL != nil
-        if hit { click(at: p, mods: GHOSTTY_MODS_SUPER) }
+        let raw = hoveredLinkURL
+        let hit = raw != nil
+        if hit {
+            if let raw, LinkContextTarget.resolve(raw) != nil {
+                UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
+            }
+            click(at: p, mods: GHOSTTY_MODS_SUPER)
+        }
         ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
         return hit
     }
