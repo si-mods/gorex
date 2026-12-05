@@ -93,6 +93,7 @@ restore.run / BuildResumeCommand (internal/rex/restore.go)
 - `internal/rex/quote.go`, `internal/rex/restore.go`: `FormatResumeCommand`, `SanitizeDisplayCommand`, OSC 7577 integration in `BuildResumeCommand` and `restore.run`.
 - `resume.go`: OSC 7577 hint display and BiDi sanitization in `resumeBar`.
 - `internal/cli/restore_cmd.go`: include OSC 7577 fields in `gorex snapshot` output.
+- `internal/cli/sessionstart.go`, `internal/cli/resume_report.go`: SessionStart hook reporting bridge for `agy`, `claude`, and `codex` (reads stdin session/conversation UUID, resolves owning agent PID, signs with `OSC7577_TOKEN` via `rex.FormatOSC7577`, and writes to `/dev/tty` or `CONOUT$`).
 
 ## Failure modes
 

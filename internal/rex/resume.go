@@ -604,6 +604,42 @@ func pidExists(pid int) bool {
 	return p.name != "" || p.path != ""
 }
 
+// FormatOSC7577 encodes a signed OSC 7577 Revision 0.6 Program Resume escape
+// sequence for argv (and optional absolute cwd) owned by pid at time now.
+// It returns ("", false) when any argument violates the protocol rules.
+func FormatOSC7577(token string, pid int, now time.Time, argv []string, cwd string) (string, bool) {
+	if token == "" || pid <= 0 || len(argv) == 0 || argv[0] == "" || strings.HasPrefix(argv[0], "-") {
+		return "", false
+	}
+	if !isResumeCommandPath(argv[0], runtime.GOOS) {
+		return "", false
+	}
+	encoded := make([]string, len(argv))
+	for i, a := range argv {
+		if !utf8.ValidString(a) || hasControl(a) {
+			return "", false
+		}
+		encoded[i] = base64.StdEncoding.EncodeToString([]byte(a))
+	}
+	var b strings.Builder
+	b.WriteString("pid=")
+	b.WriteString(strconv.Itoa(pid))
+	b.WriteString(":time=")
+	b.WriteString(strconv.FormatInt(now.Unix(), 10))
+	b.WriteString(":argv=")
+	b.WriteString(strings.Join(encoded, ","))
+	if cwd != "" {
+		if !utf8.ValidString(cwd) || hasControl(cwd) || !isResumeAbsPath(cwd, runtime.GOOS) {
+			return "", false
+		}
+		b.WriteString(":cwd=")
+		b.WriteString(base64.StdEncoding.EncodeToString([]byte(cwd)))
+	}
+	signed := b.String()
+	sum := sha256.Sum256([]byte(signed + ":" + token))
+	return "\x1b]7577;" + signed + ":mac=" + hex.EncodeToString(sum[:]) + "\x1b\\", true
+}
+
 // processName is a process's name, as the process method names it; ""
 // when it exited before the server read it.
 func processName(pid int) string {

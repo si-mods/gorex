@@ -338,3 +338,36 @@ func TestSessionEnvStripsInheritedOSC7577Token(t *testing.T) {
 		t.Fatalf("OSC7577_TOKEN entries = %q, want [fresh-session-token]", tokens)
 	}
 }
+
+func TestFormatOSC7577RoundTrip(t *testing.T) {
+	r := newProgramResume()
+	pid := os.Getpid()
+	cwd := t.TempDir()
+	now := time.Now().Truncate(time.Second)
+	seq, ok := FormatOSC7577(r.token, pid, now, []string{"agy", "--resume", "5d454f1b-0c2e-4b8a-9f00-0123456789ab"}, cwd)
+	if !ok {
+		t.Fatal("FormatOSC7577 returned ok=false")
+	}
+	r.feed([]byte(seq))
+	got := r.chosen(pid, now)
+	if got == nil || got.PID != pid || got.Program != "agy" || got.Cwd != cwd || !got.CwdExplicit {
+		t.Fatalf("round-trip record = %+v", got)
+	}
+	if len(got.Command) != 3 || got.Command[0] != "agy" || got.Command[1] != "--resume" || got.Command[2] != "5d454f1b-0c2e-4b8a-9f00-0123456789ab" {
+		t.Fatalf("round-trip command = %q", got.Command)
+	}
+
+	// Rejects invalid inputs.
+	if _, ok := FormatOSC7577("", pid, now, []string{"agy"}, cwd); ok {
+		t.Error("empty token should fail")
+	}
+	if _, ok := FormatOSC7577(r.token, 0, now, []string{"agy"}, cwd); ok {
+		t.Error("zero pid should fail")
+	}
+	if _, ok := FormatOSC7577(r.token, pid, now, []string{"./agy"}, cwd); ok {
+		t.Error("relative argv[0] should fail")
+	}
+	if _, ok := FormatOSC7577(r.token, pid, now, []string{"agy"}, "relative/dir"); ok {
+		t.Error("relative cwd should fail")
+	}
+}
