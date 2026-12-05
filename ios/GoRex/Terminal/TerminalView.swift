@@ -132,6 +132,17 @@ final class TerminalView: UIView, TerminalOutput {
 
     /// The keyboard's height over the terminal.
     private var keys: CGFloat = 0
+    /// Set when tiled panels already shrink above an external `ComposerBar` + keyboard,
+    /// so `TerminalView` does not double-slide its grid up on keyboard notifications.
+    var suppressKeyboardSlide = false {
+        didSet {
+            guard suppressKeyboardSlide != oldValue else { return }
+            if suppressKeyboardSlide, keys != 0 {
+                keys = 0
+                slide(duration: 0)
+            }
+        }
+    }
     /// Whether the phone's key bar is hidden while Composer Mode shows its
     /// unified bar (IOS-030), without changing `band` (so no PTY resize runs).
     var keyBarHiddenForComposer = false
@@ -441,8 +452,12 @@ final class TerminalView: UIView, TerminalOutput {
         let curve = n.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
         // Measured on the host, which does not slide. Ignore floating/undocked
         // iPad keyboards so the terminal does not slide off the top of the screen.
-        let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
-        keys = KeyboardCover.dockedOverlap(end: end, screen: window.screen.bounds, convertedMinY: endInHost.minY, hostMaxY: superview.bounds.maxY)
+        if suppressKeyboardSlide {
+            keys = 0
+        } else {
+            let endInHost = window.screen.coordinateSpace.convert(end, to: superview)
+            keys = KeyboardCover.dockedOverlap(end: end, screen: window.screen.bounds, convertedMinY: endInHost.minY, hostMaxY: superview.bounds.maxY)
+        }
         bar.keyboard.setNeedsUpdateConfiguration()
         slide(duration: duration, options: UIView.AnimationOptions(rawValue: curve << 16))
     }
