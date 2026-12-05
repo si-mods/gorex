@@ -526,7 +526,8 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     func updatePlaceholder() {
         let block = terminal.flatMap { $0.session.host.blocks[$0.session.block] }
         let name = block?.title.flatMap { $0.isEmpty ? nil : $0 } ?? block?.program.flatMap { $0.isEmpty ? nil : $0 }
-        hint.text = name.map { String(format: String(localized: "Message to %@"), $0) } ?? String(localized: "Message")
+        let next = name.map { String(format: String(localized: "Message to %@"), $0) } ?? String(localized: "Message")
+        if hint.text != next { hint.text = next }
     }
 
     private func bindDictation(to target: TerminalView?) {

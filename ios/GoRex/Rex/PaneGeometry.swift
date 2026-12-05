@@ -371,3 +371,14 @@ func paneRailTrailingPadding(sideBar: Bool, rightInset: CGFloat, baseMargin: CGF
 func showsFloatingVoicePreview(hasBar: Bool, composerMode: Bool) -> Bool {
     !hasBar && !composerMode
 }
+
+/// Inputs that require refreshing hosted `Mic` / `VoiceCapsule` SwiftUI views
+/// inside `TerminalRepresentable` and `ExternalComposerRepresentable`.
+/// Tracking `terminalID` ensures hosted closures refresh when the active
+/// terminal first attaches or switches panes/tabs on iPad, even while idle.
+struct DictationHostState: Equatable {
+    let said: Dictation.Said?
+    let busy: Bool
+    let composerMode: Bool
+    let terminalID: ObjectIdentifier?
+}

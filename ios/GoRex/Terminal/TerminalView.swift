@@ -1408,12 +1408,13 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     }
 
     /// Transitions either the inline compose bar or the key bar to the voice
-    /// dictation state.
+    /// dictation state. When an external `ComposerBar` is attached, its own
+    /// host drives `setVoice(active:)` directly.
     func setVoice(active: Bool) {
         if let composer {
             composer.setVoice(active: active)
-        } else if let externalComposer {
-            externalComposer.setVoice(active: active)
+        } else if externalComposer != nil {
+            return
         } else {
             terminal.bar.setVoice(active: active)
         }

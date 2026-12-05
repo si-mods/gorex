@@ -250,4 +250,19 @@ nonisolated final class PaneSwitcherTests: XCTestCase {
         // Phone in Composer Mode: ComposerBar hosts VoiceCapsule inline.
         XCTAssertFalse(showsFloatingVoicePreview(hasBar: true, composerMode: true))
     }
+
+    @MainActor func testDictationHostStateRefreshesWhenTerminalAppearsOrSwitches() {
+        final class Token {}
+        let paneA = Token()
+        let paneB = Token()
+        // Initial mount before onAppear sets session/terminal.
+        var gate = ChangeGate(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: nil))
+        XCTAssertFalse(gate.update(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: nil)))
+        // Active terminal attaches: must refresh hosted Mic/VoiceCapsule closures.
+        XCTAssertTrue(gate.update(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: ObjectIdentifier(paneA))))
+        // Steady state on the same terminal: no redundant rootView churn.
+        XCTAssertFalse(gate.update(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: ObjectIdentifier(paneA))))
+        // Switching to another split pane or tab: must refresh closures for the new terminal.
+        XCTAssertTrue(gate.update(DictationHostState(said: nil, busy: false, composerMode: true, terminalID: ObjectIdentifier(paneB))))
+    }
 }
