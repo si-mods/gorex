@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.80.0
+
+### Features
+
+* **rex:** adopt OSC 7577 Program Resume Protocol end-to-end (Revision 0.6 compliance, layout persistence, safe shell restore, and SessionStart reporting hooks for `agy`, `claude`, and `codex`), removing legacy heuristic resume ([#1522](https://github.com/si-mods/gorex/pull/1522), [#1523](https://github.com/si-mods/gorex/pull/1523), [#1525](https://github.com/si-mods/gorex/pull/1525))
+* **teleport:** support Antigravity (`agy`) and remote-source teleport ([#1521](https://github.com/si-mods/gorex/pull/1521))
+* **cli:** auto-discover GoRex `rexapi.sock` over `ssh://` and add `gorex server status` ([#1520](https://github.com/si-mods/gorex/pull/1520))
+* **ios:** add GoRexShare Share Extension (IOS-044), BYOK cloud ASR, long-press Kitty image actions & QR pairing (IOS-046), and Composer voice draft editing (IOS-047) ([#1506](https://github.com/si-mods/gorex/pull/1506), [#1507](https://github.com/si-mods/gorex/pull/1507), [#1508](https://github.com/si-mods/gorex/pull/1508), [#1512](https://github.com/si-mods/gorex/pull/1512), [#1513](https://github.com/si-mods/gorex/pull/1513), [#1515](https://github.com/si-mods/gorex/pull/1515))
+
+### Bug Fixes
+
+* **rex,cli:** track `agy` agent sessions and document reboot recovery ([#1519](https://github.com/si-mods/gorex/pull/1519))
+* **ios:** fix iPad/Duo sidebar footer anchoring, share extension file URLs, row-sliced Kitty image capture, PhotoSaver MainActor isolation, and voice-edit sentinel ([#1509](https://github.com/si-mods/gorex/pull/1509), [#1510](https://github.com/si-mods/gorex/pull/1510), [#1511](https://github.com/si-mods/gorex/pull/1511), [#1514](https://github.com/si-mods/gorex/pull/1514), [#1516](https://github.com/si-mods/gorex/pull/1516), [#1517](https://github.com/si-mods/gorex/pull/1517))
+
 ## 0.79.0
 
 ### Features
