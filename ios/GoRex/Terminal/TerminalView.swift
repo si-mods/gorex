@@ -66,6 +66,7 @@ final class TerminalView: UIView, TerminalOutput {
     lazy var editMenu = UIEditMenuInteraction(delegate: self)
     lazy var imageMenu = UIContextMenuInteraction(delegate: self)
     var pendingImagePreview: KittyImageHit?
+    var pendingLinkPreview: (text: String, location: CGPoint)?
     var showsSelection = false
     var selectionGesture = SelectionGestureState()
     lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(hold))
@@ -189,8 +190,9 @@ final class TerminalView: UIView, TerminalOutput {
         guard bars > 0 else { return 0 }
         return (superview?.safeAreaInsets.bottom ?? 0) + bars
     }
-    /// Whether the mouse is over a link, as Ghostty last told.
-    var overLink = false
+    /// The link URL under the mouse, as Ghostty last told synchronously during
+    /// a Super-modified mouse probe (nil when none).
+    var hoveredLinkURL: String?
     /// Whether the keyboard was up as the last tap that opened a link
     /// began: a file's preview gives it back as it closes.
     var typingBeforeLink = false
@@ -620,7 +622,7 @@ final class TerminalView: UIView, TerminalOutput {
         let p = g.location(in: self)
         guard p.y >= inset else { return false }
         if g === longPress {
-            if hasKittyImage(at: p) { return false }
+            if hasKittyImage(at: p) || hasLink(at: p) { return false }
             let scrollerActive = scroller.panGestureRecognizer.state == .began || scroller.panGestureRecognizer.state == .changed
             let pinching = gestureRecognizers?.contains { $0 is UIPinchGestureRecognizer && ($0.state == .began || $0.state == .changed) } ?? false
             if scrollerActive || pinching { return false }
@@ -706,6 +708,25 @@ final class TerminalView: UIView, TerminalOutput {
         for state in [GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RELEASE] { _ = ghostty_surface_mouse_button(s, state, GHOSTTY_MOUSE_LEFT, mods) }
     }
 
+    /// Probes Ghostty for a hyperlink (OSC 8 or regex-matched URL/path) at `p`
+    /// without activating it, returning the raw link string if one is hit.
+    func linkAt(_ p: CGPoint) -> String? {
+        guard let s = surface, p.y >= inset else { return nil }
+        hoveredLinkURL = nil
+        ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
+        ghostty_surface_mouse_pos(s, p.x, p.y, GHOSTTY_MODS_SUPER)
+        let hit = hoveredLinkURL
+        ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
+        return hit
+    }
+
+    /// Fast hit-test used by `gestureRecognizerShouldBegin` so `longPress`
+    /// defers to `UIContextMenuInteraction` when touching an actionable link.
+    func hasLink(at p: CGPoint) -> Bool {
+        guard let raw = linkAt(p) else { return false }
+        return LinkContextTarget.resolve(raw) != nil
+    }
+
     /// Clicks a link at a point with Super, with which Ghostty opens links,
     /// if the mouse over it with Super finds one: a click on no link would
     /// move a prompt's cursor. Ghostty looks again only where it has not
@@ -713,11 +734,11 @@ final class TerminalView: UIView, TerminalOutput {
     /// mouse leaves the view before and after.
     private func openLink(at p: CGPoint) -> Bool {
         guard let s = surface else { return false }
-        overLink = false
+        hoveredLinkURL = nil
         ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
         ghostty_surface_mouse_pos(s, p.x, p.y, GHOSTTY_MODS_SUPER)
         // Read before the mouse leaves, which tells Ghostty's no link.
-        let hit = overLink
+        let hit = hoveredLinkURL != nil
         if hit { click(at: p, mods: GHOSTTY_MODS_SUPER) }
         ghostty_surface_mouse_pos(s, -1, -1, GHOSTTY_MODS_NONE)
         return hit

@@ -40,8 +40,88 @@ extension TerminalView: UIContextMenuInteractionDelegate {
         _ interaction: UIContextMenuInteraction,
         configurationForMenuAtLocation location: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard location.y >= inset, let hit = readKittyImage(at: location) else { return nil }
+        guard location.y >= inset else { return nil }
+        if let hit = readKittyImage(at: location) {
+            return kittyContextMenuConfiguration(hit)
+        }
+        if let raw = linkAt(location), let target = LinkContextTarget.resolve(raw) {
+            return linkContextMenuConfiguration(target, at: location)
+        }
+        return nil
+    }
+
+    private func linkContextMenuConfiguration(_ target: LinkContextTarget, at location: CGPoint) -> UIContextMenuConfiguration {
         hideSelection()
+        clearGhosttySelection()
+        pendingImagePreview = nil
+        pendingLinkPreview = (target.displayText, location)
+        let sourceRect = CGRect(x: location.x, y: location.y, width: 1, height: 1)
+        let tapRow = cell.height > 0 ? Int(((location.y - inset) / cell.height).rounded(.down)) : nil
+        return UIContextMenuConfiguration(
+            identifier: nil,
+            previewProvider: nil,
+            actionProvider: { [weak self] _ in
+                var children: [UIMenuElement] = []
+                switch target {
+                case .web(let url):
+                    children.append(
+                        UIAction(
+                            title: String(localized: "Open in Browser"),
+                            image: UIImage(systemName: "safari")
+                        ) { _ in
+                            UIApplication.shared.open(url)
+                        }
+                    )
+                    children.append(
+                        UIAction(
+                            title: String(localized: "Copy Link"),
+                            image: UIImage(systemName: "doc.on.doc")
+                        ) { _ in
+                            UIPasteboard.general.string = target.copyText
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            Toasts.shared.status(String(localized: "Copied Link"))
+                        }
+                    )
+                    children.append(
+                        UIAction(
+                            title: String(localized: "Share"),
+                            image: UIImage(systemName: "square.and.arrow.up")
+                        ) { [weak self] _ in
+                            self?.shareLink(url, from: sourceRect)
+                        }
+                    )
+                case .file(let path, let hidden):
+                    if self?.session.host.canDownload == true {
+                        children.append(
+                            UIAction(
+                                title: String(localized: "Open"),
+                                image: UIImage(systemName: "doc.text")
+                            ) { [weak self] _ in
+                                guard let self else { return }
+                                self.lastTapRow = tapRow
+                                self.openFile(path, hidden: hidden)
+                            }
+                        )
+                    }
+                    children.append(
+                        UIAction(
+                            title: String(localized: "Copy Path"),
+                            image: UIImage(systemName: "doc.on.doc")
+                        ) { _ in
+                            UIPasteboard.general.string = target.copyText
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            Toasts.shared.status(String(localized: "Copied Path"))
+                        }
+                    )
+                }
+                return UIMenu(title: target.displayText, children: children)
+            }
+        )
+    }
+
+    private func kittyContextMenuConfiguration(_ hit: KittyImageHit) -> UIContextMenuConfiguration {
+        hideSelection()
+        pendingLinkPreview = nil
         pendingImagePreview = hit
         let image = hit.image
         let cgImage = hit.cgImage
@@ -126,14 +206,14 @@ extension TerminalView: UIContextMenuInteractionDelegate {
         _ interaction: UIContextMenuInteraction,
         previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
     ) -> UITargetedPreview? {
-        kittyTargetedPreview()
+        kittyTargetedPreview() ?? linkTargetedPreview()
     }
 
     func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction,
         previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
     ) -> UITargetedPreview? {
-        kittyTargetedPreview()
+        kittyTargetedPreview() ?? linkTargetedPreview()
     }
 
     func contextMenuInteraction(
@@ -144,10 +224,50 @@ extension TerminalView: UIContextMenuInteractionDelegate {
         if let animator {
             animator.addCompletion { [weak self] in
                 self?.pendingImagePreview = nil
+                self?.pendingLinkPreview = nil
             }
         } else {
             pendingImagePreview = nil
+            pendingLinkPreview = nil
         }
+    }
+
+    private func linkTargetedPreview() -> UITargetedPreview? {
+        guard let link = pendingLinkPreview else { return nil }
+        let maxW = max(120, min(bounds.width - 32, 320))
+        let padX: CGFloat = 12
+        let padY: CGFloat = 8
+        let label = UILabel()
+        label.text = link.text
+        label.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
+        label.textColor = .label
+        label.numberOfLines = 2
+        label.lineBreakMode = .byTruncatingMiddle
+        let textSize = label.sizeThatFits(CGSize(width: maxW - padX * 2, height: 44))
+        let pill = UIView(frame: CGRect(origin: .zero, size: CGSize(
+            width: ceil(textSize.width) + padX * 2,
+            height: ceil(textSize.height) + padY * 2
+        )))
+        pill.backgroundColor = .secondarySystemBackground
+        pill.layer.cornerRadius = 12
+        pill.layer.cornerCurve = .continuous
+        label.frame = CGRect(x: padX, y: padY, width: ceil(textSize.width), height: ceil(textSize.height))
+        pill.addSubview(label)
+
+        let params = UIPreviewParameters()
+        params.backgroundColor = .clear
+        params.visiblePath = UIBezierPath(roundedRect: pill.bounds, cornerRadius: 12)
+        let target = UIPreviewTarget(container: self, center: link.location)
+        return UITargetedPreview(view: pill, parameters: params, target: target)
+    }
+
+    private func shareLink(_ url: URL, from rect: CGRect) {
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = self
+            pop.sourceRect = rect.isEmpty ? CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1) : rect
+        }
+        PairingPresenter.presentViewController(vc)
     }
 
     private func kittyTargetedPreview() -> UITargetedPreview? {
