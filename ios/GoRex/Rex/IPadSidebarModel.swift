@@ -599,9 +599,14 @@ enum IPadPaneTile {
 
 /// Pure horizontal column-strip geometry, scroll clamping, rubber-banding,
 /// snap targeting, and auto-reveal for iPad windows with 3+ horizontal columns
-/// (docs/IOS-050-ipad-scrollable-columns.md).
+/// (docs/IOS-051-ipad-scrollable-columns.md).
 enum IPadColumnStrip {
     static let visibleColumnCount = 2
+    /// Symmetrical edge-peek margin reserved per side when 3+ columns are
+    /// present: shows `2 * edgePeek` (20 pt) of the next/previous card at the
+    /// ends and `edgePeek` (10 pt) on both sides at middle positions, while
+    /// keeping `columnWidth` constant across all scroll offsets (zero PTY resize).
+    static let edgePeek: CGFloat = 10
     static let flickVelocityThreshold: CGFloat = 450
     static let projectionSeconds: CGFloat = 0.18
     static let rubberBandFactor: CGFloat = 0.35
@@ -685,15 +690,16 @@ enum IPadColumnStrip {
         return heldBlocks(in: split.before, held: held) + heldBlocks(in: split.after, held: held)
     }
 
-    /// Exact width of one column in the strip — matches one half of a 2-column
-    /// 50/50 split from `IPadPaneTile.frame`.
+    /// Constant width of one column in the 3+ column scrollable strip,
+    /// reserving `edgePeek` per side so off-screen neighbors always peek into
+    /// view without ever resizing terminals while scrolling.
     static func columnWidth(
         in canvasSize: CGSize,
         trailingInset: CGFloat = 0,
         padding: CGFloat = IPadPaneTile.outerPadding,
         gap: CGFloat = IPadPaneTile.gutter
     ) -> CGFloat {
-        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding)
+        let usableW = max(0, canvasSize.width - trailingInset - 2 * padding - 2 * edgePeek)
         return max(1, (usableW - gap) / CGFloat(visibleColumnCount))
     }
 
@@ -707,7 +713,33 @@ enum IPadColumnStrip {
         columnWidth(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap) + gap
     }
 
-    /// Maximum horizontal scroll offset so the last two columns fill the viewport.
+    /// Snapped horizontal scroll offset for `leadingColumn` in `0 ... max(0, columnCount - 2)`:
+    /// - `leading == 0`: left edge flush at `padding`, right off-screen column peeks `2 * edgePeek`.
+    /// - middle (`0 < leading < maxIdx`): both off-screen neighbors peek `edgePeek` symmetrically.
+    /// - `leading == maxIdx` (`maxIdx > 0`): right edge flush at `padding`, left off-screen column peeks `2 * edgePeek`.
+    static func snappedOffset(
+        for leadingColumn: Int,
+        columnCount: Int,
+        in canvasSize: CGSize,
+        trailingInset: CGFloat = 0,
+        padding: CGFloat = IPadPaneTile.outerPadding,
+        gap: CGFloat = IPadPaneTile.gutter
+    ) -> CGFloat {
+        let maxIdx = max(0, columnCount - visibleColumnCount)
+        guard maxIdx > 0 else { return 0 }
+        let clamped = min(max(leadingColumn, 0), maxIdx)
+        let stride = columnStride(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap)
+        if clamped == 0 {
+            return 0
+        }
+        if clamped == maxIdx {
+            return max(0, CGFloat(maxIdx) * stride - 2 * edgePeek)
+        }
+        return max(0, CGFloat(clamped) * stride - edgePeek)
+    }
+
+    /// Maximum horizontal scroll offset so the last two columns sit flush at the trailing edge
+    /// while the preceding column peeks `2 * edgePeek` on the left.
     static func maxScrollOffset(
         columnCount: Int,
         in canvasSize: CGSize,
@@ -715,8 +747,14 @@ enum IPadColumnStrip {
         padding: CGFloat = IPadPaneTile.outerPadding,
         gap: CGFloat = IPadPaneTile.gutter
     ) -> CGFloat {
-        CGFloat(max(0, columnCount - visibleColumnCount))
-            * columnStride(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap)
+        snappedOffset(
+            for: max(0, columnCount - visibleColumnCount),
+            columnCount: columnCount,
+            in: canvasSize,
+            trailingInset: trailingInset,
+            padding: padding,
+            gap: gap
+        )
     }
 
     /// Clamps a leading column index to `0 ... max(0, columnCount - 2)`.
@@ -755,9 +793,15 @@ enum IPadColumnStrip {
         padding: CGFloat = IPadPaneTile.outerPadding,
         gap: CGFloat = IPadPaneTile.gutter
     ) -> CGFloat {
-        let stride = columnStride(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap)
         let maxX = maxScrollOffset(columnCount: columnCount, in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap)
-        let base = CGFloat(clampedLeading(leadingColumn, columnCount: columnCount)) * stride
+        let base = snappedOffset(
+            for: leadingColumn,
+            columnCount: columnCount,
+            in: canvasSize,
+            trailingInset: trailingInset,
+            padding: padding,
+            gap: gap
+        )
         let raw = base - dragTranslationX
         let limit = max(1, columnWidth(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap) * rubberBandFactor)
         if raw < 0 {
@@ -784,10 +828,24 @@ enum IPadColumnStrip {
     ) -> Int {
         let maxIdx = max(0, columnCount - visibleColumnCount)
         guard maxIdx > 0 else { return 0 }
-        let stride = columnStride(in: canvasSize, trailingInset: trailingInset, padding: padding, gap: gap)
-        guard stride > 0 else { return 0 }
         let projected = currentOffset - velocityX * projectionSeconds
-        var target = Int(round(projected / stride))
+        var target = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for idx in 0...maxIdx {
+            let snapX = snappedOffset(
+                for: idx,
+                columnCount: columnCount,
+                in: canvasSize,
+                trailingInset: trailingInset,
+                padding: padding,
+                gap: gap
+            )
+            let dist = abs(snapX - projected)
+            if dist < bestDist {
+                bestDist = dist
+                target = idx
+            }
+        }
         if velocityX < -flickVelocityThreshold {
             target = max(target, startLeading + 1)
         } else if velocityX > flickVelocityThreshold {

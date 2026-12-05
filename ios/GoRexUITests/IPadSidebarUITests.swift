@@ -678,10 +678,11 @@ final class IPadSidebarUITests: XCTestCase {
         let logsPane = app.descendants(matching: .any)["ipad-tiled-pane-b-logs"]
         XCTAssertTrue(claudePane.waitForExistence(timeout: 10))
         XCTAssertTrue(logsPane.waitForExistence(timeout: 10))
-        // Demo mode's 2-column split uses a 55/45 ratio, so the exact equalized
-        // two-up column width is the mean of the two columns.
+        // Demo mode's 2-column split uses a 55/45 ratio, so the equalized
+        // two-up width is their mean; the 3+ column strip reserves 10 pt per side for peek edges.
         let twoUpWidth = (claudePane.frame.width + logsPane.frame.width) / 2
-        XCTAssertGreaterThan(twoUpWidth, 250)
+        let expectedStripWidth = twoUpWidth - 10
+        XCTAssertGreaterThan(expectedStripWidth, 240)
 
         // Split Right on b-claude -> 3 columns: [b-claude, newPane1, b-logs/b-gpu].
         let claudeMenu = app.buttons["ipad-pane-menu-b-claude"]
@@ -696,22 +697,27 @@ final class IPadSidebarUITests: XCTestCase {
         let fourPanes = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 4"), object: tiledPanes)
         XCTAssertEqual(XCTWaiter.wait(for: [fourPanes], timeout: 5), .completed, "Expected 4 tiled panes after Split Right")
 
-        // Column 0 must keep the exact two-up width (not squeezed to 1/3).
-        XCTAssertEqual(claudePane.frame.width, twoUpWidth, accuracy: 2.0, "Column 0 must keep two-up width in 3-column strip")
+        // Column 0 must keep the constant strip column width (not squeezed to 1/3).
+        XCTAssertEqual(claudePane.frame.width, expectedStripWidth, accuracy: 2.0, "Column 0 must keep strip column width in 3-column strip")
 
-        // Find the newly added pane and verify it also has the exact two-up width.
+        // Find the newly added pane and verify it also has the constant strip column width.
         let newPane = tiledPanes.allElementsBoundByIndex.first { el in
             let id = el.identifier
             return id != "ipad-tiled-pane-b-claude" && id != "ipad-tiled-pane-b-logs" && id != "ipad-tiled-pane-b-gpu"
         }
         let createdPane = try XCTUnwrap(newPane, "Expected newly split pane in 3-column strip")
         XCTAssertTrue(createdPane.waitForExistence(timeout: 5))
-        XCTAssertEqual(createdPane.frame.width, twoUpWidth, accuracy: 2.0, "New column must match two-up width")
+        XCTAssertEqual(createdPane.frame.width, expectedStripWidth, accuracy: 2.0, "New column must match strip column width")
+
+        // Off-screen Column 2 (b-logs) must peek cleanly from the trailing edge of the viewport.
+        let windowFrame = app.windows.firstMatch.frame
+        XCTAssertLessThan(logsPane.frame.minX, windowFrame.maxX, "Column 2 should peek into the trailing edge of the viewport")
 
         let shot3 = attachAndSave("ipad-scrollable-columns-3col")
         assertSafeAreaNotClipped(in: shot3)
 
-        // Split Right again on the newly created pane -> 4 columns; strip auto-reveals newest column.
+        // Split Right again on the newly created pane -> 4 columns; strip auto-reveals newest column
+        // at middle leading == 1 so both off-screen neighbors peek symmetrically.
         let newBlockID = createdPane.identifier.replacingOccurrences(of: "ipad-tiled-pane-", with: "")
         let newPaneMenu = app.buttons["ipad-pane-menu-\(newBlockID)"]
         XCTAssertTrue(newPaneMenu.waitForExistence(timeout: 5))
@@ -727,7 +733,9 @@ final class IPadSidebarUITests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [scrolledLeft], timeout: 5), .completed, "Auto-reveal should scroll column 0 offscreen to the left when column 2 is focused")
 
-        XCTAssertEqual(createdPane.frame.width, twoUpWidth, accuracy: 2.0, "Column width must stay two-up at 4 columns")
+        XCTAssertEqual(createdPane.frame.width, expectedStripWidth, accuracy: 2.0, "Column width must stay constant at 4 columns")
+        XCTAssertGreaterThan(claudePane.frame.maxX, 0, "Column 0 should peek into the leading edge at middle scroll position")
+        XCTAssertLessThan(logsPane.frame.minX, windowFrame.maxX, "Column 3 should peek into the trailing edge at middle scroll position")
 
         let shot4 = attachAndSave("ipad-scrollable-columns-4col")
         assertSafeAreaNotClipped(in: shot4)
