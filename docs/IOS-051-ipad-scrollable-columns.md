@@ -1,16 +1,16 @@
 ---
-name: IOS-050
+name: IOS-051
 description: "Scrollable horizontal column strip for iPad multi-pane windows with 3 or more columns, plus equalized horizontal split ratios on the server and desktop. Use when changing iPad multi-pane tiling, column scrolling, or horizontal split ratio defaults."
 metadata:
   created: "2026-12-05"
-  updated: "2026-12-05"
+  updated: "2026-12-06"
 ---
 
-# IOS-050: iPad scrollable column strip
+# IOS-051: iPad scrollable column strip
 
 Status: accepted.
 
-This doc extends [`IOS-041`](IOS-041-ipad-multiplexer.md) so regular-width iPad windows with three or more horizontal columns keep each column at the two-up half-screen width and scroll horizontally with snap-to-column alignment, while keeping server and desktop splits evenly balanced when users split right repeatedly.
+This doc extends [`IOS-041`](IOS-041-ipad-multiplexer.md) so regular-width iPad and unfolded iPhone Duo windows with three or more horizontal columns keep each column at a constant two-up width with persistent peeking edges of off-screen columns, scroll horizontally with snap-to-column alignment, and keep server and desktop splits evenly balanced when users split right repeatedly.
 
 ## Problem
 
@@ -18,7 +18,7 @@ On iPad, [`IOS-041`](IOS-041-ipad-multiplexer.md) fits every pane of a window in
 
 ## Goal
 
-- Keep each top-level horizontal column at the exact two-up width `(usableW - gutter) / 2` on regular-width iPad canvases whenever a window has 3 or more top-level horizontal columns.
+- Keep each top-level horizontal column at a constant two-up width with persistent peeking edges (`edgePeek = 10 pt`, showing `20 pt` at either end or `10 pt` on both sides in the middle) on regular-width iPad and unfolded iPhone Duo canvases whenever a window has 3 or more top-level horizontal columns.
 - Preserve vertical splits inside each column so every column scrolls horizontally as a unit while internal vertical splits keep their ratios and draggable gutters.
 - Scroll the column strip horizontally with a two-finger drag (and trackpad horizontal scroll on iPadOS) that snaps cleanly to column boundaries on release, and auto-reveal the target column on `Split Right`, focus changes, or `⌘[` / `⌘]`.
 - Equalize contiguous horizontal split chains automatically on `pane.split` (and desktop `splitWith`) when the chain was already equalized, without disturbing custom user-resized dividers or explicit API ratios.
@@ -32,21 +32,22 @@ On iPad, [`IOS-041`](IOS-041-ipad-multiplexer.md) fits every pane of a window in
 ## Design
 
 ```text
-  viewport (2 columns visible)
-  +-------------------+ +-------------------+
-  | Col 0             | | Col 1 (top)       |   Col 2 (offscreen right)
-  |                   | +-------------------+   +-------------------+
-  |                   | | Col 1 (bottom)    |   | Col 2             |
-  +-------------------+ +-------------------+   +-------------------+
-        <==== two-finger horizontal drag (snaps to Col 0..N-2) ====>
+  viewport (2 columns visible + peeking edge of off-screen column)
+  +------------------+ +------------------+ +
+  | Col 0            | | Col 1 (top)      | | Col 2 peeks 20 pt on right
+  |                  | +------------------+ | (or 10 pt on both sides in middle)
+  |                  | | Col 1 (bottom)   | |
+  +------------------+ +------------------+ +
+        <==== two-finger drag or tap peek edge (snaps to Col 0..N-2) ====>
 ```
 
-### Keep 1- and 2-column layouts unchanged; activate the strip at 3+ columns
+### Keep 1- and 2-column layouts unchanged; activate the strip with persistent peek edges at 3+ columns
 
 - Extract top-level horizontal columns from `PaneLayout` by walking contiguous `direction == "horizontal"` splits from left to right (`IPadColumnStrip.columns`). Any leaf or `vertical` split node is one column.
 - When `columns.count <= 2`, render with the existing `IPadPaneTile.frame` fit-to-canvas layout and keep horizontal split gutters draggable.
-- When `columns.count >= 3` and the window is tiled (`isIPadTiled && canTileSimultaneously && zoomedPane == nil`), set every column's width to `columnWidth = (usableW - gutter) / 2` and stride to `columnStride = columnWidth + gutter`.
-- Position column `i` at `x = outerPadding + i * columnStride - scrollOffsetX`. At any snapped integer index `k` (`0 ... N - 2`), columns `k` and `k + 1` land on the exact pixel frames of a 2-column 50/50 split.
+- When `columns.count >= 3` and the window is tiled (`isIPadTiled && canTileSimultaneously && zoomedPane == nil`), reserve `edgePeek = 10 pt` per side (`columnWidth = (canvasWidth - trailingInset - 2 * (edgePeek + gutter) - gutter) / 2`, `columnStride = columnWidth + gutter`).
+- Because `columnWidth` is constant across all scroll positions (`0 ... N - 2`), scrolling never resizes any terminal PTY: at `leading == 0` the left edge sits flush at `outerPadding` while the next column peeks `20 pt` on the right; at middle indices (`0 < leading < N - 2`) both off-screen neighbors peek `10 pt` symmetrically; at `leading == N - 2` the right edge sits flush while the previous column peeks `20 pt` on the left.
+- Tapping a peeking off-screen card calls `focusTiledPane` and smoothly scrolls that column into full view, giving users both immediate spatial awareness and one-tap navigation without extra chrome.
 - Render panes inside each column using that column's local `[0, 1] x [0, 1]` subtree coordinates, keeping vertical split ratios and draggable vertical gutters working inside scrolled columns. Hide top-level horizontal gutters while the strip owns column widths.
 - Clip only the inner tiled cards container (never the root `TerminalScreen` shell) so off-screen columns do not bleed over the sidebar while full-bleed `CanvasAmbienceBackground` and safe-area regions stay intact.
 

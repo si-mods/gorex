@@ -693,55 +693,44 @@ nonisolated final class IPadSidebarTests: XCTestCase {
     @MainActor func testColumnStripMatchesTwoUpFramesExactly() {
         let canvas = CGSize(width: 1024, height: 768)
         let topInset: CGFloat = 78
+        let full = CGRect(x: 0, y: 0, width: 1, height: 1)
 
-        // Compare column 0 and column 1 at scrollOffsetX == 0 against a 2-column 50/50 IPadPaneTile split.
+        // Strip column width reserves `edgePeek` per side and stays constant across every scroll index.
         let twoUpLeft = IPadPaneTile.frame(for: CGRect(x: 0, y: 0, width: 0.5, height: 1), in: canvas, topInset: topInset)
-        let twoUpRight = IPadPaneTile.frame(for: CGRect(x: 0.5, y: 0, width: 0.5, height: 1), in: canvas, topInset: topInset)
+        let expectedColW = twoUpLeft.width - IPadColumnStrip.edgePeek
+        XCTAssertEqual(IPadColumnStrip.columnWidth(in: canvas), expectedColW, accuracy: 0.01)
 
-        let strip0 = IPadColumnStrip.paneFrame(
-            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
-            columnIndex: 0,
-            scrollOffsetX: 0,
-            in: canvas,
-            topInset: topInset
-        )
-        let strip1 = IPadColumnStrip.paneFrame(
-            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
-            columnIndex: 1,
-            scrollOffsetX: 0,
-            in: canvas,
-            topInset: topInset
-        )
-        XCTAssertEqual(strip0.minX, twoUpLeft.minX, accuracy: 0.01)
-        XCTAssertEqual(strip0.width, twoUpLeft.width, accuracy: 0.01)
-        XCTAssertEqual(strip1.minX, twoUpRight.minX, accuracy: 0.01)
-        XCTAssertEqual(strip1.width, twoUpRight.width, accuracy: 0.01)
+        // At leading == 0 (4 columns): left edge flush at outerPadding, Col 2 peeks 2*edgePeek on right.
+        let off0 = IPadColumnStrip.snappedOffset(for: 0, columnCount: 4, in: canvas)
+        XCTAssertEqual(off0, 0, accuracy: 0.01)
+        let col0At0 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 0, scrollOffsetX: off0, in: canvas, topInset: topInset)
+        let col2At0 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 2, scrollOffsetX: off0, in: canvas, topInset: topInset)
+        XCTAssertEqual(col0At0.minX, IPadPaneTile.outerPadding, accuracy: 0.01)
+        XCTAssertEqual(col0At0.width, expectedColW, accuracy: 0.01)
+        XCTAssertEqual(canvas.width - col2At0.minX, 2 * IPadColumnStrip.edgePeek, accuracy: 0.01)
 
-        // When scrolled to leadingColumn = 1, columns 1 and 2 land on those exact same frames.
-        let stride = IPadColumnStrip.columnStride(in: canvas)
-        let scrolled1 = IPadColumnStrip.paneFrame(
-            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
-            columnIndex: 1,
-            scrollOffsetX: stride,
-            in: canvas,
-            topInset: topInset
-        )
-        let scrolled2 = IPadColumnStrip.paneFrame(
-            localRect: CGRect(x: 0, y: 0, width: 1, height: 1),
-            columnIndex: 2,
-            scrollOffsetX: stride,
-            in: canvas,
-            topInset: topInset
-        )
-        XCTAssertEqual(scrolled1.minX, twoUpLeft.minX, accuracy: 0.01)
-        XCTAssertEqual(scrolled2.minX, twoUpRight.minX, accuracy: 0.01)
+        // At middle leading == 1 (4 columns): Col 0 peeks edgePeek on left and Col 3 peeks edgePeek on right.
+        let off1 = IPadColumnStrip.snappedOffset(for: 1, columnCount: 4, in: canvas)
+        let col0At1 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 0, scrollOffsetX: off1, in: canvas, topInset: topInset)
+        let col1At1 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 1, scrollOffsetX: off1, in: canvas, topInset: topInset)
+        let col3At1 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 3, scrollOffsetX: off1, in: canvas, topInset: topInset)
+        XCTAssertEqual(col0At1.maxX, IPadColumnStrip.edgePeek, accuracy: 0.01)
+        XCTAssertEqual(col1At1.width, expectedColW, accuracy: 0.01)
+        XCTAssertEqual(canvas.width - col3At1.minX, IPadColumnStrip.edgePeek, accuracy: 0.01)
+
+        // At last leading == 2 (4 columns): Col 1 peeks 2*edgePeek on left, Col 3 sits flush at trailing edge.
+        let off2 = IPadColumnStrip.snappedOffset(for: 2, columnCount: 4, in: canvas)
+        let col1At2 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 1, scrollOffsetX: off2, in: canvas, topInset: topInset)
+        let col3At2 = IPadColumnStrip.paneFrame(localRect: full, columnIndex: 3, scrollOffsetX: off2, in: canvas, topInset: topInset)
+        XCTAssertEqual(col1At2.maxX, 2 * IPadColumnStrip.edgePeek, accuracy: 0.01)
+        XCTAssertEqual(col3At2.maxX, canvas.width - IPadPaneTile.outerPadding, accuracy: 0.01)
     }
 
     @MainActor func testColumnStripScrollSnapRubberBandAndReveal() {
         let canvas = CGSize(width: 1024, height: 768)
         let stride = IPadColumnStrip.columnStride(in: canvas)
         let maxX = IPadColumnStrip.maxScrollOffset(columnCount: 4, in: canvas)
-        XCTAssertEqual(maxX, stride * 2, accuracy: 0.01)
+        XCTAssertEqual(maxX, stride * 2 - 2 * IPadColumnStrip.edgePeek, accuracy: 0.01)
 
         // Rubber-band past leading edge stays negative and bounded.
         let overLeft = IPadColumnStrip.interactiveOffset(leadingColumn: 0, dragTranslationX: 300, columnCount: 4, in: canvas)
