@@ -49,6 +49,9 @@ func sessionStartCmd(args []string, out io.Writer) (int, bool) {
 	if fs.Parse(args) != nil {
 		return ExitOK, true
 	}
+	// Report OSC 7577 resume state whenever OSC7577_TOKEN is present, even
+	// outside GoRex (e.g., inside Rex or Herdr).
+	maybeReportAgentResume(*agent)
 	sid := contextValue(envSession())
 	if sid == "" {
 		return ExitOK, true
