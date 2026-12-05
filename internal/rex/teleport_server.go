@@ -218,6 +218,12 @@ func (s *Server) packConversation(add func(name, path string) error, in SessionI
 	if strings.EqualFold(in.Program, "omp") {
 		return s.packOmp(add, in)
 	}
+	if strings.EqualFold(in.Program, "pi") {
+		return s.packPi(add, in)
+	}
+	if strings.EqualFold(in.Program, "codex") {
+		return s.packCodex(add, in)
+	}
 	if strings.EqualFold(in.Program, "agy") {
 		return s.packAgy(add, in)
 	}
@@ -675,10 +681,97 @@ var teleportAgents = map[string]*teleportAgent{
 		shared: func(string) [2]string { return [2]string{"blobs", "blobs"} },
 		resume: ompResume,
 	},
+	"pi": {
+		dataDir: (*Server).piDataDir,
+		files:   func(id string) string { return filepath.Join("sessions", "*", "*_"+id+".jsonl") },
+		project: func(dir, _ string) string { return filepath.Join("sessions", piSlug(dir)) },
+		idField: "id",
+		turns:   []string{"message", "custom_message", "branch_summary", "compaction"},
+		resume:  PiResume,
+	},
+	"codex": {
+		dataDir: (*Server).codexDataDir,
+		resume:  CodexResume,
+	},
 	"agy": {
 		dataDir: (*Server).agyDataDir,
 		resume:  AgyResume,
 	},
+}
+
+// packPi adds pi's conversation of in under pi/: the session JSONL file
+// and optional sibling directory of the same stem.
+func (s *Server) packPi(add func(name, path string) error, in SessionInfo) error {
+	file := in.agentFile
+	if file == "" {
+		config := in.AgentConfigDir
+		if config == "" {
+			var err error
+			if config, err = s.piDataDir(); err != nil {
+				return err
+			}
+		}
+		found, _ := filepath.Glob(filepath.Join(config, "sessions", "*", "*_"+in.AgentSession+".jsonl"))
+		if len(found) == 0 {
+			return errors.New("pi's conversation file is not found")
+		}
+		file = found[0]
+	}
+	name := filepath.Base(file)
+	if ompID(name) != in.AgentSession {
+		return errors.New("pi's conversation file is not its session's")
+	}
+	if err := add("pi/"+name, file); err != nil {
+		return err
+	}
+	dir := strings.TrimSuffix(file, ".jsonl")
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == dir && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(rel)
+		if !localName(slash) {
+			return nil
+		}
+		return add("pi/"+strings.TrimSuffix(name, ".jsonl")+"/"+slash, path)
+	})
+}
+
+// packCodex adds Codex's rollout JSONL file under codex/<YYYY>/<MM>/<DD>/rollout-...-<id>.jsonl.
+func (s *Server) packCodex(add func(name, path string) error, in SessionInfo) error {
+	config := in.AgentConfigDir
+	if config == "" {
+		var err error
+		if config, err = s.codexDataDir(); err != nil {
+			return err
+		}
+	}
+	sessions := filepath.Join(config, "sessions")
+	file := in.agentFile
+	if file == "" {
+		file = findCodexRollout(sessions, in.AgentSession)
+	}
+	if file == "" {
+		return errors.New("Codex's conversation file is not found")
+	}
+	if codexID(filepath.Base(file)) != in.AgentSession {
+		return errors.New("Codex's conversation file is not its session's")
+	}
+	rel, err := filepath.Rel(sessions, file)
+	if err != nil || !localName(filepath.ToSlash(rel)) {
+		rel = filepath.Base(file)
+	}
+	return add("codex/"+filepath.ToSlash(rel), file)
 }
 
 // agyDataDir is Antigravity's data dir on this machine.
@@ -861,6 +954,18 @@ func packageName(name, program, id string) bool {
 		}
 		return ok && ompID(stem+".jsonl") == id && localName(sub)
 	}
+	if program == "pi" {
+		rest, ok := strings.CutPrefix(name, "pi/")
+		stem, sub, _ := strings.Cut(rest, "/")
+		if sub == "" {
+			return ok && ompID(rest) == id
+		}
+		return ok && ompID(stem+".jsonl") == id && localName(sub)
+	}
+	if program == "codex" {
+		rest, ok := strings.CutPrefix(name, "codex/")
+		return ok && localName(rest) && codexID(filepath.Base(rest)) == id
+	}
 	if program == "agy" {
 		if name == "agy/"+id+".db" || name == "agy/"+id+".db-wal" || name == "agy/annotations/"+id+".pbtxt" {
 			return true
@@ -897,6 +1002,9 @@ func placeConversation(from, config string, m *TeleportManifest, tree, dir, home
 	}
 	if m.Program == "agy" {
 		return placeAgyConversation(from, config, m.Session)
+	}
+	if m.Program == "codex" {
+		return placeCodexConversation(from, config, m, tree)
 	}
 	// The conversation's file, as the agent names it.
 	found, _ := filepath.Glob(filepath.Join(from, "*.jsonl"))
@@ -947,11 +1055,13 @@ func placeConversation(from, config string, m *TeleportManifest, tree, dir, home
 			}
 		}
 	}
-	shared := agent.shared(m.Session)
-	added, err := placeHistory(filepath.Join(from, filepath.FromSlash(shared[0])), filepath.Join(config, filepath.FromSlash(shared[1])))
-	undo = append(undo, added...)
-	if err != nil {
-		return undo, done, err
+	if agent.shared != nil {
+		shared := agent.shared(m.Session)
+		added, err := placeHistory(filepath.Join(from, filepath.FromSlash(shared[0])), filepath.Join(config, filepath.FromSlash(shared[1])))
+		undo = append(undo, added...)
+		if err != nil {
+			return undo, done, err
+		}
 	}
 	project := filepath.Join(config, agent.project(dir, home))
 	if err := os.MkdirAll(project, 0o700); err != nil {
@@ -1008,6 +1118,107 @@ func placeConversation(from, config string, m *TeleportManifest, tree, dir, home
 		}
 		return write(path, filepath.Join(project, rel))
 	})
+	return undo, done, err
+}
+
+// placeCodexConversation writes Codex's rollout JSONL unpacked under from
+// into config ($CODEX_HOME or ~/.codex), preserving its relative path under
+// sessions/ and rewriting session_meta.payload.cwd from m.Root to tree.
+func placeCodexConversation(from, config string, m *TeleportManifest, tree string) (undo []func(), done func(), err error) {
+	done = func() {}
+	var found []string
+	filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if codexID(d.Name()) == m.Session {
+			found = append(found, path)
+		}
+		return nil
+	})
+	if len(found) != 1 {
+		return nil, done, errors.New("no conversation in the package")
+	}
+	srcFile := found[0]
+	rel, err := filepath.Rel(from, srcFile)
+	if err != nil {
+		return nil, done, err
+	}
+	sessionsDir := filepath.Join(config, "sessions")
+	var old []string
+	filepath.WalkDir(sessionsDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if codexID(d.Name()) == m.Session {
+			old = append(old, path)
+		}
+		return nil
+	})
+	if len(old) > 0 {
+		incoming, err := codexTurnKeys(srcFile)
+		if err != nil {
+			return nil, done, err
+		}
+		for _, path := range old {
+			here, err := codexTurnKeys(path)
+			if err != nil {
+				return nil, done, err
+			}
+			if len(here) == 0 {
+				a, err1 := os.ReadFile(path)
+				b, err2 := os.ReadFile(srcFile)
+				if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
+					return nil, done, errDiverged
+				}
+				continue
+			}
+			for k := range here {
+				if !incoming[k] {
+					return nil, done, errDiverged
+				}
+			}
+		}
+		backup, err := os.MkdirTemp(config, ".teleport-backup-")
+		if err != nil {
+			return nil, done, err
+		}
+		undo = append(undo, func() { os.RemoveAll(backup) })
+		done = func() { os.RemoveAll(backup) }
+		for i, src := range old {
+			dst := filepath.Join(backup, fmt.Sprint(i), filepath.Base(src))
+			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+				return undo, done, err
+			}
+			if err := os.Rename(src, dst); err != nil {
+				return undo, done, err
+			}
+			undo = append(undo, func() { os.Rename(dst, src) })
+		}
+	}
+	dstFile := filepath.Join(sessionsDir, rel)
+	if err := os.MkdirAll(filepath.Dir(dstFile), 0o700); err != nil {
+		return undo, done, err
+	}
+	b, err := os.ReadFile(srcFile)
+	if err != nil {
+		return undo, done, err
+	}
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	for i, line := range lines {
+		body := bytes.TrimRight(line, "\r\n")
+		lines[i] = append(rewriteCodexCwd(body, m.Root, tree), line[len(body):]...)
+	}
+	b = bytes.Join(lines, nil)
+	f, err := os.OpenFile(dstFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return undo, done, err
+	}
+	undo = append(undo, func() { os.Remove(dstFile) })
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	return undo, done, err
 }
 

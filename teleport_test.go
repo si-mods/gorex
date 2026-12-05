@@ -142,7 +142,7 @@ func TestTeleportBlocked(t *testing.T) {
 	}
 	tt.CloseMenu()
 	p.info.Idle, p.info.Program = false, "vim"
-	if why := teleportBlocked(p); why != "vim is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport" {
+	if why := teleportBlocked(p); why != "vim is running: only a shell at its prompt, Claude Code, omp, pi, Codex or Antigravity can teleport" {
 		t.Errorf("blocked %q", why)
 	}
 	p.info = rex.SessionInfo{Program: "claude", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", Status: &rex.ProgramStatus{State: "working"}}
@@ -165,8 +165,16 @@ func TestTeleportBlocked(t *testing.T) {
 	p.host = nil
 	a.hosts = []*hostConn{oldHost}
 	p.info = rex.SessionInfo{Program: "agy", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", LastOutput: time.Now().Add(-time.Minute)}
-	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take Antigravity" {
+	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take agy" {
 		t.Errorf("agy target without capability why = %v", why)
+	}
+	p.info = rex.SessionInfo{Program: "codex", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", LastOutput: time.Now().Add(-time.Minute)}
+	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take codex" {
+		t.Errorf("codex target without capability why = %v", why)
+	}
+	p.info = rex.SessionInfo{Program: "pi", AgentSession: "5d454f1b-0c2e-4b8a-9f00-0123456789ab", LastOutput: time.Now().Add(-time.Minute)}
+	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take pi" {
+		t.Errorf("pi target without capability why = %v", why)
 	}
 	a.hosts = nil
 }

@@ -21,9 +21,9 @@ type teleportRun struct {
 }
 
 // teleportBlocked says why pane p cannot teleport now, "" when it can:
-// a shell at its prompt, or Claude Code, omp or Antigravity waiting for
-// the user (docs/DSK-003-teleport.md). A remote pane's host must be
-// connected and support remote packing (CapabilityTeleportPack).
+// a shell at its prompt, or Claude Code, omp, pi, Codex or Antigravity
+// waiting for the user (docs/DSK-003-teleport.md). A remote pane's host
+// must be connected and support remote packing (CapabilityTeleportPack).
 func teleportBlocked(p *Pane) string {
 	switch {
 	case p.teleport != nil:
@@ -46,11 +46,28 @@ func teleportBlocked(p *Pane) string {
 	return ""
 }
 
+// teleportAgentCap returns the target capability required for pane p's
+// running coding agent, or "" when base CapabilityTeleport suffices.
+func teleportAgentCap(p *Pane) string {
+	if p.info.Idle {
+		return ""
+	}
+	switch strings.ToLower(p.info.Program) {
+	case "agy":
+		return rex.CapabilityTeleportAgy
+	case "pi":
+		return rex.CapabilityTeleportPi
+	case "codex":
+		return rex.CapabilityTeleportCodex
+	}
+	return ""
+}
+
 // teleportTargets are the hosts pane p may teleport to: this machine
 // (nil) when p is on a remote host, plus every other connected host.
 // why says, for each, why it cannot take p, "" when it can.
 func (a *App) teleportTargets(p *Pane) (hosts []*hostConn, why []string) {
-	isAgy := !p.info.Idle && strings.EqualFold(p.info.Program, "agy")
+	needCap := teleportAgentCap(p)
 	if p.host != nil && a.client != nil {
 		hosts, why = append(hosts, nil), append(why, "")
 	}
@@ -62,8 +79,8 @@ func (a *App) teleportTargets(p *Pane) (hosts []*hostConn, why []string) {
 		switch {
 		case !h.hello.Can(rex.CapabilityTeleport):
 			reason = locales.TeleportTooOld(h.label())
-		case isAgy && !h.hello.Can(rex.CapabilityTeleportAgy):
-			reason = locales.TeleportAgyTooOld(h.label())
+		case needCap != "" && !h.hello.Can(needCap):
+			reason = locales.TeleportAgentTooOld(h.label(), p.info.ProgramName())
 		}
 		hosts, why = append(hosts, h), append(why, reason)
 	}

@@ -2384,7 +2384,7 @@
 	"@teleportEnded": {
 		"description": "Disabled teleport item: the pane's program exited."
 	},
-	"teleportProgram": "{program} is running: only a shell at its prompt, Claude Code, omp or Antigravity can teleport",
+	"teleportProgram": "{program} is running: only a shell at its prompt, Claude Code, omp, pi, Codex or Antigravity can teleport",
 	"@teleportProgram": {
 		"description": "Disabled teleport item: another program is in the foreground.",
 		"placeholders": {
@@ -2428,13 +2428,17 @@
 			}
 		}
 	},
-	"teleportAgyTooOld": "GoRex on {host} is too old to take Antigravity",
-	"@teleportAgyTooOld": {
-		"description": "Disabled teleport item: the target host's session server lacks the teleport.agy capability.",
+	"teleportAgentTooOld": "GoRex on {host} is too old to take {agent}",
+	"@teleportAgentTooOld": {
+		"description": "Disabled teleport item: the target host's session server lacks the teleport capability for this agent.",
 		"placeholders": {
 			"host": {
 				"type": "String",
 				"example": "office-mac"
+			},
+			"agent": {
+				"type": "String",
+				"example": "Codex"
 			}
 		}
 	},
