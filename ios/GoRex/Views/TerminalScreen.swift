@@ -447,10 +447,6 @@ struct TerminalScreen: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbarColorScheme(scheme, for: .navigationBar)
             .environment(\.colorScheme, scheme)
-            // Defer the bottom system edge gesture (Home Indicator swipe-up /
-            // Reachability) so dragging the bottom bar's arrow stick takes
-            // precedence over leaving the app or opening the app switcher.
-            .defersSystemGestures(on: .bottom)
             .background {
                 if isIPadRegular {
                     Color.clear.modifier(TitledGalleryCover(session: session, host: host, target: currentTarget))

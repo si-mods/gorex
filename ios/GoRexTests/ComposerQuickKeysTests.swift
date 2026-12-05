@@ -145,18 +145,17 @@ nonisolated final class ComposerQuickKeysTests: XCTestCase {
         XCTAssertFalse(ComposerQuickKey.shouldShowPeek(in: defaults, reduceMotion: true))
     }
 
-    @MainActor func testStickPadDirectionUsesSmallerDeadZoneAndDominantAxis() {
-        XCTAssertEqual(StickPad.deadZone, 8)
-        XCTAssertNil(StickPad.direction(dx: 0, dy: 0))
-        XCTAssertNil(StickPad.direction(dx: 8, dy: 0))
-        XCTAssertNil(StickPad.direction(dx: 0, dy: -8))
-        // Past the 8 pt dead zone (previously 12 pt), all four directions fire immediately.
-        XCTAssertEqual(StickPad.direction(dx: 9, dy: 0), "arrow_right")
-        XCTAssertEqual(StickPad.direction(dx: -9, dy: 0), "arrow_left")
-        XCTAssertEqual(StickPad.direction(dx: 0, dy: 9), "arrow_down")
-        XCTAssertEqual(StickPad.direction(dx: 0, dy: -9), "arrow_up")
-        // Dominant axis wins on diagonals.
-        XCTAssertEqual(StickPad.direction(dx: 10, dy: -9), "arrow_right")
-        XCTAssertEqual(StickPad.direction(dx: -9, dy: 10), "arrow_down")
+    @MainActor func testStickSplitArrowKeysHaveIconsAndSymbols() {
+        let arrows: [(ComposerQuickKey, String)] = [
+            (.left, "arrow.left"),
+            (.up, "arrow.up"),
+            (.down, "arrow.down"),
+            (.right, "arrow.right"),
+        ]
+        for (key, symbol) in arrows {
+            XCTAssertEqual(key.symbolName, symbol)
+            XCTAssertNotNil(key.icon())
+        }
+        XCTAssertNotNil(ComposerQuickKey.stick.icon())
     }
 }

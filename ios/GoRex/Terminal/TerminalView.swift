@@ -1614,23 +1614,22 @@ final class KeyBar: UIView, UIScrollViewDelegate {
     private var lastFadeState: (width: CGFloat, height: CGFloat, left: Bool, right: Bool)?
     private var composerOn = false
     private var voiceActive = false
+    private var arrowsExpanded = false
+    private var arrowsStrip: UIView?
     /// Hides the keyboard, or shows it while it is hidden.
     let keyboard = UIButton()
     private weak var target: TerminalView?
     private let more = KeyBar.button("command", String(localized: "More"))
     /// Toggles Composer Mode on or off right from the key bar.
     private let compose = KeyBar.button("square.and.pencil", String(localized: "Compose"))
+    /// Toggles the middle capsule between the quick-key strip and four tap/hold
+    /// arrow buttons so steering never requires dragging near the home bar.
+    private let stick = KeyBar.button("stick", String(localized: "Arrow Keys"))
     /// The files going up; `⌘` spins while there are any.
     var uploading = 0 { didSet { more.setNeedsUpdateConfiguration() } }
-    /// Repeats the arrow the stick points to, with the modifiers held
-    /// until the stick is let go.
-    private var repeating: Task<Void, Never>?
-    /// Repeats Backspace, or an iPad's arrow, while it is held.
+    /// Repeats Backspace or an arrow key while it is held, with the modifiers
+    /// kept down until released.
     private var pressing: Task<Void, Never>?
-    private var steered = false
-    private var arrow: String? { didSet { pad.arrow = arrow } }
-    /// What the stick turns into while held.
-    private let pad = StickPad()
     private let tick = UIImpactFeedbackGenerator(style: .light)
 
     init(target: TerminalView) {
@@ -1764,11 +1763,15 @@ final class KeyBar: UIView, UIScrollViewDelegate {
         ])
         self.scrollView = scroll
 
-        let stick = Self.button("stick", String(localized: "Arrow Keys"))
-        let drag = UILongPressGestureRecognizer(target: self, action: #selector(steer))
-        drag.minimumPressDuration = 0
-        drag.allowableMovement = .greatestFiniteMagnitude
-        stick.addGestureRecognizer(drag)
+        stick.accessibilityIdentifier = "keybar.stick"
+        stick.addAction(UIAction { [weak self, tick] _ in
+            tick.impactOccurred()
+            guard let self else { return }
+            self.setArrowsExpanded(!self.arrowsExpanded, animated: true)
+        }, for: .touchUpInside)
+        stick.configurationUpdateHandler = { [weak self] b in
+            b.configuration = Self.config("stick", text: false, size: 17, held: self?.arrowsExpanded == true)
+        }
         keyboard.addAction(UIAction { [weak target] _ in
             guard let target else { return }
             _ = target.keyboardUp ? target.resignFirstResponder() : target.becomeFirstResponder()
@@ -1802,7 +1805,31 @@ final class KeyBar: UIView, UIScrollViewDelegate {
         fadeHost.layer.mask = scrollFadeMask
         self.scrollFadeContainer = fadeHost
 
-        let middle = Self.capsule(fadeHost)
+        let arrowButtons = [
+            repeating("arrow.left", String(localized: "Left Arrow"), "arrow_left"),
+            repeating("arrow.up", String(localized: "Up Arrow"), "arrow_up"),
+            repeating("arrow.down", String(localized: "Down Arrow"), "arrow_down"),
+            repeating("arrow.right", String(localized: "Right Arrow"), "arrow_right"),
+        ]
+        let arrowsRow = UIStackView(arrangedSubviews: arrowButtons)
+        arrowsRow.distribution = .fillEqually
+        arrowsRow.alpha = 0
+        arrowsRow.isHidden = true
+        self.arrowsStrip = arrowsRow
+
+        let middleHost = UIView()
+        for sub in [fadeHost, arrowsRow] {
+            sub.translatesAutoresizingMaskIntoConstraints = false
+            middleHost.addSubview(sub)
+            NSLayoutConstraint.activate([
+                sub.leadingAnchor.constraint(equalTo: middleHost.leadingAnchor),
+                sub.trailingAnchor.constraint(equalTo: middleHost.trailingAnchor),
+                sub.topAnchor.constraint(equalTo: middleHost.topAnchor),
+                sub.bottomAnchor.constraint(equalTo: middleHost.bottomAnchor),
+            ])
+        }
+
+        let middle = Self.capsule(middleHost)
         middle.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let leftKeys = UIStackView(arrangedSubviews: [more, compose])
@@ -1844,7 +1871,6 @@ final class KeyBar: UIView, UIScrollViewDelegate {
         row.spacing = 8
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
-        addSubview(pad)
         // Edge-to-edge 12pt side margins like official Rex, capped on wider screens.
         let fill = row.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
         fill.priority = .defaultHigh
@@ -1913,6 +1939,9 @@ final class KeyBar: UIView, UIScrollViewDelegate {
     /// voice capsule while dictating, or back to the key capsules when done.
     func setVoice(active: Bool) {
         guard active != voiceActive, let keysRow, let voiceCapsule else { return }
+        if active, arrowsExpanded {
+            setArrowsExpanded(false, animated: false)
+        }
         voiceActive = active
         if active {
             voiceCapsule.isHidden = false
@@ -1944,41 +1973,61 @@ final class KeyBar: UIView, UIScrollViewDelegate {
         tick.impactOccurred()
     }
 
-    /// Points the stick: past a dead zone, the arrow of the drag's main
-    /// axis goes at once, then repeats while held, as a held key does. Each
-    /// arrow taps the hand: firmly as the stick turns, lightly as it repeats.
-    @objc private func steer(_ g: UILongPressGestureRecognizer) {
-        var next: String?
-        if g.state == .began, let v = g.view {
-            tick.prepare()
-            pad.center = v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY), to: self)
-            pad.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
-            pad.isHidden = false
-            UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0) { self.pad.transform = .identity }
+    /// Splits the middle capsule in place into four tap/hold arrow keys, or
+    /// folds it back into the scrollable quick-key strip.
+    func setArrowsExpanded(_ expanded: Bool, animated: Bool) {
+        guard expanded != arrowsExpanded, let fadeHost = scrollFadeContainer, let arrowsStrip else { return }
+        arrowsExpanded = expanded
+        stick.setNeedsUpdateConfiguration()
+        if !expanded {
+            pressing?.cancel()
+            target?.release()
         }
-        if g.state == .ended || g.state == .cancelled || g.state == .failed {
-            pad.isHidden = true
-            if steered { target?.release() }
-            steered = false
+        let apply = {
+            if expanded {
+                fadeHost.alpha = 0
+                fadeHost.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+                arrowsStrip.alpha = 1
+                arrowsStrip.transform = .identity
+            } else {
+                fadeHost.alpha = 1
+                fadeHost.transform = .identity
+                arrowsStrip.alpha = 0
+                arrowsStrip.transform = CGAffineTransform(scaleX: 0.86, y: 0.92)
+            }
         }
-        if g.state == .began || g.state == .changed, let v = g.view {
-            let p = g.location(in: v)
-            let dx = p.x - v.bounds.midX, dy = p.y - v.bounds.midY
-            next = StickPad.direction(dx: dx, dy: dy)
+        let finish: (Bool) -> Void = { _ in
+            fadeHost.isHidden = self.arrowsExpanded
+            arrowsStrip.isHidden = !self.arrowsExpanded
+            if !self.arrowsExpanded {
+                fadeHost.transform = .identity
+                arrowsStrip.transform = .identity
+            }
         }
-        guard next != arrow else { return }
-        arrow = next
-        repeating?.cancel()
-        guard let next else { return }
-        steered = true
-        repeating = Task { [weak target, tick] in
-            var delay = 0.4
-            repeat {
-                target?.send(next, holding: true)
-                tick.impactOccurred(intensity: delay == 0.4 ? 1 : 0.5)
-                try? await Task.sleep(for: .seconds(delay))
-                delay = 0.08
-            } while !Task.isCancelled
+        if expanded {
+            arrowsStrip.isHidden = false
+            arrowsStrip.alpha = 0
+            arrowsStrip.transform = CGAffineTransform(scaleX: 0.86, y: 0.92)
+            fadeHost.isUserInteractionEnabled = false
+            arrowsStrip.isUserInteractionEnabled = true
+        } else {
+            fadeHost.isHidden = false
+            fadeHost.isUserInteractionEnabled = true
+            arrowsStrip.isUserInteractionEnabled = false
+        }
+        if animated && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(
+                withDuration: 0.24,
+                delay: 0,
+                usingSpringWithDamping: 0.85,
+                initialSpringVelocity: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: apply,
+                completion: finish
+            )
+        } else {
+            apply()
+            finish(true)
         }
     }
 
