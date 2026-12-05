@@ -173,7 +173,12 @@ enum Ghostty {
             // thread, which reads it right after.
             let l = action.action.mouse_over_link
             guard Thread.isMainThread else { return true }
-            MainActor.assumeIsolated { views[key]?.view?.overLink = l.url != nil && l.len > 0 }
+            let url: String? = if let u = l.url, l.len > 0 {
+                String(decoding: UnsafeRawBufferPointer(start: u, count: Int(l.len)), as: UTF8.self)
+            } else {
+                nil
+            }
+            MainActor.assumeIsolated { views[key]?.view?.hoveredLinkURL = url }
             return true
         case GHOSTTY_ACTION_OPEN_URL:
             // The URL lives only for the call.
