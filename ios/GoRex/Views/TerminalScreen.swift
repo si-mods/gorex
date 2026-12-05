@@ -192,15 +192,18 @@ struct TerminalScreen: View {
                 let leadingCol = min(max(columnLeadingByWindow[winKey] ?? 0, 0), stripMetrics.maxSnapIndex)
                 let scrollOffsetX: CGFloat = if !useStrip {
                     0
-                } else if isDraggingColumnGutter {
-                    activeColumnGrowsLeft
-                        ? stripMetrics.maxScrollOffset
-                        : min(activeColumnStartScrollX ?? IPadColumnStrip.interactiveOffset(
-                            leadingIndex: leadingCol,
-                            dragTranslationX: 0,
-                            metrics: stripMetrics,
-                            in: pageSize
-                        ), stripMetrics.maxScrollOffset)
+                } else if isDraggingColumnGutter,
+                          let activeKey = activeColumnResizeKey,
+                          let activeIdx = cols.firstIndex(where: { $0.key == activeKey }),
+                          let startW = activeColumnStartWidth,
+                          let startScroll = activeColumnStartScrollX {
+                    IPadColumnStrip.resizeScrollOffset(
+                        startScrollX: startScroll,
+                        startWidth: startW,
+                        currentWidth: stripMetrics.widths[activeIdx],
+                        growsLeft: activeColumnGrowsLeft,
+                        maxScrollOffset: stripMetrics.maxScrollOffset
+                    )
                 } else {
                     IPadColumnStrip.interactiveOffset(
                         leadingIndex: leadingCol,
@@ -1668,7 +1671,14 @@ struct TerminalScreen: View {
                     var nextOverrides = columnWidthOverrides
                     nextOverrides[column.key] = finalFrac
                     let nextMetrics = IPadColumnStrip.metrics(for: cols, widthFractions: nextOverrides, in: pageSize)
-                    let settleOffset = growsLeft ? nextMetrics.maxScrollOffset : min(startScroll, nextMetrics.maxScrollOffset)
+                    let finalWidth = nextMetrics.widths[column.index]
+                    let settleOffset = IPadColumnStrip.resizeScrollOffset(
+                        startScrollX: startScroll,
+                        startWidth: startW,
+                        currentWidth: finalWidth,
+                        growsLeft: growsLeft,
+                        maxScrollOffset: nextMetrics.maxScrollOffset
+                    )
                     let snapped = IPadColumnStrip.snappedLeading(
                         currentOffset: settleOffset,
                         velocityX: 0,

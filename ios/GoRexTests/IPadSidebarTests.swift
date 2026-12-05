@@ -892,15 +892,24 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertGreaterThan(clamped.widths[1], defaultW)
         XCTAssertLessThan(clamped.widths[1], canvas.width)
 
-        // Resizing the last column: when the last column (b2) is focused, its leading gutter
-        // (after col 1) targets col 2 with growsLeft == true so dragging left widens col 2.
+        // Unified focus-owns-resize rule across all columns:
+        // - Col 1 focused: gutter 0|1 is Col 1's leading edge (growsLeft == true), gutter 1|2 is Col 1's trailing edge (growsLeft == false).
+        let midLeft = IPadColumnStrip.resizeTarget(forGutterAfter: 0, columns: cols, focusedBlock: "b1")
+        XCTAssertEqual(midLeft?.column.key, cols[1].key)
+        XCTAssertEqual(midLeft?.growsLeft, true)
+        let midRight = IPadColumnStrip.resizeTarget(forGutterAfter: 1, columns: cols, focusedBlock: "b1")
+        XCTAssertEqual(midRight?.column.key, cols[1].key)
+        XCTAssertEqual(midRight?.growsLeft, false)
+        // - Col 0 focused: gutter 0|1 is Col 0's trailing edge (growsLeft == false).
+        let firstRight = IPadColumnStrip.resizeTarget(forGutterAfter: 0, columns: cols, focusedBlock: "b0")
+        XCTAssertEqual(firstRight?.column.key, cols[0].key)
+        XCTAssertEqual(firstRight?.growsLeft, false)
+        // - Col 2 (last) focused: gutter 1|2 is Col 2's leading edge (growsLeft == true).
         let lastTarget = IPadColumnStrip.resizeTarget(forGutterAfter: 1, columns: cols, focusedBlock: "b2")
         XCTAssertEqual(lastTarget?.column.key, cols[2].key)
         XCTAssertEqual(lastTarget?.growsLeft, true)
-        let prevTarget = IPadColumnStrip.resizeTarget(forGutterAfter: 1, columns: cols, focusedBlock: "b1")
-        XCTAssertEqual(prevTarget?.column.key, cols[1].key)
-        XCTAssertEqual(prevTarget?.growsLeft, false)
 
+        // Anchored scroll offset keeps the stationary edge fixed on screen during both left- and right-expanding drags.
         let widenedLastFrac = IPadColumnStrip.resizedColumnFraction(
             startWidth: defaultW,
             translationX: -140,
@@ -911,6 +920,21 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(lastResized.widths[2], defaultW + 140, accuracy: 0.5)
         XCTAssertEqual(lastResized.widths[0], defaultW, accuracy: 0.01)
         XCTAssertEqual(lastResized.widths[1], defaultW, accuracy: 0.01)
+        // When growing Col 1 leftward from scrollX == 0 by +120 pt, scrollOffsetX shifts +120 pt so Col 1's right edge stays pinned.
+        let midResized = IPadColumnStrip.metrics(for: cols, widthFractions: [cols[1].key: nextFrac], in: canvas)
+        let midScroll = IPadColumnStrip.resizeScrollOffset(
+            startScrollX: 0,
+            startWidth: defaultW,
+            currentWidth: midResized.widths[1],
+            growsLeft: true,
+            maxScrollOffset: midResized.maxScrollOffset
+        )
+        XCTAssertEqual(midScroll, 120, accuracy: 0.5)
+        XCTAssertEqual(
+            midResized.origins[1] + midResized.widths[1] - midScroll,
+            base.origins[1] + base.widths[1],
+            accuracy: 0.5
+        )
         // Final snap stop always reaches maxScrollOffset so the resized last column aligns flush right.
         XCTAssertEqual(lastResized.snapOffsets.last ?? -1, lastResized.maxScrollOffset, accuracy: 0.5)
         let snappedAtEnd = IPadColumnStrip.snappedLeading(
