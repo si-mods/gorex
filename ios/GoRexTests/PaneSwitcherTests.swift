@@ -239,4 +239,15 @@ nonisolated final class PaneSwitcherTests: XCTestCase {
         // Folded iPhone Duo with 84 pt right side-status-bar column centers the 37 pt rail at 42 pt.
         XCTAssertEqual(paneRailTrailingPadding(sideBar: true, rightInset: 84), 23.5)
     }
+
+    @MainActor func testFloatingVoicePreviewHiddenWhenComposerOrKeyBarHostsVoice() {
+        // iPad / hardware-keyboard iPhone without Composer Mode: no bar hosts VoiceCapsule.
+        XCTAssertTrue(showsFloatingVoicePreview(hasBar: false, composerMode: false))
+        // iPad / hardware-keyboard iPhone in Composer Mode: ComposerBar hosts VoiceCapsule inline.
+        XCTAssertFalse(showsFloatingVoicePreview(hasBar: false, composerMode: true))
+        // Phone with KeyBar (no Composer Mode): KeyBar hosts VoiceCapsule.
+        XCTAssertFalse(showsFloatingVoicePreview(hasBar: true, composerMode: false))
+        // Phone in Composer Mode: ComposerBar hosts VoiceCapsule inline.
+        XCTAssertFalse(showsFloatingVoicePreview(hasBar: true, composerMode: true))
+    }
 }

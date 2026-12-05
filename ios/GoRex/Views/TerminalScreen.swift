@@ -288,9 +288,10 @@ struct TerminalScreen: View {
                 }
             }
             .modifier(TerminalAgentAccessibility(host: host, target: currentTarget, session: session, paneBlocks: window?.panes ?? []))
-            // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
+            // On iPad or with a hardware keyboard (no KeyBar) when Composer Mode is off,
+            // show the floating preview. In Composer Mode, ComposerBar hosts VoiceCapsule inline.
             .overlay(alignment: .bottom) {
-                if !hasBar, let said {
+                if showsFloatingVoicePreview(hasBar: hasBar, composerMode: composerMode), let said {
                     Heard(said: said) { terminal?.stopDictating() }
                         .frame(maxWidth: .infinity)
                         .padding(.trailing, pushedTrailingOverflow)
@@ -792,7 +793,7 @@ struct TerminalScreen: View {
                     newSplit: newSplit,
                     mic: mic,
                     voice: voiceCapsule,
-                    dictating: said != nil && current,
+                    dictating: said != nil && current && !usesExternalComposer,
                     composerMode: usesExternalComposer ? false : (composerMode && current),
                     snaps: switching > 0 || paneDrag != nil,
                     paneInset: 0,
