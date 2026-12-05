@@ -571,5 +571,39 @@ final class IPadSidebarUITests: XCTestCase {
         }
 
         attachAndSave("ipad-composer-below-split-panels")
+
+        // Tap the compose field to raise the iPad software keyboard and verify every
+        // tiled pane shrinks above the raised ComposerBar with zero overlap.
+        let messageField = app.textViews["composer.message"]
+        XCTAssertTrue(messageField.waitForExistence(timeout: 5), "Expected composer.message field")
+        messageField.tap()
+        if app.keyboards.element.waitForExistence(timeout: 6) {
+            let raisedComposerFrame = composer.frame
+            XCTAssertLessThan(
+                raisedComposerFrame.minY,
+                composerFrame.minY - 20,
+                "Expected ComposerBar to lift above the software keyboard (\(raisedComposerFrame) vs resting \(composerFrame))"
+            )
+            // Allow the 0.22s panel resize animation to settle before measuring frames.
+            let settled = NSPredicate { _, _ in
+                tiledPanes.element(boundBy: 0).frame.maxY < composer.frame.minY
+            }
+            let exp = expectation(for: settled, evaluatedWith: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [exp], timeout: 3), .completed, "Expected tiled panes to shrink above raised ComposerBar")
+            let finalComposerFrame = composer.frame
+            for i in 0..<count {
+                let paneFrame = tiledPanes.element(boundBy: i).frame
+                XCTAssertLessThan(
+                    paneFrame.maxY,
+                    finalComposerFrame.minY,
+                    "With keyboard open, tiled pane \(i) (\(paneFrame)) must end strictly above ComposerBar (\(finalComposerFrame))"
+                )
+                XCTAssertFalse(
+                    paneFrame.intersects(finalComposerFrame),
+                    "With keyboard open, tiled pane \(i) (\(paneFrame)) must not overlap ComposerBar (\(finalComposerFrame))"
+                )
+            }
+            attachAndSave("ipad-composer-below-split-panels-keyboard")
+        }
     }
 }

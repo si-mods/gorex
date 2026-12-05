@@ -429,6 +429,9 @@ enum IPadPaneTile {
     /// Extra bottom gap for the external `ComposerBar` below tiled panels, matching
     /// `IPadSafeArea.sidebarFooterBottomInset` (`max(bottom, outerPadding) + 6`).
     static let externalComposerBottomGap: CGFloat = 6
+    /// Minimum usable height preserved for tiled panels when a docked keyboard +
+    /// external `ComposerBar` rises on compact-height screens.
+    static let minPanelAreaHeight: CGFloat = 120
 
     /// Bottom inset from the safe-area-bounded canvas bottom to the external `ComposerBar`
     /// on regular-width tiled screens, aligning its 48 pt pill 0 pt with `IPadVerticalSidebar`'s
@@ -438,16 +441,42 @@ enum IPadPaneTile {
     }
 
     /// Total bottom padding reserved for `IPadPaneTile.frame` on regular-width tiled screens.
-    /// When `externalComposer` is active, reserves the resting `ComposerBar` height + its bottom
-    /// offset + `gutter` so every tiled panel ends cleanly above the compose bar with no overlap.
+    /// When `externalComposer` is active, reserves at least the resting `ComposerBar` height +
+    /// its bottom offset + `gutter`, expanding automatically to `composerOccupiedBottom + gutter`
+    /// whenever the docked keyboard, hardware shortcut bar, or multi-line growth lifts the
+    /// compose bar upward — so tiled panels stay cleanly above `ComposerBar` without overlap.
     static func canvasBottomPadding(
         bottomSafeArea: CGFloat,
         externalComposer: Bool,
-        composerRestingHeight: CGFloat = 48
+        composerRestingHeight: CGFloat = 48,
+        composerOccupiedBottom: CGFloat = 0,
+        canvasHeight: CGFloat = 0,
+        topInset: CGFloat = 0
     ) -> CGFloat {
         let base = IPadSafeArea.extraBottomPadding(bottomSafeArea: bottomSafeArea)
         guard externalComposer else { return base }
-        return base + externalComposerBottomGap + composerRestingHeight + gutter
+        let restingOccupied = base + externalComposerBottomGap + composerRestingHeight
+        let desired = max(restingOccupied, composerOccupiedBottom) + gutter
+        guard canvasHeight > 0 else { return desired }
+        let maxPadding = max(restingOccupied + gutter, canvasHeight - topInset - outerPadding - minPanelAreaHeight)
+        return min(desired, maxPadding)
+    }
+
+    /// Whether the tiled panels fully clear the raised external `ComposerBar` + keyboard
+    /// without hitting `minPanelAreaHeight` clamping (so `TerminalView` does not also
+    /// slide its grid up for the keyboard).
+    static func panelsClearExternalComposer(
+        bottomSafeArea: CGFloat,
+        composerRestingHeight: CGFloat = 48,
+        composerOccupiedBottom: CGFloat,
+        canvasHeight: CGFloat,
+        topInset: CGFloat
+    ) -> Bool {
+        let base = IPadSafeArea.extraBottomPadding(bottomSafeArea: bottomSafeArea)
+        let restingOccupied = base + externalComposerBottomGap + composerRestingHeight
+        let desired = max(restingOccupied, composerOccupiedBottom) + gutter
+        guard canvasHeight > 0 else { return true }
+        return canvasHeight - topInset - outerPadding - desired >= minPanelAreaHeight
     }
 
     /// Whether multi-pane windows can render all panes simultaneously on this canvas.
