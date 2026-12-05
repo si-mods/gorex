@@ -81,6 +81,9 @@ struct HostListView: View {
     @State private var hostDrag: HostDrag?
     /// Each host's lift, for its feel.
     @State private var lifts = 0
+    /// Measured height of `DemoBanner` so the iPhone Developer Mode pill aligns
+    /// with the `SpacePicker` row below it.
+    @State private var demoBannerHeight: CGFloat = 0
 
     /// A host's drag: the hosts' ids as they showed when its header
     /// lifted, moved as the drag passes over the other sections, and the
@@ -127,14 +130,14 @@ struct HostListView: View {
         }
         // And let go of on the bars.
         .onDrop(of: [Lifted.type], delegate: PageDrop())
-        .overlay(alignment: useIPadSidebar ? .topTrailing : .top) {
+        .overlay(alignment: .topTrailing) {
             if developerMode {
                 if useIPadSidebar {
-                    DeveloperModeOverlay(placement: .topTrailing)
+                    DeveloperModeOverlay(trailingInset: 12, pillHorizontalPadding: 16)
                         .padding(.top, iPadOverlayTop)
                         .ignoresSafeArea(.container, edges: .top)
                 } else {
-                    DeveloperModeOverlay()
+                    DeveloperModeOverlay(trailingInset: 20, pillHorizontalPadding: 14)
                         .padding(.top, overlayTop)
                 }
             }
@@ -545,20 +548,26 @@ struct HostListView: View {
         )
     }
 
-    /// The developer overlay's room at the top: under the bar beside a
-    /// terminal, else under the demo's banner, else at the top.
+    /// The developer overlay's room at the top on iPhone: under the bar beside
+    /// a terminal, else aligned with the SpacePicker row (below DemoBanner when
+    /// Demo Mode is active).
     private var overlayTop: CGFloat {
-        if !path.isEmpty || width == .regular { return 58 }
-        return store.demo != nil ? 48 : 8
+        IPhoneDeveloperOverlayLayout.overlayTop(
+            inTerminal: !path.isEmpty,
+            demoMode: store.demo != nil,
+            demoBannerHeight: demoBannerHeight
+        )
     }
 
-    /// The room the developer overlay's collapsed pill takes atop the
-    /// list, in overlayTop's cases: its offset and height plus a gap, so
-    /// it covers no row. The list still scrolls under it once it is past.
+    /// Top padding for the iPhone host list. When the top-leading row holds
+    /// SpacePicker or the Inbox header, the top-trailing Developer Mode pill
+    /// shares that row at 12 pt; otherwise reserve room so it clears the first
+    /// host section's trailing action buttons.
     private var listTopPad: CGFloat {
-        guard developerMode else { return 12 }
-        if !path.isEmpty || width == .regular { return 52 }
-        return store.demo != nil ? 30 : 52
+        IPhoneDeveloperOverlayLayout.listTopPad(
+            developerMode: developerMode,
+            hasTopLeadingHeader: hasSpaces || inbox
+        )
     }
 
     /// Opens a terminal, in place of the one open; nil goes back to the list.
@@ -670,6 +679,7 @@ struct HostListView: View {
             if store.demo != nil {
                 DemoBanner { go(nil); store.exitDemo() }
                     .background(Color.page)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { demoBannerHeight = $0 }
             }
         }
         // The default keeps the open set across launches and windows:

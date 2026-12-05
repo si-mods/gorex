@@ -1,20 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Floating Developer Mode HUD: collapses to a compact glass pill (below the
-/// navigation bar on iPhone, or at the trailing end of the 44 pt top chrome bar
-/// on iPad and unfolded Duo) and expands into a live connection card with
-/// network path summary, per-host status/RTT, scrolling event log, and
-/// Share/Copy/Clear.
+/// Floating Developer Mode HUD: collapses to a compact 44 pt glass pill in the
+/// top-trailing corner (aligned with the SpacePicker row on iPhone and the
+/// 44 pt top chrome bar on iPad and unfolded Duo) and expands into a live
+/// connection card with network path summary, per-host status/RTT, scrolling
+/// event log, and Share/Copy/Clear.
 struct DeveloperModeOverlay: View {
-    enum Placement {
-        /// Centered below the navigation bar (iPhone and compact windows).
-        case topCenter
-        /// Trailing end of the 44 pt iPad / unfolded Duo top chrome bar.
-        case topTrailing
-    }
-
-    var placement: Placement = .topCenter
+    /// Trailing inset of the collapsed pill (12 pt on iPad chrome bar, 20 pt on
+    /// iPhone to mirror the list's horizontal padding).
+    var trailingInset: CGFloat = 12
+    /// Horizontal inner padding of the collapsed pill.
+    var pillHorizontalPadding: CGFloat = 16
 
     @Environment(HostStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
@@ -61,19 +58,15 @@ struct DeveloperModeOverlay: View {
         .sensoryFeedback(.success, trigger: copied) { _, new in new }
     }
 
-    private var transitionAnchor: UnitPoint {
-        placement == .topTrailing ? .topTrailing : .top
-    }
-
     @ViewBuilder
     private func content(now: Date) -> some View {
         let summary = DeveloperModeSummary.compute(hosts: store.hosts, now: now)
         if expanded {
             expandedCard(summary: summary, now: now)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: transitionAnchor)))
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
         } else {
             collapsedPill(summary: summary)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: transitionAnchor)))
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
         }
     }
 
@@ -98,13 +91,12 @@ struct DeveloperModeOverlay: View {
                     .foregroundStyle(.secondary)
             }
             .lineLimit(1)
-            .padding(.horizontal, placement == .topTrailing ? 16 : 14)
-            .padding(.vertical, placement == .topTrailing ? 0 : 8)
-            .frame(height: placement == .topTrailing ? 44 : nil)
+            .padding(.horizontal, pillHorizontalPadding)
+            .frame(height: 44)
             .glassEffect(.regular.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
-        .padding(.trailing, placement == .topTrailing ? 12 : 0)
+        .padding(.trailing, trailingInset)
         .accessibilityIdentifier("developer-mode-pill")
     }
 
@@ -268,7 +260,7 @@ struct DeveloperModeOverlay: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(maxWidth: placement == .topTrailing ? 440 : 480)
+        .frame(maxWidth: 440)
         .background {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(.ultraThinMaterial)
