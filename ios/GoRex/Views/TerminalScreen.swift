@@ -19,7 +19,7 @@ struct TerminalScreen: View {
     let shellSafeArea: EdgeInsets?
     let shellTopCornerWidth: CGFloat
     /// Horizontal offset applied when the expanded sidebar pushes the detail canvas right,
-    /// so Composer's Send button and centered KeyBar stay inside the visible screen.
+    /// so Composer's Send button, centered KeyBar, and detail overlays stay inside the visible screen.
     let pushedTrailingOverflow: CGFloat
     /// Opens Settings from the iPad top-bar window menu (docs/IOS-041-ipad-multiplexer.md).
     let openSettings: (() -> Void)?
@@ -218,7 +218,14 @@ struct TerminalScreen: View {
             .onDisappear { Toasts.shared.unmount(toastSlot) }
             .ignoresSafeArea(.container, edges: Self.edges(side: sideBar, row: sideMode, tiled: isIPadTiled, insets: Self.windowInsets))
             .ignoresSafeArea(.keyboard)
-            .overlay(alignment: .top) { if let p = session?.progress { ProgressLine(progress: p).padding(.top, statusBar).ignoresSafeArea(.container, edges: .top) } }
+            .overlay(alignment: .top) {
+                if let p = session?.progress {
+                    ProgressLine(progress: p)
+                        .padding(.top, statusBar)
+                        .padding(.trailing, pushedTrailingOverflow)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+            }
             .background {
                 // The status bar is the window's inset, read as the page's changes.
                 Group {
@@ -248,8 +255,18 @@ struct TerminalScreen: View {
             }
             .modifier(TerminalAgentAccessibility(host: host, target: currentTarget, session: session, paneBlocks: window?.panes ?? []))
             // On iPad or with a hardware keyboard (no KeyBar), show the floating preview.
-            .overlay(alignment: .bottom) { if !hasBar, let said { Heard(said: said) { terminal?.stopDictating() } } }
-            .overlay { status }
+            .overlay(alignment: .bottom) {
+                if !hasBar, let said {
+                    Heard(said: said) { terminal?.stopDictating() }
+                        .frame(maxWidth: .infinity)
+                        .padding(.trailing, pushedTrailingOverflow)
+                }
+            }
+            .overlay {
+                status
+                    .frame(maxWidth: .infinity)
+                    .padding(.trailing, pushedTrailingOverflow)
+            }
             // The reconnect's note and toasts, above the key bar; they ride the keyboard too.
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
@@ -259,6 +276,8 @@ struct TerminalScreen: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.trailing, pushedTrailingOverflow)
                 .padding(.bottom, max(0, (hasBar ? KeyBar.height : 0) + composerInset) + 10)
             }
             // The window's panes: inline beside KeyBar/ComposerBar on wide screens,
@@ -279,7 +298,7 @@ struct TerminalScreen: View {
                     OwnBody { PaneMiniMap(cells: paneCellList, current: currentTarget.block, currentColor: paneAccent(currentTarget.block)) }
                         .frame(width: 84, height: 56)
                         .padding(.top, 8)
-                        .padding(.trailing, 12)
+                        .padding(.trailing, 12 + pushedTrailingOverflow)
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
                 }
             }
