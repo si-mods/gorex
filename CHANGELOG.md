@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.4
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `91a96e5b` (11 commits including pre-1.0 layout, focus, widget look, text shaping, paint, and input regression fixes: `#2898`, `#2899`, `#2900`, `#2901`, `#2903`, `#2905`, `#2906`, `#2908`)
+
 ## 1.0.0-beta.3
 
 ### Features & Upgrades
