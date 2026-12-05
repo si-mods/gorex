@@ -3,6 +3,7 @@
 package rex
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,8 +19,11 @@ func bareExecutable(arg0 string) string {
 	if i := strings.LastIndexAny(arg0, `/\`); i >= 0 {
 		arg0 = arg0[i+1:]
 	}
-	if len(arg0) > 4 && strings.EqualFold(arg0[len(arg0)-4:], ".exe") {
-		arg0 = arg0[:len(arg0)-4]
+	for _, ext := range []string{".exe", ".cmd", ".bat"} {
+		if len(arg0) > len(ext) && strings.EqualFold(arg0[len(arg0)-len(ext):], ext) {
+			arg0 = arg0[:len(arg0)-len(ext)]
+			break
+		}
 	}
 	if arg0 == "" || strings.ContainsAny(arg0, `/\:`) {
 		return ""
@@ -132,12 +136,42 @@ func chosenResumeRecord(in SessionInfo) *ProgramResumeRecord {
 	return nil
 }
 
+// splitFlagPath splits a --flag=/abs/path (or -f=/abs/path) argument into
+// its "--flag=" prefix and absolute path value.
+func splitFlagPath(a string) (prefix, val string, ok bool) {
+	if !strings.HasPrefix(a, "-") {
+		return "", "", false
+	}
+	k, v, hasEq := strings.Cut(a, "=")
+	if !hasEq || !absPath(v) {
+		return "", "", false
+	}
+	return k + "=", v, true
+}
+
+// validAgentFile returns file when it is a regular file under configDir;
+// otherwise "" so packers fall back to globbing by AgentSession.
+func validAgentFile(file, configDir string) string {
+	if file == "" || configDir == "" {
+		return ""
+	}
+	if _, ok := movePath(filepath.Clean(file), filepath.Clean(configDir), filepath.Clean(configDir)); !ok {
+		return ""
+	}
+	st, err := os.Stat(file)
+	if err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	return file
+}
+
 // portableResumeArgv returns a portable argv from in's chosen OSC 7577
 // record for a stateless or cloud-backed program (not one of the local-state
 // agentPrograms). argv[0] is normalized to a bare executable name, and any
-// absolute path argument must stay under base (the git root during pack, or
-// in.Dir during pre-check). Local Devin sessions (without --cloud) are
-// refused because their state lives in a local SQLite database.
+// absolute path argument (including --flag=/abs/path) must stay under base
+// (the git root during pack, or in.Dir during pre-check). Local Devin
+// sessions (without --cloud) are refused because their state lives in a
+// local SQLite database.
 func portableResumeArgv(in SessionInfo, base string) ([]string, bool) {
 	rec := chosenResumeRecord(in)
 	if rec == nil {
@@ -163,11 +197,17 @@ func portableResumeArgv(in SessionInfo, base string) ([]string, bool) {
 		if strings.ContainsAny(a, "\x00\r\n") {
 			return nil, false
 		}
+		pathVal := ""
 		if absPath(a) {
+			pathVal = a
+		} else if _, v, ok := splitFlagPath(a); ok {
+			pathVal = v
+		}
+		if pathVal != "" {
 			if base == "" {
 				return nil, false
 			}
-			if _, ok := movePath(a, base, base); !ok {
+			if _, ok := movePath(pathVal, base, base); !ok {
 				return nil, false
 			}
 		}
@@ -176,9 +216,10 @@ func portableResumeArgv(in SessionInfo, base string) ([]string, bool) {
 	return out, true
 }
 
-// rewriteResumeArgv maps any absolute path arguments in argv from under
-// root (source work tree) to under tree (target work tree). Returns false
-// if any argument is an absolute path outside root or contains control chars.
+// rewriteResumeArgv maps any absolute path arguments in argv (including
+// --flag=/abs/path) from under root (source work tree) to under tree
+// (target work tree). Returns false if any argument is an absolute path
+// outside root or contains control chars.
 func rewriteResumeArgv(argv []string, root, tree string) ([]string, bool) {
 	if len(argv) == 0 || argv[0] == "" || strings.ContainsAny(argv[0], `/\:`+"\x00\r\n") {
 		return nil, false
@@ -195,6 +236,12 @@ func rewriteResumeArgv(argv []string, root, tree string) ([]string, bool) {
 				return nil, false
 			}
 			out[i+1] = moved
+		} else if prefix, v, ok := splitFlagPath(a); ok {
+			moved, ok := movePath(v, root, tree)
+			if !ok {
+				return nil, false
+			}
+			out[i+1] = prefix + moved
 		} else {
 			out[i+1] = a
 		}

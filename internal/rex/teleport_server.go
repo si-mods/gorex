@@ -551,7 +551,10 @@ func (m *TeleportManifest) check() error {
 		return fmt.Errorf("a package of version %d: GoRex differs between the machines", m.Version)
 	case m.Program != "shell" && m.Program != "resume" && teleportAgents[m.Program] == nil:
 		return errors.New("an unknown program")
-	case m.Program == "resume" && (m.Session != "" || len(m.ResumeArgv) == 0 || m.ResumeArgv[0] == "" || strings.ContainsAny(m.ResumeArgv[0], `/\:`+"\x00\r\n")):
+	case m.Program == "resume" && (m.Session != "" || func() bool {
+		_, ok := rewriteResumeArgv(m.ResumeArgv, m.Root, m.Root)
+		return !ok
+	}()):
 		return errors.New("no portable resume command")
 	case m.Program != "shell" && m.Program != "resume" && !IsUUID(m.Session), (m.Program == "shell" || m.Program == "resume") && m.Session != "":
 		// The id names files of the package and of the agent's data dir.

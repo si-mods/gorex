@@ -1359,6 +1359,9 @@ func (s *session) foreground(in *SessionInfo) {
 		if oscID != "" {
 			in.AgentSession = oscID
 			if d := procEnv(fg, "CLAUDE_CONFIG_DIR"); d != "" {
+				if !filepath.IsAbs(d) && p.dir != "" {
+					d = filepath.Join(p.dir, d)
+				}
 				in.AgentConfigDir = d
 			} else if s.home != "" {
 				in.AgentConfigDir = filepath.Join(s.home, ".claude")
@@ -1368,15 +1371,17 @@ func (s *session) foreground(in *SessionInfo) {
 		}
 	case strings.EqualFold(in.Program, "omp"):
 		if oscID != "" {
-			in.AgentSession, in.agentFile = oscID, oscFile
+			in.AgentSession = oscID
 			in.AgentConfigDir, _ = ompDirs(procEnvOf(fg), p.args, s.home)
+			in.agentFile = validAgentFile(oscFile, in.AgentConfigDir)
 		} else {
 			in.AgentSession, in.AgentConfigDir, in.agentFile = ompSession(procEnvOf(fg), p.dir, p.args, s.p.tty(), s.home)
 		}
 	case strings.EqualFold(in.Program, "pi"):
 		if oscID != "" {
-			in.AgentSession, in.agentFile = oscID, oscFile
+			in.AgentSession = oscID
 			in.AgentConfigDir, _ = piDir(procEnvOf(fg), p.args, s.home)
+			in.agentFile = validAgentFile(oscFile, in.AgentConfigDir)
 		} else {
 			in.AgentSession, in.AgentConfigDir, in.agentFile = piSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
 		}

@@ -23,6 +23,7 @@ func TestOSC7577AgentSession(t *testing.T) {
 	}{
 		{"claude", []string{"/usr/local/bin/claude", "--resume", id}, "", id, ""},
 		{"claude", []string{"claude.exe", "-r=" + id}, "", id, ""},
+		{"codex", []string{`C:\Users\alice\AppData\Roaming\npm\codex.cmd`, "resume", id}, "", id, ""},
 		{"omp", []string{"/Users/alice/.local/bin/omp", "--restore", ompPath}, "", id, ompPath},
 		{"omp", []string{"omp", "--resume", id}, "", id, ""},
 		{"pi", []string{"pi", "--session", piPath}, "", id, piPath},
@@ -87,22 +88,33 @@ func TestPortableResumeArgvAndRefusal(t *testing.T) {
 		t.Errorf("TeleportRefusal(extPath) = %q, want %q", why, TeleportProgram)
 	}
 
-	// Path inside work tree is allowed and rewritten on target.
+	// External absolute path in --flag=/abs/path form is also refused.
+	extFlag := cloudDevin
+	extFlag.Resume = []ProgramResumeRecord{{
+		Command: []string{"/usr/bin/mytool", "--config=/etc/secret.conf"},
+		Chosen:  true,
+	}}
+	if _, ok := portableResumeArgv(extFlag, "/src/proj"); ok {
+		t.Error("external absolute path in --flag= form should be refused")
+	}
+
+	// Path inside work tree (both standalone and --flag= form) is allowed and rewritten on target.
 	inTree := cloudDevin
 	inTree.Program = "mytool"
 	inTree.Resume = []ProgramResumeRecord{{
-		Command: []string{`C:\tools\mytool.exe`, "/src/proj/sub/file.txt"},
+		Command: []string{`C:\tools\mytool.cmd`, "/src/proj/sub/file.txt", "--out=/src/proj/sub/out.txt"},
 		Chosen:  true,
 	}}
 	argv, ok = portableResumeArgv(inTree, "/src/proj")
-	if !ok || !slices.Equal(argv, []string{"mytool", "/src/proj/sub/file.txt"}) {
+	if !ok || !slices.Equal(argv, []string{"mytool", "/src/proj/sub/file.txt", "--out=/src/proj/sub/out.txt"}) {
 		t.Fatalf("portableResumeArgv(inTree) = (%v, %v)", argv, ok)
 	}
 	targetTree := filepath.Join(string(filepath.Separator)+"dst", "wt")
 	rewritten, ok := rewriteResumeArgv(argv, "/src/proj", targetTree)
 	wantPath := filepath.Join(targetTree, "sub", "file.txt")
-	if !ok || !slices.Equal(rewritten, []string{"mytool", wantPath}) {
-		t.Fatalf("rewriteResumeArgv = (%v, %v), want [mytool %s]", rewritten, ok, wantPath)
+	wantOut := "--out=" + filepath.Join(targetTree, "sub", "out.txt")
+	if !ok || !slices.Equal(rewritten, []string{"mytool", wantPath, wantOut}) {
+		t.Fatalf("rewriteResumeArgv = (%v, %v), want [mytool %s %s]", rewritten, ok, wantPath, wantOut)
 	}
 }
 
@@ -127,5 +139,28 @@ func TestManifestCheckResume(t *testing.T) {
 	badEmpty := base
 	if err := badEmpty.check(); err == nil {
 		t.Error("manifest with empty ResumeArgv should fail check")
+	}
+	badExt := base
+	badExt.Root = "/src/proj"
+	badExt.ResumeArgv = []string{"mytool", "--config=/etc/secret.conf"}
+	if err := badExt.check(); err == nil {
+		t.Error("manifest with external --flag=/path should fail check")
+	}
+}
+
+func TestValidAgentFile(t *testing.T) {
+	cfg := t.TempDir()
+	inCfg := filepath.Join(cfg, "sessions", "a.jsonl")
+	writeFile(t, inCfg, "{}\n")
+	if got := validAgentFile(inCfg, cfg); got != inCfg {
+		t.Fatalf("validAgentFile(inCfg) = %q, want %q", got, inCfg)
+	}
+	if got := validAgentFile(filepath.Join(cfg, "sessions", "missing.jsonl"), cfg); got != "" {
+		t.Fatalf("validAgentFile(missing) = %q, want empty", got)
+	}
+	outside := filepath.Join(t.TempDir(), "a.jsonl")
+	writeFile(t, outside, "{}\n")
+	if got := validAgentFile(outside, cfg); got != "" {
+		t.Fatalf("validAgentFile(outside) = %q, want empty", got)
 	}
 }
