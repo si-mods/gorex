@@ -28,13 +28,13 @@ import (
 // of POSIX and Windows paths alike.
 func TestClaudeSlug(t *testing.T) {
 	for in, want := range map[string]string{
-		"/Users/yibo/repos/gorex":            "-Users-yibo-repos-gorex",
-		"/tmp/claude-501/x_y.z":              "-tmp-claude-501-x-y-z",
-		`C:\Users\yibo\repos\gorex`:          "C--Users-yibo-repos-gorex",
-		`D:\work\.gorex\teleport\0a1b2c3d`:   "D--work--gorex-teleport-0a1b2c3d",
-		"/home/u/projets/café":               "-home-u-projets-caf-",
-		"/home/u/\U0001F600":                 "-home-u---",
-		"/Users/yibo/repos/gorex/.claude/wt": "-Users-yibo-repos-gorex--claude-wt",
+		"/Users/alice/repos/gorex":            "-Users-alice-repos-gorex",
+		"/tmp/claude-501/x_y.z":               "-tmp-claude-501-x-y-z",
+		`C:\Users\alice\repos\gorex`:          "C--Users-alice-repos-gorex",
+		`D:\work\.gorex\teleport\0a1b2c3d`:    "D--work--gorex-teleport-0a1b2c3d",
+		"/home/u/projets/café":                "-home-u-projets-caf-",
+		"/home/u/\U0001F600":                  "-home-u---",
+		"/Users/alice/repos/gorex/.claude/wt": "-Users-alice-repos-gorex--claude-wt",
 	} {
 		if got := claudeSlug(in); got != want {
 			t.Errorf("claudeSlug(%q) = %q, want %q", in, got, want)

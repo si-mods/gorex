@@ -35,11 +35,6 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** each is reviewed against the `main` before it, and they are not merged in one batch with the PRs they would judge.
 - **Source:** #678, #683, #687 and #694 merged within minutes of each other; #678 edited the rules that reviewed it.
 
-### Two PRs that take the next design doc number
-- **Trigger:** the diff adds a `docs/<PREFIX>-<NNN>-*.md` with a new number.
-- **Check:** right before the merge, `git fetch origin` and list `docs/` on `origin/main`: no other doc has the number. Two PRs opened at the same time both take the next free number, and each passes its own checks until the second one merges.
-- **Source:** #1079 (DSK-010 theme ambience) and #1071 (DSK-010 live settings) merged 50 minutes apart; `tools/verify` then failed on main, and this PR renumbered the later one to DSK-011.
-
 ## iOS
 
 ### Any change under `ios/**`
@@ -333,16 +328,6 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** the fields a goroutine still writes are read under the same lock, and only the values read are used after the unlock. A `-race` failure is a production bug until its two stacks say otherwise.
 - **Source:** #1124's `SetSSHHosts` read a dropped `pooledSSH.c` after `sshMu.Unlock` while its connect still wrote it; #1159's `TestSSHPendingOutlivesRecord` held such a connect open and failed under `-race` (#1257).
 
-### Lint before the PR
-- **Trigger:** any Go change.
-- **Check:** the author ran `golangci-lint` at the version `ci.yml` pins, for `GOOS` linux, windows and darwin, and `gofmt -l` on the changed files. `go vet` alone is not the lint job.
-- **Source:** #684 failed CI three times, one push at a time: `bodyclose` (lint), gofmt, and `TestNoInternalInit` (a rule test that `go vet` does not run); #672 needed a gofmt fix after review.
-
-### Full suite run while the machine is in use
-- **Trigger:** an author or an agent runs the full suites locally (`go test ./...`, `tools/verify -full`, the root package's tests) while someone works on the machine.
-- **Check:** run locally the tests of the packages the diff changes. The full suites, the root package's shards and the Windows job run in CI. A run that makes the machine lag is stopped and reported as not run locally, not left to finish.
-- **Source:** the maintenance audit of 0.38.0 ran three suites at once and made the host lag until the user stopped it. CI then passed every shard, and the one local failure (`TestProjectSetHome`) passed alone in 0.63 s.
-
 ### Shell pipeline with an early exit
 - **Trigger:** a script with `set -o pipefail` pipes into `head`, `grep -q`, `awk '... exit'` or anything else that stops reading early.
 - **Check:** the reader consumes all input, or the producer writes to a file first. Otherwise the producer gets SIGPIPE and the step fails.
@@ -452,17 +437,7 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** device and pipe paths (`\\.\`, `\\?\`, `//./`, `\??\`, a redirector such as `\\;LanmanRedirector`) are refused, with a test for each form; opening one waits on it forever on Windows. A plain drive or share path is a place the user may name, and `plainPath` takes it. A path a client sends absolute goes through `rex.VolumePath` first: `list_dir`, `project.set_home` and `file.put` did not, so `\\.\pipe\x` from a paired device held a server goroutine.
 - **Source:** #721 passed `//host/share/x`; the device-path guard from #410 never matched because its prefixes lost a backslash. The review of 0.38.0 found the three methods above still unchecked.
 
-### Public repo
-- **Trigger:** every PR, and every screenshot or log added to one.
-- **Check:** the repo is public. The diff has no real names, home paths, host names, IPs, Team or issuer IDs. Screenshots use made-up data.
-- **Source:** standing rule.
-
 ## Size
-
-### Growth of `state.go`
-- **Trigger:** the diff adds lines to `state.go`.
-- **Check:** `state.go` passed 4000 lines, and the audit split it (#763): floats, the browser pane and `App` with its posted changes now have `float.go`, `browser.go` and `app.go`. New behavior goes in a file of its own concern.
-- **Source:** standing rule.
 
 ### Disabled instead of removed
 - **Trigger:** a feature is turned off "for now" (`isEnabled = false`, a flag, an early return) and its code stays.
@@ -474,11 +449,6 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Check:** both places call one shared function, and both have a test.
 - **Source:** #717's `dir.list` said it used the same device-path rule as `openToSend`, but kept its own copy; `openToSend`'s copy had lost a backslash since #410 (both now share one helper, #723). The Ghostty theme parser and the server's theme parser both read a hex color, but the server took only six digits, so a `#fff` theme worked in the app and vanished on a host. #556's hotspot share copied "how the app reaches a host" as `config.transport ?? .system` while the app itself uses `reach`, so every tailcat host and every tailnet host with the engine off failed through the share with a 502 (both now share `reach` via `ShareHosts.json`).
 
-### Comment names a file
-- **Trigger:** a comment or doc points at a `.md` file or an issue.
-- **Check:** the file exists in the same tree; a missing issue link says what it would have said. `rules_test.go` enforced rules "of `TECH_DEBT.md`" from #617, a file the repository never had, so the reason for the rule was unrecoverable.
-- **Source:** #617.
-
 ### Unbounded work from a remote request
 - **Trigger:** a remote request reads a directory, a file or a list whose size the caller controls.
 - **Check:** the read is batched and capped before it is sorted or held in memory.
@@ -488,11 +458,6 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Trigger:** the PR deletes a feature or a cleanup PR removes unused code.
 - **Check:** dead code goes with the feature. `go run ./tools/verify -audit` runs `deadcode` for linux, windows and darwin; code unused on one OS may be used on another.
 - **Source:** standing rule.
-
-### A rule with no gate
-- **Trigger:** `docs/lessons.md`, `REVIEW.md` or a comment states a rule that no test, lint or workflow runs.
-- **Check:** the rule names the command that runs it, and that command runs on every PR or on a schedule. A rule nobody runs is a wish: the dead wrappers `newTabAfter` and `newTabAfterRun` (#722) outlived their callers while this file told authors to run `staticcheck -checks U1000` (#668) by hand.
-- **Source:** #668, #722.
 
 ### A check that cannot fail
 - **Trigger:** a PR adds a gate, script or tool that decides by an exit code.
@@ -543,11 +508,6 @@ Each item has a **Trigger** (what the diff shows), a **Check** (what the author 
 - **Trigger:** a workflow step (`shell: bash`) reads a command's output in `$(...)` where "nothing found" is the normal case: `grep` for a forbidden pattern, collecting matches to report.
 - **Check:** GitHub's bash runs with `-eo pipefail`, so a no-match exit 1 aborts the step before any message and every pull request fails in seconds. Run the step's script under `bash -eo pipefail` on a clean input before merging; `grep ... || true` inside a `{ }` group, or an `if` condition, tolerates it.
 - **Source:** the local-path check from #1306 failed every pull request with only "Process completed with exit code 1" (run 46236980554 on #1305); this PR wraps the `grep`.
-
-### Hardcoded foreground ink on a themed semantic fill
-- **Trigger:** desktop UI code draws text or a glyph on a semantic fill (`k.attention`, `k.danger`, `k.emptyMark`) with a literal color (`ui.Hex("#ffffff")`, `ui.Hex("#10151c")`) instead of deriving contrast from the fill.
-- **Check:** use `inkOnFill(bg)` (`style.go`) so darker or lighter theme overrides keep readable contrast; `go test . -run "TestDesignTokens|TestInboxBadgeColors"` enforces no new color literals in UI code and checks badge contrast across dark and light themed fills.
-- **Source:** #1421 hardcoded `ui.Hex("#10151c")` on `k.attention` in `inboxBadgeColors`, which looked fine on the default bright amber (`#f59e0b`) but rendered dark ink on a dark amber badge in themes with a darker `attention` color; fixed in this PR.
 
 ### Background ObjC callback closures inside `@MainActor` (Swift 6)
 - **Trigger:** iOS code passes a closure to an Objective-C/system API whose completion or work block runs on a background dispatch queue (such as `PHPhotoLibrary.shared().performChanges`) from inside a `@MainActor` type or function (the default under `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`).
