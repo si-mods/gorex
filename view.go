@@ -1169,7 +1169,11 @@ func (a *App) paneRename(c *ui.Context, k *colors) {
 }
 
 func (a *App) startPaneRename(p *Pane) {
-	a.paneRenaming, a.paneNameText, a.paneNameFocus = p, p.Name, false
+	text := p.Name
+	if text == "" {
+		text = p.labelName()
+	}
+	a.paneRenaming, a.paneNameText, a.paneNameFocus = p, text, false
 	a.focusReq = nil
 }
 
