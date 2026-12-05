@@ -933,18 +933,6 @@ struct HostSection: View {
         // Each session's rows, in order, made once for the card.
         let shownBy = RowGroups.shown(windows.map { ($0.session.id, $0.window.window_id) })
         return ForEach(windows, id: \.id) { w in
-            let row = Button {
-                openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
-            } label: {
-                WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
-                          divider: false,
-                          plate: false) {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
-                }
-            }
-            .buttonStyle(.plain)
-            .hoverEffect(.highlight)
-            .background { if shownTab(w) { LiftedPill(grouped: grouped) } }
             let shown = shownBy[w.session.id] ?? []
             let place = RowPlace(host: host.id, session: w.session.id, window: w.window.window_id)
             let lifted = drag.map { !$0.dropped && $0.session.id == w.session.id && $0.window == w.window.window_id } ?? false
@@ -961,8 +949,21 @@ struct HostSection: View {
                 onClose: {
                     closingTab = (w.session, w.window, host.title(w.window))
                 }
-            ) {
-                row
+            ) { guardTap in
+                Button {
+                    guardTap {
+                        openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
+                    }
+                } label: {
+                    WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
+                              divider: false,
+                              plate: false) {
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
+                    }
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .background { if shownTab(w) { LiftedPill(grouped: grouped) } }
             }
             .onDrag { lift(w, shown: shown) }
             .contextMenu { menu(w.session, w.window, shown: shown) }

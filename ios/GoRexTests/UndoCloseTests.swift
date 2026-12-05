@@ -142,5 +142,10 @@ nonisolated final class UndoCloseTests: XCTestCase {
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth / 2), TabSwipeGeometry.revealedWidth / 2)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth), 0)
         XCTAssertEqual(TabSwipeGeometry.slideOffset(revealWidth: TabSwipeGeometry.revealedWidth + 40), 0)
+        XCTAssertFalse(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: true, isOpen: false, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: true, sinceDragEnded: nil))
+        XCTAssertTrue(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(50)))
+        XCTAssertFalse(TabSwipeGeometry.shouldIgnoreTap(isDragging: false, isOpen: false, sinceDragEnded: .milliseconds(400)))
     }
 }
