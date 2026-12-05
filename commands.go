@@ -853,7 +853,11 @@ func (a *App) cycleTab(d int) {
 
 func (a *App) startRename() {
 	if t := a.tab(); t != nil {
-		a.renaming, a.renameText, a.renameFocus = t, t.Name, false
+		text := t.Name
+		if text == "" {
+			text, _ = t.label()
+		}
+		a.renaming, a.renameText, a.renameFocus = t, text, false
 		a.focusReq = nil // the field takes the focus
 	}
 }

@@ -116,6 +116,24 @@ func TestRenameSelectsName(t *testing.T) {
 	}
 }
 
+func TestRenamePrefillsExistingLabel(t *testing.T) {
+	a, _ := newTestApp(t)
+	tab := a.tab()
+	tab.Name = ""
+	tab.Focus.Name = "agent-task"
+	a.startRename()
+	if a.renameText != "agent-task" {
+		t.Errorf("startRename prefilled %q, want %q", a.renameText, "agent-task")
+	}
+
+	tab.Focus.Name = ""
+	tab.Focus.info.Title = "editor"
+	a.startPaneRename(tab.Focus)
+	if a.paneNameText != tab.Focus.labelName() || a.paneNameText == "" {
+		t.Errorf("startPaneRename prefilled %q, want %q", a.paneNameText, tab.Focus.labelName())
+	}
+}
+
 // TestActiveTabPaintsNoAccent checks that the active tab's look is its
 // pill's alone: Selected used to paint the theme's accent over the row,
 // hiding the pill, and the title bar's theme takes the accent from the

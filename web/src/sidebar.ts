@@ -484,7 +484,8 @@ export function windowRow(c: HostConn, session: string, w: any, room: number): H
   if (offline(c)) row.classList.add("dimmed");
   if (renaming(c, session, id)) {
     row.classList.add("renaming");
-    row.append(renameField(windowName(w) ?? "", windowTitle(c, w), t("renameWindowLabel"), (name) => app.renamedWindow(c, session, id, name)));
+    const current = windowTitle(c, w);
+    row.append(renameField(windowName(w) || current, current, t("renameWindowLabel"), (name) => app.renamedWindow(c, session, id, name)));
     return row;
   }
   const b = document.createElement("button");
