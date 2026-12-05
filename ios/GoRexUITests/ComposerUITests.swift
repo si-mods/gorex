@@ -637,6 +637,47 @@ final class ComposerUITests: XCTestCase {
         XCTAssertEqual(message.value as? String, "omp --resume \"fix\"")
     }
 
+    /// Tapping Send in Composer Mode (IOS-050) with Send Animation enabled
+    /// immediately clears the field, launches the send-flight glide into the
+    /// terminal, and collapses a multi-line draft back to the 48 pt single-row pill.
+    func testSendFlightClearsFieldAndRestoresSingleRow() throws {
+        app.terminate()
+        app.launchArguments = ["-composerMode", "YES", "-composerSendFlight", "YES"]
+        app.launch()
+        try terminal()
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        let bar = app.otherElements["composer"]
+        let sendBtn = app.buttons.matching(identifier: "Send").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertTrue(sendBtn.waitForExistence(timeout: 5))
+
+        // 1. Single-line send
+        message.tap()
+        _ = app.keyboards.element.waitForExistence(timeout: 3)
+        message.typeText("git status")
+        XCTAssertTrue(sendBtn.isEnabled)
+        sendBtn.tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { (self.message.value as? String ?? "").isEmpty })
+
+        // 2. Multi-line send: expands to two-row card, then collapses on send
+        message.tap()
+        message.typeText("echo hello\necho world")
+        XCTAssertTrue(waitUntil(timeout: 3) { bar.frame.height > 64 })
+        XCTAssertTrue(sendBtn.isEnabled)
+        sendBtn.tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { (self.message.value as? String ?? "").isEmpty })
+        XCTAssertTrue(waitUntil(timeout: 3) { bar.frame.height <= 56 })
+    }
+
+    private func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            usleep(50_000)
+        }
+        return condition()
+    }
+
     private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         s.name = name
