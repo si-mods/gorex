@@ -755,8 +755,9 @@ struct HostSection: View {
         let i = shown.firstIndex(of: id) ?? 0
         // The title changes while the menu is open: it's read on the tap.
         Button("Rename Tab…", systemImage: "pencil") {
-            name = w.name ?? ""
-            renaming = (s.id, id, host.title(w))
+            let currentTitle = host.title(w)
+            name = w.name ?? currentTitle
+            renaming = (s.id, id, currentTitle)
         }
         if w.name != nil {
             Button("Reset Name", systemImage: "arrow.uturn.backward") {
@@ -953,8 +954,9 @@ struct HostSection: View {
                 openRowID: $openSwipeRowID,
                 enabled: drag == nil,
                 onRename: {
-                    name = w.window.name ?? ""
-                    renaming = (w.session.id, w.window.window_id, host.title(w.window))
+                    let currentTitle = host.title(w.window)
+                    name = w.window.name ?? currentTitle
+                    renaming = (w.session.id, w.window.window_id, currentTitle)
                 },
                 onClose: {
                     closingTab = (w.session, w.window, host.title(w.window))
