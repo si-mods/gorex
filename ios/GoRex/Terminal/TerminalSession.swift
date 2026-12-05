@@ -194,7 +194,7 @@ final class TerminalSession {
             let began = ContinuousClock.now
             var d: DataConnection?
             do {
-                let t = try await host.online().call("data.connect", [
+                let t = try await host.online(attaching: session).call("data.connect", [
                     "session_id": session, "block_id": block,
                     "data_ref_id": "terminal", "subprotocol": RexProtocol.terminalProtocol,
                 ]).payload["ticket"] as? String ?? ""
@@ -293,7 +293,7 @@ final class TerminalSession {
     private func claim() async {
         guard owns, !closed else { return }
         do {
-            try await host.online().call("session.own_block", ["session_id": session, "block_ids": [block], "mode": "take"])
+            try await host.online(attaching: session).call("session.own_block", ["session_id": session, "block_ids": [block], "mode": "take"])
             // Gone off the page or closed meanwhile: the block goes back.
             if owns, !closed { sendSize() } else { await giveBack() }
         } catch {

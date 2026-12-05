@@ -618,6 +618,100 @@ nonisolated final class HostTests: XCTestCase {
         s.close()
     }
 
+    /// Opening a terminal in a session that `session.bootstrap` did not select
+    /// attaches that session before `data.connect`, even on a reconnect where
+    /// background attaches are deferred.
+    @MainActor func testTerminalAttachesSessionBeforeDataConnect() async throws {
+        let rex = try FakeRex()
+        defer { rex.stop() }
+        var attached = Set<String>()
+        var conflict = false
+        let viewFor: (String) -> [String: Any] = { sid in
+            [
+                "session_id": sid, "revision": 1, "active_window_id": NSNull(),
+                "windows": [], "detached_blocks": [], "blocks": [],
+            ]
+        }
+        rex.respond = { m, p in
+            switch m {
+            case "session.bootstrap":
+                attached = ["s1"]
+                return [
+                    "attach_all": ["sessions": [["session_id": "s1", "label": "one"], ["session_id": "s2", "label": "two"]]],
+                    "selected_session": ["view": viewFor("s1")],
+                ]
+            case "session.attach":
+                if let sid = p["session_id"] as? String {
+                    attached.insert(sid)
+                    return ["view": viewFor(sid)]
+                }
+                return [:]
+            case "data.connect":
+                let sid = p["session_id"] as? String ?? ""
+                if !attached.contains(sid) {
+                    conflict = true
+                    return ["error": ["code": "conflict", "message": "session.attach or session.bootstrap is required for data connections"]]
+                }
+                return ["ticket": "t"]
+            default:
+                return [:]
+            }
+        }
+        let h = Host(HostConfig(name: "test", url: try await rex.url()))
+        h.connect()
+        defer { h.stop() }
+        await until("initial online") { h.status == .online && rex.count("session.bootstrap") == 1 }
+        // Reconnect resets server-side attachment and defers background attaches.
+        attached.removeAll()
+        h.resume()
+        let s = TerminalSession(host: h, session: "s2", block: "b2")
+        s.start()
+        defer { s.close() }
+        await until("reconnected and asked for stream") { rex.count("session.bootstrap") == 2 && rex.count("data.connect") == 1 }
+        XCTAssertFalse(conflict)
+        let secondBoot = try XCTUnwrap(rex.calls.lastIndex(of: "session.bootstrap"))
+        let dataCall = try XCTUnwrap(rex.calls.firstIndex(of: "data.connect"))
+        let attachAfterBoot = rex.calls[secondBoot..<dataCall].contains("session.attach")
+        XCTAssertTrue(attachAfterBoot, "expected session.attach between reconnect bootstrap and data.connect, got \(rex.calls)")
+    }
+
+    /// `session.bootstrap` passes `preferred_session_id` for the active
+    /// terminal's session so `online(attaching:)` needs no extra `session.attach`.
+    @MainActor func testBootstrapPrefersPushTargetSession() async throws {
+        let rex = try FakeRex()
+        defer { rex.stop() }
+        var preferred: String?
+        let viewFor: (String) -> [String: Any] = { sid in
+            [
+                "session_id": sid, "revision": 1, "active_window_id": NSNull(),
+                "windows": [], "detached_blocks": [], "blocks": [],
+            ]
+        }
+        rex.respond = { m, p in
+            switch m {
+            case "session.bootstrap":
+                preferred = p["preferred_session_id"] as? String
+                let sid = preferred ?? "s1"
+                return [
+                    "attach_all": ["sessions": [["session_id": "s1", "label": "one"], ["session_id": "s2", "label": "two"]]],
+                    "selected_session": ["view": viewFor(sid)],
+                ]
+            case "session.attach":
+                let sid = p["session_id"] as? String ?? ""
+                return ["view": viewFor(sid)]
+            default:
+                return [:]
+            }
+        }
+        let h = Host(HostConfig(name: "test", url: try await rex.url()))
+        h.setPushTarget(session: "s2", block: "b2")
+        h.connect()
+        defer { h.stop() }
+        _ = try await h.online(attaching: "s2")
+        XCTAssertEqual(preferred, "s2")
+        XCTAssertEqual(rex.count("session.attach"), 0, "selected session should not trigger a redundant session.attach")
+    }
+
     /// What waits for the host to be online fails when the host is removed.
     @MainActor func testOnlineFailsWhenStopped() async {
         let h = Host(HostConfig(name: "test", url: URL(string: "http://127.0.0.1:1")!))
