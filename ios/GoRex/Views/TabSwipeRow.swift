@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Pure swipe-threshold geometry for `TabSwipeRow`, separated for unit testing.
 enum TabSwipeGeometry {
@@ -59,6 +60,7 @@ struct TabSwipeRow<Content: View>: View {
     @State private var dragOffset: CGFloat = 0
     @State private var baseOffset: CGFloat = 0
     @State private var isDragging = false
+    @State private var crossedOpenThreshold = false
 
     private var currentOffset: CGFloat {
         min(0, baseOffset + dragOffset)
@@ -105,6 +107,7 @@ struct TabSwipeRow<Content: View>: View {
         GlassEffectContainer(spacing: TabSwipeGeometry.buttonSpacing) {
             HStack(spacing: TabSwipeGeometry.buttonSpacing) {
                 Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
                     closeRow()
                     onRename()
                 } label: {
@@ -119,6 +122,7 @@ struct TabSwipeRow<Content: View>: View {
                 .accessibilityLabel("Rename Tab")
 
                 Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     closeRow()
                     onClose()
                 } label: {
@@ -151,10 +155,18 @@ struct TabSwipeRow<Content: View>: View {
                 }
                 let clamped = TabSwipeGeometry.clampedOffset(raw: baseOffset + dx)
                 dragOffset = clamped - baseOffset
+                let crossed = -clamped >= TabSwipeGeometry.openThreshold
+                if crossed != crossedOpenThreshold {
+                    crossedOpenThreshold = crossed
+                    if crossed && baseOffset == 0 {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                }
             }
             .onEnded { value in
                 guard isDragging else { return }
                 isDragging = false
+                crossedOpenThreshold = false
                 let finalOffset = min(0, baseOffset + dragOffset)
                 let predicted = min(0, baseOffset + value.predictedEndTranslation.width)
                 let outcome = TabSwipeGeometry.outcome(
