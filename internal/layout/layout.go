@@ -287,4 +287,9 @@ type Node struct {
 	// default.
 	AgentSession   string `json:"agentSession,omitempty"`
 	AgentConfigDir string `json:"agentConfigDir,omitempty"`
+	// ResumeCommand, ResumeCwd, and ResumeCwdExplicit persist the chosen
+	// OSC 7577 Program Resume record (docs/MOD-024-osc-7577-program-resume.md).
+	ResumeCommand     []string `json:"resumeCommand,omitempty"`
+	ResumeCwd         string   `json:"resumeCwd,omitempty"`
+	ResumeCwdExplicit bool     `json:"resumeCwdExplicit,omitempty"`
 }

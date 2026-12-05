@@ -358,6 +358,9 @@ func (s *Server) doShutdown(req Request, _ string, _ *keptConn) (any, error) {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("%s%d shells run, %d are starting", BusyPrefix, n, r)
 	}
+	s.mu.Unlock()
+	s.refresh()
+	s.mu.Lock()
 	s.stopping = true
 	s.mu.Unlock()
 	go func() {

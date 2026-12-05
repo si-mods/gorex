@@ -791,6 +791,7 @@ func sessionEnv(id string, extra []string, local bool, runAs *sessionUser, resum
 		case k == "TERM", k == "COLORTERM", k == "TERM_PROGRAM", k == "TERM_PROGRAM_VERSION",
 			k == "TERM_SESSION_ID", k == "TMUX", k == "TMUX_PANE", k == "STY", k == "WINDOWID",
 			k == "COLUMNS", k == "LINES", k == "SHLVL", k == "OLDPWD", k == "PWD", k == "_",
+			k == "OSC7577_TOKEN",
 			strings.HasPrefix(k, "ITERM_"), strings.HasPrefix(k, "GHOSTTY_"), strings.HasPrefix(k, "KITTY_"),
 			strings.HasPrefix(k, "VSCODE_"), strings.HasPrefix(k, "WEZTERM_"), strings.HasPrefix(k, "ALACRITTY_"),
 			strings.HasPrefix(k, "GOREX_"), strings.HasPrefix(k, "MYGO_"):
@@ -1256,6 +1257,17 @@ func (s *session) kill() {
 	case <-time.After(time.Second):
 		s.p.kill()
 	}
+}
+
+// chosenResume returns the session's chosen OSC 7577 Program Resume record
+// (if any) and the number of resume state updates seen in this session.
+func (s *session) chosenResume() (*ProgramResumeRecord, uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.resumeState == nil {
+		return nil, 0
+	}
+	return s.resumeState.chosen(s.seen.Foreground, time.Now()), s.resumeState.updates
 }
 
 // info describes the session and what runs in its foreground.

@@ -589,6 +589,7 @@ func (s *Server) watchIdle() {
 
 func (s *Server) shutdown(reason string) {
 	s.quitOnce.Do(func() {
+		s.refresh()
 		s.mu.Lock()
 		s.stopReason, s.stopping = reason, true
 		s.mu.Unlock()

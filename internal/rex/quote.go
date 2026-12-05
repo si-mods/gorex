@@ -220,3 +220,90 @@ func cmdWord(s string) (string, bool) {
 	}
 	return `"` + s + `"`, true
 }
+
+// FormatResumeCommand formats an OSC 7577 argv (and optional working directory)
+// for execution in shell without shell expansion of any element and without
+// shell aliases, functions, or builtins shadowing bare command names.
+func FormatResumeCommand(shell string, argv []string, cwd string) (string, bool) {
+	if len(argv) == 0 || argv[0] == "" {
+		return "", false
+	}
+	q := QuoterOf(shell)
+	if q == nil {
+		return "", false
+	}
+	words := make([]string, 0, len(argv))
+	for _, a := range argv {
+		w, ok := q(a)
+		if !ok {
+			return "", false
+		}
+		words = append(words, w)
+	}
+	name := ShellName(shell)
+	bare := !strings.ContainsAny(argv[0], `/\:`)
+	var cmd string
+	switch name {
+	case "pwsh", "powershell":
+		if bare {
+			cmd = "& (Get-Command " + words[0] + " -CommandType Application | Select-Object -First 1)"
+			if len(words) > 1 {
+				cmd += " " + strings.Join(words[1:], " ")
+			}
+		} else {
+			cmd = "& " + strings.Join(words, " ")
+		}
+	case "fish":
+		if bare {
+			cmd = "command " + strings.Join(words, " ")
+		} else {
+			cmd = strings.Join(words, " ")
+		}
+	case "cmd":
+		cmd = strings.Join(words, " ")
+	default:
+		// POSIX shells and csh/tcsh: env -- searches PATH directly so aliases,
+		// shell functions, and builtins (such as eval) cannot intercept argv[0].
+		if bare {
+			cmd = "env -- " + strings.Join(words, " ")
+		} else {
+			cmd = strings.Join(words, " ")
+		}
+	}
+	if cwd == "" {
+		return cmd, true
+	}
+	dirWord, ok := q(cwd)
+	if !ok {
+		return "", false
+	}
+	switch name {
+	case "pwsh", "powershell":
+		return "Set-Location -LiteralPath " + dirWord + "; if ($?) { " + cmd + " }", true
+	case "cmd":
+		return "cd /d " + dirWord + " && " + cmd, true
+	case "fish":
+		return "cd " + dirWord + "; and " + cmd, true
+	case "csh", "tcsh":
+		return "cd " + dirWord + " && " + cmd, true
+	default:
+		return "cd -- " + dirWord + " && " + cmd, true
+	}
+}
+
+// SanitizeDisplayCommand strips control characters and Unicode BiDi override
+// or isolate formatting characters from a command string before displaying it
+// to the user (OSC 7577 display requirement).
+func SanitizeDisplayCommand(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
+			return -1
+		case (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069):
+			return -1
+		case r == 0x200E || r == 0x200F || r == 0x061C:
+			return -1
+		}
+		return r
+	}, s)
+}

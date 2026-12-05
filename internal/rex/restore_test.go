@@ -237,3 +237,108 @@ func TestRestoreRunFakeAgentArgvAndFailure(t *testing.T) {
 		t.Fatalf("shell restore = %+v, want shell", resShell.Panes)
 	}
 }
+
+func TestFormatResumeCommand(t *testing.T) {
+	cases := []struct {
+		name  string
+		shell string
+		argv  []string
+		cwd   string
+		want  string
+		ok    bool
+	}{
+		{
+			name:  "posix_bare_with_metachars",
+			shell: "/bin/zsh",
+			argv:  []string{"nvim", "-S", "$(reboot)", "a; b"},
+			want:  "env -- nvim -S '$(reboot)' 'a; b'",
+			ok:    true,
+		},
+		{
+			name:  "posix_abs_with_cwd",
+			shell: "/bin/bash",
+			argv:  []string{"/usr/local/bin/nvim", "-S", "/tmp/s.vim"},
+			cwd:   "/tmp/my dir",
+			want:  "cd -- '/tmp/my dir' && /usr/local/bin/nvim -S /tmp/s.vim",
+			ok:    true,
+		},
+		{
+			name:  "fish_bare_with_cwd",
+			shell: "/usr/bin/fish",
+			argv:  []string{"pi", "--session", "a'b"},
+			cwd:   "/tmp/work",
+			want:  `cd /tmp/work; and command pi --session 'a\'b'`,
+			ok:    true,
+		},
+		{
+			name:  "pwsh_bare",
+			shell: "pwsh.exe",
+			argv:  []string{"nvim", "-S", "a; b"},
+			want:  "& (Get-Command nvim -CommandType Application | Select-Object -First 1) -S 'a; b'",
+			ok:    true,
+		},
+		{
+			name:  "cmd_rejects_percent",
+			shell: "cmd.exe",
+			argv:  []string{"nvim", "%PATH%"},
+			ok:    false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := FormatResumeCommand(tc.shell, tc.argv, tc.cwd)
+			if ok != tc.ok || got != tc.want {
+				t.Fatalf("FormatResumeCommand(%q, %q, %q) = (%q, %v), want (%q, %v)",
+					tc.shell, tc.argv, tc.cwd, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+func TestBuildResumeCommandOSC7577(t *testing.T) {
+	dir := t.TempDir()
+	other := t.TempDir()
+
+	// OSC 7577 takes precedence over hardcoded agent --continue fallback.
+	n := layout.Node{
+		Dir:           dir,
+		Prog:          "pi",
+		ResumeCommand: []string{"pi", "--session", "/tmp/s.jsonl"},
+		ResumeCwd:     other,
+	}
+	cmd, agent, _, ok := BuildResumeCommand("/bin/bash", n)
+	if !ok || agent != "pi" || !strings.Contains(cmd, "cd -- ") || !strings.Contains(cmd, "env -- pi --session /tmp/s.jsonl") {
+		t.Fatalf("got (%q, %q, %v)", cmd, agent, ok)
+	}
+
+	// Missing explicit cwd refuses resumption (OSC 7577 Revision 0.6).
+	missing := filepath.Join(dir, "gone")
+	nMissing := layout.Node{
+		Dir:               dir,
+		ResumeCommand:     []string{"lazygit"},
+		ResumeCwd:         missing,
+		ResumeCwdExplicit: true,
+	}
+	if cmd, _, _, ok := BuildResumeCommand("/bin/bash", nMissing); ok {
+		t.Fatalf("expected missing explicit cwd to be skipped, got %q", cmd)
+	}
+
+	// Missing non-explicit cwd still resumes in the session's current directory.
+	nImplicit := layout.Node{
+		Dir:               dir,
+		ResumeCommand:     []string{"lazygit"},
+		ResumeCwd:         missing,
+		ResumeCwdExplicit: false,
+	}
+	if cmd, _, _, ok := BuildResumeCommand("/bin/bash", nImplicit); !ok || cmd != "env -- lazygit" {
+		t.Fatalf("implicit missing cwd got (%q, %v), want (env -- lazygit, true)", cmd, ok)
+	}
+}
+
+func TestSanitizeDisplayCommand(t *testing.T) {
+	in := "nvim \u202e-S /tmp/x\u2066\x07"
+	got := SanitizeDisplayCommand(in)
+	if got != "nvim -S /tmp/x" {
+		t.Fatalf("SanitizeDisplayCommand = %q, want %q", got, "nvim -S /tmp/x")
+	}
+}

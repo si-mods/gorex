@@ -156,6 +156,7 @@ func (t Tab) Arrangement() []byte {
 		}
 		c := *n
 		c.Dir, c.Cols, c.Rows, c.Prog, c.Args, c.AgentSession, c.AgentConfigDir = "", 0, 0, "", nil, "", ""
+		c.ResumeCommand, c.ResumeCwd, c.ResumeCwdExplicit = nil, "", false
 		c.A, c.B = strip(n.A), strip(n.B)
 		return &c
 	}

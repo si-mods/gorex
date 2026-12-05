@@ -37,12 +37,28 @@ func restoreAgentsEnabled() bool {
 // nil when no shell can run it again as it was: an unknown shell, or
 // arguments one cannot take unquoted. shell is the pane's shell, its path.
 func resumeHintFor(shell string, s *savedNode) *resumeHint {
+	if len(s.ResumeCommand) > 0 {
+		cont, _, _, ok := rex.BuildResumeCommand(shell, *s)
+		if ok {
+			display, dok := resumeCommand(shell, "", s.ResumeCommand)
+			if !dok {
+				display = cont
+			}
+			return &resumeHint{
+				cmd:  rex.SanitizeDisplayCommand(display),
+				cont: cont,
+			}
+		}
+		if s.ResumeCwdExplicit {
+			return nil
+		}
+	}
 	cmd, ok := resumeCommand(shell, s.Prog, s.Args)
 	if !ok {
 		return nil
 	}
 	cont, _, _, _ := rex.BuildResumeCommand(shell, *s)
-	return &resumeHint{cmd: cmd, cont: cont}
+	return &resumeHint{cmd: rex.SanitizeDisplayCommand(cmd), cont: cont}
 }
 
 // continueCommand is the continue command of the agent named name, "" for a
