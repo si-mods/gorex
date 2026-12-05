@@ -176,6 +176,15 @@ func TestTeleportBlocked(t *testing.T) {
 	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take pi" {
 		t.Errorf("pi target without capability why = %v", why)
 	}
+	p.info = rex.SessionInfo{
+		Program:    "devin",
+		Dir:        "/src/proj",
+		LastOutput: time.Now().Add(-time.Minute),
+		Resume:     []rex.ProgramResumeRecord{{Command: []string{"devin", "--cloud", "-r", "s1"}, Chosen: true}},
+	}
+	if _, why := a.teleportTargets(p); len(why) != 1 || why[0] != "GoRex on office-mac is too old to take devin" {
+		t.Errorf("osc7577 resume target without capability why = %v", why)
+	}
 	a.hosts = nil
 }
 

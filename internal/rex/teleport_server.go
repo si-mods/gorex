@@ -110,7 +110,13 @@ func (s *Server) pack(sid string) (TeleportManifest, *os.File, error) {
 		return m, nil, errors.New("the repository has no remote to clone it from")
 	}
 	if !in.Idle {
-		m.Program, m.Session = strings.ToLower(in.Program), in.AgentSession
+		if slices.Contains(agentPrograms, strings.ToLower(in.Program)) {
+			m.Program, m.Session = strings.ToLower(in.Program), in.AgentSession
+		} else if argv, ok := portableResumeArgv(in, m.Root); ok {
+			m.Program, m.ResumeArgv = "resume", argv
+		} else {
+			return m, nil, errors.New(teleportReason(TeleportProgram, in.Program))
+		}
 	}
 
 	tmp, err := os.MkdirTemp("", "gorex-teleport-")
@@ -165,7 +171,7 @@ func (s *Server) pack(sid string) (TeleportManifest, *os.File, error) {
 			return m, pkg, err
 		}
 	}
-	if m.Program != "shell" {
+	if m.Program != "shell" && m.Program != "resume" {
 		if err := s.packConversation(add, in, m.Root); err != nil {
 			return m, pkg, err
 		}
@@ -361,6 +367,14 @@ func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest,
 			fail(fmt.Errorf("GoRex cannot type %s's resume into %s, the shell here", m.Program, shell))
 			return
 		}
+	} else if m.Program == "resume" {
+		if _, _, shell, err := shellCommand(nil, s.spawner().shell()); err != nil {
+			fail(err)
+			return
+		} else if _, ok := FormatResumeCommand(shell, m.ResumeArgv, ""); !ok {
+			fail(fmt.Errorf("GoRex cannot type %s's resume into %s, the shell here", m.ResumeArgv[0], shell))
+			return
+		}
 	}
 	if _, err := conn.Write([]byte(`{"ok":true}` + "\n")); err != nil {
 		return
@@ -450,6 +464,25 @@ func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest,
 			return
 		}
 	}
+	var resumeCmd string
+	if m.Program == "resume" {
+		argv, ok := rewriteResumeArgv(m.ResumeArgv, m.Root, tree)
+		if !ok {
+			fail(errors.New("resume command references a path outside the work tree"))
+			return
+		}
+		_, _, shell, err := shellCommand(nil, s.spawner().shell())
+		if err != nil {
+			fail(err)
+			return
+		}
+		cmd, ok := FormatResumeCommand(shell, argv, "")
+		if !ok {
+			fail(fmt.Errorf("GoRex cannot type %s's resume into %s, the shell here", argv[0], shell))
+			return
+		}
+		resumeCmd = cmd
+	}
 	// A cancel closes the connection: nothing starts then.
 	if connGone(conn, r) {
 		return
@@ -468,7 +501,9 @@ func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest,
 	}
 	if agent != nil {
 		// The shell takes it: teleportIn checked it would before.
-		cmd, _ := agent.resume(ss.shell, m.Session)
+		resumeCmd, _ = agent.resume(ss.shell, m.Session)
+	}
+	if resumeCmd != "" {
 		// Typed once the shell printed, its prompt or what comes before
 		// it: a console may drop what comes earlier.
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
@@ -479,7 +514,7 @@ func (s *Server) teleportIn(conn net.Conn, r *bufio.Reader, m *TeleportManifest,
 				break
 			}
 		}
-		ss.inputProgram([]byte(cmd + "\r"))
+		ss.inputProgram([]byte(resumeCmd + "\r"))
 	}
 	// A cancel meanwhile, or a client gone, leaves no session: nothing
 	// would show it.
@@ -514,10 +549,12 @@ func (m *TeleportManifest) check() error {
 	switch {
 	case m.Version != teleportVersion:
 		return fmt.Errorf("a package of version %d: GoRex differs between the machines", m.Version)
-	case m.Program != "shell" && teleportAgents[m.Program] == nil:
+	case m.Program != "shell" && m.Program != "resume" && teleportAgents[m.Program] == nil:
 		return errors.New("an unknown program")
-	case m.Program != "shell" && !IsUUID(m.Session), m.Program == "shell" && m.Session != "":
-		// The id names files of the package and of Claude Code's.
+	case m.Program == "resume" && (m.Session != "" || len(m.ResumeArgv) == 0 || m.ResumeArgv[0] == "" || strings.ContainsAny(m.ResumeArgv[0], `/\:`+"\x00\r\n")):
+		return errors.New("no portable resume command")
+	case m.Program != "shell" && m.Program != "resume" && !IsUUID(m.Session), (m.Program == "shell" || m.Program == "resume") && m.Session != "":
+		// The id names files of the package and of the agent's data dir.
 		return errors.New("no conversation id GoRex takes")
 	case !hexHead(m.Head):
 		return errors.New("no commit")

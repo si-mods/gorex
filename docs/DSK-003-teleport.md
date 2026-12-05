@@ -186,9 +186,9 @@ The server answers `{"ok":true}`, or the error, then a line of the manifest, the
   - The window can place a pane of the new session meanwhile, as a new session of a host. That pane moves to the new tab and does not show twice.
   - With no pane of the source in the layout, the CLI ends the source session itself. When the server cannot show the new session, both sessions stay. The CLI says so and exits 1.
 
-### OSC 7577 integration (planned)
+### OSC 7577 integration
 
-GoRex implements the Program Resume Protocol (OSC 7577) in [`MOD-024`](MOD-024-osc-7577-program-resume.md) so running programs report their own authenticated `argv` and `cwd`. Teleport can reuse these reports in three bounded ways without replacing local conversation migration.
+GoRex implements the Program Resume Protocol (OSC 7577) in [`MOD-024`](MOD-024-osc-7577-program-resume.md) so running programs report their own authenticated `argv` and `cwd`. Teleport reuses these reports in two built ways (sections 1 and 2) and one planned way (section 3) without replacing local conversation migration.
 
 #### 1. Source conversation discovery (`SessionInfo.Resume` first)
 

@@ -28,11 +28,12 @@ import (
 // peers ("teleport.pack"), and CapabilityTeleportAgy / Pi / Codex say it
 // takes those agents' conversations.
 const (
-	CapabilityTeleport      = "teleport"
-	CapabilityTeleportPack  = "teleport.pack"
-	CapabilityTeleportAgy   = "teleport.agy"
-	CapabilityTeleportPi    = "teleport.pi"
-	CapabilityTeleportCodex = "teleport.codex"
+	CapabilityTeleport       = "teleport"
+	CapabilityTeleportPack   = "teleport.pack"
+	CapabilityTeleportAgy    = "teleport.agy"
+	CapabilityTeleportPi     = "teleport.pi"
+	CapabilityTeleportCodex  = "teleport.codex"
+	CapabilityTeleportResume = "teleport.resume"
 )
 
 // The limits of a package: the whole, and its untracked files, so that a
@@ -50,10 +51,12 @@ type TeleportManifest struct {
 	Version int `json:"version"`
 	// Host is the source machine's name.
 	Host string `json:"host,omitempty"`
-	// Program is "claude", "omp", "pi", "codex", "agy" or "shell"; Session is
-	// the agent's conversation id.
-	Program string `json:"program"`
-	Session string `json:"session,omitempty"`
+	// Program is "claude", "omp", "pi", "codex", "agy", "resume" or "shell";
+	// Session is the agent's conversation id; ResumeArgv is the portable
+	// OSC 7577 argv when Program is "resume".
+	Program    string   `json:"program"`
+	Session    string   `json:"session,omitempty"`
+	ResumeArgv []string `json:"resumeArgv,omitempty"`
 	// Remotes are the repo's remote URLs, origin's first; Branch the branch
 	// checked out, "" when detached, and Head its commit.
 	Remotes []string `json:"remotes"`
@@ -98,10 +101,12 @@ func TeleportRefusal(in SessionInfo) string {
 	if prog == "" {
 		prog = in.Shell
 	}
+	isKnownAgent := slices.Contains(agentPrograms, strings.ToLower(prog))
+	_, hasPortableResume := portableResumeArgv(in, "")
 	switch {
 	case in.Exited:
 		return TeleportEnded
-	case in.Command && QuoterOf(prog) == nil && (in.Idle || !slices.Contains(agentPrograms, strings.ToLower(prog))):
+	case in.Command && QuoterOf(prog) == nil && (in.Idle || (!isKnownAgent && !hasPortableResume)):
 		// A non-agent program started directly without a shell, or an
 		// older server that reports a direct-command agent as idle with
 		// no conversation id: the target would make a shell of it.
@@ -109,7 +114,13 @@ func TeleportRefusal(in SessionInfo) string {
 	case in.Idle:
 		return ""
 	case !slices.Contains(agentPrograms, strings.ToLower(in.Program)):
-		return TeleportProgram
+		if !hasPortableResume {
+			return TeleportProgram
+		}
+		if in.Status != nil && in.Status.State == "working" || time.Since(in.LastOutput.Round(0)) < 2*time.Second {
+			return TeleportWorking
+		}
+		return ""
 	case !IsUUID(in.AgentSession):
 		return TeleportUnknown
 	case in.Status != nil && in.Status.State == "working" || time.Since(in.LastOutput.Round(0)) < 2*time.Second:

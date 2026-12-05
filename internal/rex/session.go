@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+
+	"gorex/internal/homedir"
 )
 
 // scrollback is about how many bytes of output a session keeps above its
@@ -1343,18 +1346,60 @@ func (s *session) foreground(in *SessionInfo) {
 	if in.Dir == "" && !in.Idle {
 		in.Dir = inspect(in.PID).dir
 	}
+	var chosen *ProgramResumeRecord
+	s.mu.Lock()
+	if s.resumeState != nil {
+		chosen = s.resumeState.chosen(fg, time.Now())
+	}
+	s.mu.Unlock()
+	oscID, oscFile := osc7577AgentSession(in.Program, chosen)
 	switch {
 	case in.Idle:
 	case strings.EqualFold(in.Program, "claude"):
-		in.AgentSession, in.AgentConfigDir = claudeSession(fg, p.dir, s.home)
+		if oscID != "" {
+			in.AgentSession = oscID
+			if d := procEnv(fg, "CLAUDE_CONFIG_DIR"); d != "" {
+				in.AgentConfigDir = d
+			} else if s.home != "" {
+				in.AgentConfigDir = filepath.Join(s.home, ".claude")
+			}
+		} else {
+			in.AgentSession, in.AgentConfigDir = claudeSession(fg, p.dir, s.home)
+		}
 	case strings.EqualFold(in.Program, "omp"):
-		in.AgentSession, in.AgentConfigDir, in.agentFile = ompSession(procEnvOf(fg), p.dir, p.args, s.p.tty(), s.home)
+		if oscID != "" {
+			in.AgentSession, in.agentFile = oscID, oscFile
+			in.AgentConfigDir, _ = ompDirs(procEnvOf(fg), p.args, s.home)
+		} else {
+			in.AgentSession, in.AgentConfigDir, in.agentFile = ompSession(procEnvOf(fg), p.dir, p.args, s.p.tty(), s.home)
+		}
 	case strings.EqualFold(in.Program, "pi"):
-		in.AgentSession, in.AgentConfigDir, in.agentFile = piSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
+		if oscID != "" {
+			in.AgentSession, in.agentFile = oscID, oscFile
+			in.AgentConfigDir, _ = piDir(procEnvOf(fg), p.args, s.home)
+		} else {
+			in.AgentSession, in.AgentConfigDir, in.agentFile = piSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
+		}
 	case strings.EqualFold(in.Program, "codex"):
-		in.AgentSession, in.AgentConfigDir, in.agentFile = codexSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
+		if oscID != "" {
+			in.AgentSession = oscID
+			if v := procEnv(fg, "CODEX_HOME"); v != "" && filepath.IsAbs(v) {
+				in.AgentConfigDir = v
+			} else if base, err := homedir.CodexHome(s.home); err == nil {
+				in.AgentConfigDir = base
+			}
+		} else {
+			in.AgentSession, in.AgentConfigDir, in.agentFile = codexSession(fg, procEnvOf(fg), p.dir, p.args, s.home)
+		}
 	case strings.EqualFold(in.Program, "agy"):
-		in.AgentSession, in.AgentConfigDir = agySession(fg, p.args, s.home)
+		if oscID != "" {
+			in.AgentSession = oscID
+			if s.home != "" {
+				in.AgentConfigDir = filepath.Join(s.home, ".gemini", "antigravity-cli")
+			}
+		} else {
+			in.AgentSession, in.AgentConfigDir = agySession(fg, p.args, s.home)
+		}
 	}
 }
 
