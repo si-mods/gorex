@@ -73,10 +73,6 @@ struct TerminalScreen: View {
     @State private var composerInset: CGFloat = TerminalView.composerMode
         ? (TerminalView.hasBar ? ComposerBar.baseInset - KeyBar.height : ComposerBar.baseInset)
         : 0
-    /// Live distance from the bottom of the tiled canvas to the top of the external
-    /// `ComposerBar` (including any docked keyboard or hardware shortcut bar lift),
-    /// so tiled panels shrink above `ComposerBar` instead of being covered by it.
-    @State private var externalComposerOccupiedBottom: CGFloat = 0
     /// Live `TerminalView` of the focused pane, updated on first mount so the
     /// iPad external `ComposerBar` binds on frame 0 without waiting for another redraw.
     @State private var focusedTerminal: TerminalView?
@@ -175,10 +171,7 @@ struct TerminalScreen: View {
                 let bottomPad = IPadPaneTile.canvasBottomPadding(
                     bottomSafeArea: resolvedSafeAreaBottom,
                     externalComposer: usesExternalComposer,
-                    composerRestingHeight: ComposerBar.baseHeight,
-                    composerOccupiedBottom: externalComposerOccupiedBottom,
-                    canvasHeight: pageSize.height,
-                    topInset: topInset
+                    composerRestingHeight: ComposerBar.baseHeight
                 )
                 let tileAll = canTileSimultaneously
                 let activeZoom = tileAll ? zoomedPane.flatMap { cellsByBlock[$0] != nil ? $0 : nil } : nil
@@ -421,17 +414,6 @@ struct TerminalScreen: View {
                         onComposerHeight: { h in
                             let reported = h + bottomOffset
                             if composerInset != reported { composerInset = reported }
-                        },
-                        onOccupiedBottomChange: { occupied in
-                            if abs(externalComposerOccupiedBottom - occupied) > 0.5 {
-                                if externalComposerOccupiedBottom == 0 || reduceMotion {
-                                    externalComposerOccupiedBottom = occupied
-                                } else {
-                                    withAnimation(.easeOut(duration: 0.22)) {
-                                        externalComposerOccupiedBottom = occupied
-                                    }
-                                }
-                            }
                         },
                         onHoldVoiceStart: { still in startHoldDictation(stillHolding: still) },
                         onHoldVoiceFinish: { finishDictation() },
@@ -715,7 +697,6 @@ struct TerminalScreen: View {
             .onChange(of: composerMode) { _, on in
                 if !on, isIPadTiled {
                     if composerInset != 0 { composerInset = 0 }
-                    if externalComposerOccupiedBottom != 0 { externalComposerOccupiedBottom = 0 }
                 }
             }
             .onChange(of: phase) { _, p in
@@ -923,13 +904,7 @@ struct TerminalScreen: View {
                     paneRailVisible: showsFallbackPaneBar && paneRailVisible,
                     hideKeyBar: !current || usesExternalComposer,
                     inTiledCard: true,
-                    suppressKeyboardSlide: usesExternalComposer && IPadPaneTile.panelsClearExternalComposer(
-                        bottomSafeArea: resolvedSafeAreaBottom,
-                        composerRestingHeight: ComposerBar.baseHeight,
-                        composerOccupiedBottom: externalComposerOccupiedBottom,
-                        canvasHeight: pageSize.height,
-                        topInset: iPadHeaderTop + 48
-                    ),
+                    usesExternalComposer: usesExternalComposer,
                     onPage: true,
                     current: current,
                     pendingShare: current ? readyShare : nil,
@@ -2769,9 +2744,10 @@ private struct TerminalRepresentable: UIViewRepresentable {
     var hideKeyBar = false
     /// Whether this terminal sits inside a rounded iPad/Duo tiled pane card.
     var inTiledCard = false
-    /// Suppresses `TerminalView`'s keyboard slide when tiled panels already shrink
-    /// cleanly above an external `ComposerBar` + keyboard.
-    var suppressKeyboardSlide = false
+    /// Whether an external `ComposerBar` rides above the docked keyboard on iPad,
+    /// so `TerminalView` slides its content clear of both keyboard and compose bar
+    /// without resizing any tiled panel.
+    var usesExternalComposer = false
     /// Whether the terminal shows: one kept off the page draws nothing.
     let onPage: Bool
     /// Whether it is the pane shown, the one that takes touches.
@@ -2857,7 +2833,7 @@ private struct TerminalRepresentable: UIViewRepresentable {
         v.composerTrailingReserve = composerTrailingReserve
         v.paneRailVisible = paneRailVisible
         v.terminal.hideBar = hideKeyBar
-        v.terminal.suppressKeyboardSlide = suppressKeyboardSlide
+        v.terminal.usesExternalComposer = usesExternalComposer
         v.terminal.onPage = onPage
         v.accessibilityElementsHidden = !current
         v.terminal.isAccessibilityElement = current
@@ -2927,11 +2903,9 @@ private final class ExternalComposerHost: UIView {
     var bottomOffset: CGFloat = IPadPaneTile.externalComposerBottomGap {
         didSet {
             guard bottomOffset != oldValue else { return }
-            updateBottomGapAndReport()
+            updateBottomGap()
         }
     }
-    var onOccupiedBottomChange: ((CGFloat) -> Void)?
-    private var lastReportedOccupiedBottom: CGFloat = -1
 
     init(terminal: TerminalView?, bottomOffset: CGFloat, trailingReserve: CGFloat) {
         composer = ComposerBar(terminal: nil)
@@ -2973,16 +2947,16 @@ private final class ExternalComposerHost: UIView {
 
     @objc private func keyboardFrameChanged(_ note: Notification) {
         // Defer one turn so UIKit finishes updating `keyboardLayoutGuide.layoutFrame`
-        // for both fullscreen and windowed iPadOS scenes, then measure `composer.frame` directly.
+        // for both fullscreen and windowed iPadOS scenes, then update the gap purely in UIKit.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.setNeedsLayout()
             self.layoutIfNeeded()
-            self.updateBottomGapAndReport()
+            self.updateBottomGap()
         }
     }
 
-    func updateBottomGapAndReport(composerHeight: CGFloat? = nil) {
+    func updateBottomGap() {
         guard bounds.height > 0 else { return }
         let guideLift = max(0, bounds.height - keyboardLayoutGuide.layoutFrame.minY)
         let targetGap = guideLift > 0.5 ? ComposerBar.gap : bottomOffset
@@ -2990,20 +2964,12 @@ private final class ExternalComposerHost: UIView {
             bottomConstraint.constant = -targetGap
             layoutIfNeeded()
         }
-        let composerH = composerHeight ?? (composer.bounds.height > 0 ? composer.bounds.height : ComposerBar.baseHeight)
-        let frameOccupied = composer.bounds.height > 0 ? max(0, bounds.height - composer.frame.minY) : 0
-        let occupied = max(guideLift + targetGap + composerH, frameOccupied)
-        if abs(occupied - lastReportedOccupiedBottom) > 0.5 {
-            lastReportedOccupiedBottom = occupied
-            let report = onOccupiedBottomChange
-            Task { @MainActor in report?(occupied) }
-        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.height > 0, composer.bounds.height > 0 else { return }
-        updateBottomGapAndReport()
+        updateBottomGap()
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -3021,7 +2987,6 @@ private struct ExternalComposerRepresentable: UIViewRepresentable {
     let trailingReserve: CGFloat
     let onClose: () -> Void
     let onComposerHeight: (CGFloat) -> Void
-    let onOccupiedBottomChange: (CGFloat) -> Void
     let onHoldVoiceStart: (_ stillHolding: @escaping () -> Bool) -> Void
     let onHoldVoiceFinish: () -> Void
     let onHoldVoiceCancel: () -> Void
@@ -3080,15 +3045,15 @@ private struct ExternalComposerRepresentable: UIViewRepresentable {
     func updateUIView(_ host: ExternalComposerHost, context: Context) {
         host.bottomOffset = bottomOffset
         host.trailingReserve = trailingReserve
-        host.onOccupiedBottomChange = onOccupiedBottomChange
         host.composer.attach(to: terminal)
         if context.coordinator.lastPlaceholderKey != placeholderKey {
             context.coordinator.lastPlaceholderKey = placeholderKey
             host.composer.updatePlaceholder()
         }
         host.composer.onClose = onClose
-        host.composer.onHeightChange = { [weak host] h in
-            host?.updateBottomGapAndReport(composerHeight: h)
+        host.composer.onHeightChange = { [weak host, weak terminal] h in
+            host?.updateBottomGap()
+            terminal?.externalComposerExtra = h + ComposerBar.gap
             let report = onComposerHeight
             Task { @MainActor in report(h) }
         }

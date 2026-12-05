@@ -557,8 +557,10 @@ final class IPadSidebarUITests: XCTestCase {
 
         let count = tiledPanes.count
         XCTAssertGreaterThanOrEqual(count, 2, "Expected multi-pane split in Demo Claude Code tab")
+        var restingPaneFrames: [CGRect] = []
         for i in 0..<count {
             let paneFrame = tiledPanes.element(boundBy: i).frame
+            restingPaneFrames.append(paneFrame)
             XCTAssertLessThan(
                 paneFrame.maxY,
                 composerFrame.minY,
@@ -573,7 +575,8 @@ final class IPadSidebarUITests: XCTestCase {
         attachAndSave("ipad-composer-below-split-panels")
 
         // Tap the compose field to raise the iPad software keyboard and verify every
-        // tiled pane shrinks above the raised ComposerBar with zero overlap.
+        // tiled pane keeps its exact resting frame (no panel resize or PTY redraw,
+        // matching iPhone's transform-only TerminalView.slide).
         let messageField = app.textViews["composer.message"]
         XCTAssertTrue(messageField.waitForExistence(timeout: 5), "Expected composer.message field")
         messageField.tap()
@@ -584,23 +587,24 @@ final class IPadSidebarUITests: XCTestCase {
                 composerFrame.minY - 20,
                 "Expected ComposerBar to lift above the software keyboard (\(raisedComposerFrame) vs resting \(composerFrame))"
             )
-            // Allow the 0.22s panel resize animation to settle before measuring frames.
-            let settled = NSPredicate { _, _ in
-                tiledPanes.element(boundBy: 0).frame.maxY < composer.frame.minY
-            }
-            let exp = expectation(for: settled, evaluatedWith: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [exp], timeout: 3), .completed, "Expected tiled panes to shrink above raised ComposerBar")
-            let finalComposerFrame = composer.frame
             for i in 0..<count {
                 let paneFrame = tiledPanes.element(boundBy: i).frame
-                XCTAssertLessThan(
-                    paneFrame.maxY,
-                    finalComposerFrame.minY,
-                    "With keyboard open, tiled pane \(i) (\(paneFrame)) must end strictly above ComposerBar (\(finalComposerFrame))"
+                let resting = restingPaneFrames[i]
+                XCTAssertEqual(
+                    paneFrame.minX, resting.minX, accuracy: 0.5,
+                    "With keyboard open, tiled pane \(i) X must not change (\(paneFrame) vs \(resting))"
                 )
-                XCTAssertFalse(
-                    paneFrame.intersects(finalComposerFrame),
-                    "With keyboard open, tiled pane \(i) (\(paneFrame)) must not overlap ComposerBar (\(finalComposerFrame))"
+                XCTAssertEqual(
+                    paneFrame.minY, resting.minY, accuracy: 0.5,
+                    "With keyboard open, tiled pane \(i) Y must not change (\(paneFrame) vs \(resting))"
+                )
+                XCTAssertEqual(
+                    paneFrame.width, resting.width, accuracy: 0.5,
+                    "With keyboard open, tiled pane \(i) width must not change (\(paneFrame) vs \(resting))"
+                )
+                XCTAssertEqual(
+                    paneFrame.height, resting.height, accuracy: 0.5,
+                    "With keyboard open, tiled pane \(i) height must not shrink or redraw (\(paneFrame) vs \(resting))"
                 )
             }
             attachAndSave("ipad-composer-below-split-panels-keyboard")
