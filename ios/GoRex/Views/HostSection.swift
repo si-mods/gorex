@@ -53,7 +53,6 @@ struct HostSection: View {
     /// Each lift, for its feel.
     @State private var lifts = 0
     @State private var openSwipeRowID: String?
-    @State private var closingTab: (session: Host.Session, window: SessionView.Window, title: String)?
     /// Whether a new session or tab with no project is on its way.
     @State private var creating = false
     /// The tab being renamed, and the name being typed.
@@ -104,13 +103,6 @@ struct HostSection: View {
             Button("Save") {
                 change("Can't Rename the Tab") { try await host.renameWindow(r.window, in: r.session, to: name) }
             }
-        }
-        .confirmationDialog("Close Tab", isPresented: Binding { closingTab != nil } set: { if !$0 { closingTab = nil } }, presenting: closingTab) { target in
-            Button("Close Tab", role: .destructive) {
-                closeTab(target.session, target.window)
-            }
-        } message: { target in
-            Text("Close \"\(target.title)\"?")
         }
         .alert("Rename Project", isPresented: Binding { renamingProject != nil } set: { if !$0 { renamingProject = nil } }, presenting: renamingProject) { s in
             TextField(s.label, text: $name)
@@ -950,7 +942,7 @@ struct HostSection: View {
                     renaming = (w.session.id, w.window.window_id, currentTitle)
                 },
                 onClose: {
-                    closingTab = (w.session, w.window, host.title(w.window))
+                    closeTab(w.session, w.window)
                 }
             ) {
                 WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
