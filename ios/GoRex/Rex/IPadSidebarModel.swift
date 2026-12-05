@@ -781,15 +781,38 @@ enum IPadColumnStrip {
                     break
                 }
             }
+            if let last = snaps.last, maxScroll - last > 0.5 {
+                snaps.append(maxScroll)
+            }
         }
         return StripMetrics(widths: widths, origins: origins, snapOffsets: snaps, maxScrollOffset: maxScroll)
     }
 
+    /// Chooses which column the gutter right after `columnIndex` resizes:
+    /// when the last column is focused, its leading gutter (`columnIndex == count - 2`)
+    /// resizes the last column leftward (`growsLeft == true`); all other gutters
+    /// resize the preceding column rightward (`growsLeft == false`).
+    static func resizeTarget(
+        forGutterAfter columnIndex: Int,
+        columns: [Column],
+        focusedBlock: String
+    ) -> (column: Column, growsLeft: Bool)? {
+        guard columnIndex >= 0, columnIndex < columns.count - 1 else { return nil }
+        if columnIndex == columns.count - 2,
+           columns[columns.count - 1].blocks.contains(focusedBlock) {
+            return (columns[columns.count - 1], true)
+        }
+        return (columns[columnIndex], false)
+    }
+
     /// Computes the clamped width fraction (relative to strip usable width)
-    /// when dragging a column's trailing gutter horizontally by `translationX`.
+    /// when dragging a column gutter horizontally by `translationX`.
+    /// When `growsLeft` is `true` (last column resized from its leading edge),
+    /// dragging left (`translationX < 0`) widens the column.
     static func resizedColumnFraction(
         startWidth: CGFloat,
         translationX: CGFloat,
+        growsLeft: Bool = false,
         in canvasSize: CGSize,
         trailingInset: CGFloat = 0,
         padding: CGFloat = IPadPaneTile.outerPadding,
@@ -799,7 +822,8 @@ enum IPadColumnStrip {
         let defaultW = max(1, (usableW - gap) / CGFloat(visibleColumnCount))
         let minW = min(defaultW, max(minColumnPixelWidth, usableW * minColumnWidthFraction))
         let maxW = max(defaultW, usableW * maxColumnWidthFraction)
-        let nextW = min(max(startWidth + translationX, minW), maxW)
+        let delta = growsLeft ? -translationX : translationX
+        let nextW = min(max(startWidth + delta, minW), maxW)
         return nextW / usableW
     }
 
