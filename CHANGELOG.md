@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.2
+
+### Bug Fixes
+
+* **desktop:** fix floating pane header drag being overwritten by double-click zoom handler, and restore rubber-band offset when dragging past room edges
+* **desktop:** fix split pane divider 4px hit-box offset by centering with negative margins instead of `Pose`
+* **desktop:** fix Settings File (`settings.json`) JSON editor going blank on light/dark switch or remount, and refresh Save/Revert status immediately
+* **desktop:** fix reactive focus ring on search fields, prevent error banner and toast overlap, and keep command palette rows from shrinking inside scroll view
+
 ## 1.0.0-beta.1
 
 ### Beta Preview (MyGo 1.0 Retained UI)
