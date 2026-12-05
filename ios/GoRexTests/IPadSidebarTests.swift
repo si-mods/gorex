@@ -524,4 +524,86 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertTrue(IPadPaneTile.canTileSimultaneously(rects: twoHorizontal, in: .zero, topInset: 56, bottomPadding: 0, compactHeight: true))
         XCTAssertFalse(IPadPaneTile.canTileSimultaneously(rects: twoVertical, in: .zero, topInset: 56, bottomPadding: 0, compactHeight: true))
     }
+
+    @MainActor func testPaneSplitGuttersAndLiveRatioOverride() {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let w = work.view?.windows?.first(where: { $0.panes.count == 3 }) else {
+            return XCTFail("Demo host missing 3-pane window")
+        }
+
+        let gutters = paneSplitGutters(layout: w.layout, panes: w.panes)
+        XCTAssertEqual(gutters.count, 2, "3-pane nested layout must yield 2 split gutters")
+        let hGutter = gutters.first(where: { !$0.isVerticalSplit })!
+        let vGutter = gutters.first(where: { $0.isVerticalSplit })!
+
+        let canvas = CGSize(width: 1000, height: 800)
+        let topInset: CGFloat = 56
+        let hFrame = IPadPaneTile.gutterFrame(for: hGutter, in: canvas, topInset: topInset, bottomPadding: 8)
+        let vFrame = IPadPaneTile.gutterFrame(for: vGutter, in: canvas, topInset: topInset, bottomPadding: 8)
+
+        XCTAssertEqual(hFrame.width, IPadPaneTile.gutterHitBreadth, accuracy: 0.01)
+        XCTAssertEqual(vFrame.height, IPadPaneTile.gutterHitBreadth, accuracy: 0.01)
+        XCTAssertGreaterThan(hFrame.height, 600)
+        XCTAssertGreaterThan(vFrame.width, 300)
+
+        // Dragging right increases ratio; extreme drags clamp to [0.15, 0.85].
+        let grown = IPadPaneTile.resizedRatio(
+            for: hGutter, startRatio: hGutter.ratio, translation: CGSize(width: 100, height: 0),
+            in: canvas, topInset: topInset, bottomPadding: 8
+        )
+        XCTAssertGreaterThan(grown, hGutter.ratio)
+        let maxClamped = IPadPaneTile.resizedRatio(
+            for: hGutter, startRatio: hGutter.ratio, translation: CGSize(width: 5000, height: 0),
+            in: canvas, topInset: topInset, bottomPadding: 8
+        )
+        XCTAssertEqual(maxClamped, IPadPaneTile.maxSplitRatio, accuracy: 0.0001)
+        let minClamped = IPadPaneTile.resizedRatio(
+            for: hGutter, startRatio: hGutter.ratio, translation: CGSize(width: -5000, height: 0),
+            in: canvas, topInset: topInset, bottomPadding: 8
+        )
+        XCTAssertEqual(minClamped, IPadPaneTile.minSplitRatio, accuracy: 0.0001)
+
+        // Live ratioOverrides bypass cached server node.rect so paneCells tracks the drag.
+        let overrides: [String: CGFloat] = [hGutter.id: 0.30]
+        let cells = paneCells(
+            layout: w.layout,
+            panes: w.panes,
+            name: { $0 },
+            record: { _ in nil },
+            ratioOverrides: overrides
+        )
+        let leftCell = cells.first(where: { $0.block == hGutter.beforeBlock })!
+        XCTAssertEqual(leftCell.rect.width, 0.30, accuracy: 0.001)
+        let rightCell = cells.first(where: { $0.block == hGutter.afterBlock })!
+        XCTAssertEqual(rightCell.rect.minX, 0.30, accuracy: 0.001)
+        XCTAssertEqual(rightCell.rect.width, 0.70, accuracy: 0.001)
+    }
+
+    @MainActor func testDemoHostResizePaneUpdatesLayout() async throws {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let w = work.view?.windows?.first(where: { $0.panes.count == 3 }),
+              let hGutter = paneSplitGutters(layout: w.layout, panes: w.panes).first(where: { !$0.isVerticalSplit }) else {
+            return XCTFail("Demo host missing 3-pane window")
+        }
+
+        try await host.resizePane(
+            direction: hGutter.direction,
+            beforeBlock: hGutter.beforeBlock,
+            afterBlock: hGutter.afterBlock,
+            ratio: 0.35,
+            in: work.id
+        )
+        let updatedWindow = host.sessions.first(where: { $0.id == work.id })?.view?.windows?.first(where: { $0.window_id == w.window_id })
+        let cells = paneCells(layout: updatedWindow?.layout, panes: updatedWindow?.panes ?? [], name: { $0 }, record: { _ in nil })
+        let leftCell = cells.first(where: { $0.block == hGutter.beforeBlock })!
+        XCTAssertEqual(leftCell.rect.width, 0.35, accuracy: 0.001)
+    }
 }

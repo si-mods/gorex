@@ -2006,6 +2006,63 @@ final class Host: Identifiable {
         return (r["block_ids"] as? [Any])?.first as? String
     }
 
+    /// Moves the split border between `beforeBlock` and `afterBlock` to `ratio`
+    /// via `session.resize_pane` (docs/IOS-041-ipad-multiplexer.md).
+    func resizePane(direction: String, beforeBlock: String, afterBlock: String, ratio: Double, in session: String) async throws {
+        if isDemo {
+            demoResizePane(direction: direction, beforeBlock: beforeBlock, afterBlock: afterBlock, ratio: ratio, in: session)
+            return
+        }
+        _ = try await live().call("session.resize_pane", [
+            "session_id": session,
+            "direction": direction,
+            "before_block_id": beforeBlock,
+            "after_block_id": afterBlock,
+            "ratio": ratio,
+        ])
+    }
+
+    private func demoResizePane(direction: String, beforeBlock: String, afterBlock: String, ratio: Double, in session: String) {
+        guard let i = sessions.firstIndex(where: { $0.id == session }),
+              var view = sessions[i].view, var windows = view.windows,
+              let w = windows.firstIndex(where: { $0.holds(beforeBlock) && $0.holds(afterBlock) }),
+              var layer = windows[w].layers?.first,
+              let root = layer.layout else { return }
+        func contains(_ n: PaneLayout, _ id: String) -> Bool {
+            if n.block_id == id { return true }
+            guard let s = n.split else { return false }
+            return contains(s.before, id) || contains(s.after, id)
+        }
+        func update(_ n: PaneLayout) -> Bool {
+            guard let s = n.split else { return false }
+            if s.direction == direction && contains(s.before, beforeBlock) && contains(s.after, afterBlock) {
+                if update(s.before) || update(s.after) { return true }
+                s.ratio = min(max(ratio, 0.15), 0.85)
+                return true
+            }
+            return update(s.before) || update(s.after)
+        }
+        func place(_ n: PaneLayout, _ r: [Double]) {
+            n.rect = r
+            guard let s = n.split else { return }
+            if s.direction == "horizontal" {
+                let a = r[2] * s.ratio
+                place(s.before, [r[0], r[1], a, r[3]])
+                place(s.after, [r[0] + a, r[1], r[2] - a, r[3]])
+            } else {
+                let a = r[3] * s.ratio
+                place(s.before, [r[0], r[1], r[2], a])
+                place(s.after, [r[0], r[1] + a, r[2], r[3] - a])
+            }
+        }
+        guard update(root) else { return }
+        place(root, [0, 0, 1, 1])
+        layer.layout = root
+        windows[w].layers = [layer] + (windows[w].layers ?? []).dropFirst()
+        view.windows = windows
+        sessions[i].view = view
+    }
+
     /// Closes a pane of a window, as the server would: its neighbor takes
     /// its place in the layout, and the window's focus moves off it.
     private func demoClosePane(_ block: String, in session: String) {

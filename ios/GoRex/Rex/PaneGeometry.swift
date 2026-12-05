@@ -18,29 +18,87 @@ struct PaneCell: Identifiable {
     var id: String { block }
 }
 
+/// One internal split border between two subtrees of a window's `PaneLayout`,
+/// in normalized `[0, 1]` coordinates, used to render interactive drag-to-resize
+/// gutters on iPad tiled layouts (docs/IOS-041-ipad-multiplexer.md).
+struct PaneSplitGutter: Identifiable, Equatable {
+    let id: String
+    /// `"horizontal"` (left/right panes, vertical bar) or `"vertical"` (top/bottom panes, horizontal bar).
+    let direction: String
+    /// Leaf block on the before side of the border, passed as `before_block_id` to `session.resize_pane`.
+    let beforeBlock: String
+    /// Leaf block on the after side of the border, passed as `after_block_id` to `session.resize_pane`.
+    let afterBlock: String
+    /// Normalized bounding rect of this split node.
+    let splitRect: CGRect
+    /// Effective split ratio in `(0, 1)`.
+    let ratio: CGFloat
+    /// Normalized coordinate along the split axis (`x` for horizontal, `y` for vertical).
+    let boundary: CGFloat
+    /// Normalized start coordinate along the cross axis (`y` for horizontal, `x` for vertical).
+    let spanStart: CGFloat
+    /// Normalized end coordinate along the cross axis (`y` for horizontal, `x` for vertical).
+    let spanEnd: CGFloat
+
+    var isVerticalSplit: Bool { direction == "vertical" }
+}
+
+/// Stable identifier for a split node's border, shared between `paneCells` and
+/// `paneSplitGutters` so live drag overrides apply to both in lockstep.
+func paneSplitKey(direction: String, beforeBlock: String, afterBlock: String) -> String {
+    "\(direction)|\(beforeBlock)|\(afterBlock)"
+}
+
+/// Rightmost/bottommost held leaf inside a `PaneLayout` subtree.
+private func trailingHeldLeaf(_ n: PaneLayout, held: Set<String>) -> String? {
+    if let b = n.block_id { return held.contains(b) ? b : nil }
+    guard let s = n.split else { return nil }
+    return trailingHeldLeaf(s.after, held: held) ?? trailingHeldLeaf(s.before, held: held)
+}
+
+/// Leftmost/topmost held leaf inside a `PaneLayout` subtree.
+private func leadingHeldLeaf(_ n: PaneLayout, held: Set<String>) -> String? {
+    if let b = n.block_id { return held.contains(b) ? b : nil }
+    guard let s = n.split else { return nil }
+    return leadingHeldLeaf(s.before, held: held) ?? leadingHeldLeaf(s.after, held: held)
+}
+
 /// The cells of a window's tiled panes, in layout order, from the view's
 /// split tree. A leaf the window's panes do not hold is skipped, so the map
 /// and the pane bar always show the same set. Without a tree, the panes go
 /// in a row, as they do before a window is laid out.
+/// When `ratioOverrides` is non-empty (during an interactive split drag),
+/// cached server `node.rect` boxes are bypassed so panes track the live ratios.
 func paneCells(
     layout: PaneLayout?,
     panes: [String],
     name: (String) -> String,
     record: (String) -> PaneRecord?,
-    agentActive: (String) -> Bool = { _ in false }
+    agentActive: (String) -> Bool = { _ in false },
+    ratioOverrides: [String: CGFloat] = [:]
 ) -> [PaneCell] {
     guard !panes.isEmpty else { return [] }
     let held = Set(panes)
+    let liveOverride = !ratioOverrides.isEmpty
     var out: [PaneCell] = []
     func walk(_ n: PaneLayout, _ rect: CGRect) {
         if let block = n.block_id {
             guard held.contains(block) else { return }
-            out.append(PaneCell(block: block, rect: norm(n.rect) ?? rect, name: name(block), record: record(block), agentActive: agentActive(block)))
+            let box = liveOverride ? rect : (norm(n.rect) ?? rect)
+            out.append(PaneCell(block: block, rect: box, name: name(block), record: record(block), agentActive: agentActive(block)))
             return
         }
         guard let split = n.split else { return }
-        let r = norm(n.rect) ?? rect
-        let ratio = min(max(split.ratio, 0.05), 0.95)
+        let r = liveOverride ? rect : (norm(n.rect) ?? rect)
+        let rawRatio: CGFloat
+        if let before = trailingHeldLeaf(split.before, held: held),
+           let after = leadingHeldLeaf(split.after, held: held),
+           let override = ratioOverrides[paneSplitKey(direction: split.direction, beforeBlock: before, afterBlock: after)] {
+            rawRatio = override
+        } else {
+            rawRatio = split.ratio
+        }
+        let ratio = min(max(rawRatio, 0.05), 0.95)
         let (a, b): (CGRect, CGRect)
         if split.direction == "vertical" {
             a = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height * ratio)
@@ -61,6 +119,68 @@ func paneCells(
             PaneCell(block: block, rect: CGRect(x: CGFloat(i) / n, y: 0, width: 1 / n, height: 1), name: name(block), record: record(block), agentActive: agentActive(block))
         }
     }
+    return out
+}
+
+/// All internal split borders of a window's `PaneLayout`, in tree order.
+/// Returns empty when fewer than two held panes exist or `layout` is absent.
+func paneSplitGutters(
+    layout: PaneLayout?,
+    panes: [String],
+    ratioOverrides: [String: CGFloat] = [:]
+) -> [PaneSplitGutter] {
+    guard panes.count > 1, let layout else { return [] }
+    let held = Set(panes)
+    let liveOverride = !ratioOverrides.isEmpty
+    var out: [PaneSplitGutter] = []
+    func walk(_ n: PaneLayout, _ rect: CGRect) {
+        guard let split = n.split else { return }
+        let r = liveOverride ? rect : (norm(n.rect) ?? rect)
+        let beforeLeaf = trailingHeldLeaf(split.before, held: held)
+        let afterLeaf = leadingHeldLeaf(split.after, held: held)
+        let key = (beforeLeaf != nil && afterLeaf != nil)
+            ? paneSplitKey(direction: split.direction, beforeBlock: beforeLeaf!, afterBlock: afterLeaf!)
+            : nil
+        let rawRatio = key.flatMap { ratioOverrides[$0] } ?? split.ratio
+        let ratio = min(max(rawRatio, 0.05), 0.95)
+        let (a, b): (CGRect, CGRect)
+        if split.direction == "vertical" {
+            a = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height * ratio)
+            b = CGRect(x: r.minX, y: r.minY + a.height, width: r.width, height: r.height - a.height)
+            if let key, let beforeLeaf, let afterLeaf {
+                out.append(PaneSplitGutter(
+                    id: key,
+                    direction: "vertical",
+                    beforeBlock: beforeLeaf,
+                    afterBlock: afterLeaf,
+                    splitRect: r,
+                    ratio: ratio,
+                    boundary: r.minY + a.height,
+                    spanStart: r.minX,
+                    spanEnd: r.maxX
+                ))
+            }
+        } else {
+            a = CGRect(x: r.minX, y: r.minY, width: r.width * ratio, height: r.height)
+            b = CGRect(x: r.minX + a.width, y: r.minY, width: r.width - a.width, height: r.height)
+            if let key, let beforeLeaf, let afterLeaf {
+                out.append(PaneSplitGutter(
+                    id: key,
+                    direction: "horizontal",
+                    beforeBlock: beforeLeaf,
+                    afterBlock: afterLeaf,
+                    splitRect: r,
+                    ratio: ratio,
+                    boundary: r.minX + a.width,
+                    spanStart: r.minY,
+                    spanEnd: r.maxY
+                ))
+            }
+        }
+        walk(split.before, a)
+        walk(split.after, b)
+    }
+    walk(layout, CGRect(x: 0, y: 0, width: 1, height: 1))
     return out
 }
 

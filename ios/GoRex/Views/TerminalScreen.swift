@@ -121,6 +121,11 @@ struct TerminalScreen: View {
     /// Stable action sink for `IPadTerminalCommands` so `FocusedSceneValue` does not
     /// rebuild the iPadOS 26 top menu bar on every terminal update.
     @State private var terminalCommandActions = IPadTerminalActions()
+    /// Live split-ratio overrides while dragging an iPad tiled split gutter,
+    /// keyed by `PaneSplitGutter.id`, cleared once `session.resize_pane` settles.
+    @State private var splitRatioOverrides: [String: CGFloat] = [:]
+    @State private var activeGutterID: String?
+    @State private var activeGutterStartRatio: CGFloat?
 
     init(target: TerminalTarget, host: Host, go: @escaping (TerminalTarget?) -> Void, showSidebar: (() -> Void)? = nil, sidebarHidden: Bool = true, sidebarWidth: CGFloat = 0, shellSafeArea: EdgeInsets? = nil, shellTopCornerWidth: CGFloat = 0, pushedTrailingOverflow: CGFloat = 0, openSettings: (() -> Void)? = nil) {
         self.target = target
@@ -180,6 +185,27 @@ struct TerminalScreen: View {
                         )
                     }
                 }
+                if tileAll && activeZoom == nil && paneCount > 1 {
+                    let gutters = paneSplitGutters(
+                        layout: window?.layout,
+                        panes: window?.panes ?? [],
+                        ratioOverrides: splitRatioOverrides
+                    )
+                    ForEach(gutters) { gutter in
+                        let gRect = IPadPaneTile.gutterFrame(
+                            for: gutter,
+                            in: pageSize,
+                            topInset: topInset,
+                            bottomPadding: bottomPad
+                        )
+                        splitGutterHandle(
+                            gutter: gutter,
+                            rect: gRect,
+                            topInset: topInset,
+                            bottomPadding: bottomPad
+                        )
+                    }
+                }
             } else {
                 ZStack {
                     ForEach(pages) { pane in
@@ -213,6 +239,7 @@ struct TerminalScreen: View {
                 .clipped()
             }
         }
+            .coordinateSpace(name: "ipadTiledCanvas")
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .onAppear { Toasts.shared.mount(toastSlot) }
             .onDisappear { Toasts.shared.unmount(toastSlot) }
@@ -1184,8 +1211,101 @@ struct TerminalScreen: View {
             panes: w.panes,
             name: { host.paneTitle($0, in: w) ?? String(localized: "Terminal") },
             record: { block in host.status([block]).map { PaneRecord(state: $0.state) } },
-            agentActive: { host.agentState(for: $0) != nil }
+            agentActive: { host.agentState(for: $0) != nil },
+            ratioOverrides: splitRatioOverrides
         )
+    }
+
+    /// Interactive split border between two tiled iPad panes: 24 pt hit strip
+    /// centered over the 8 pt gap, live drag preview, and double-tap to reset to 50/50.
+    @ViewBuilder
+    private func splitGutterHandle(
+        gutter: PaneSplitGutter,
+        rect: CGRect,
+        topInset: CGFloat,
+        bottomPadding: CGFloat
+    ) -> some View {
+        let active = activeGutterID == gutter.id
+        let pillW: CGFloat = gutter.isVerticalSplit ? (active ? 44 : 32) : (active ? 4 : 3)
+        let pillH: CGFloat = gutter.isVerticalSplit ? (active ? 4 : 3) : (active ? 44 : 32)
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(active ? Color.accentColor.opacity(0.85) : Color.primary.opacity(0.18))
+                .frame(width: pillW, height: pillH)
+                .animation(.easeOut(duration: 0.12), value: active)
+        }
+        .frame(width: rect.width, height: rect.height)
+        .contentShape(Rectangle())
+        .position(x: rect.midX, y: rect.midY)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named("ipadTiledCanvas"))
+                .onChanged { value in
+                    if activeGutterID != gutter.id {
+                        activeGutterID = gutter.id
+                        activeGutterStartRatio = splitRatioOverrides[gutter.id] ?? gutter.ratio
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                    let start = activeGutterStartRatio ?? gutter.ratio
+                    let next = IPadPaneTile.resizedRatio(
+                        for: gutter,
+                        startRatio: start,
+                        translation: value.translation,
+                        in: pageSize,
+                        topInset: topInset,
+                        bottomPadding: bottomPadding
+                    )
+                    splitRatioOverrides[gutter.id] = next
+                }
+                .onEnded { value in
+                    let start = activeGutterStartRatio ?? gutter.ratio
+                    let finalRatio = IPadPaneTile.resizedRatio(
+                        for: gutter,
+                        startRatio: start,
+                        translation: value.translation,
+                        in: pageSize,
+                        topInset: topInset,
+                        bottomPadding: bottomPadding
+                    )
+                    activeGutterID = nil
+                    activeGutterStartRatio = nil
+                    commitSplitResize(gutter: gutter, ratio: finalRatio)
+                }
+        )
+        .onTapGesture(count: 2) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            commitSplitResize(gutter: gutter, ratio: 0.5)
+        }
+        .accessibilityLabel(gutter.isVerticalSplit ? "Resize Top and Bottom Panes" : "Resize Left and Right Panes")
+        .accessibilityIdentifier("ipad-split-gutter-\(gutter.direction)")
+    }
+
+    private func commitSplitResize(gutter: PaneSplitGutter, ratio: CGFloat) {
+        let clamped = min(max(ratio, IPadPaneTile.minSplitRatio), IPadPaneTile.maxSplitRatio)
+        splitRatioOverrides[gutter.id] = clamped
+        let sid = currentTarget.session
+        Task {
+            do {
+                try await host.resizePane(
+                    direction: gutter.direction,
+                    beforeBlock: gutter.beforeBlock,
+                    afterBlock: gutter.afterBlock,
+                    ratio: Double(clamped),
+                    in: sid
+                )
+                // Hold the local override briefly so the server's `session_view_changed`
+                // arrives before clearing, avoiding a one-frame snap-back.
+                try? await Task.sleep(for: .milliseconds(150))
+                if activeGutterID != gutter.id {
+                    splitRatioOverrides.removeValue(forKey: gutter.id)
+                }
+            } catch {
+                if activeGutterID != gutter.id {
+                    splitRatioOverrides.removeValue(forKey: gutter.id)
+                }
+                Toasts.shared.fail("Can't Resize the Pane", error)
+            }
+        }
     }
 
     private static func key(for w: SessionView.Window, session: String, host: Host) -> ViewedBlockKey {
