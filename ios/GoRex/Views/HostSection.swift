@@ -941,6 +941,9 @@ struct HostSection: View {
                 rowID: swipeID,
                 openRowID: $openSwipeRowID,
                 enabled: drag == nil,
+                onTap: {
+                    openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
+                },
                 onRename: {
                     let currentTitle = host.title(w.window)
                     name = w.window.name ?? currentTitle
@@ -949,18 +952,13 @@ struct HostSection: View {
                 onClose: {
                     closingTab = (w.session, w.window, host.title(w.window))
                 }
-            ) { guardTap in
+            ) {
                 WindowRow(host: host, block: w.block, window: w.window, tiles: tiles,
                           divider: false,
                           plate: false) {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.gray)
                 }
                 .contentShape(.rect)
-                .onTapGesture {
-                    guardTap {
-                        openRow(TerminalTarget(host: host.id, session: w.session.id, block: w.block, title: host.title(w.window)))
-                    }
-                }
                 .hoverEffect(.highlight)
                 .background { if shownTab(w) { LiftedPill(grouped: grouped) } }
                 .accessibilityElement(children: .combine)

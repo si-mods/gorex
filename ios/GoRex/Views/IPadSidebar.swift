@@ -740,6 +740,9 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
         return TabSwipeRow(
             rowID: swipeID,
             openRowID: $openSwipeRowID,
+            onTap: {
+                onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
+            },
             onRename: {
                 renameText = window.name ?? title
                 renamingTab = (host, session.id, window.window_id, title)
@@ -747,7 +750,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             onClose: {
                 closingTab = (host, session, window, title)
             }
-        ) { guardTap in
+        ) {
             HStack(spacing: 9) {
                 ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
                     .frame(width: 22, height: 17)
@@ -778,11 +781,6 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
                     Capsule()
                         .fill(Color.clear)
                         .glassEffect(.regular, in: .capsule)
-                }
-            }
-            .onTapGesture {
-                guardTap {
-                    onSelect(TerminalTarget(host: host.id, session: session.id, block: block, title: title))
                 }
             }
             .hoverEffect(.highlight)
