@@ -75,6 +75,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
     private var lastKeysFade: (w: CGFloat, h: CGFloat, left: Bool, right: Bool)?
     private var lastQuickAvailW: CGFloat = 0
     private var quickKeysExpanded = false
+    /// Whether the inline quick-keys second page is active (keyboard input
+    /// routes directly to `terminal` instead of `field`).
+    var isQuickKeysExpanded: Bool { quickKeysExpanded }
     private var arrowsExpanded = false
     private var pressing: Task<Void, Never>?
     private let tick = UIImpactFeedbackGenerator(style: .light)
@@ -509,6 +512,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             updatePlaceholder()
             return
         }
+        let wasOnPrevTerminal = quickKeysExpanded && terminal?.isFirstResponder == true
         if let prev = terminal {
             prev.dictationInsert = nil
             prev.dictationDraft = nil
@@ -521,6 +525,9 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             bindDictation(to: next)
             next.bar.setComposerMode(true)
             (next.superview as? TerminalHost)?.attachExternalComposer(self)
+            if wasOnPrevTerminal {
+                _ = next.becomeFirstResponder()
+            }
         }
         rebuildAttachMenu()
         updatePlaceholder()
@@ -807,8 +814,29 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         t.scrollRectToVisible(padded, animated: false)
     }
 
-    /// Where an open lands: the field's keyboard.
-    func focus() { field.becomeFirstResponder() }
+    /// Where an open lands: the field's keyboard on the compose page.
+    func focus() {
+        if quickKeysExpanded {
+            setQuickKeysExpanded(false, animated: false)
+        }
+        field.becomeFirstResponder()
+    }
+
+    /// Atomically hands keyboard focus between `field` and `terminal` when
+    /// switching between the compose page and the quick-keys page so the
+    /// software keyboard stays up without flickering. Does not raise the
+    /// keyboard when it is currently dismissed.
+    private func transferKeyboardFocus(toTerminal: Bool) {
+        if toTerminal {
+            if field.isFirstResponder {
+                _ = terminal?.becomeFirstResponder()
+            }
+        } else {
+            if terminal?.isFirstResponder == true {
+                _ = field.becomeFirstResponder()
+            }
+        }
+    }
 
     /// Cross-fades the bottom row into the inline single-row voice view while
     /// dictating, keeping the resting pill height steady (and keeping any
@@ -888,10 +916,15 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             let vy = g.velocity(in: self).y
             if dy > 28 || vy > 300 {
                 // Two-stage downward swipe (IOS-030): dismiss the software
-                // keyboard first if up, then a second swipe exits Composer Mode.
-                if field.isFirstResponder {
+                // keyboard first if up (whether owned by `field` or `terminal`),
+                // then a second swipe exits Composer Mode.
+                if terminal?.keyboardUp == true || field.isFirstResponder {
                     Haptics.tapped()
-                    field.resignFirstResponder()
+                    if let terminal {
+                        _ = terminal.resignFirstResponder()
+                    } else {
+                        field.resignFirstResponder()
+                    }
                     UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
                         self.transform = .identity
                     }
@@ -1354,6 +1387,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
         cancelPeek(restore: false)
         quickPanActive = false
         quickKeysExpanded = expanded
+        transferKeyboardFocus(toTerminal: expanded)
         let still = isReduceMotion
         if expanded {
             ComposerQuickKey.markPeekSeen()
@@ -1466,6 +1500,7 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
             quickKeysExpanded = target
             if changed {
                 tick.impactOccurred()
+                transferKeyboardFocus(toTerminal: target)
             }
             let remaining = max(24, abs((target ? 1 : 0) - p) * travel)
             let springVelocity = min(3.0, abs(vx) / remaining)
@@ -1489,9 +1524,6 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
                 UIView.animate(withDuration: 0.15, animations: apply, completion: done)
             } else {
                 UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: springVelocity, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply, completion: done)
-            }
-            if changed, !target {
-                focus()
             }
         default:
             break
@@ -1646,12 +1678,12 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 
     func textViewDidBeginEditing(_ t: UITextView) {
         cancelPeek(restore: true)
+        if quickKeysExpanded, !voiceActive, !sending {
+            setQuickKeysExpanded(false, animated: true)
+        }
     }
 
     func textViewDidChange(_ t: UITextView) {
-        if quickKeysExpanded, !multiLine, !voiceActive, !sending {
-            setQuickKeysExpanded(false, animated: true)
-        }
         hint.isHidden = !t.text.isEmpty || t.markedTextRange != nil
         updateFieldLayout(animated: true)
         update()
@@ -2092,6 +2124,11 @@ final class ComposerBar: UIView, UITextViewDelegate, UIGestureRecognizerDelegate
 /// preventing UIKit from synchronously shifting Line 1 out of view when a
 /// newline or wrap arrives before Auto Layout updates the view's height.
 private final class ComposeTextView: UITextView {
+    /// Share the terminal's input context so handing keyboard focus between
+    /// the composer field and the terminal preserves the user's current input
+    /// method without switching keyboard languages automatically.
+    override var textInputContextIdentifier: String? { "terminal" }
+
     override var contentOffset: CGPoint {
         get { super.contentOffset }
         set { super.contentOffset = isScrollEnabled ? newValue : .zero }
