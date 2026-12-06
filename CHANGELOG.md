@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.10
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `b0ec9006` (D3D11 general shader clip alignment `#2926`)
+
 ## 1.0.0-beta.9
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
