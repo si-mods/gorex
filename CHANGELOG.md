@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.14
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `23325997` (PR `#2943`: O(1) single-dirty layout, spatial index, deferred off-screen layout, and fast ASCII/glyph paths)
+
 ## 1.0.0-beta.13
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
