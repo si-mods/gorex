@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.13
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `39b05bed` (PR `#2940`: coalesce bound-property restyles to once per reactive flush)
+
 ## 1.0.0-beta.12
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
