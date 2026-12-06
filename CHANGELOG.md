@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.7
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `38faa8da` (3 commits: restore `SingleLine` / `MaxLines` widest-word / row shrink rule `#2919`, `Tester.TextInputActive` / disabled & faded pixels / `DialogFor` `#2920`, and in-place language change preserving view state `#2921`)
+
 ## 1.0.0-beta.6
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
