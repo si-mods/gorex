@@ -312,10 +312,21 @@ final class ComposerUITests: XCTestCase {
         XCTAssertTrue(addBtn.waitForExistence(timeout: 5))
         XCTAssertTrue(sendBtn.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Tab"].exists)
-        // Open the keyboard first: dragging or swiping left into quick keys must
-        // keep the keyboard up and the bar steady in place instead of dismissing it.
+        // Open the keyboard first and seed a draft via software keyboard keys
+        // (calling `typeText` on a simulator with a hardware keyboard hides the
+        // on-screen keyboard): swiping left into quick keys must keep the
+        // software keyboard up and the bar steady while handing keyboard focus
+        // to the terminal so Backspace/Return operate on the terminal instead
+        // of the draft.
         message.tap()
         let hadKeyboard = app.keyboards.element.waitForExistence(timeout: 5)
+        var seededDraft = ""
+        if hadKeyboard, app.keyboards.keys["a"].exists {
+            app.keyboards.keys["a"].tap()
+            app.keyboards.keys["b"].tap()
+            seededDraft = "ab"
+            XCTAssertEqual(message.value as? String, seededDraft)
+        }
         let barMidYBeforeSwipe = bar.frame.midY
         shot("composer-swipe-before-dark")
 
@@ -340,10 +351,21 @@ final class ComposerUITests: XCTestCase {
         if hadKeyboard {
             XCTAssertTrue(app.keyboards.element.exists, "Swiping left dismissed the open software keyboard")
             XCTAssertLessThan(abs(bar.frame.midY - barMidYBeforeSwipe), 8, "Composer bar dropped when swiping left")
+            // Software keyboard Backspace and Return must target the terminal
+            // directly without collapsing quick keys or mutating the hidden draft.
+            let deleteKey = app.keyboards.keys["delete"]
+            if deleteKey.exists { deleteKey.tap() }
+            let returnKey = app.keyboards.buttons["return"].exists
+                ? app.keyboards.buttons["return"]
+                : app.keyboards.buttons["Return"]
+            if returnKey.exists { returnKey.tap() }
+            XCTAssertTrue(collapseBtn.exists, "Typing Backspace/Return on quick keys collapsed the strip")
+            XCTAssertTrue(app.keyboards.element.exists, "Typing Backspace/Return on quick keys dismissed the keyboard")
         }
         shot("composer-swipe-left-dark")
 
-        // Right swipe collapses quick keys and keeps/restores focus on the message field.
+        // Right swipe collapses quick keys and restores focus on the message field
+        // with the draft intact.
         bar.swipeRight()
         XCTAssertTrue(collapseBtn.waitForNonExistence(timeout: 5))
         XCTAssertTrue(message.waitForExistence(timeout: 5))
@@ -351,9 +373,12 @@ final class ComposerUITests: XCTestCase {
         if app.keyboards.element.waitForExistence(timeout: 5) {
             if hadKeyboard {
                 XCTAssertLessThan(abs(bar.frame.midY - barMidYBeforeSwipe), 8)
+                if !seededDraft.isEmpty {
+                    XCTAssertEqual(message.value as? String, seededDraft, "Backspace/Return on quick keys mutated the composer draft")
+                }
             }
             message.typeText("ok")
-            XCTAssertEqual(message.value as? String, "ok")
+            XCTAssertEqual(message.value as? String, seededDraft + "ok")
         }
         shot("composer-swipe-right-dark")
 

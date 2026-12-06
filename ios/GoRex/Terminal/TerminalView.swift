@@ -771,15 +771,18 @@ final class TerminalView: UIView, TerminalOutput {
 
     // MARK: Keyboard
 
-    /// In Composer Mode the pinned message field owns keyboard focus, so the
-    /// terminal itself must never become first responder (otherwise UIKit's
-    /// responder restoration or edit menu can silently steal focus and route
-    /// Backspace/typing to the terminal instead of the composer).
-    override var canBecomeFirstResponder: Bool { composerField == nil }
+    /// In Composer Mode the pinned message field owns keyboard focus on the
+    /// compose page, so the terminal itself must not become first responder
+    /// while that page is active (otherwise UIKit's responder restoration or
+    /// edit menu can silently steal focus and route Backspace/typing to the
+    /// terminal instead of the composer). On the quick-keys second page,
+    /// focus ownership moves to the terminal so software-keyboard Backspace,
+    /// Return, and direct typing go straight to the terminal.
+    override var canBecomeFirstResponder: Bool { !composerOwnsKeyboard }
 
-    /// Composer Mode's bar is pinned (Settings > Terminal): the keyboard
-    /// types into its message field, so the terminal's own focus goes
-    /// there, and its hide resigns whichever holds it.
+    /// Composer Mode's bar is pinned (Settings > Terminal): on the compose
+    /// page the keyboard types into its message field, while on the quick-keys
+    /// page it targets the terminal directly; hiding resigns whichever holds it.
     static var composerMode: Bool { UserDefaults.standard.bool(forKey: ComposerBar.modeKey) }
 
     /// Enables or disables Composer Mode via the shared UserDefaults setting
@@ -798,13 +801,16 @@ final class TerminalView: UIView, TerminalOutput {
     /// The pinned bar's field, while the mode has it up.
     private var composerField: UITextView? { (superview as? TerminalHost)?.composerField }
 
+    /// Whether the pinned bar's compose page currently owns keyboard focus.
+    private var composerOwnsKeyboard: Bool { (superview as? TerminalHost)?.composerOwnsKeyboard == true }
+
     /// Whether the keyboard is up, the terminal's or the field's: the key
     /// bar's keyboard key and the pane-switch resign read it.
     var keyboardUp: Bool { isFirstResponder || composerField?.isFirstResponder == true }
 
     @discardableResult
     override func becomeFirstResponder() -> Bool {
-        if let f = composerField { return f.becomeFirstResponder() }
+        if composerOwnsKeyboard, let f = composerField { return f.becomeFirstResponder() }
         return super.becomeFirstResponder()
     }
 
@@ -1472,8 +1478,15 @@ final class TerminalHost: UIView, UIGestureRecognizerDelegate {
     /// Where the screen's voice capsule lands while dictating: inline in the
     /// compose bar when Composer Mode is on, else in the key bar.
     var voiceTarget: UIView { composer?.voiceHolder ?? terminal.bar.voice }
-    /// The pinned bar's field, for the terminal's keyboard redirect.
+    /// The pinned bar's field, for keyboard state checks and resigning.
     var composerField: UITextView? { composer?.field ?? externalComposer?.field }
+    /// Whether the pinned bar's compose page currently owns keyboard focus
+    /// (false while the inline quick-keys second page is active so the
+    /// software keyboard routes directly to `terminal`).
+    var composerOwnsKeyboard: Bool {
+        guard let bar = composer ?? externalComposer else { return false }
+        return !bar.isQuickKeysExpanded
+    }
     /// Whether this host itself (its terminal or its own inline compose bar,
     /// not a shared external composer) currently owns the keyboard.
     var hasOwnKeyboard: Bool { terminal.isFirstResponder || composer?.field.isFirstResponder == true }
