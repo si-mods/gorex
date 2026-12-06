@@ -23,6 +23,13 @@ final class DeveloperModeUITests: XCTestCase {
                 break
             }
         }
+        // On iPad, the sidebar may start in compact rail mode; expand it first so
+        // Try Demo Mode and SpacePicker are visible.
+        let expandSidebar = app.buttons["ipad-sidebar-expand"]
+        if expandSidebar.waitForExistence(timeout: 3) {
+            expandSidebar.tap()
+        }
+
         let demo = app.buttons["Try Demo Mode"]
         if demo.waitForExistence(timeout: 10) {
             demo.tap()
@@ -62,12 +69,18 @@ final class DeveloperModeUITests: XCTestCase {
         collapse.tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10), "Developer Mode pill did not return after collapse")
 
-        // Opening a terminal on iPhone should not show the Developer Mode pill.
+        // Opening a terminal hides the pill on iPhone (inline home header) and
+        // keeps it visible in the top-trailing chrome bar on iPad / regular width.
         let tab = app.staticTexts["Shell"]
         if tab.waitForExistence(timeout: 10) {
             tab.tap()
-            XCTAssertTrue(pill.waitForNonExistence(timeout: 10),
-                          "Developer Mode pill should stay hidden on the iPhone terminal screen")
+            if app.frame.width < 600 {
+                XCTAssertTrue(pill.waitForNonExistence(timeout: 10),
+                              "Developer Mode pill should stay hidden on the iPhone terminal screen")
+            } else {
+                XCTAssertTrue(pill.waitForExistence(timeout: 10),
+                              "Developer Mode pill should remain visible in the iPad top chrome bar")
+            }
         }
     }
 }
