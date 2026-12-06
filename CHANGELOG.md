@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.12
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `f38cac4b` (PR `#2935` restoring `Composing`, layout boundaries, `Recorder` direction/frame rate, transition motion, and app `Shrink` precedence; PR `#2938` optimizing 600-box scene frame time to pre-1.0 speed)
+
 ## 1.0.0-beta.11
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
