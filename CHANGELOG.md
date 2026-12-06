@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.11
+
+### Upgrades (Upstream MyGo 1.0 Sync)
+
+* **desktop:** rebase `si-mods/mygo` onto upstream MyGo 1.0 `777729e2` (2 commits: GPU instance replay for unchanged ops `#2929`, and frame cost proportional to changes via kept runs, replayed builds, and incremental access tree `#2930`)
+
 ## 1.0.0-beta.10
 
 ### Upgrades (Upstream MyGo 1.0 Sync)
