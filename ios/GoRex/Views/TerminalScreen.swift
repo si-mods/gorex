@@ -2163,9 +2163,12 @@ struct TerminalScreen: View {
             ? max(120, pageSize.width - 144 - (hasPorts ? 54 : 0))
             : nil
         let pillMaxWidth: CGFloat? = isIPadRegular ? iPadPillMaxWidth : phonePillMaxWidth
+        let pillProgram: String? = isIPadRegular
+            ? (window.map { host.windowProgram($0, preferring: currentTarget.block) } ?? host.blocks[currentTarget.block]?.program)
+            : host.blocks[currentTarget.block]?.program
         return ClampedFittingWidth(maxWidth: pillMaxWidth) {
             HStack(spacing: 10) {
-                ProgramTile(program: .of(host.blocks[currentTarget.block]?.program))
+                ProgramTile(program: .of(pillProgram))
                     .frame(width: 21 * k, height: 16 * k)
                     .overlay(alignment: .topTrailing) {
                         AgentTileBadge(host: host, block: currentTarget.block)

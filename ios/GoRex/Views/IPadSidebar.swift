@@ -744,7 +744,7 @@ struct IPadVerticalSidebar<SpacePickerContent: View>: View {
             }
         ) {
             HStack(spacing: 9) {
-                ProgramTile(program: .of(host.blocks[block]?.program), scale: 1.05, plate: false)
+                ProgramTile(program: .of(host.windowProgram(window)), scale: 1.05, plate: false)
                     .frame(width: 22, height: 17)
                     .overlay(alignment: .topTrailing) {
                         if scheduled {

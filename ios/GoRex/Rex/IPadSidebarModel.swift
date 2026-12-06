@@ -418,7 +418,7 @@ enum IPadRailBuilder {
             block: block,
             allBlocks: all,
             title: host.title(window),
-            program: host.blocks[block]?.program,
+            program: host.windowProgram(window),
             state: status?.state,
             progress: status?.progress,
             agent: host.windowAgentState(window) != nil,
