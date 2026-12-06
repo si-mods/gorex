@@ -39,13 +39,13 @@ private enum DeveloperModeStyle {
     }
 }
 
-/// 44 pt Developer Mode glass pill button. On iPhone (`compact: true`) it
-/// renders a minimal status badge without host counts or chevron (e.g. `30m`,
-/// `12ms`, or a 44×44 status dot circle) inline in the home header row; on iPad
-/// (`compact: false`) it renders the full summary in the top-trailing chrome bar.
+/// 44 pt Developer Mode glass pill button shared across iPhone (inline in the
+/// home header row) and iPad / unfolded Duo (top-trailing chrome bar). Renders
+/// a minimal status badge without host counts or chevron: a 44×44 status dot
+/// circle when ready without RTT or idle, expanding to a compact capsule for
+/// latency (`12ms`), reconnect duration (`30m`), or `offline`.
 struct DeveloperModePillButton: View {
-    var compact: Bool = false
-    var horizontalPadding: CGFloat = 16
+    var horizontalPadding: CGFloat = 12
     var trailingInset: CGFloat = 0
     let onTap: () -> Void
 
@@ -68,30 +68,18 @@ struct DeveloperModePillButton: View {
     }
 
     private func pill(summary: DeveloperModeSummary) -> some View {
-        let primary = compact ? summary.compactText : summary.primaryText
-        let secondary = compact ? nil : summary.secondaryText
-        let hasText = primary != nil || secondary != nil
+        let text = summary.compactText
         return Button(action: onTap) {
-            HStack(spacing: compact ? 6 : 8) {
+            HStack(spacing: 6) {
                 DeveloperModeStyle.statusDot(color: DeveloperModeStyle.toneColor(summary.tone), halo: true)
-                if let primary {
-                    Text(primary)
+                if let text {
+                    Text(text)
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.primary)
                 }
-                if let secondary {
-                    Text(secondary)
-                        .font(.system(size: 13, weight: .regular).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                if !compact {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
             }
             .lineLimit(1)
-            .padding(.horizontal, hasText ? horizontalPadding : 0)
+            .padding(.horizontal, text != nil ? horizontalPadding : 0)
             .frame(minWidth: 44, minHeight: 44, maxHeight: 44)
             .glassEffect(.regular.interactive(), in: .capsule)
         }
@@ -102,11 +90,11 @@ struct DeveloperModePillButton: View {
 }
 
 /// Floating Developer Mode HUD for iPad and unfolded Duo: collapses to a 44 pt
-/// glass pill at the trailing end of the top chrome bar and expands into
-/// `DeveloperModeCardView`.
+/// minimal status pill at the trailing end of the top chrome bar and expands
+/// into `DeveloperModeCardView`.
 struct DeveloperModeOverlay: View {
     var trailingInset: CGFloat = 12
-    var pillHorizontalPadding: CGFloat = 16
+    var pillHorizontalPadding: CGFloat = 12
 
     @State private var expanded = false
 
@@ -121,7 +109,6 @@ struct DeveloperModeOverlay: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
             } else {
                 DeveloperModePillButton(
-                    compact: false,
                     horizontalPadding: pillHorizontalPadding,
                     trailingInset: trailingInset
                 ) {

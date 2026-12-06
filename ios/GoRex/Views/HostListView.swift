@@ -131,7 +131,7 @@ struct HostListView: View {
         .onDrop(of: [Lifted.type], delegate: PageDrop())
         .overlay(alignment: .topTrailing) {
             if developerMode && useIPadSidebar {
-                DeveloperModeOverlay(trailingInset: 12, pillHorizontalPadding: 16)
+                DeveloperModeOverlay(trailingInset: 12)
                     .padding(.top, iPadOverlayTop)
                     .ignoresSafeArea(.container, edges: .top)
             }
@@ -544,7 +544,7 @@ struct HostListView: View {
 
     /// Compact inline Developer Mode status badge for the iPhone home header row.
     private var iPhoneDevPill: some View {
-        DeveloperModePillButton(compact: true, horizontalPadding: 12) {
+        DeveloperModePillButton {
             withAnimation(.spring(duration: 0.28, bounce: 0.14)) {
                 devCardExpanded = true
             }

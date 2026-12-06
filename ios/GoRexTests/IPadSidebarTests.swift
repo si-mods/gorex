@@ -297,21 +297,21 @@ nonisolated final class IPadSidebarTests: XCTestCase {
             380
         )
 
-        // Narrower iPad portrait with expanded sidebar reserves space for the trailing Developer Mode pill.
-        let withoutDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: false)
-        let withDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 582, showSidebarButton: false, developerMode: true)
+        // Narrower split window reserves space for the compact trailing Developer Mode pill (108 pt).
+        let withoutDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 480, showSidebarButton: false, developerMode: false)
+        let withDev = IPadSafeArea.titlePillMaxWidth(pageWidth: 480, showSidebarButton: false, developerMode: true)
         XCTAssertEqual(withoutDev, 380)
-        XCTAssertEqual(withDev, 304)
+        XCTAssertEqual(withDev, 290)
         XCTAssertLessThan(withDev, withoutDev)
 
         // Ports button reserves another 54 pt when visible alongside Developer Mode.
         let withPortsAndDev = IPadSafeArea.titlePillMaxWidth(
-            pageWidth: 582,
+            pageWidth: 480,
             showSidebarButton: false,
             hasPortsButton: true,
             developerMode: true
         )
-        XCTAssertEqual(withPortsAndDev, 250)
+        XCTAssertEqual(withPortsAndDev, 236)
 
         // Never shrinks below the 140 pt minimum width.
         XCTAssertEqual(

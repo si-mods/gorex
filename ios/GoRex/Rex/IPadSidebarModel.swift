@@ -185,7 +185,7 @@ enum IPadSafeArea {
         let chromeReserve: CGFloat = (showSidebarButton ? 136 : 82)
             + extraLeading
             + (hasPortsButton ? 54 : 0)
-            + (developerMode ? 196 : 0)
+            + (developerMode ? 108 : 0)
         return min(380, max(140, pageWidth - chromeReserve))
     }
 }
