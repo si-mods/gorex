@@ -973,4 +973,30 @@ nonisolated final class IPadSidebarTests: XCTestCase {
         XCTAssertEqual(createdTab.panes, [movedBlock])
         XCTAssertNotNil(host.blocks[movedBlock])
     }
+
+    @MainActor func testWindowProgramKeepsBrandedTileWhenSplitShellFocused() async throws {
+        let host = Host(Demo.config())
+        host.connect()
+        defer { host.stop() }
+
+        guard let work = host.sessions.first(where: { $0.id == "s-work" }),
+              let claudeWindow = work.view?.windows?.first(where: { $0.holds("b-claude") }) else {
+            return XCTFail("Demo host missing Claude Code window")
+        }
+        // Split a plain zsh shell beside b-claude.
+        let splitID = try await host.newSplit(beside: "b-claude", in: work.id, direction: "horizontal")
+        let shellBlock = try XCTUnwrap(splitID)
+        guard let updatedWindow = host.sessions.first(where: { $0.id == work.id })?.view?.windows?.first(where: { $0.window_id == claudeWindow.window_id }) else {
+            return XCTFail("Updated window missing")
+        }
+
+        // Focusing the newly split plain shell must keep the Claude Code brand tile, not revert to zsh.
+        XCTAssertEqual(host.blocks[shellBlock]?.program, "zsh")
+        XCTAssertEqual(host.windowProgram(updatedWindow, preferring: shellBlock), "claude")
+
+        // When the focused split pane runs its own branded program (e.g. codex), show that program.
+        host.blocks[shellBlock]?.program = "codex"
+        XCTAssertEqual(host.windowProgram(updatedWindow, preferring: shellBlock), "codex")
+        XCTAssertEqual(host.windowProgram(updatedWindow, preferring: "b-claude"), "claude")
+    }
 }

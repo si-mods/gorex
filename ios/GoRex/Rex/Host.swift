@@ -1473,6 +1473,24 @@ final class Host: Identifiable {
         w.name ?? paneTitle(block, in: w)
     }
 
+    /// The program tile representing `w`: prefers `preferred` (or `w.block`)
+    /// when it runs a non-shell program, else falls back to the first
+    /// non-shell program among `w.blockIDs` so splitting a plain shell beside
+    /// an agent or editor keeps its brand tile instead of reverting to the
+    /// default shell icon.
+    func windowProgram(_ w: SessionView.Window, preferring preferred: String? = nil) -> String? {
+        let primary = preferred ?? w.block
+        if let primary, let p = blocks[primary]?.program, !p.isEmpty, !Program.of(p).shell {
+            return p
+        }
+        for b in w.blockIDs {
+            if let p = blocks[b]?.program, !p.isEmpty, !Program.of(p).shell {
+                return p
+            }
+        }
+        return primary.flatMap { blocks[$0]?.program }
+    }
+
     /// The active agent-highlight state for `block` at `now`, or nil when
     /// human-operated, taken over, exited, or (for human-created panes) past
     /// the 60 s CLI idle window.
